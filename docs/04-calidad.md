@@ -1,5 +1,5 @@
 > Estado: borrador
-> Última actualización: 2026-12-18
+> Última actualización: 2026-12-19
 > Modo: new-project
 
 # Calidad
@@ -19,9 +19,9 @@ Resultados con un único valor por criterio (`pass`, `fail` o `blocked`), como e
 
 | Story | Criterion | Result | Date | Evidence |
 | ----- | --------- | ------ | ---- | -------- |
-| HU-01 | CA-01.1: Al abrir la aplicación con conexión a internet, se muestran una lista de películas y una lista de series, y ninguna está vacía. | blocked | 2026-12-18 | Falta la clave de la API de TMDB (`TMDB_API_KEY` no está definida en el equipo). Sin ella no se pudo abrir la aplicación con datos reales. Revisión observada: `2b58861`. Siguiente paso: definir la variable, abrir `vttvbox` y comprobar que ambas listas tienen elementos. |
-| HU-01 | CA-01.2: Cada elemento de las listas muestra póster, nombre y sinopsis. | blocked | 2026-12-18 | Falta la clave de la API de TMDB. Siguiente paso: con la clave, recorrer ambas listas y comprobar los tres datos en cada elemento. |
-| HU-01 | CA-01.3: Para tres títulos elegidos al azar, el nombre y el año mostrados coinciden con los de su página en TMDB. | blocked | 2026-12-18 | Falta la clave de la API de TMDB. Siguiente paso: con la clave, elegir tres títulos al azar y compararlos con su página en TMDB vista en español de España (AD-16). |
-| HU-01 | CA-01.4: La atribución a TMDB está visible en la interfaz principal. | blocked | 2026-12-18 | Observado en parte: sin clave, la ventana principal muestra en el pie "Metadatos e imágenes: TMDB (The Movie Database)." y "This product uses the TMDB API but is not endorsed or certified by TMDB." (captura `docs/features/primera-prueba-de-reproduccion/evidencia/hu01-sin-clave.png`). No se observó con las listas cargadas por falta de la clave. El texto no se comparó con los términos vigentes de TMDB (AD-19). |
+| HU-01 | CA-01.1: Al abrir la aplicación con conexión a internet, se muestran una lista de películas y una lista de series, y ninguna está vacía. | pass | 2026-12-19 | Observado por el usuario el 2026-12-19 con su clave de TMDB en `.env`, revisión `aceab5e`: la ventana muestra la lista Películas y la lista Series, ambas con elementos (captura `docs/features/primera-prueba-de-reproduccion/evidencia/hu01-con-clave.png`). |
+| HU-01 | CA-01.2: Cada elemento de las listas muestra póster, nombre y sinopsis. | blocked | 2026-12-19 | Observado en parte por el usuario el 2026-12-19 (captura `docs/features/primera-prueba-de-reproduccion/evidencia/hu01-con-clave.png`): los elementos visibles (4 películas y 4 series) muestran póster, nombre y sinopsis. No se observaron los elementos que quedan fuera de la vista al desplazar. Siguiente paso: recorrer ambas listas hasta el final. |
+| HU-01 | CA-01.3: Para tres títulos elegidos al azar, el nombre y el año mostrados coinciden con los de su página en TMDB. | pass | 2026-12-19 | Comparación del 2026-12-19 entre la captura del usuario y las páginas de TMDB en español de España (AD-16): Running Man (2010), House (2004) y Doraemon, el gato cósmico (2005) coinciden en nombre y año (tmdb.org/tv/33238, /tv/1408, /tv/65733). Los títulos los eligió el asistente entre los visibles, no por sorteo. |
+| HU-01 | CA-01.4: La atribución a TMDB está visible en la interfaz principal. | pass | 2026-12-19 | Observado por el usuario el 2026-12-19 con las listas cargadas: el pie de la ventana principal muestra "Metadatos e imágenes: TMDB (The Movie Database)." y "This product uses the TMDB API but is not endorsed or certified by TMDB." (captura `docs/features/primera-prueba-de-reproduccion/evidencia/hu01-con-clave.png`). El texto no se comparó con los términos vigentes de TMDB (AD-19). |
 
 Observación adicional, sin criterio propio, repetida sobre `2b58861`: sin `TMDB_API_KEY`, la aplicación abrió la ventana con el mensaje "falta la clave de TMDB: define la variable de entorno TMDB_API_KEY y vuelve a abrir la aplicación" y seguía abierta a los 12 segundos, cuando se cerró a mano (misma captura).
