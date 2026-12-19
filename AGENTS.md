@@ -31,7 +31,7 @@ Las decisiones que gobiernan este repositorio viven en `docs/`. Léelas antes de
 
 | Artefacto          | Qué gobierna                                                                                   |
 | ------------------ | ---------------------------------------------------------------------------------------------- |
-| `spikes/README.md` | evidencia de la verificación de AD-11 (libmpv dentro de GPUI); spikes desechables sin historia |
+| `experiments/spikes/README.md` | evidencia de la verificación de AD-11 (libmpv dentro de GPUI); spikes desechables sin historia |
 
 ## 1. Marco normativo
 

@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+# Proyectos desechables con su propio Cargo.toml (AD-11); no son parte del producto.
+exclude = ["experiments"]
 
 [workspace.package]
 version = "0.1.0"

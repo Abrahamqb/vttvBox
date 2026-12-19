@@ -149,7 +149,7 @@ Consequences:
 - La LGPL exige enlace dinámico, aviso de licencia y permitir reemplazar la biblioteca. Hay que distribuir un binario de libmpv por plataforma.
 - Dibujar libmpv dentro de GPUI quedó verificado en escritorio Windows por renderizado de software (ver la verificación del 2026-12-18). La vía por GPU queda como optimización posterior.
 - No hay verificación de libmpv en móviles.
-- Verificación del 2026-12-18 (detalle en `spikes/README.md`):
+- Verificación del 2026-12-18 (detalle en `experiments/spikes/README.md`):
   - Equipo: Windows 11 Pro, Intel Core i5-10300H, Intel UHD Graphics y NVIDIA GTX 1650 Ti, Visual Studio Community 2026 (MSVC 14.52).
   - Integridad: el SHA-256 del archivo de libmpv coincide con el publicado en GitHub.
   - `mpv-headless` en `release`: 164 de 164 fotogramas no vacíos y distintos, 27,3 FPS por renderizado de software.
@@ -157,7 +157,7 @@ Consequences:
   - La ventana recibe unos 21 FPS frente a los 30 de mpv. [inferido: probablemente lo limita el temporizador del spike de ~33 ms, que en Windows rinde ~47 ms por la resolución de 15,6 ms; no medido] El producto debería sincronizar el dibujo con el callback de actualización de mpv o con el refresco de pantalla, no con un temporizador.
   - Licencia: mpv está compilado con `-Dgpl=false` (observado en `mpv-configuration`). FFmpeg está compilado sin `--enable-gpl` ni `--enable-nonfree` y con `--enable-version3`, es decir LGPL v3 (observado en el `ffmpeg.exe` de la misma release; que `libmpv-2.dll` use esa misma configuración se infiere del mismo run de CI). Sin verificar: la licencia de `libuavs3d` (GitHub la reporta como `NOASSERTION`).
   - LGPL v3 aceptada para escritorio por el usuario el 2026-12-18; en móviles queda pendiente de revisión legal.
-- Los spikes de `spikes/` se escribieron sin historia, como excepción desechable ligada a esta decisión (aprobada por el usuario el 2026-12-18). No son código del producto, no entran en el workspace y no se amplían: el código del reproductor se escribe desde HU-03.
+- Los spikes de `experiments/spikes/` se escribieron sin historia, como excepción desechable ligada a esta decisión (aprobada por el usuario el 2026-12-18). No son código del producto, no entran en el workspace y no se amplían: el código del reproductor se escribe desde HU-03.
 Status: active
 
 ## AD-12: `stremio-core` embebido y `stream-server` como módulo opcional

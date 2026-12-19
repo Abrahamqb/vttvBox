@@ -22,7 +22,7 @@ Antecedente: la primera ejecución, en `debug` y con gráficos Intel UHD, entreg
 ## Prueba 1: `mpv-headless`
 
 ```
-cd spikes/mpv-headless
+cd experiments/spikes/mpv-headless
 cargo build --release
 copy <ruta>\libmpv-2.dll target\release\
 target\release\spike-mpv-headless.exe
@@ -35,7 +35,7 @@ Esperado: `render_context_create(sw) -> 0`, `frames_rendered` mayor que 0, `non_
 Necesita Windows con las herramientas de compilación de Visual Studio 2022 y una GPU con soporte de DirectX. La compilación de `gpui` es larga.
 
 ```
-cd spikes/gpui-libmpv
+cd experiments/spikes/gpui-libmpv
 cargo build --release
 copy <ruta>\libmpv-2.dll target\release\
 target\release\spike-gpui-libmpv.exe

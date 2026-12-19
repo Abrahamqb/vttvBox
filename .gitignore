@@ -52,6 +52,6 @@ Thumbs.db
 .DS_Store
 
 # Binarios de terceros usados en los spikes (nunca se versionan)
-spikes/**/*.dll
-spikes/**/*.7z
-spikes/**/target/
+experiments/**/*.dll
+experiments/**/*.7z
+experiments/**/target/
