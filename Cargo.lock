@@ -2689,6 +2689,7 @@ dependencies = [
  "domain",
  "futures",
  "http",
+ "proptest",
  "reqwest",
  "serde",
  "serde_json",

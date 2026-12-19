@@ -143,7 +143,10 @@ fn get_with_retries(request: &Request<()>) -> Result<Vec<u8>, EnvError> {
             break;
         }
         match attempt(request, remaining) {
-            Err((reason, true)) if n < ATTEMPTS && remaining > backoff => {
+            // Solo se espera si después del backoff aún queda presupuesto.
+            Err((reason, true))
+                if n < ATTEMPTS && deadline.saturating_duration_since(Instant::now()) > backoff =>
+            {
                 tracing::warn!(attempt = n, %reason, "fallo transitorio en un addon; se reintenta");
                 std::thread::sleep(backoff);
                 backoff *= 2;
@@ -248,5 +251,23 @@ mod tests {
             StremioAddons.fetch("http://127.0.0.1:1/"),
             Err(AddonError::NotAnAddon(_))
         ));
+    }
+
+    proptest::proptest! {
+        /// Cualquier texto: nunca falla de forma inesperada, y lo aceptado siempre es
+        /// http(s) con ruta terminada en /manifest.json.
+        #[test]
+        fn accepted_addresses_keep_the_manifest_shape(input in ".{0,80}") {
+            if let Ok(url) = parse_manifest_url(&input) {
+                proptest::prop_assert!(matches!(url.scheme(), "http" | "https"));
+                proptest::prop_assert!(url.path().ends_with("/manifest.json"));
+            }
+        }
+
+        #[test]
+        fn any_loopback_manifest_path_is_accepted(segment in "[a-z0-9-]{1,20}") {
+            let input = format!("http://127.0.0.1:8765/{segment}/manifest.json");
+            proptest::prop_assert!(parse_manifest_url(&input).is_ok());
+        }
     }
 }
