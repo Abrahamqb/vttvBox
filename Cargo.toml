@@ -21,6 +21,13 @@ gpui_platform = "0.3.0"
 # Cliente bloqueante con TLS del sistema (schannel en Windows), ver AD-15.
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "native-tls"] }
 dotenvy = "0.15"
+# Cliente del protocolo de addons (AD-12, AD-22). No está en crates.io: se fija la revisión.
+stremio-core = { git = "https://github.com/Stremio/stremio-core", rev = "5cddc90aa0a4ad28184422963a2aad42b63fe72c" }
+# Tipos que pide el trait `Env` de stremio-core, en las versiones que ya usa.
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+futures = { version = "0.3", default-features = false, features = ["executor"] }
+http = "1"
+url = "2"
 # SQLite compilado dentro del binario, ver AD-21.
 rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }

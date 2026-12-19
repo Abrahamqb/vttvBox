@@ -321,6 +321,34 @@ Consequences:
 - Si el sistema no da ninguna de esas variables, la aplicación muestra un error en el panel de addons y sigue funcionando sin ellos.
 Status: active
 
+## AD-22: `stremio-core` de upstream, solo con su transporte HTTP de addons y un `Env` propio
+
+Date: 2026-12-19
+Context: AD-12 embebe `stremio-core` como cliente del protocolo de addons y deja por verificar su licencia, si upstream compila o hace falta el fork y si funciona solo con perfiles locales. HU-02 necesita leer el manifiesto de un addon a partir de su dirección. Comprobado el 2026-12-19 en un proyecto de prueba fuera del repositorio y después en el workspace:
+- `stremio-core` no está publicado en crates.io (`cargo info` no lo encuentra). Se usa por git, revisión `5cddc90aa0a4ad28184422963a2aad42b63fe72c` (commit del 2026-12-17). Compila en Windows 11 con rustc 1.100.0, edición 2024, sin el fork que usa `stremio-native`.
+- Licencia: el repositorio tiene `LICENSE.md` MIT, pero su `Cargo.toml` no declara `license`. `cargo deny` deduce MIT del archivo para `stremio-core` y para `localsearch`, una dependencia por git del repositorio `Stremio/local-search` (rama `main`, `LICENSE` MIT). `stremio-derive` y `stremio-watched-bitfield` están en el mismo repositorio con `publish = false` y sin archivo de licencia propio, así que la regla `[licenses.private] ignore = true` de `deny.toml` los omite. Los cubre el MIT del repositorio. [inferido: no declaran licencia propia] El resto del árbol tiene licencias de AD-06 (`cargo deny check licenses` pasa).
+- `stremio-core` depende de `stremio-official-addons` 2.1.2 (MIT), que incrusta con `include_bytes!` un JSON con los manifiestos y las direcciones de seis addons oficiales de Stremio. `Profile::default()` llena la lista de addons con ellos, y `constants.rs` fija direcciones de Stremio (el manifiesto de Cinemeta, `api.strem.io` y otras). Para vaciar esa lista hay que definir la variable de entorno `EMPTY_OFFICIAL_ADDONS=1`, y en edición 2024 eso exige `unsafe` (`std::env::set_var`).
+- Perfiles locales: `Profile.auth` es `None` cuando no hay cuenta. Leído en el código, no verificado en ejecución. HU-02 no lo necesita porque no usa `Ctx`.
+- `chrono`, que `stremio-core` exige en su trait `Env`, tiene el aviso RUSTSEC-2026-0543 (sin mantenimiento, sin versión segura). No es una vulnerabilidad.
+Alternatives considered:
+- A) Usar solo `AddonHTTPTransport::manifest()` con un `Env` propio (cliente `reqwest` bloqueante de AD-15) y sin `Ctx` ni `Profile`. La lista de addons la guarda `infra-store` (AD-21).
+- B) Usar `Ctx` con su `Profile`. Rechazada: el perfil por defecto trae los addons oficiales (incumple CA-02.1 y RNF-02.1), vaciarlo exige `unsafe` fuera de `infra-player` y `Ctx` pide la configuración remota a `api.strem.io`.
+- C) Mantener un fork sin `stremio-official-addons`. No se eligió: carga con el mantenimiento del fork sin necesidad mientras A no enlace esas direcciones.
+- D) Un cliente propio del protocolo (plan de reserva de AD-02). No se eligió: AD-12 pide `stremio-core` y A funciona.
+Decision: A (propuesta del asistente, pendiente de aprobación del usuario).
+- El adaptador `StremioAddons` de `infra-addons` implementa el puerto `AddonSource`. Solo acepta direcciones `http://` o `https://` que terminan en `/manifest.json`, la forma que `stremio-core` necesita después para pedir recursos. El manifiesto se valida con el tipo `Manifest` de `stremio-core` (serde) y además debe tener nombre.
+- Red: espera máxima total de 10 s por manifiesto, reintentos incluidos (RNF-04.1 con conexión estable); hasta tres intentos con backoff de 250 ms y 500 ms, solo ante errores de red, 5xx o 429; respuesta de 1 MiB como máximo. Los errores se reducen con `without_url()` y no se registra ninguna dirección de addon, porque pueden llevar credenciales.
+- El `Env` no implementa almacenamiento (devuelve `StorageUnavailable`), no envía analítica y no registra los mensajes de `stremio-core`.
+- `deny.toml`: `allow-git` para `Stremio/stremio-core` y `Stremio/local-search`, e `ignore` de RUSTSEC-2026-0543 con su motivo. La excepción del aviso es lo que más conviene revisar al aprobar.
+- Dependencias añadidas: `stremio-core` (git, MIT) y, como dependencias directas porque las pide el trait `Env`, `chrono` 0.4, `futures` 0.3 (`executor`), `http` 1 y `url` 2 (MIT OR Apache-2.0), que ya venían con `stremio-core`.
+Consequences:
+- La fuente de la dependencia (en la caché de cargo, fuera del repositorio) contiene direcciones de addons. El repositorio no las contiene (CA-02.2), y el binario no las incluye mientras solo se use `manifest()`: ver la verificación más abajo.
+- `resource()`, que HU-03 necesitará para pedir streams, usa `CINEMETA_URL`. HU-03 debe repetir la búsqueda en el binario; si la dirección de Cinemeta queda enlazada, choca con RNF-02.1 y el usuario decide entre aceptarlo, un fork (C) o un cliente propio (D).
+- RNF-04.1 pide además entre 30 y 60 s con conexiones lentas. Aquí la espera es siempre de 10 s: distinguir la velocidad de la conexión queda para HU-03 (CA-03.6).
+- `localsearch` sigue una rama en upstream. `Cargo.lock` fija su commit, pero un `cargo update` puede moverlo.
+- `chrono` queda sin mantenimiento dentro del árbol hasta que `stremio-core` lo cambie.
+Status: active
+
 ## Fuentes consultadas (2026-12-18)
 
 - Documentación y código de `stremio-core` (README y `src/runtime/env.rs`), repositorio en GitHub.
