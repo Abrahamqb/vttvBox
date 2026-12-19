@@ -214,6 +214,91 @@ Consequences:
 - Al hacer público el repositorio, o con un plan que los aplique, se recrean los rulesets (protección de `main` con pull request y el check `CI gate`, protección de `develop` contra borrado y force push, bloqueo de otras ramas) y esta decisión pasa a `superseded`. El contenido anterior queda en el historial de git (commit `2683673`).
 Status: active
 
+## AD-15: Dependencias del workspace para HU-01, con cliente HTTP bloqueante y TLS del sistema
+
+Date: 2026-12-18
+Context: HU-01 necesita una interfaz GPUI, un cliente HTTP para TMDB, deserialización tipada, errores, registro y pruebas de contrato. Toda dependencia nueva debe cumplir AD-06. GPUI ejecuta sus tareas en un executor propio, sin reactor de tokio.
+Alternatives considered:
+- A) `reqwest` en modo bloqueante con `native-tls` (schannel en Windows, OpenSSL del sistema en Linux), llamado desde el executor de fondo de GPUI. El puerto `MetadataProvider` es síncrono.
+- B) `reqwest` asíncrono con un runtime de tokio dentro de `ui-gpui`. Rechazada: añade un segundo executor que coordinar con GPUI para lo mismo.
+- C) `reqwest` con su TLS por defecto (rustls con `aws-lc-rs`). Su licencia cabe en AD-06, pero compila una biblioteca criptográfica en C. No se eligió porque A usa el almacén de certificados del sistema sin esa compilación. [inferido: no se midió el costo de compilar `aws-lc-sys` en este equipo]
+- D) `ureq` 3 con sus opciones por defecto. Rechazada: trae `webpki-roots` (CDLA-Permissive-2.0), fuera de la lista de AD-06.
+Decision: A (propuesta del asistente, pendiente de aprobación del usuario). Dependencias añadidas, con la licencia observada en `Cargo.toml` de cada crate:
+- `gpui` 0.3.0 y `gpui_platform` 0.3.0 (Apache-2.0), en `ui-gpui`. Versión fijada a la usada en el spike de AD-11.
+- `reqwest` 0.13 con `blocking` y `native-tls`, sin opciones por defecto (MIT OR Apache-2.0), en `infra-meta`.
+- `serde` y `serde_json` 1 (MIT OR Apache-2.0), `thiserror` 2 (MIT OR Apache-2.0) y `tracing` 0.1 (MIT), en las bibliotecas.
+- `tracing-subscriber` 0.3 (MIT), solo en el binario.
+- Solo para pruebas: `wiremock` 0.6 (MIT OR Apache-2.0), `tokio` 1 (MIT) y `proptest` 1 (MIT OR Apache-2.0).
+Consequences:
+- Cada llamada a TMDB ocupa un hilo del executor de fondo mientras espera. Con dos listas y unos cuarenta pósters es aceptable; si se cargan muchas más imágenes a la vez, conviene un cliente asíncrono.
+- El árbol completo, revisado con `cargo metadata` el 2026-12-18, solo tiene licencias de AD-06 en Windows x86_64 y Linux x86_64. En macOS, `gpui_platform_apple` trae `cbindgen` y `option-ext` (MPL-2.0). Ver AD-20.
+- `anyhow` no se añadió: el binario no lo necesita todavía.
+Status: active
+
+## AD-16: Las listas salen de las populares de TMDB, primera página, en español de España
+
+Date: 2026-12-18
+Context: RF-02.1 dice que los títulos vienen de TMDB, pero el usuario no indicó qué criterio llena las listas. El idioma de la petición cambia el nombre y la sinopsis que se muestran, y CA-01.3 compara el nombre con la página de TMDB.
+Alternatives considered:
+- A) `/movie/popular` y `/tv/popular`, primera página (hasta 20 títulos cada una), con `language=es-ES`.
+- B) `/trending/{movie,tv}/week`. Igual de válida; no se eligió para no depender de una ventana de tiempo.
+- C) Sin parámetro de idioma, que en TMDB equivale a inglés. Las sinopsis faltan menos, pero la interfaz está en español.
+Decision: A (propuesta del asistente, pendiente de aprobación del usuario).
+Consequences:
+- Para CA-01.3 hay que consultar la página de TMDB en español de España, o el nombre puede no coincidir.
+- Los títulos sin sinopsis en español se descartan (AD-17), así que una lista puede tener menos de 20 elementos.
+Status: active
+
+## AD-17: Se descartan los títulos sin póster, nombre o sinopsis
+
+Date: 2026-12-18
+Context: CA-01.2 exige que cada elemento muestre póster, nombre y sinopsis. TMDB devuelve a veces títulos sin póster o sin sinopsis en el idioma pedido.
+Alternatives considered:
+- A) El caso de uso `BrowseCatalog` en `application` descarta esos títulos.
+- B) Mostrarlos con un marcador ("sin sinopsis"). Rechazada: incumpliría CA-01.2.
+- C) Pedir la sinopsis en otro idioma como respaldo. No se eligió: duplica peticiones sin que nadie lo haya pedido.
+Decision: A (propuesta del asistente, pendiente de aprobación del usuario).
+Consequences: es una regla de negocio en `application`, cubierta por pruebas unitarias. Si TMDB devolviera solo títulos incompletos, la lista quedaría vacía e incumpliría CA-01.1.
+Status: active
+
+## AD-18: La clave de TMDB se lee de la variable de entorno TMDB_API_KEY y admite clave v3 o token v4
+
+Date: 2026-12-18
+Context: el plan establece que el usuario pone la clave en una variable de entorno. TMDB ofrece una clave v3, que va como parámetro `api_key` en la URL, y un token de lectura v4, que va en la cabecera `Authorization: Bearer`. No se sabe cuál de las dos aportará el usuario.
+Alternatives considered:
+- A) Leer `TMDB_API_KEY` al arrancar. Si el valor empieza por `eyJ` (forma de un JWT) se trata como token v4; si no, como clave v3.
+- B) Archivo de configuración. Rechazada: el usuario pidió una variable de entorno y el archivo podría acabar versionado.
+- C) Solo token v4, que evita la clave en la URL. No se eligió por no saber qué credencial tendrá el usuario.
+Decision: A (propuesta del asistente, pendiente de aprobación del usuario).
+Consequences:
+- Con la clave v3, la URL contiene la clave. Los errores de red se reducen con `without_url()`, `TmdbClient` no implementa `Debug` y no se registra ninguna URL. Una prueba comprueba que el error de red no contiene la clave.
+- La clave solo se envía a la API. Las imágenes se piden al servidor de imágenes de TMDB sin credenciales y solo si la dirección empieza por esa base.
+- Sin clave, la aplicación abre la ventana con un mensaje que dice qué variable definir, y no se cierra.
+Status: active
+
+## AD-19: Atribución de TMDB con texto en el pie de la ventana principal, sin logotipo por ahora
+
+Date: 2026-12-18
+Context: RF-10.1 y CA-01.4 piden la atribución de TMDB visible en la interfaz principal. Los términos de TMDB no se consultaron en esta sesión. Según el conocimiento del asistente, exigen el aviso "This product uses the TMDB API but is not endorsed or certified by TMDB." y el uso de su logotipo. [inferido: no verificado contra los términos vigentes]
+Alternatives considered:
+- A) El aviso en inglés, tal cual, y una línea en español que nombra a TMDB como fuente, en el pie de la ventana.
+- B) Añadir además el logotipo de TMDB. Pendiente: requiere descargar el archivo oficial y revisar sus reglas de uso.
+Decision: A (propuesta del asistente, pendiente de aprobación del usuario).
+Consequences: hay que comprobar el texto y la obligación del logotipo contra los términos de TMDB antes de cualquier distribución pública (regla legal de `AGENTS.md`).
+Status: active
+
+## AD-20: cargo deny evalúa solo Windows x86_64 y Linux x86_64
+
+Date: 2026-12-18
+Context: `cargo deny` evalúa por defecto todos los targets. En macOS, el backend de `gpui` trae `cbindgen` y `option-ext` (MPL-2.0), copyleft débil que AD-06 solo admite con una decisión por dependencia. El primer objetivo es Windows (AD-10) y el CI compila en Windows.
+Alternatives considered:
+- A) Limitar `[graph] targets` de `deny.toml` a `x86_64-pc-windows-msvc` y `x86_64-unknown-linux-gnu`.
+- B) Admitir esas dos dependencias de MPL-2.0 con una decisión propia según AD-06 C. Corresponde al usuario; no se tomó.
+- C) No limitar los targets y dejar `cargo deny` en rojo.
+Decision: A (propuesta del asistente, pendiente de aprobación del usuario). No se añadió ninguna excepción de licencia.
+Consequences: las licencias de macOS, iOS y Android no se comprueban en el CI. Antes de compilar para macOS hay que decidir B o reabrir esta decisión.
+Status: active
+
 ## Fuentes consultadas (2026-12-18)
 
 - Documentación y código de `stremio-core` (README y `src/runtime/env.rs`), repositorio en GitHub.

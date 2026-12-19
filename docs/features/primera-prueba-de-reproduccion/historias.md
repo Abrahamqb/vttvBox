@@ -19,7 +19,7 @@ Cubre: RF-01.1, RF-02.1, RF-10.1
 3. CA-01.3: Para tres títulos elegidos al azar, el nombre y el año mostrados coinciden con los de su página en TMDB.
 4. CA-01.4: La atribución a TMDB está visible en la interfaz principal.
 
-**Estado.** pendiente
+**Estado.** en progreso
 
 ## HU-02: Agregar y quitar un addon
 

@@ -12,9 +12,8 @@ Las decisiones que gobiernan este repositorio viven en `docs/`. Léelas antes de
 | `docs/01-alcance.md`      | dentro y fuera del alcance, supuestos, preguntas abiertas     |
 | `docs/02-requisitos.md`   | requisitos funcionales y no funcionales del sistema           |
 | `docs/03-arquitectura.md` | estructura, límites y el índice de decisiones                 |
+| `docs/04-calidad.md`      | atributos de calidad y registro de verificación de criterios  |
 | `docs/features/<slug>/`   | requisitos, historias, plan y decisiones por feature          |
-
-El documento 04-calidad se añade a esta tabla cuando se creen.
 
 ## Reglas
 
@@ -39,7 +38,7 @@ El documento 04-calidad se añade a esta tabla cuando se creen.
 - **ISO/IEC 25010 (2023):** modelo de calidad. Todo requisito no funcional se clasifica en una de sus nueve características (adecuación funcional, eficiencia de desempeño, compatibilidad, capacidad de interacción, fiabilidad, seguridad, mantenibilidad, flexibilidad y protección) y se registra en `docs/02-requisitos.md`, con la característica indicada en el propio requisito.
 - **ISO/IEC/IEEE 42010 (2022):** descripción de arquitectura. La arquitectura se documenta en `docs/03-arquitectura.md` con sus partes interesadas, sus preocupaciones y las vistas que las responden. Cada decisión relevante se registra en `docs/features/<slug>/decisiones.md` y se indexa en ese documento.
 - **ISO/IEC 5055** es referencia para medir la calidad del código (las comprobaciones de la sección 4 cubren parte de sus debilidades: `clippy`, `cargo deny`, `cargo audit`).
-- **ISO/IEC/IEEE 29119** es referencia para diseñar pruebas y registrar su resultado. La verificación de criterios se registra en el documento 04-calidad cuando exista, con un único resultado por criterio (`pass`, `fail` o `blocked`).
+- **ISO/IEC/IEEE 29119** es referencia para diseñar pruebas y registrar su resultado. La verificación de criterios se registra en `docs/04-calidad.md`, con un único resultado por criterio (`pass`, `fail` o `blocked`).
 - Estas normas se usan como vocabulario y lista de verificación. El proyecto no declara certificación.
 
 ## 2. Arquitectura en capas (hexagonal)
