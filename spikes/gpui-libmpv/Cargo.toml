@@ -1,0 +1,14 @@
+[package]
+name = "spike-gpui-libmpv"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+gpui = "0.3.0"
+gpui_platform = "0.3.0"
+image = "0.25"
+libloading = "0.9.1"
+smallvec = "1"
+
+# Spike descartable: no pertenece a ningun workspace del proyecto.
+[workspace]

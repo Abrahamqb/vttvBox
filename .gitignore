@@ -64,3 +64,7 @@ graphify-out/cache/
 !.vscode/extensions.json
 Thumbs.db
 .DS_Store
+
+# Binarios de terceros usados en los spikes (nunca se versionan)
+spikes/**/*.dll
+spikes/**/*.7z

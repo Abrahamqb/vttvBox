@@ -149,6 +149,7 @@ Consequences:
 - La LGPL exige enlace dinámico, aviso de licencia y permitir reemplazar la biblioteca. Hay que distribuir un binario de libmpv por plataforma.
 - Dibujar libmpv dentro de GPUI no está verificado. Es el riesgo principal de HU-03 y requiere una prueba técnica antes de implementarla.
 - No hay verificación de libmpv en móviles.
+- Verificación parcial del 2026-12-18 (detalle y pendientes en `spikes/README.md`): libmpv, en una compilación LGPL de la comunidad, entregó fotogramas por renderizado de software a un búfer de memoria (12 de 12 fotogramas distintos y no vacíos, 640x360). Está sin observar que los fotogramas se vean en una ventana de GPUI, el rendimiento en `release` y que la DLL sea solo LGPL. La prueba se continúa en otro equipo.
 Status: active
 
 ## AD-12: `stremio-core` embebido y `stream-server` como módulo opcional
