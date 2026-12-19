@@ -53,10 +53,11 @@ pub struct Track {
     pub external: bool,
 }
 
-/// Subtítulo externo que se añade al medio al cargarlo.
+/// Subtítulo externo ya descargado (por ejemplo, el de un addon), que se añade al medio.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExternalSubtitle {
-    pub url: String,
+    /// Contenido del archivo de subtítulos (SRT, WebVTT…), en UTF-8.
+    pub text: String,
     pub lang: Option<String>,
     pub title: Option<String>,
 }
@@ -77,10 +78,12 @@ pub struct PlaybackInfo {
 
 /// Reproductor de un stream a la vez. Los métodos no bloquean.
 pub trait Player: Send + Sync {
-    /// Empieza a reproducir `url` (`http` o `https`), reemplazando lo que hubiera, y añade
-    /// `subtitles` (también `http` o `https`) sin seleccionarlos. Ningún subtítulo se
-    /// muestra hasta que `select_subtitle` lo pida.
-    fn load(&self, url: &str, subtitles: &[ExternalSubtitle]) -> Result<(), PlayerError>;
+    /// Empieza a reproducir `url` (`http` o `https`), reemplazando lo que hubiera. Ningún
+    /// subtítulo se muestra hasta que `select_subtitle` lo pida.
+    fn load(&self, url: &str) -> Result<(), PlayerError>;
+    /// Añade un subtítulo al medio en reproducción, sin seleccionarlo. Si el medio aún no
+    /// terminó de cargar, se añade al terminar. El reproductor no accede a la red por él.
+    fn add_subtitle(&self, subtitle: ExternalSubtitle);
     /// Cambia a la pista de audio `id` sin reiniciar la reproducción.
     fn select_audio(&self, id: u32);
     /// Muestra el subtítulo `id`, o no muestra ninguno con `None`.

@@ -6,6 +6,7 @@ Cada addon es una carpeta distinta de la misma dirección:
   /prueba/manifest.json  streams HLS, MKV y MP4 de la carpeta de medios, para cualquier película
   /vacio/manifest.json   sin streams
   /lento/manifest.json   tarda LENTO_S segundos (por defecto 15) en responder los streams
+Con SUB_LENTO_S=<segundos>, "prueba" ofrece también un stream cuyo subtítulo externo tarda eso en llegar.
 Los medios están en /media/... con soporte de Range. Cada petición se anota en stderr.
 
 El addon "prueba" ofrece además un MKV con dos pistas de audio y dos de subtítulos (HU-04 y
@@ -28,6 +29,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 MEDIA = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else "."
 PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 8765
 SLOW_SECONDS = float(os.environ.get("LENTO_S", "15"))
+SLOW_SUB_SECONDS = float(os.environ.get("SUB_LENTO_S", "0"))
 IMAGE_MBPS = float(os.environ.get("IMAGE_MBPS", "0"))
 TYPES = {".m3u8": "application/vnd.apple.mpegurl", ".ts": "video/mp2t",
          ".mkv": "video/x-matroska", ".mp4": "video/mp4", ".srt": "application/x-subrip"}
@@ -82,7 +84,11 @@ class Handler(BaseHTTPRequestHandler):
                 {"name": "MP4 con subtítulo", "description": "subtítulo externo del addon",
                  "url": base + "/prueba.mp4",
                  "subtitles": [{"id": "ext-1", "url": base + "/subs/ext.srt", "lang": "fra"}]},
-            ]})
+            ] + ([{"name": "MP4 con subtítulo lento",
+                   "description": "el subtítulo tarda %s s" % SLOW_SUB_SECONDS,
+                   "url": base + "/prueba.mp4",
+                   "subtitles": [{"url": base + "/subs/lento.srt", "lang": "ita"}]}]
+                 if SLOW_SUB_SECONDS else [])})
         self.send_error(404)
 
     def image(self, size):
@@ -104,6 +110,9 @@ class Handler(BaseHTTPRequestHandler):
             pass
 
     def media(self, rel):
+        if rel == "subs/lento.srt":  # el mismo ext.srt, tras SUB_LENTO_S segundos
+            time.sleep(SLOW_SUB_SECONDS)
+            rel = "subs/ext.srt"
         full = os.path.abspath(os.path.join(MEDIA, rel))
         if not full.startswith(MEDIA + os.sep) or not os.path.isfile(full):
             return self.send_error(404)

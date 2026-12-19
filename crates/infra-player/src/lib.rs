@@ -53,8 +53,6 @@ const OPTIONS: &[(&str, &str)] = &[
     // archivos de subtítulos por su cuenta.
     ("sid", "no"),
     ("sub-auto", "no"),
-    // Un subtítulo o un archivo que no responde no cuelga la carga más de esto (segundos).
-    ("network-timeout", "15"),
     ("vo", "libmpv"),
     ("hwdec", "no"),
     ("audio-client-name", "vttvBox"),
@@ -79,7 +77,8 @@ pub fn default_library_path() -> PathBuf {
 }
 
 enum Command {
-    Load(String, Vec<ExternalSubtitle>),
+    Load(String),
+    AddSubtitle(ExternalSubtitle),
     SelectAudio(u32),
     SelectSubtitle(Option<u32>),
     Pause(bool),
@@ -191,14 +190,8 @@ fn check_url(url: &str) -> Result<(), PlayerError> {
 }
 
 impl Player for MpvPlayer {
-    fn load(&self, url: &str, subtitles: &[ExternalSubtitle]) -> Result<(), PlayerError> {
+    fn load(&self, url: &str) -> Result<(), PlayerError> {
         check_url(url)?;
-        // Un subtítulo con una dirección no admitida se descarta; el video se reproduce igual.
-        let subtitles: Vec<_> = subtitles
-            .iter()
-            .filter(|sub| check_url(&sub.url).is_ok())
-            .cloned()
-            .collect();
         *lock(&self.shared.frame) = None;
         {
             let mut info = lock(&self.shared.info);
@@ -206,11 +199,14 @@ impl Player for MpvPlayer {
             info.audio_tracks.clear();
             info.subtitle_tracks.clear();
         }
-        self.shared.send(|s| {
-            s.commands
-                .push_back(Command::Load(url.to_owned(), subtitles))
-        });
+        self.shared
+            .send(|s| s.commands.push_back(Command::Load(url.to_owned())));
         Ok(())
+    }
+
+    fn add_subtitle(&self, subtitle: ExternalSubtitle) {
+        self.shared
+            .send(|s| s.commands.push_back(Command::AddSubtitle(subtitle)));
     }
 
     fn select_audio(&self, id: u32) {
@@ -270,8 +266,9 @@ fn run(api: Arc<Api>, shared: Arc<Shared>, started: mpsc::Sender<Result<(), Stri
         }
     };
     let mut last_poll = Instant::now();
-    // Subtítulos del medio que se está cargando, que mpv solo acepta una vez cargado.
-    let mut pending: Vec<ExternalSubtitle> = Vec::new();
+    // Subtítulos que llegaron antes de que el medio terminara de cargar, que mpv solo acepta
+    // una vez cargado.
+    let mut subtitles = SubtitleQueue::default();
     loop {
         let (commands, render, events) = {
             let mut signal = lock(&shared.signal);
@@ -292,11 +289,11 @@ fn run(api: Arc<Api>, shared: Arc<Shared>, started: mpsc::Sender<Result<(), Stri
         for command in commands {
             match command {
                 Command::Quit => return,
-                command => apply(&core, &shared, command, &mut pending),
+                command => apply(&core, &shared, command, &mut subtitles),
             }
         }
         if events && drain_events(&core, &shared) {
-            add_subtitles(&core, std::mem::take(&mut pending));
+            subtitles.media_loaded(&core);
         }
         if render && core.frame_ready() {
             draw(&core, &shared);
@@ -308,10 +305,10 @@ fn run(api: Arc<Api>, shared: Arc<Shared>, started: mpsc::Sender<Result<(), Stri
     }
 }
 
-fn apply(core: &Core, shared: &Shared, command: Command, pending: &mut Vec<ExternalSubtitle>) {
+fn apply(core: &Core, shared: &Shared, command: Command, subtitles: &mut SubtitleQueue) {
     let result = match command {
-        Command::Load(url, subtitles) => {
-            *pending = subtitles;
+        Command::Load(url) => {
+            subtitles.reset();
             // mpv conserva la pista elegida con `aid` y `sid` para el medio siguiente: cada
             // medio empieza con la pista por defecto y sin subtítulos.
             for (name, value) in [("aid", "auto"), ("sid", "no")] {
@@ -336,8 +333,12 @@ fn apply(core: &Core, shared: &Shared, command: Command, pending: &mut Vec<Exter
             }
             result
         }
+        Command::AddSubtitle(subtitle) => {
+            subtitles.add(core, subtitle);
+            Ok(())
+        }
         Command::Stop => {
-            pending.clear();
+            subtitles.reset();
             core.command(&["stop"])
         }
         Command::Quit => Ok(()),
@@ -373,20 +374,50 @@ fn drain_events(core: &Core, shared: &Shared) -> bool {
     }
 }
 
-/// Añade los subtítulos externos sin seleccionarlos (`auto`). Un fallo de uno no afecta
-/// a los demás ni a la reproducción; no se registra la dirección.
-fn add_subtitles(core: &Core, subtitles: Vec<ExternalSubtitle>) {
-    for sub in subtitles {
-        let args = [
-            "sub-add",
-            &sub.url,
-            "auto",
-            sub.title.as_deref().unwrap_or(""),
-            sub.lang.as_deref().unwrap_or(""),
-        ];
-        if let Err(why) = core.command(&args) {
-            tracing::warn!(%why, "mpv no pudo añadir un subtítulo");
+/// Subtítulos externos del medio actual. mpv solo los acepta con el medio ya cargado, así
+/// que los que llegan antes esperan aquí.
+#[derive(Default)]
+struct SubtitleQueue {
+    loaded: bool,
+    waiting: Vec<ExternalSubtitle>,
+}
+
+impl SubtitleQueue {
+    /// Medio nuevo o detenido: lo que esperaba era del anterior.
+    fn reset(&mut self) {
+        self.loaded = false;
+        self.waiting.clear();
+    }
+
+    fn add(&mut self, core: &Core, subtitle: ExternalSubtitle) {
+        if self.loaded {
+            add_to_mpv(core, &subtitle);
+        } else {
+            self.waiting.push(subtitle);
         }
+    }
+
+    fn media_loaded(&mut self, core: &Core) {
+        self.loaded = true;
+        for subtitle in std::mem::take(&mut self.waiting) {
+            add_to_mpv(core, &subtitle);
+        }
+    }
+}
+
+/// Lo añade sin seleccionarlo (`auto`) con `memory://`, así mpv no hace ninguna petición de
+/// red. Un fallo no afecta a la reproducción; no se registra el contenido.
+fn add_to_mpv(core: &Core, subtitle: &ExternalSubtitle) {
+    let source = format!("memory://{}", subtitle.text);
+    let args = [
+        "sub-add",
+        &source,
+        "auto",
+        subtitle.title.as_deref().unwrap_or(""),
+        subtitle.lang.as_deref().unwrap_or(""),
+    ];
+    if let Err(why) = core.command(&args) {
+        tracing::warn!(%why, "mpv no pudo añadir un subtítulo");
     }
 }
 

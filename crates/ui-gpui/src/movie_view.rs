@@ -6,7 +6,7 @@ use application::{
     Connection, ExternalSubtitle, ListStreams, PlaybackInfo, PlaybackState, Player, StreamError,
     StreamsReport, Track,
 };
-use domain::{Stream, Title};
+use domain::{Stream, Subtitle, Title};
 use futures::StreamExt;
 use futures::channel::mpsc;
 use gpui::{
@@ -31,6 +31,7 @@ enum StreamsState {
 
 pub struct MovieView {
     title: Title,
+    service: Result<ListStreams, String>,
     streams: StreamsState,
     player: Result<Arc<dyn Player>, String>,
     /// Descripción del stream elegido; `Some` mientras se muestra el reproductor.
@@ -39,6 +40,8 @@ pub struct MovieView {
     shown: u64,
     info: PlaybackInfo,
     message: Option<String>,
+    /// Cuenta las reproducciones, para descartar un subtítulo que llega cuando ya se eligió otro stream.
+    play_id: u64,
 }
 
 impl MovieView {
@@ -49,7 +52,7 @@ impl MovieView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let streams = match service {
+        let streams = match service.clone() {
             Ok(service) => {
                 let movie = title.clone();
                 cx.spawn(async move |this, cx| {
@@ -82,6 +85,7 @@ impl MovieView {
         }
         Self {
             title,
+            service,
             streams,
             player,
             playing: None,
@@ -89,6 +93,7 @@ impl MovieView {
             shown: 0,
             info: PlaybackInfo::default(),
             message: None,
+            play_id: 0,
         }
     }
 
@@ -167,22 +172,67 @@ impl MovieView {
             }
         };
         self.message = None;
-        let subtitles: Vec<_> = stream
-            .subtitles
-            .iter()
-            .map(|sub| ExternalSubtitle {
-                url: sub.url.clone(),
-                lang: Some(sub.lang.clone()).filter(|lang| !lang.is_empty()),
-                title: None,
-            })
-            .collect();
-        match player.load(&stream.url, &subtitles) {
+        match player.load(&stream.url) {
             Ok(()) => {
                 self.playing = Some(describe(stream));
                 self.shown = 0;
                 self.info = player.info();
+                self.play_id += 1;
+                self.fetch_subtitles(stream, cx);
             }
             Err(error) => self.message = Some(format!("No se pudo reproducir: {error}")),
+        }
+        cx.notify();
+    }
+
+    /// Descarga los subtítulos que ofrece el addon para este stream y los añade al
+    /// reproductor según llegan (AD-28). El video no espera por ellos.
+    fn fetch_subtitles(&self, stream: &Stream, cx: &mut Context<Self>) {
+        let (Ok(service), StreamsState::Ready(report)) = (&self.service, &self.streams) else {
+            return;
+        };
+        let (play_id, connection) = (self.play_id, report.connection);
+        for subtitle in stream.subtitles.clone() {
+            let service = service.clone();
+            cx.spawn(async move |this, cx| {
+                let wanted = subtitle.clone();
+                let result = cx
+                    .background_executor()
+                    .spawn(async move { service.subtitle(&wanted, connection) })
+                    .await;
+                this.update(cx, |view, cx| {
+                    view.subtitle_ready(play_id, &subtitle, result, cx);
+                })
+                .ok();
+            })
+            .detach();
+        }
+    }
+
+    fn subtitle_ready(
+        &mut self,
+        play_id: u64,
+        subtitle: &Subtitle,
+        result: Result<String, StreamError>,
+        cx: &mut Context<Self>,
+    ) {
+        if play_id != self.play_id || self.playing.is_none() {
+            return;
+        }
+        let Ok(player) = &self.player else { return };
+        match result {
+            Ok(text) => player.add_subtitle(ExternalSubtitle {
+                text,
+                lang: Some(subtitle.lang.clone()).filter(|lang| !lang.is_empty()),
+                title: None,
+            }),
+            Err(error) => {
+                tracing::warn!(%error, "no se pudo descargar un subtítulo del addon");
+                self.message = Some(format!(
+                    "No se pudo descargar un subtítulo del addon: {}",
+                    describe_error(&error)
+                ));
+            }
         }
         cx.notify();
     }

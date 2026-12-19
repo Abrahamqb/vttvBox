@@ -311,3 +311,91 @@ async fn an_oversized_streams_response_is_refused() {
         "{result:?}"
     );
 }
+
+async fn subtitle(server: &MockServer, wait: Duration) -> (Result<String, StreamError>, Duration) {
+    let subtitle = domain::Subtitle {
+        url: format!("{}/subs/es.srt", server.uri()),
+        lang: "spa".into(),
+    };
+    let started = Instant::now();
+    let result = tokio::task::spawn_blocking(move || StremioAddons.subtitle(&subtitle, wait))
+        .await
+        .unwrap();
+    (result, started.elapsed())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_subtitle_is_downloaded_as_text() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/subs/es.srt"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_bytes(&b"1\n00:00:01,000 --> 00:00:02,000\nA\xF1o\n"[..]),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    let (result, _) = subtitle(&server, Duration::from_secs(5)).await;
+    assert!(result.unwrap().contains("Año"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_oversized_subtitle_is_refused_and_a_server_error_is_retried() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/subs/es.srt"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(vec![b'a'; 1024 * 1024 + 1]))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let (result, _) = subtitle(&server, Duration::from_secs(5)).await;
+    assert!(
+        matches!(result, Err(StreamError::Unavailable(_))),
+        "{result:?}"
+    );
+
+    let flaky = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/subs/es.srt"))
+        .respond_with(ResponseTemplate::new(503))
+        .expect(3)
+        .mount(&flaky)
+        .await;
+    let (result, _) = subtitle(&flaky, Duration::from_secs(5)).await;
+    assert!(
+        matches!(result, Err(StreamError::Unavailable(_))),
+        "{result:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_slow_subtitle_server_is_abandoned_at_the_wait_it_was_given() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/subs/es.srt"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_delay(Duration::from_secs(5))
+                .set_body_string("x"),
+        )
+        .mount(&server)
+        .await;
+    let (result, elapsed) = subtitle(&server, Duration::from_secs(1)).await;
+    assert_eq!(result, Err(StreamError::TimedOut));
+    assert!(elapsed < Duration::from_millis(2500), "{elapsed:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_subtitle_address_that_is_not_http_is_not_requested() {
+    let subtitle = domain::Subtitle {
+        url: "file:///C:/secreto.srt".into(),
+        lang: String::new(),
+    };
+    let result = tokio::task::spawn_blocking(move || {
+        StremioAddons.subtitle(&subtitle, Duration::from_secs(1))
+    })
+    .await
+    .unwrap();
+    assert!(matches!(result, Err(StreamError::InvalidResponse(_))));
+}

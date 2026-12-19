@@ -23,7 +23,7 @@ fn plays_every_test_stream_with_picture_and_audio() {
     }));
     for url in urls.split_whitespace() {
         notified.store(0, Ordering::Relaxed);
-        player.load(url, &[]).unwrap();
+        player.load(url).unwrap();
         let started = Instant::now();
         while player.info().state != PlaybackState::Playing {
             assert!(
@@ -65,23 +65,26 @@ fn plays_every_test_stream_with_picture_and_audio() {
 }
 
 /// HU-04 y HU-05 contra la libmpv real, con `multi.mkv` (dos audios y dos subtítulos
-/// embebidos) y un `.srt` externo. Solo corre si `VTTVBOX_TEST_MULTI_URL` y
-/// `VTTVBOX_TEST_SUB_URL` están definidas.
+/// embebidos) y un `.srt` externo. Solo corre si `VTTVBOX_TEST_MULTI_URL` (dirección del
+/// MKV) y `VTTVBOX_TEST_SUB_FILE` (ruta del `.srt`) están definidas.
 #[test]
 fn lists_and_switches_audio_and_subtitle_tracks() {
-    let (Some(video), Some(sub)) = (
+    let (Some(video), Some(sub_file)) = (
         std::env::var("VTTVBOX_TEST_MULTI_URL").ok(),
-        std::env::var("VTTVBOX_TEST_SUB_URL").ok(),
+        std::env::var("VTTVBOX_TEST_SUB_FILE").ok(),
     ) else {
         return;
     };
+    let sub = std::fs::read_to_string(sub_file).unwrap();
     let player = MpvPlayer::open_default().unwrap();
     let external = ExternalSubtitle {
-        url: sub,
+        text: sub,
         lang: Some("fra".into()),
         title: None,
     };
-    player.load(&video, &[external]).unwrap();
+    player.load(&video).unwrap();
+    // Llega antes de que el medio termine de cargar: espera en la cola del reproductor.
+    player.add_subtitle(external);
     let wait_for = |what: &str, ok: &dyn Fn(&PlaybackInfo) -> bool| {
         let started = Instant::now();
         loop {
@@ -143,7 +146,7 @@ fn lists_and_switches_audio_and_subtitle_tracks() {
     // Regresión: la pista y el subtítulo elegidos no pasan al medio siguiente.
     player.select_audio(2);
     player.select_subtitle(Some(1));
-    player.load(&video, &[]).unwrap();
+    player.load(&video).unwrap();
     let info = wait_for("segunda carga", &|i| {
         i.audio_tracks.len() == 2 && i.state == PlaybackState::Playing
     });

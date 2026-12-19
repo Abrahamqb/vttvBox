@@ -1,7 +1,7 @@
 //! Streams de una película (HU-03): puerto de los addons y caso de uso.
 
 use crate::{AddonError, AddonStore, ConnectionMonitor, MetadataError, MetadataProvider};
-use domain::{Addon, Stream, Title};
+use domain::{Addon, Stream, Subtitle, Title};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -46,6 +46,10 @@ pub trait StreamProvider: Send + Sync {
         imdb_id: &str,
         wait: Duration,
     ) -> Result<Vec<Stream>, StreamError>;
+
+    /// Descarga el archivo de un subtítulo que ofrece un addon (AD-28), como texto en UTF-8.
+    /// Espera como máximo `wait`.
+    fn subtitle(&self, subtitle: &Subtitle, wait: Duration) -> Result<String, StreamError>;
 }
 
 /// Error de `ListStreams`: lo que impide consultar a los addons. El fallo de un addon
@@ -122,6 +126,15 @@ impl ListStreams {
     /// de la lista; `for_movie` vuelve a medir al abrir cada película.
     pub fn measure_connection(&self, poster: Option<&str>) -> (Connection, Option<f64>) {
         self.monitor.refresh(poster)
+    }
+
+    /// Descarga un subtítulo de un addon, con la espera de `connection` (AD-28).
+    pub fn subtitle(
+        &self,
+        subtitle: &Subtitle,
+        connection: Connection,
+    ) -> Result<String, StreamError> {
+        self.provider.subtitle(subtitle, connection.addon_wait())
     }
 
     /// Mide la conexión y consulta después a todos los addons a la vez, para que uno lento
@@ -223,6 +236,10 @@ mod tests {
             let (delay, reply) = self.replies[&addon.name].clone();
             std::thread::sleep(delay);
             reply
+        }
+
+        fn subtitle(&self, subtitle: &Subtitle, wait: Duration) -> Result<String, StreamError> {
+            Ok(format!("{}|{}", subtitle.url, wait.as_secs()))
         }
     }
 
@@ -420,6 +437,19 @@ mod tests {
         let (service, provider) = service(None, &["A"], FakeProvider::default());
         assert_eq!(service.for_movie(&movie()), Err(StreamsError::NoImdbId));
         assert!(provider.asked.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_subtitle_is_downloaded_with_the_wait_of_the_connection() {
+        let (service, _) = service(Some("tt1"), &[], FakeProvider::default());
+        let subtitle = Subtitle {
+            url: "http://127.0.0.1:1/a.srt".into(),
+            lang: "spa".into(),
+        };
+        assert_eq!(
+            service.subtitle(&subtitle, Connection::Slow).unwrap(),
+            "http://127.0.0.1:1/a.srt|45"
+        );
     }
 
     #[test]

@@ -96,12 +96,46 @@ impl StreamProvider for StremioAddons {
         let request = Request::get(url.as_str())
             .body(())
             .map_err(|_| StreamError::InvalidResponse("dirección no válida".into()))?;
-        let body = get_with_retries(&request, wait).map_err(|error| match error {
-            EnvError::Fetch(reason) if reason == TIMED_OUT => StreamError::TimedOut,
-            other => StreamError::Unavailable(other.message()),
-        })?;
+        let body = get_with_retries(&request, wait).map_err(stream_error)?;
         parse_streams(&body, &addon.name)
     }
+
+    fn subtitle(&self, subtitle: &Subtitle, wait: Duration) -> Result<String, StreamError> {
+        if !is_http(&subtitle.url) {
+            return Err(StreamError::InvalidResponse("dirección no válida".into()));
+        }
+        let request = Request::get(subtitle.url.as_str())
+            .body(())
+            .map_err(|_| StreamError::InvalidResponse("dirección no válida".into()))?;
+        let body = get_with_retries(&request, wait).map_err(stream_error)?;
+        decode_subtitle(&body)
+    }
+}
+
+fn stream_error(error: EnvError) -> StreamError {
+    match error {
+        EnvError::Fetch(reason) if reason == TIMED_OUT => StreamError::TimedOut,
+        other => StreamError::Unavailable(other.message()),
+    }
+}
+
+/// Texto de un archivo de subtítulos: UTF-8 (sin marca BOM) o, si no lo es, Latin-1, que es
+/// como llegan muchos `.srt` en español. Sin NUL, porque mpv recibe el texto como cadena C.
+// shortcut: solo UTF-8 y Latin-1; otras codificaciones salen con caracteres cambiados. Detectar
+// la codificación cuando haya un caso real.
+fn decode_subtitle(bytes: &[u8]) -> Result<String, StreamError> {
+    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
+    let text = match std::str::from_utf8(bytes) {
+        Ok(text) => text.to_owned(),
+        Err(_) => bytes.iter().map(|&b| char::from(b)).collect(),
+    };
+    let text = text.replace('\0', "");
+    if text.trim().is_empty() {
+        return Err(StreamError::InvalidResponse(
+            "el archivo de subtítulos está vacío".into(),
+        ));
+    }
+    Ok(text)
 }
 
 /// `…/manifest.json` pasa a `…/stream/movie/<id>.json`, conservando lo que haya antes
@@ -427,6 +461,14 @@ mod tests {
         );
         assert!(streams[1].subtitles.is_empty());
         assert_eq!(streams[2].subtitles.len(), MAX_SUBTITLES);
+    }
+
+    #[test]
+    fn subtitle_text_is_utf8_or_latin1_without_bom_or_nul() {
+        assert_eq!(decode_subtitle("\u{feff}ñ".as_bytes()).unwrap(), "ñ");
+        assert_eq!(decode_subtitle(b"a\xF1o\0").unwrap(), "año");
+        assert!(decode_subtitle(b" \n").is_err());
+        assert!(decode_subtitle(b"").is_err());
     }
 
     #[test]
