@@ -1,0 +1,142 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main, develop]
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+  push:
+    branches: [develop]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # Solo develop (o hotfix/*) puede abrir PR hacia main.
+  branch-policy:
+    name: Branch policy
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate head to base
+        env:
+          BASE: ${{ github.base_ref }}
+          HEAD: ${{ github.head_ref }}
+        run: |
+          if [ "$BASE" = "main" ] && [ "$HEAD" != "develop" ] && [[ "$HEAD" != hotfix/* ]]; then
+            echo "::error::PRs hacia main solo pueden venir de develop o hotfix/*. Rama actual: $HEAD"
+            exit 1
+          fi
+          if [ "$BASE" = "develop" ] && [[ ! "$HEAD" =~ ^(feature|fix|chore|docs|refactor|test)/ ]] && [ "$HEAD" != "main" ]; then
+            echo "::error::Las ramas hacia develop deben llamarse feature/*, fix/*, chore/*, docs/*, refactor/* o test/*. Rama actual: $HEAD"
+            exit 1
+          fi
+
+  pr-title:
+    name: PR title (Conventional Commits)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    steps:
+      - uses: amannn/action-semantic-pull-request@v5
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  secrets-scan:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Los jobs de Rust se activan solos cuando exista Cargo.toml.
+  detect:
+    name: Detect Rust workspace
+    runs-on: ubuntu-latest
+    outputs:
+      rust: ${{ steps.d.outputs.rust }}
+      deny: ${{ steps.d.outputs.deny }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: d
+        run: |
+          [ -f Cargo.toml ] && echo "rust=true" >> "$GITHUB_OUTPUT" || echo "rust=false" >> "$GITHUB_OUTPUT"
+          [ -f deny.toml ] && echo "deny=true" >> "$GITHUB_OUTPUT" || echo "deny=false" >> "$GITHUB_OUTPUT"
+
+  rust-fmt-clippy:
+    name: fmt + clippy
+    needs: detect
+    if: needs.detect.outputs.rust == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+
+  rust-test:
+    name: test + coverage
+    needs: detect
+    if: needs.detect.outputs.rust == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@cargo-llvm-cov
+      - run: cargo test --workspace
+      - name: Coverage domain + application (>= 80%)
+        run: cargo llvm-cov --package domain --package application --fail-under-lines 80
+
+  rust-supply-chain:
+    name: cargo audit + deny
+    needs: detect
+    if: needs.detect.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: rustsec/audit-check@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - if: needs.detect.outputs.deny == 'true'
+        uses: EmbarkStudios/cargo-deny-action@v2
+
+  # Unico check requerido en los rulesets. Los jobs omitidos cuentan como OK;
+  # los fallidos o cancelados bloquean.
+  ci-gate:
+    name: CI gate
+    if: always()
+    needs:
+      - branch-policy
+      - pr-title
+      - secrets-scan
+      - detect
+      - rust-fmt-clippy
+      - rust-test
+      - rust-supply-chain
+    runs-on: ubuntu-latest
+    steps:
+      - name: Evaluate
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Resultados: $RESULTS"
+          case "$RESULTS" in
+            *failure*|*cancelled*) echo "::error::Hay checks fallidos"; exit 1 ;;
+          esac
