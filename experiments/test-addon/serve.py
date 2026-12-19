@@ -7,6 +7,16 @@ Cada addon es una carpeta distinta de la misma dirección:
   /vacio/manifest.json   sin streams
   /lento/manifest.json   tarda LENTO_S segundos (por defecto 15) en responder los streams
 Los medios están en /media/... con soporte de Range. Cada petición se anota en stderr.
+
+El addon "prueba" ofrece además un MKV con dos pistas de audio y dos de subtítulos (HU-04 y
+HU-05) y un MP4 con un subtítulo externo en el propio stream; `prueba.mkv` y `prueba.mp4`
+tienen una sola pista de audio y ningún subtítulo.
+
+/tmdb/t/p/<tamaño>/<archivo> hace de servidor de imágenes de TMDB para observar la medición de
+la conexión (AD-25): el tamaño `original` es `poster-large.jpg` (más de 1 MiB) y se sirve a
+IMAGE_MBPS megabits por segundo si está definida (por defecto, sin límite); los demás tamaños
+son `poster-small.jpg`. Se usa arrancando la aplicación con
+TMDB_IMAGE_BASE=http://127.0.0.1:8765/tmdb/t/p/w342 (AD-27).
 """
 
 import json
@@ -18,8 +28,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 MEDIA = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else "."
 PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 8765
 SLOW_SECONDS = float(os.environ.get("LENTO_S", "15"))
+IMAGE_MBPS = float(os.environ.get("IMAGE_MBPS", "0"))
 TYPES = {".m3u8": "application/vnd.apple.mpegurl", ".ts": "video/mp2t",
-         ".mkv": "video/x-matroska", ".mp4": "video/mp4"}
+         ".mkv": "video/x-matroska", ".mp4": "video/mp4", ".srt": "application/x-subrip"}
 NAMES = {"prueba": "Addon de prueba local", "vacio": "Addon de prueba sin streams",
          "lento": "Addon de prueba lento"}
 
@@ -47,6 +58,8 @@ class Handler(BaseHTTPRequestHandler):
         parts = path.strip("/").split("/")
         if parts[0] == "media":
             return self.media("/".join(parts[1:]))
+        if parts[0] == "tmdb" and len(parts) == 5:
+            return self.image(parts[3])
         variant = parts[0]
         if variant not in NAMES:
             return self.send_error(404)
@@ -64,8 +77,31 @@ class Handler(BaseHTTPRequestHandler):
                 {"name": "HLS", "description": "HLS de prueba", "url": base + "/hls/index.m3u8"},
                 {"name": "MKV", "description": "MKV de prueba", "url": base + "/prueba.mkv"},
                 {"name": "MP4", "description": "MP4 de prueba", "url": base + "/prueba.mp4"},
+                {"name": "MKV multipista", "description": "2 audios y 2 subtítulos embebidos",
+                 "url": base + "/multi.mkv"},
+                {"name": "MP4 con subtítulo", "description": "subtítulo externo del addon",
+                 "url": base + "/prueba.mp4",
+                 "subtitles": [{"id": "ext-1", "url": base + "/subs/ext.srt", "lang": "fra"}]},
             ]})
         self.send_error(404)
+
+    def image(self, size):
+        full = os.path.join(MEDIA, "poster-large.jpg" if size == "original" else "poster-small.jpg")
+        if not os.path.isfile(full):
+            return self.send_error(404)
+        data = open(full, "rb").read()
+        self.send_response(200)
+        self.send_header("Content-Type", "image/jpeg")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        step = 16384
+        try:
+            for i in range(0, len(data), step):
+                self.wfile.write(data[i:i + step])
+                if size == "original" and IMAGE_MBPS > 0:
+                    time.sleep(step * 8 / (IMAGE_MBPS * 1e6))
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            pass
 
     def media(self, rel):
         full = os.path.abspath(os.path.join(MEDIA, rel))
