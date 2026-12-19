@@ -111,6 +111,7 @@ impl TmdbClient {
 
     fn title(&self, kind: TitleKind, item: Item) -> Title {
         Title {
+            id: item.id,
             kind,
             name: item.name.trim().to_owned(),
             year: item.date.as_deref().and_then(parse_year),
@@ -154,6 +155,31 @@ impl MetadataProvider for TmdbClient {
         let url = format!("{}{path}", self.image_base);
         self.get_with_retries(|| self.http.get(&url))
     }
+
+    /// `movie/{id}/external_ids` de TMDB (AD-23).
+    fn imdb_id(&self, tmdb_id: u64) -> Result<Option<String>, MetadataError> {
+        let ids: ExternalIds = self.api_get(&format!("movie/{tmdb_id}/external_ids"))?;
+        match ids.imdb_id.map(|id| id.trim().to_owned()) {
+            None => Ok(None),
+            Some(id) if id.is_empty() => Ok(None),
+            Some(id) if is_imdb_id(&id) => Ok(Some(id)),
+            Some(_) => Err(MetadataError::InvalidResponse(
+                "identificador de IMDb con forma inesperada".into(),
+            )),
+        }
+    }
+}
+
+/// Identificador de IMDb de título, como `tt0111161`. Va dentro de una ruta de addon,
+/// así que se valida antes de usarlo.
+fn is_imdb_id(id: &str) -> bool {
+    id.strip_prefix("tt")
+        .is_some_and(|n| (7..=10).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
+#[derive(Deserialize)]
+struct ExternalIds {
+    imdb_id: Option<String>,
 }
 
 /// Envía una petición y lee el cuerpo con límite de tamaño.
@@ -227,6 +253,7 @@ struct Page<T> {
 
 #[derive(Deserialize)]
 struct MovieItem {
+    id: u64,
     title: String,
     release_date: Option<String>,
     overview: Option<String>,
@@ -235,6 +262,7 @@ struct MovieItem {
 
 #[derive(Deserialize)]
 struct ShowItem {
+    id: u64,
     name: String,
     first_air_date: Option<String>,
     overview: Option<String>,
@@ -243,6 +271,7 @@ struct ShowItem {
 
 /// Forma común de película y serie antes de pasar al dominio.
 struct Item {
+    id: u64,
     name: String,
     date: Option<String>,
     overview: Option<String>,
@@ -252,6 +281,7 @@ struct Item {
 impl From<MovieItem> for Item {
     fn from(m: MovieItem) -> Self {
         Self {
+            id: m.id,
             name: m.title,
             date: m.release_date,
             overview: m.overview,
@@ -263,6 +293,7 @@ impl From<MovieItem> for Item {
 impl From<ShowItem> for Item {
     fn from(s: ShowItem) -> Self {
         Self {
+            id: s.id,
             name: s.name,
             date: s.first_air_date,
             overview: s.overview,
@@ -294,6 +325,23 @@ mod tests {
     }
 
     #[test]
+    fn imdb_ids_are_validated() {
+        assert!(is_imdb_id("tt0111161"));
+        assert!(is_imdb_id("tt12345678"));
+        for bad in [
+            "",
+            "tt",
+            "tt12",
+            "0111161",
+            "tt01111a1",
+            "tt0111161/x",
+            "nm0000001",
+        ] {
+            assert!(!is_imdb_id(bad), "{bad}");
+        }
+    }
+
+    #[test]
     fn empty_key_is_rejected() {
         assert!(matches!(
             TmdbClient::new(API_BASE, IMAGE_BASE, "  "),
@@ -310,6 +358,11 @@ mod tests {
         #[test]
         fn parse_year_roundtrips(y in 1000u16..=9999, m in 1u8..=12, d in 1u8..=28) {
             prop_assert_eq!(parse_year(&format!("{y:04}-{m:02}-{d:02}")), Some(y));
+        }
+
+        #[test]
+        fn imdb_id_never_panics(s in ".*") {
+            let _ = is_imdb_id(&s);
         }
 
         #[test]

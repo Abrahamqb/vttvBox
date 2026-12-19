@@ -63,6 +63,7 @@ async fn movies_come_from_popular_with_v3_key_and_language() {
     assert_eq!(
         titles[0],
         Title {
+            id: 1,
             kind: TitleKind::Movie,
             name: "Película".into(),
             year: Some(2024),
@@ -86,7 +87,7 @@ async fn series_come_from_tv_popular_with_v4_bearer_token() {
         ))
         .and(query_param_is_missing("api_key"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "results": [{"name": "Serie", "first_air_date": "2019-09-20",
+            "results": [{"id": 5, "name": "Serie", "first_air_date": "2019-09-20",
                          "overview": "Trama.", "poster_path": "/s.jpg"}]
         })))
         .expect(1)
@@ -97,6 +98,7 @@ async fn series_come_from_tv_popular_with_v4_bearer_token() {
 
     assert_eq!(titles.len(), 1);
     assert_eq!(titles[0].kind, TitleKind::Series);
+    assert_eq!(titles[0].id, 5);
     assert_eq!(titles[0].name, "Serie");
     assert_eq!(titles[0].year, Some(2019));
 }
@@ -219,5 +221,50 @@ async fn poster_from_another_host_is_refused() {
     })
     .await
     .unwrap_err();
+    assert!(matches!(err, MetadataError::InvalidResponse(_)), "{err:?}");
+}
+
+async fn imdb_id(
+    server: &MockServer,
+    body: serde_json::Value,
+) -> Result<Option<String>, MetadataError> {
+    Mock::given(method("GET"))
+        .and(path("/movie/42/external_ids"))
+        .and(query_param("api_key", V3_KEY))
+        .respond_with(ResponseTemplate::new(200).set_body_json(body))
+        .mount(server)
+        .await;
+    blocking(server.uri(), image_base(server), V3_KEY, |c| c.imdb_id(42)).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn imdb_id_comes_from_external_ids() {
+    let server = MockServer::start().await;
+    let id = imdb_id(
+        &server,
+        json!({"id": 42, "imdb_id": "tt0111161", "tvdb_id": null}),
+    )
+    .await;
+    assert_eq!(id.unwrap(), Some("tt0111161".to_owned()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn missing_imdb_id_is_none() {
+    for body in [
+        json!({"id": 42, "imdb_id": null}),
+        json!({"id": 42, "imdb_id": ""}),
+        json!({"id": 42}),
+    ] {
+        let server = MockServer::start().await;
+        assert_eq!(imdb_id(&server, body).await.unwrap(), None);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn imdb_id_with_an_unexpected_shape_is_rejected() {
+    let server = MockServer::start().await;
+    let err = imdb_id(&server, json!({"imdb_id": "../../etc"}))
+        .await
+        .unwrap_err();
     assert!(matches!(err, MetadataError::InvalidResponse(_)), "{err:?}");
 }

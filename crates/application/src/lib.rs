@@ -2,10 +2,16 @@
 #![forbid(unsafe_code)]
 
 mod addons;
+mod player;
+mod streams;
 
 pub use addons::{ADDON_WARNING, AddonError, AddonSource, AddonStore, ManageAddons};
 use domain::{Title, TitleKind};
+pub use player::{AudioInfo, PlaybackInfo, PlaybackState, Player, PlayerError, VideoFrame};
 use std::sync::Arc;
+pub use streams::{
+    AddonStreams, Connection, ListStreams, StreamError, StreamProvider, StreamsError, StreamsReport,
+};
 
 /// Error de un proveedor de metadatos, sin detalles del proveedor concreto.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -24,6 +30,9 @@ pub trait MetadataProvider: Send + Sync {
     fn list(&self, kind: TitleKind) -> Result<Vec<Title>, MetadataError>;
     /// Bytes de la imagen de un póster, a partir de `Title::poster`.
     fn poster(&self, poster: &str) -> Result<Vec<u8>, MetadataError>;
+    /// Identificador de IMDb de la película con `tmdb_id`, que es el que entienden los
+    /// addons (AD-23). `None` si el proveedor no lo tiene.
+    fn imdb_id(&self, tmdb_id: u64) -> Result<Option<String>, MetadataError>;
 }
 
 /// Las dos listas que muestra la interfaz al abrirse.
@@ -84,10 +93,15 @@ mod tests {
         fn poster(&self, poster: &str) -> Result<Vec<u8>, MetadataError> {
             Ok(poster.as_bytes().to_vec())
         }
+
+        fn imdb_id(&self, _tmdb_id: u64) -> Result<Option<String>, MetadataError> {
+            Ok(None)
+        }
     }
 
     fn title(name: &str, synopsis: &str, poster: Option<&str>) -> Title {
         Title {
+            id: 1,
             kind: TitleKind::Movie,
             name: name.into(),
             year: Some(2024),
