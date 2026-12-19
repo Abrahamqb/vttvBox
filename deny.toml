@@ -2,7 +2,7 @@
 
 [graph]
 all-features = false
-# Propuesta AD-20, pendiente de aprobación: solo se evalúan Windows (primer
+# AD-20 (aprobada): solo se evalúan Windows (primer
 # objetivo) y Linux. En macOS, gpui_platform_apple trae cbindgen y option-ext
 # (MPL-2.0), que AD-06 no admite sin una decisión propia.
 targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"]
@@ -10,7 +10,7 @@ targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"]
 [advisories]
 # La base de RustSec también la revisa `cargo audit` en el CI.
 yanked = "deny"
-# Propuesta AD-22, pendiente de aprobación: chrono está sin mantenimiento (no es
+# AD-22 (aprobada, excepción temporal): chrono está sin mantenimiento (no es
 # una vulnerabilidad) y stremio-core lo exige en su trait `Env`. Se quita cuando
 # stremio-core cambie de biblioteca de fechas o se reabra AD-22.
 ignore = [
