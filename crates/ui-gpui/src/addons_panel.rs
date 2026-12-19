@@ -174,7 +174,7 @@ impl AddonsPanel {
     }
 }
 
-fn button(
+pub(crate) fn button(
     id: impl Into<gpui::ElementId>,
     label: &'static str,
     color: u32,

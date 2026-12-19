@@ -12,11 +12,15 @@ path = "src/main.rs"
 application.workspace = true
 dotenvy.workspace = true
 domain.workspace = true
+futures.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
 infra-addons.workspace = true
+image.workspace = true
 infra-meta.workspace = true
+infra-player.workspace = true
 infra-store.workspace = true
+smallvec.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 

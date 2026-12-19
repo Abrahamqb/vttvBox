@@ -2,17 +2,20 @@
 //! `application` y los dibuja.
 
 mod addons_panel;
+mod movie_view;
 
 use addons_panel::AddonsPanel;
-use application::{BrowseCatalog, Catalog, ManageAddons, MetadataError};
-use domain::Title;
+use application::{BrowseCatalog, Catalog, ListStreams, ManageAddons, MetadataError, Player};
+use domain::{Title, TitleKind};
 use gpui::{
-    App, Bounds, Context, Entity, FontWeight, Image, ImageFormat, SharedString, TitlebarOptions,
-    Window, WindowBounds, WindowOptions, div, img, prelude::*, px, rgb, size,
+    App, Bounds, ClickEvent, Context, Entity, FontWeight, Image, ImageFormat, SharedString,
+    TitlebarOptions, Window, WindowBounds, WindowOptions, div, img, prelude::*, px, rgb, size,
 };
 use infra_addons::StremioAddons;
 use infra_meta::TmdbClient;
+use infra_player::MpvPlayer;
 use infra_store::SqliteStore;
+use movie_view::{Back, MovieView};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -26,20 +29,33 @@ enum State {
     Ready(Catalog),
 }
 
+/// Servicios que arma la raíz de composición y que la interfaz reparte a sus vistas.
+struct Services {
+    catalog: Result<BrowseCatalog, String>,
+    addons: Result<ManageAddons, String>,
+    streams: Result<ListStreams, String>,
+    player: Result<Arc<dyn Player>, String>,
+}
+
 struct CatalogView {
     service: Option<BrowseCatalog>,
     state: State,
     posters: HashMap<String, Arc<Image>>,
     addons: Entity<AddonsPanel>,
+    streams: Result<ListStreams, String>,
+    player: Result<Arc<dyn Player>, String>,
+    /// Película abierta, que ocupa el lugar de las listas.
+    movie: Option<Entity<MovieView>>,
 }
 
 impl CatalogView {
-    fn new(
-        service: Result<BrowseCatalog, String>,
-        addons: Result<ManageAddons, String>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    fn new(services: Services, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let Services {
+            catalog: service,
+            addons,
+            streams,
+            player,
+        } = services;
         let addons = cx.new(|cx| AddonsPanel::new(addons, window, cx));
         let (service, state) = match service {
             Ok(service) => (Some(service), State::Loading),
@@ -60,7 +76,22 @@ impl CatalogView {
             state,
             posters: HashMap::new(),
             addons,
+            streams,
+            player,
+            movie: None,
         }
+    }
+
+    fn open_movie(&mut self, title: Title, window: &mut Window, cx: &mut Context<Self>) {
+        let (streams, player) = (self.streams.clone(), self.player.clone());
+        let movie = cx.new(|cx| MovieView::new(title, streams, player, window, cx));
+        cx.subscribe(&movie, |this, _, _: &Back, cx| {
+            this.movie = None;
+            cx.notify();
+        })
+        .detach();
+        self.movie = Some(movie);
+        cx.notify();
     }
 
     fn loaded(&mut self, result: Result<Catalog, MetadataError>, cx: &mut Context<Self>) {
@@ -110,6 +141,7 @@ impl CatalogView {
         id: &'static str,
         heading: &'static str,
         titles: &[Title],
+        cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let body = if titles.is_empty() {
             div()
@@ -124,7 +156,13 @@ impl CatalogView {
                 .flex()
                 .flex_col()
                 .gap_2()
-                .children(titles.iter().map(|t| self.row(t)))
+                .children(
+                    titles
+                        .iter()
+                        .enumerate()
+                        .map(|(i, t)| self.row(i, t, cx).into_any_element())
+                        .collect::<Vec<_>>(),
+                )
                 .into_any_element()
         };
         div()
@@ -138,7 +176,8 @@ impl CatalogView {
             .child(body)
     }
 
-    fn row(&self, title: &Title) -> impl IntoElement {
+    /// Fila de un título. Las películas se pueden abrir para ver sus streams (HU-03).
+    fn row(&self, index: usize, title: &Title, cx: &mut Context<Self>) -> impl IntoElement {
         let poster = title.poster.as_ref().and_then(|url| self.posters.get(url));
         let picture = match poster {
             Some(image) => img(image.clone()).w(px(92.)).h(px(138.)).into_any_element(),
@@ -152,13 +191,23 @@ impl CatalogView {
             Some(year) => format!("{} ({year})", title.name),
             None => title.name.clone(),
         };
+        let opened = title.clone();
+        let movie = title.kind == TitleKind::Movie;
         div()
+            .id(("title", index))
             .flex()
             .flex_shrink_0()
             .gap_3()
             .p_2()
             .rounded_md()
             .bg(rgb(0x1e2128))
+            .when(movie, |row| {
+                row.cursor_pointer()
+                    .hover(|row| row.bg(rgb(0x2a3040)))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        this.open_movie(opened.clone(), window, cx);
+                    }))
+            })
             .child(picture)
             .child(
                 div()
@@ -180,7 +229,7 @@ impl CatalogView {
 }
 
 impl Render for CatalogView {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let body = match &self.state {
             State::Loading => div().child("Cargando títulos…").into_any_element(),
             State::Failed(message) => div()
@@ -194,8 +243,8 @@ impl Render for CatalogView {
                 .gap_4()
                 .size_full()
                 .min_h_0()
-                .child(self.column("movies", "Películas", &catalog.movies))
-                .child(self.column("series", "Series", &catalog.series))
+                .child(self.column("movies", "Películas", &catalog.movies, cx))
+                .child(self.column("series", "Series", &catalog.series, cx))
                 .into_any_element(),
         };
         div()
@@ -218,8 +267,15 @@ impl Render for CatalogView {
                     .min_h_0()
                     .flex()
                     .gap_4()
-                    .child(div().flex_1().min_w_0().min_h_0().child(body))
-                    .child(self.addons.clone()),
+                    .children(match &self.movie {
+                        Some(movie) => {
+                            vec![div().flex_1().min_w_0().min_h_0().child(movie.clone())]
+                        }
+                        None => vec![
+                            div().flex_1().min_w_0().min_h_0().child(body),
+                            div().child(self.addons.clone()),
+                        ],
+                    }),
             )
             .child(
                 div()
@@ -228,6 +284,41 @@ impl Render for CatalogView {
                     .child("Metadatos e imágenes: TMDB (The Movie Database).")
                     .child(TMDB_NOTICE),
             )
+    }
+}
+
+/// Raíz de composición: elige los adaptadores concretos de cada puerto.
+fn compose() -> Services {
+    let metadata = TmdbClient::from_env().map(Arc::new).map_err(|error| {
+        tracing::error!(%error, "TMDB sin configurar");
+        error.to_string()
+    });
+    let store = infra_store::default_database_path()
+        .ok_or_else(|| "no se encontró el directorio de datos del usuario".to_owned())
+        .and_then(|path| SqliteStore::open(&path).map_err(|error| error.to_string()))
+        .map(Arc::new)
+        .map_err(|error| {
+            tracing::error!(%error, "no se pudo abrir el almacén de addons");
+            format!("No se pudo abrir la lista de addons: {error}")
+        });
+    // Sin la biblioteca el resto de la aplicación sigue; el error sale al reproducir.
+    let player = MpvPlayer::open_default()
+        .map(|player| Arc::new(player) as Arc<dyn Player>)
+        .map_err(|error| {
+            tracing::warn!(%error, "el reproductor no está disponible");
+            error.to_string()
+        });
+    Services {
+        catalog: metadata
+            .clone()
+            .map(|metadata| BrowseCatalog::new(metadata)),
+        addons: store
+            .clone()
+            .map(|store| ManageAddons::new(Arc::new(StremioAddons), store)),
+        streams: metadata.and_then(|metadata| {
+            store.map(|store| ListStreams::new(metadata, store, Arc::new(StremioAddons)))
+        }),
+        player,
     }
 }
 
@@ -242,20 +333,7 @@ fn main() {
     {
         tracing::debug!("no se pudo leer .env");
     }
-    let service = TmdbClient::from_env()
-        .map(|client| BrowseCatalog::new(Arc::new(client)))
-        .map_err(|error| {
-            tracing::error!(%error, "TMDB sin configurar");
-            error.to_string()
-        });
-    let addons = infra_store::default_database_path()
-        .ok_or_else(|| "no se encontró el directorio de datos del usuario".to_owned())
-        .and_then(|path| SqliteStore::open(&path).map_err(|error| error.to_string()))
-        .map(|store| ManageAddons::new(Arc::new(StremioAddons), Arc::new(store)))
-        .map_err(|error| {
-            tracing::error!(%error, "no se pudo abrir el almacén de addons");
-            format!("No se pudo abrir la lista de addons: {error}")
-        });
+    let services = compose();
 
     gpui_platform::application().run(move |cx: &mut App| {
         cx.on_window_closed(|cx, _| {
@@ -274,7 +352,7 @@ fn main() {
             ..Default::default()
         };
         let window = cx.open_window(options, |window, cx| {
-            cx.new(|cx| CatalogView::new(service, addons, window, cx))
+            cx.new(|cx| CatalogView::new(services, window, cx))
         });
         cx.spawn(async move |cx| {
             if let Err(error) = window.await {
