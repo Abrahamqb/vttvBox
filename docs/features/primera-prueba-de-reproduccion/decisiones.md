@@ -302,6 +302,25 @@ Decision: A (propuesta del asistente, aprobada por el usuario el 2026-12-19). No
 Consequences: las licencias de macOS, iOS y Android no se comprueban en el CI. Antes de compilar para macOS hay que decidir B o reabrir esta decisión.
 Status: active
 
+## AD-21: Addons instalados en SQLite empaquetado, en el directorio de datos del usuario
+
+Date: 2026-12-19
+Context: HU-02 exige que los addons agregados sigan en la lista al reiniciar (CA-02.5, CA-02.6) y `AGENTS.md` asigna a `infra-store` la persistencia SQLite. Hace falta una ruta de datos por usuario y una biblioteca de SQLite que cumpla AD-06.
+Alternatives considered:
+- A) `rusqlite` 0.44 con la opción `bundled` (SQLite compilado dentro del binario) y la ruta calculada con la biblioteca estándar a partir de `LOCALAPPDATA` (Windows), `HOME` (macOS) o `XDG_DATA_HOME`/`HOME` (resto).
+- B) `rusqlite` enlazado con el SQLite del sistema. Rechazada: Windows no trae una biblioteca de SQLite enlazable y obligaría a distribuirla aparte.
+- C) Calcular la ruta con el crate `directories` 6. Rechazada: trae `dirs-sys` → `option-ext` 0.2 (MPL-2.0) en Windows (observado con `cargo tree` el 2026-12-19), que AD-06 solo admite con una decisión propia. La biblioteca estándar basta para tres variables de entorno.
+- D) Un archivo JSON propio, sin dependencias. No se eligió: `AGENTS.md` fija SQLite para `infra-store` y las historias siguientes (perfiles, biblioteca) necesitarán consultas.
+Decision: A (propuesta del asistente, pendiente de aprobación del usuario).
+- Base de datos: `%LOCALAPPDATA%\vttvBox\vttvbox.db` en Windows, `~/Library/Application Support/vttvBox/vttvbox.db` en macOS y `$XDG_DATA_HOME/vttvBox/vttvbox.db` (o `~/.local/share/vttvBox/vttvbox.db`) en el resto.
+- Tabla `addons (manifest_url TEXT PRIMARY KEY, name TEXT)`, en orden de inserción. Volver a agregar la misma dirección actualiza el nombre y conserva la posición.
+- Dependencias añadidas, licencia leída con `cargo metadata` el 2026-12-19: `rusqlite` 0.44.0 (MIT), `libsqlite3-sys` 0.41.0 (MIT; el código de SQLite que compila es de dominio público), `hashlink` 0.12.3, `fallible-iterator` 0.3.0, `fallible-streaming-iterator` 0.1.9, `bitflags` 2.13.2 y `smallvec` 1.16.6 (MIT OR Apache-2.0), `foldhash` 0.2.0 (Zlib); para compilar, `pkg-config` 0.3.34 y `vcpkg` 0.2.15 (MIT OR Apache-2.0). `cargo deny check` pasa sin excepciones nuevas.
+Consequences:
+- Compilar SQLite añade tiempo a la primera compilación y necesita un compilador de C (en Windows, el de MSVC que ya exige `gpui`).
+- La base de datos se crea en el primer arranque, con la lista vacía. No hay migraciones todavía: un cambio de esquema futuro las necesitará.
+- Si el sistema no da ninguna de esas variables, la aplicación muestra un error en el panel de addons y sigue funcionando sin ellos.
+Status: active
+
 ## Fuentes consultadas (2026-12-18)
 
 - Documentación y código de `stremio-core` (README y `src/runtime/env.rs`), repositorio en GitHub.
