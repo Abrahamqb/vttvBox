@@ -31,3 +31,12 @@ Grupo de dos personas. La asignación de personas a historias no está registrad
 - La clave de la API de TMDB se necesita desde HU-01. Las preguntas aplazadas sobre quién la aporta pueden volverse bloqueantes.
 - `stremio-core` incluye el inicio de sesión con cuentas de Stremio. Falta verificar que se pueda usar solo con perfiles locales y que compile para móviles (AD-12). El cliente de referencia usa un fork de `stremio-core`, lo que sugiere que upstream puede no bastar.
 - GPUI no tiene soporte de Android confirmado y es anterior a la versión 1.0 (AD-10). El objetivo móvil queda en riesgo.
+
+## Siguiente paso y traspaso (2026-12-18)
+
+- Revisión de partida: `1fcc589` en `develop`.
+- En curso: esqueleto del workspace (crates de `AGENTS.md`) y HU-01, delegados a un agente. HU-02 empieza cuando HU-01 vuelva y se revise, para no editar los mismos crates a la vez en la misma copia de `develop`.
+- Autorizado al agente: editar código y documentos en `develop`, añadir dependencias registrando cada una en `decisiones.md` con su licencia según AD-06, compilar y ejecutar pruebas locales, hacer commits en `develop` con Conventional Commits y sin atribución de IA, y hacer peticiones GET de solo lectura a la API de TMDB con la clave que el usuario ponga en una variable de entorno.
+- Reservado al usuario: push, pull requests, aprobar decisiones nuevas, cambiar alcance o criterios, y dar la clave de TMDB.
+- Aprueba lo demás: el usuario.
+- Bloqueos conocidos: sin clave de TMDB, CA-01.1 a CA-01.4 quedan `blocked`.
