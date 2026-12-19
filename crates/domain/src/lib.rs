@@ -19,3 +19,11 @@ pub struct Title {
     /// Dirección de la imagen del póster, si el proveedor la tiene.
     pub poster: Option<String>,
 }
+
+/// Addon instalado por el usuario. Se identifica por la dirección de su manifiesto.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Addon {
+    pub manifest_url: String,
+    /// Nombre que declara el manifiesto.
+    pub name: String,
+}

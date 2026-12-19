@@ -1,6 +1,9 @@
 //! Casos de uso y puertos. No conoce ninguna implementación concreta.
 #![forbid(unsafe_code)]
 
+mod addons;
+
+pub use addons::{ADDON_WARNING, AddonError, AddonSource, AddonStore, ManageAddons};
 use domain::{Title, TitleKind};
 use std::sync::Arc;
 
