@@ -3,18 +3,21 @@
 //! La clave nunca se registra ni aparece en los errores: los errores de red se
 //! reducen con `without_url()` porque la URL puede llevar la clave v3.
 
-use application::{MetadataError, MetadataProvider};
+use application::{LinkProbe, MetadataError, MetadataProvider, SAMPLE_BYTES, SpeedSample};
 use domain::{Title, TitleKind};
 use reqwest::StatusCode;
 use reqwest::blocking::{Client, RequestBuilder};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use std::io::Read;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub const API_BASE: &str = "https://api.themoviedb.org/3";
 pub const IMAGE_BASE: &str = "https://image.tmdb.org/t/p/w342";
 pub const KEY_VAR: &str = "TMDB_API_KEY";
+/// Cambia el servidor de imágenes, para observar la medición de la conexión contra un
+/// servidor local de ancho de banda limitado (AD-25, AD-27). Sin definir, el de TMDB.
+pub const IMAGE_BASE_VAR: &str = "TMDB_IMAGE_BASE";
 /// Idioma de nombres y sinopsis (AD-16).
 const LANGUAGE: &str = "es-ES";
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -45,6 +48,8 @@ pub struct TmdbClient {
     http: Client,
     api_base: String,
     image_base: String,
+    /// Mismo servidor y ruta con el tamaño `original`, que da pósters de más de 1 MiB (AD-25).
+    original_base: String,
     auth: Auth,
 }
 
@@ -52,7 +57,11 @@ impl TmdbClient {
     /// Lee la clave de `TMDB_API_KEY` (AD-18).
     pub fn from_env() -> Result<Self, ConfigError> {
         let key = std::env::var(KEY_VAR).unwrap_or_default();
-        Self::new(API_BASE, IMAGE_BASE, &key)
+        let image_base = std::env::var(IMAGE_BASE_VAR)
+            .ok()
+            .filter(|base| !base.trim().is_empty())
+            .unwrap_or_else(|| IMAGE_BASE.to_owned());
+        Self::new(API_BASE, &image_base, &key)
     }
 
     pub fn new(api_base: &str, image_base: &str, key: &str) -> Result<Self, ConfigError> {
@@ -69,10 +78,16 @@ impl TmdbClient {
             .timeout(TIMEOUT)
             .build()
             .map_err(|e| ConfigError::Client(e.without_url().to_string()))?;
+        let image_base = image_base.trim_end_matches('/').to_owned();
+        // `…/t/p/w342` pasa a `…/t/p/original`: se cambia el último segmento, que es el tamaño.
+        let original_base = image_base
+            .rsplit_once('/')
+            .map_or_else(|| image_base.clone(), |(root, _)| format!("{root}/original"));
         Ok(Self {
             http,
             api_base: api_base.trim_end_matches('/').to_owned(),
-            image_base: image_base.trim_end_matches('/').to_owned(),
+            image_base,
+            original_base,
             auth,
         })
     }
@@ -167,6 +182,42 @@ impl MetadataProvider for TmdbClient {
                 "identificador de IMDb con forma inesperada".into(),
             )),
         }
+    }
+}
+
+impl LinkProbe for TmdbClient {
+    /// Lee hasta `SAMPLE_BYTES` del póster en tamaño `original` y mide cuánto tarda desde
+    /// que llegan las cabeceras. Sin reintentos: repetir la descarga falsearía la medida.
+    /// Si la lectura se corta, se devuelve lo leído hasta ahí (una caída es parte de la medida).
+    fn sample(&self, poster: &str) -> Result<SpeedSample, MetadataError> {
+        let path = poster
+            .strip_prefix(&self.image_base)
+            .filter(|p| is_poster_path(p))
+            .ok_or_else(|| {
+                MetadataError::InvalidResponse("dirección de póster no reconocida".into())
+            })?;
+        let response = self
+            .http
+            .get(format!("{}{path}", self.original_base))
+            .send()
+            .map_err(|e| MetadataError::Unavailable(e.without_url().to_string()))?;
+        if !response.status().is_success() {
+            return Err(MetadataError::Unavailable(format!(
+                "estado HTTP {}",
+                response.status().as_u16()
+            )));
+        }
+        let started = Instant::now();
+        let mut body = response.take(SAMPLE_BYTES);
+        let mut chunk = [0u8; 16 * 1024];
+        let mut bytes = 0u64;
+        while let Ok(n @ 1..) = body.read(&mut chunk) {
+            bytes += n as u64;
+        }
+        Ok(SpeedSample {
+            bytes,
+            elapsed: started.elapsed(),
+        })
     }
 }
 

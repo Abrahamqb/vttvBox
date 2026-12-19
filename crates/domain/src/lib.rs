@@ -42,4 +42,16 @@ pub struct Stream {
     pub description: String,
     /// Dirección `http(s)` del medio.
     pub url: String,
+    /// Subtítulos externos que el addon ofrece junto con este stream (RF-07.1).
+    pub subtitles: Vec<Subtitle>,
+}
+
+/// Subtítulo externo que ofrece un addon. Su dirección es dato de un tercero: no se
+/// registra ni se muestra completa.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Subtitle {
+    /// Dirección `http(s)` del archivo de subtítulos.
+    pub url: String,
+    /// Idioma que declara el addon (por ejemplo `spa`); puede venir vacío.
+    pub lang: String,
 }

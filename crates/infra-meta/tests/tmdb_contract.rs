@@ -2,7 +2,7 @@
 //! El cliente es bloqueante, así que se crea, usa y descarta dentro de `spawn_blocking`.
 #![allow(clippy::unwrap_used)] // archivo de pruebas: unwrap es la aserción.
 
-use application::{MetadataError, MetadataProvider};
+use application::{LinkProbe, MetadataError, MetadataProvider, SAMPLE_BYTES, SpeedSample};
 use domain::{Title, TitleKind};
 use infra_meta::TmdbClient;
 use serde_json::json;
@@ -267,4 +267,57 @@ async fn imdb_id_with_an_unexpected_shape_is_rejected() {
         .await
         .unwrap_err();
     assert!(matches!(err, MetadataError::InvalidResponse(_)), "{err:?}");
+}
+
+async fn sample(server: &MockServer, poster: &'static str) -> Result<SpeedSample, MetadataError> {
+    let poster = format!("{}{poster}", image_base(server));
+    blocking(server.uri(), image_base(server), V3_KEY, move |c| c.sample(&poster)).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_probe_reads_at_most_one_mebibyte_of_the_original_poster_without_credentials() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/t/p/original/p1.jpg"))
+        .and(query_param_is_missing("api_key"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(vec![7u8; 3 * 1024 * 1024]))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let sample = sample(&server, "/p1.jpg").await.unwrap();
+    assert_eq!(sample.bytes, SAMPLE_BYTES);
+    assert!(sample.mbps().is_some());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_small_poster_gives_a_sample_without_enough_bytes_to_measure() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/t/p/original/p1.jpg"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(vec![7u8; 100 * 1024]))
+        .mount(&server)
+        .await;
+    let sample = sample(&server, "/p1.jpg").await.unwrap();
+    assert_eq!(sample.bytes, 100 * 1024);
+    assert_eq!(sample.mbps(), None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_probe_does_not_retry_and_refuses_foreign_posters() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/t/p/original/p1.jpg"))
+        .respond_with(ResponseTemplate::new(503))
+        .expect(1)
+        .mount(&server)
+        .await;
+    assert!(matches!(
+        sample(&server, "/p1.jpg").await,
+        Err(MetadataError::Unavailable(_))
+    ));
+    let result = blocking(server.uri(), image_base(&server), V3_KEY, |c| {
+        c.sample("https://otro.example/t/p/w342/p1.jpg")
+    })
+    .await;
+    assert!(matches!(result, Err(MetadataError::InvalidResponse(_))));
 }

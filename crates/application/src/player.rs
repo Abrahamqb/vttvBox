@@ -39,6 +39,28 @@ pub struct AudioInfo {
     pub clock_secs: Option<f64>,
 }
 
+/// Pista de audio o de subtítulos del medio en reproducción (HU-04, HU-05).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Track {
+    /// Identificador que se pasa a `select_audio` o `select_subtitle`.
+    pub id: u32,
+    /// Idioma que declara el medio (por ejemplo `spa`).
+    pub lang: Option<String>,
+    pub title: Option<String>,
+    /// Es la pista que suena o que se muestra ahora.
+    pub selected: bool,
+    /// Viene de un archivo aparte (subtítulo de un addon) y no del medio.
+    pub external: bool,
+}
+
+/// Subtítulo externo que se añade al medio al cargarlo.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExternalSubtitle {
+    pub url: String,
+    pub lang: Option<String>,
+    pub title: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct PlaybackInfo {
     pub state: PlaybackState,
@@ -46,12 +68,23 @@ pub struct PlaybackInfo {
     pub duration_secs: Option<f64>,
     /// `None` si el medio no tiene audio o la salida aún no se abrió.
     pub audio: Option<AudioInfo>,
+    /// Pistas de audio del medio, vacío mientras no se sepan.
+    pub audio_tracks: Vec<Track>,
+    /// Pistas de subtítulos, las del medio y las externas añadidas. Ninguna seleccionada
+    /// quiere decir que no se muestra texto.
+    pub subtitle_tracks: Vec<Track>,
 }
 
 /// Reproductor de un stream a la vez. Los métodos no bloquean.
 pub trait Player: Send + Sync {
-    /// Empieza a reproducir `url` (`http` o `https`), reemplazando lo que hubiera.
-    fn load(&self, url: &str) -> Result<(), PlayerError>;
+    /// Empieza a reproducir `url` (`http` o `https`), reemplazando lo que hubiera, y añade
+    /// `subtitles` (también `http` o `https`) sin seleccionarlos. Ningún subtítulo se
+    /// muestra hasta que `select_subtitle` lo pida.
+    fn load(&self, url: &str, subtitles: &[ExternalSubtitle]) -> Result<(), PlayerError>;
+    /// Cambia a la pista de audio `id` sin reiniciar la reproducción.
+    fn select_audio(&self, id: u32);
+    /// Muestra el subtítulo `id`, o no muestra ninguno con `None`.
+    fn select_subtitle(&self, id: Option<u32>);
     /// Pausa o reanuda. No hace nada si no hay reproducción.
     fn set_paused(&self, paused: bool);
     /// Detiene y descarta el medio actual.

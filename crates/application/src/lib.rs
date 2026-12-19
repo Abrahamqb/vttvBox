@@ -2,12 +2,19 @@
 #![forbid(unsafe_code)]
 
 mod addons;
+mod link;
 mod player;
 mod streams;
 
 pub use addons::{ADDON_WARNING, AddonError, AddonSource, AddonStore, ManageAddons};
 use domain::{Title, TitleKind};
-pub use player::{AudioInfo, PlaybackInfo, PlaybackState, Player, PlayerError, VideoFrame};
+pub use link::{
+    ConnectionMonitor, LinkProbe, MIN_SAMPLE_BYTES, SAMPLE_BYTES, SLOW_AT_OR_BELOW_MBPS,
+    SpeedSample,
+};
+pub use player::{
+    AudioInfo, ExternalSubtitle, PlaybackInfo, PlaybackState, Player, PlayerError, Track, VideoFrame,
+};
 use std::sync::Arc;
 pub use streams::{
     AddonStreams, Connection, ListStreams, StreamError, StreamProvider, StreamsError, StreamsReport,
