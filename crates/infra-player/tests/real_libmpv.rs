@@ -139,5 +139,18 @@ fn lists_and_switches_audio_and_subtitle_tracks() {
     wait_for("sin subtítulos", &|i| {
         i.subtitle_tracks.iter().all(|t| !t.selected)
     });
+
+    // Regresión: la pista y el subtítulo elegidos no pasan al medio siguiente.
+    player.select_audio(2);
+    player.select_subtitle(Some(1));
+    player.load(&video, &[]).unwrap();
+    let info = wait_for("segunda carga", &|i| {
+        i.audio_tracks.len() == 2 && i.state == PlaybackState::Playing
+    });
+    assert!(
+        info.audio_tracks[0].selected && !info.audio_tracks[1].selected,
+        "{info:?}"
+    );
+    assert!(info.subtitle_tracks.iter().all(|t| !t.selected), "{info:?}");
     player.stop();
 }

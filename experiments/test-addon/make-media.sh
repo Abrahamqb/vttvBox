@@ -15,7 +15,8 @@ ffmpeg -y -loglevel error $src $enc -f matroska "$out/prueba.mkv"
 ffmpeg -y -loglevel error $src $enc -movflags +faststart "$out/prueba.mp4"
 
 # HU-04 y HU-05: subtítulos .srt con texto fácil de reconocer en una captura ("SUB-XX 00:05"
-# se muestra entre el segundo 5 y el 9, y así cada 5 s), y un MKV con dos pistas de audio
+# se muestra del segundo 5 al 10, "SUB-XX 00:10" del 10 al 15, y así hasta el 30, sin huecos:
+# el texto cambia cada 5 s y se ve si se oculta), y un MKV con dos pistas de audio
 # (440 y 880 Hz, con idioma) y dos de subtítulos embebidos. `prueba.mkv` y `prueba.mp4`
 # siguen siendo el caso de una sola pista de audio y sin subtítulos.
 mkdir -p "$out/subs"
@@ -23,7 +24,7 @@ srt() { # <etiqueta> <archivo>
   n=1
   for t in 5 10 15 20 25; do
     printf '%s\n00:00:%02d,000 --> 00:00:%02d,000\n%s 00:%02d\n\n' \
-      "$n" "$t" "$((t + 4))" "$1" "$t"
+      "$n" "$t" "$((t + 5))" "$1" "$t"
     n=$((n + 1))
   done > "$2"
 }

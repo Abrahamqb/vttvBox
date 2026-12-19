@@ -312,6 +312,13 @@ fn apply(core: &Core, shared: &Shared, command: Command, pending: &mut Vec<Exter
     let result = match command {
         Command::Load(url, subtitles) => {
             *pending = subtitles;
+            // mpv conserva la pista elegida con `aid` y `sid` para el medio siguiente: cada
+            // medio empieza con la pista por defecto y sin subtítulos.
+            for (name, value) in [("aid", "auto"), ("sid", "no")] {
+                if let Err(why) = core.set_property(name, value) {
+                    tracing::warn!(%why, name, "no se pudo restablecer la pista elegida");
+                }
+            }
             core.command(&["loadfile", &url, "replace"])
         }
         Command::SelectAudio(id) => core.set_property("aid", &id.to_string()),
