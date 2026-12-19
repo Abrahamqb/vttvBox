@@ -2,7 +2,7 @@ name: CI
 
 on:
   pull_request:
-    branches: [main, develop]
+    branches: [main]
     types: [opened, synchronize, reopened, edited, ready_for_review]
 
 concurrency:
@@ -16,7 +16,7 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # Solo develop (o hotfix/*) puede abrir PR hacia main.
+  # Solo develop -> main es una combinacion valida de PR.
   branch-policy:
     name: Branch policy
     if: github.event_name == 'pull_request'
@@ -27,12 +27,8 @@ jobs:
           BASE: ${{ github.base_ref }}
           HEAD: ${{ github.head_ref }}
         run: |
-          if [ "$BASE" = "main" ] && [ "$HEAD" != "develop" ] && [[ "$HEAD" != hotfix/* ]]; then
-            echo "::error::PRs hacia main solo pueden venir de develop o hotfix/*. Rama actual: $HEAD"
-            exit 1
-          fi
-          if [ "$BASE" = "develop" ] && [[ ! "$HEAD" =~ ^(feature|fix|chore|docs|refactor|test)/ ]] && [ "$HEAD" != "main" ]; then
-            echo "::error::Las ramas hacia develop deben llamarse feature/*, fix/*, chore/*, docs/*, refactor/* o test/*. Rama actual: $HEAD"
+          if [ "$BASE" != "main" ] || [ "$HEAD" != "develop" ]; then
+            echo "::error::Solo se aceptan PRs de develop hacia main. Recibido: $HEAD -> $BASE"
             exit 1
           fi
 
