@@ -1,0 +1,188 @@
+> Estado: aprobado
+> Última actualización: 2026-12-18
+> Modo: new-project
+
+# Decisiones: primera prueba de reproducción
+
+Origen de cada insumo: lo que dijo el usuario se cita como tal. Lo que el asistente propuso y el usuario aún no ha aprobado se marca como propuesta. Las fuentes externas consultadas el 2026-12-18 están al final.
+
+## AD-01: Capas hexagonales con flujo de datos unidireccional
+
+Date: 2026-12-18
+Context: el núcleo debe funcionar en Windows primero y después en Linux, macOS y móviles (RNF-01). Solo la lógica de negocio puede ser común. Lo que cambia por dispositivo (red, disco, reproductor, interfaz) debe poder reemplazarse, y el usuario espera que eso ocurra (respuesta a la tercera pregunta de la Fase 4).
+Alternatives considered:
+- A) Capas hexagonales (puertos y adaptadores) con flujo unidireccional Acción → Mensaje → Modelo → Efectos, como el de `stremio-core`.
+- B) Arquitectura en capas clásica (interfaz, servicios, datos) con llamadas directas. Rechazada: acopla la lógica a cada plataforma y obliga a reescribirla al portar.
+- C) Cada plataforma con su propia lógica y solo compartir el protocolo de addons. Rechazada: duplica la lógica de negocio y los criterios deberían verificarse una vez por plataforma.
+Decision: A. El núcleo define puertos (interfaces) para lo que depende de la plataforma y la interfaz de usuario solo envía acciones y recibe estado. Se aprovecha que `stremio-core` ya sigue este esquema.
+Consequences: cada pieza dependiente de plataforma necesita un adaptador y pruebas de contrato. El flujo unidireccional exige que el estado sea serializable. Hay más piezas que en una arquitectura directa, a cambio de poder reemplazarlas.
+Status: active
+
+## AD-02: Usar `stremio-core` como motor de addons
+
+Date: 2026-12-18
+Context: restricción del usuario: los addons y subtítulos se cargan con el motor nativo de Stremio en Rust. `stremio-core` (licencia MIT, activo, con un commit el 2026-12-17) separa la plataforma tras el trait `Env` (HTTP, almacenamiento, ejecución de tareas y tiempo).
+Alternatives considered:
+- A) Depender de `stremio-core` e implementar `Env` por plataforma.
+- B) Implementar solo el protocolo de addons (JSON sobre HTTP) con crates propios. Rechazada por la restricción del usuario; se conserva como plan de reserva si A resulta inviable.
+- C) Copiar partes de `stremio-core` al repositorio. Rechazada: se pierde el mantenimiento upstream.
+Decision: A.
+Consequences: el proyecto hereda el modelo de estado de Stremio (`Ctx`, perfil, biblioteca) y su ritmo de cambios. `Ctx` incluye el inicio de sesión con la cuenta de Stremio, que el usuario no quiere. Falta verificar que se pueda usar solo con perfiles locales (RF-09). También falta verificar que compile para Android e iOS (RNF-01). Ambos puntos pasan a ser riesgos del plan.
+Status: superseded by AD-12
+
+## AD-03: Núcleo compartido con interfaz nativa por plataforma
+
+Date: 2026-12-18
+Context: el usuario fijó WinUI para la interfaz. WinUI solo existe en Windows, y el objetivo a largo plazo incluye otros sistemas y móviles.
+Alternatives considered:
+- A) Un núcleo compartido en Rust y una interfaz nativa por plataforma, empezando por WinUI 3 en C#.
+- B) Una sola interfaz multiplataforma (por ejemplo una interfaz web empaquetada) sobre el núcleo. Rechazada: contradice la elección de WinUI del usuario. Queda como alternativa si mantener varias interfaces resulta demasiado costoso.
+- D) GPUI (Apache-2.0, interfaz en Rust sin C#), propuesta por el usuario como reemplazo de WinUI si WinUI no convencía a largo plazo. Rechazada como primera interfaz y conservada como candidata para escritorio en Linux y macOS. Razones, verificadas en búsqueda web el 2026-12-18: es anterior a la versión 1.0; da soporte a Windows, macOS y Linux, iOS como experimental y no se encontró soporte de Android, por lo que no cubre el objetivo móvil; y el único reproductor de video encontrado para GPUI usa GStreamer (LGPL) y exige una versión de GPUI tomada del repositorio de Zed. Tampoco se encontró forma de incrustar un reproductor nativo del sistema en GPUI, lo que choca con AD-05.
+- C) WinUI escrita en Rust. Rechazada por ahora: Microsoft lista Rust como lenguaje compatible mediante `windows-rs`, pero la creación de interfaces XAML completas en Rust depende de crates de la comunidad con cobertura parcial (verificado en búsqueda web, 2026-12-18).
+Decision: A. WinUI 3 es la primera interfaz porque el reproductor nativo de AD-05 se incrusta de forma directa. Como la interfaz es una capa delgada reemplazable, usar GPUI para otros escritorios después no cambia el núcleo; se decide con una prueba de concepto cuando exista el núcleo.
+Consequences: cada plataforma nueva exige una interfaz nueva y un adaptador de reproductor. La interfaz de Windows se escribe en C# y XAML, un segundo lenguaje además de Rust. Toda la lógica va en el núcleo para limitar esa duplicación.
+Status: superseded by AD-10
+
+## AD-04: Frontera entre núcleo e interfaz con C ABI y estado serializado
+
+Date: 2026-12-18
+Context: la interfaz en C# debe hablar con el núcleo en Rust, y otras interfaces (Swift, Kotlin) lo harán en el futuro.
+Alternatives considered:
+- A) Una biblioteca dinámica con funciones C (C ABI) que reciben acciones y entregan estado serializado como JSON. En C# se consume con enlaces generados.
+- B) UniFFI, que genera enlaces para Kotlin y Swift y tiene soporte de terceros para C#. Rechazada por ahora: su licencia está por verificar frente a la política de AD-06 y C# no es un objetivo oficial.
+- C) Un servicio local con gRPC o HTTP. Rechazada: no sirve en móviles, donde el núcleo debe vivir dentro de la aplicación.
+Decision: A. Se verifica la licencia de cualquier generador de enlaces con `cargo deny` antes de adoptarlo.
+Consequences: el estado se serializa en cada cambio, con un costo pequeño. El contrato queda estable y es el mismo para todas las interfaces. `unsafe` queda confinado a la frontera, como pide `CLAUDE.md`.
+Status: superseded by AD-10
+
+## AD-05: Reproductor detrás de un puerto con backend nativo del sistema
+
+Date: 2026-12-18
+Context: RF-05 pide reproducir la mayoría de los formatos de video y el usuario pidió licencia MIT para no tener problemas, luego aceptó lo necesario para ser lo más abierto posible a la comunidad (ver AD-06). Los reproductores con más cobertura de formatos tienen licencias copyleft: mpv usa por defecto GPL y solo una compilación especial es LGPL, y libVLC, FFmpeg y GStreamer son LGPL o GPL.
+Alternatives considered:
+- A) Un puerto `Player` con un backend nativo de cada sistema: `MediaPlayerElement` en Windows, `AVPlayer` en Apple, `Media3` en Android.
+- B) libmpv o libVLC enlazados dinámicamente. Cobertura de formatos muy amplia. Con la política de AD-06 (copyleft débil admisible con decisión propia) deja de estar prohibida, pero tiene obligaciones de licencia y de distribución que no se asumen en la primera prueba. Se conserva como segundo backend opcional para cuando la cobertura nativa no alcance.
+- C) Decodificadores propios en Rust con licencia MIT. Rechazada: no hay uno con cobertura amplia de video.
+Decision: A como backend por defecto. Un backend basado en libmpv o libVLC solo se agrega con una decisión nueva que revise sus obligaciones de licencia.
+- En Windows, la documentación de Microsoft confirma HLS, varias pistas de audio mediante `MediaPlaybackItem.AudioTracks` y subtítulos externos mediante `TimedTextSource`. No confirma qué códecs de MKV se decodifican, por lo que se prueba con archivos reales.
+- Que Android use `Media3` y que `AVPlayer` no reproduzca MKV son conocimiento general del asistente, no verificado en esta sesión.
+Consequences: la cobertura de formatos depende del sistema operativo y puede ser menor que la de mpv. En Apple, MKV probablemente quede fuera sin otro backend. Linux no tiene reproductor nativo equivalente, así que su backend queda sin decidir. Si la cobertura resulta insuficiente, se reabre esta decisión y se pondera licencia contra formatos, con asesoría legal. Los criterios CA-03.2 a CA-03.4 miden lo que ocurre en Windows.
+Status: superseded by AD-11
+
+## AD-06: Política de licencias de dependencias
+
+Date: 2026-12-18
+Context: el usuario pidió primero licencia MIT para no tener problemas, con un repositorio que será público. Después, ante la pregunta de si aceptaba licencias permisivas compatibles, respondió que se acepte lo que sea necesario para que la aplicación sea lo más abierta posible a la comunidad y a los creadores.
+Alternatives considered:
+- A) Solo MIT estricto. Rechazada: excluye crates con doble licencia o con Apache-2.0, que son la mayoría del ecosistema Rust.
+- B) MIT, o doble licencia en la que MIT sea elegible, más licencias permisivas compatibles (Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, Unicode-3.0). [inferido: la lista de licencias permisivas es propuesta del asistente, pendiente de confirmar]
+- C) Permitir también copyleft débil (MPL-2.0, LGPL con enlace dinámico), caso por caso.
+- D) Permitir cualquier licencia de código abierto, incluida GPL y AGPL. Rechazada: obligaría a cambiar la licencia del propio proyecto, y esa licencia aún no se ha elegido.
+Decision: B como lista permitida por defecto, con C admisible solo con una decisión registrada por dependencia. GPL y AGPL requieren antes decidir la licencia del proyecto. [inferido: el usuario dijo "lo que sea necesario"; el asistente fijó el límite en GPL y AGPL] La lista se aplica en `deny.toml` y se verifica con `cargo deny` en el CI.
+Consequences: la mayor parte del ecosistema Rust es utilizable. Cada dependencia con copyleft débil requiere su propia decisión y cumplimiento de obligaciones. Falta elegir la licencia del propio proyecto, que condiciona esta política.
+Status: active
+
+## AD-07: TMDB como adaptador de metadatos detrás de un puerto
+
+Date: 2026-12-18
+Context: el usuario eligió TMDB. Los metadatos deben poder reemplazarse más adelante (respuesta del usuario a la tercera pregunta de la Fase 4).
+Alternatives considered:
+- A) Un puerto `MetadataProvider` con un adaptador de TMDB que traduce las respuestas a tipos propios.
+- B) Llamar a TMDB directamente desde el núcleo. Rechazada: acopla el dominio a su formato y a sus términos.
+- C) Obtener los metadatos solo de addons de catálogo de Stremio. Rechazada: contradice la elección de TMDB.
+Decision: A.
+Consequences: se escribe y se prueba un adaptador. Los términos de uso de TMDB (atribución, clave de API, uso comercial) quedan confinados al adaptador. Cambiar de proveedor no toca el dominio.
+Status: active
+
+## AD-08: Compatibilidad con un servidor de streaming externo instalado por el usuario
+
+Date: 2026-12-18
+Context: el usuario propuso `stremio-native/stream-server` y aclaró que la aplicación solo debe ser compatible con él: no trae ningún servicio ni proveedor externo y el usuario es responsable de lo que instale. Inspeccionado el 2026-12-18: es un motor de streaming de torrents, alternativa de código abierto al `server.js` de Stremio (licencia MIT, 72 estrellas, creado en diciembre de 2025, organización creada en julio de 2026). Su README afirma tener los mismos endpoints que el servidor de Stremio, lo que no se verificó. No implementa el protocolo de addons.
+Alternatives considered:
+- A) Mantener `stremio-core` para el protocolo de addons (AD-02) y ser compatible con un servidor de streaming que el usuario instala y ejecuta por su cuenta, indicando su dirección en la configuración. La aplicación no lo incluye ni lo instala.
+- B) Sustituir `stremio-core` por `stream-server`. Rechazada: no lee ni gestiona addons.
+- C) Incluir `stream-server` dentro de la aplicación. Rechazada: la aplicación pasaría a descargar y compartir contenido por BitTorrent, lo que contradice la posición de intermediario pasivo (RNF-02 y la regla de neutralidad de `CLAUDE.md`).
+Decision: A. La compatibilidad se apoya en el modelo `StreamingServer` de `stremio-core`.
+Consequences: los streams que requieren un servidor propio solo se reproducen si el usuario configura uno. La primera prueba no los necesita. Los términos de uso deben decir que el usuario es responsable de los servidores y addons que instale. Pendiente verificar la compatibilidad real con `stream-server` y con el servidor de Stremio.
+Status: superseded by AD-12
+
+## AD-09: Compatibilidad con proveedores de terceros mediante addons, sin incluir ninguno
+
+Date: 2026-12-18
+Context: el usuario pidió que la aplicación sea compatible con proveedores de contenido como páginas del tipo Cuevana, y aclaró que no se implementa de forma nativa ningún servicio o proveedor: lo instala el usuario bajo su propia responsabilidad.
+Alternatives considered:
+- A) El núcleo solo habla el protocolo de addons de Stremio. Un proveedor adicional lo escribe un tercero como addon, fuera de este repositorio, y el usuario lo instala (RF-03).
+- B) Incluir en el repositorio integraciones o extractores para sitios concretos. Rechazada: contradice la regla de neutralidad y haría al proyecto autor de la integración.
+- C) Un segundo mecanismo de extensiones propio, distinto del protocolo de Stremio, para extractores web instalados por el usuario. No se descarta, pero no es necesario para la primera prueba. Se evalúa en una decisión posterior, si el protocolo de addons no basta.
+Decision: A. El protocolo de addons es la interfaz de proveedores. La aplicación no distribuye, recomienda ni preconfigura ningún addon (RNF-02).
+Consequences: la comunidad y los creadores extienden la aplicación escribiendo addons, sin tocar el núcleo. El proyecto no mantiene integraciones con sitios concretos. La responsabilidad por los addons instalados es del usuario y debe constar en los términos de uso. Antes de instalar un addon, la aplicación avisa de que los addons externos no están asociados al proyecto, pueden ser peligrosos y se usan bajo responsabilidad del usuario (RF-12).
+Status: active
+
+## AD-10: Interfaz en GPUI como interfaz principal y nativa
+
+Date: 2026-12-18
+Context: el usuario decidió que la interfaz use GPUI de forma nativa y principal, y que se olvide WinUI, para favorecer la compatibilidad con todos los dispositivos.
+Alternatives considered:
+- A) GPUI como interfaz principal, escrita en Rust y ejecutada en el mismo proceso que el núcleo.
+- B) WinUI 3 en C# primero (AD-03). Rechazada por el usuario.
+- C) Slint, la interfaz que usa `stremio-native`. No evaluada a fondo: su licencia y su soporte móvil no se verificaron en esta sesión.
+Decision: A (decisión del usuario).
+Consequences:
+- Un solo lenguaje y ningún límite de lenguaje entre la interfaz y el núcleo, así que la frontera C ABI de AD-04 desaparece y el paquete `ffi-api` deja de existir.
+- GPUI es anterior a la versión 1.0, así que sus cambios de API se asumen como costo. Según la búsqueda del 2026-12-18 soporta Windows, macOS y Linux, tiene iOS experimental y no se encontró soporte de Android. El objetivo móvil (RNF-01) queda en riesgo y se reevalúa si GPUI no lo cubre.
+- GPUI no incrusta reproductores nativos del sistema, por lo que el reproductor se decide de nuevo en AD-11.
+- La interfaz sigue siendo una capa delgada sin lógica de negocio, de modo que se puede reemplazar si GPUI no alcanza los objetivos.
+Status: active
+
+## AD-11: Reproductor basado en libmpv, compilado con licencia LGPL
+
+Date: 2026-12-18
+Context: GPUI no puede incrustar `MediaPlayerElement`, `AVPlayer` ni `Media3`, que era la base de AD-05. El reproductor debe cubrir la mayoría de formatos (RF-05), varias pistas de audio (RF-06) y subtítulos (RF-07) y dibujarse dentro de GPUI. El usuario aceptó lo necesario para ser lo más abierto posible a la comunidad (AD-06), lo que permite copyleft débil con una decisión por dependencia: esta es esa decisión.
+Alternatives considered:
+- A) libmpv enlazado dinámicamente, compilado en modo LGPL, con sus fotogramas dibujados en una textura de GPUI mediante su API de render. Cobertura muy amplia de formatos, pistas y subtítulos. Es el reproductor del cliente de referencia `stremio-native`.
+- B) GStreamer mediante el crate `gpui-video-player` (LGPL). Existe un reproductor para GPUI, pero la versión 0.1.2 exige una versión de GPUI tomada del repositorio de Zed y GStreamer instalado en el equipo del usuario (verificado en búsqueda web, 2026-12-18).
+- C) Reproductores nativos del sistema (AD-05). Rechazada: no se pueden incrustar en GPUI.
+- D) Decodificadores propios en Rust con licencia permisiva. Rechazada: no hay uno con cobertura amplia de video.
+Decision: A (propuesta del asistente, pendiente de aprobación del usuario).
+Consequences:
+- La compilación por defecto de mpv es GPL, y solo la compilación sin componentes GPL es LGPL. Hay que compilarla o conseguirla así y comprobarlo.
+- La LGPL exige enlace dinámico, aviso de licencia y permitir reemplazar la biblioteca. Hay que distribuir un binario de libmpv por plataforma.
+- Dibujar libmpv dentro de GPUI no está verificado. Es el riesgo principal de HU-03 y requiere una prueba técnica antes de implementarla.
+- No hay verificación de libmpv en móviles.
+Status: active
+
+## AD-12: `stremio-core` embebido y `stream-server` como módulo opcional
+
+Date: 2026-12-18
+Context: el usuario pidió usar el motor de Stremio en Rust para toda la compatibilidad y que se avise al usuario de que los addons externos no están asociados al proyecto, son peligrosos y se usan bajo su responsabilidad. La primera redacción embebía `stremio-core` y `stream-server` en el proceso. El usuario cambió el enfoque: los motores no vienen embebidos y son opcionales; `stremio-core` va embebido porque es el cliente del protocolo de addons; y la aplicación descarga el módulo opcional pidiendo consentimiento. El cliente de referencia `stremio-native` (GPL-3.0, Slint, mpv) embebe ambos y usa un fork de `stremio-core` por git. `stream-server` publica binarios solo para Windows y Linux x86_64.
+Alternatives considered:
+- A) `stremio-core` embebido y `stream-server` como proceso aparte, descargado por la aplicación solo con consentimiento explícito y apagado por defecto.
+- B) Ambos embebidos en el proceso (primera redacción de esta decisión). Descartada por el usuario: el servidor de torrents estaría siempre presente.
+- C) El usuario instala el módulo por su cuenta y la aplicación solo acepta su ruta. Ofrecida y no elegida por el usuario. Es más neutral que A.
+- D) Copiar el código de `stream-server` al repositorio. Rechazada: carga con su mantenimiento y sus correcciones de seguridad sin ventaja sobre ejecutarlo aparte.
+- E) Reutilizar código de `stremio-native`. Rechazada: GPL-3.0 es incompatible con la política de AD-06. Solo es referencia.
+- F) Verificar la integridad del módulo con un hash y no ejecutarlo si falla. Propuesta del asistente, descartada por el usuario el 2026-12-18: no quiere que la aplicación falle por no poder verificar.
+Decision: A (decisión del usuario).
+- El módulo se descarga de las versiones publicadas del proyecto upstream, tras mostrar un consentimiento explícito. El consentimiento no se da por defecto ni se reutiliza para otra versión.
+- La aplicación solo ofrece versiones concretas fijadas en este repositorio y no actualiza el módulo sin permiso.
+- Se ejecuta como proceso aparte, se comunica por HTTP y se puede apagar y desinstalar desde la aplicación.
+- La aplicación no verifica la integridad del binario descargado (por decisión del usuario).
+Consequences:
+- Una instalación nueva no tiene el módulo ni proceso de torrents (RNF-02). El proyecto sigue siendo quien trae el binario cuando el usuario acepta, algo menos neutral que C.
+- Sin verificación de integridad, un binario alterado en la descarga o en la publicación se ejecutaría. Es un riesgo de cadena de suministro que asume el usuario del proyecto. Si cambia de opinión, F queda registrada como alternativa. Este comportamiento no tiene criterio de aceptación en este corte.
+- Los binarios publicados cubren Windows y Linux x86_64. En macOS, ARM y móviles el módulo no estaría disponible, lo que limita RF-11 en esos sistemas.
+- Fijar versiones implica que las versiones nuevas llegan con retraso, porque requieren un cambio en el repositorio.
+- Los términos de uso deben decir que el usuario acepta el módulo y los addons bajo su responsabilidad y que el proyecto no responde por datos perdidos o robados por terceros. Esos términos protegen frente al usuario, no frente a reclamaciones de titulares de derechos. La revisión legal con un abogado de propiedad intelectual sigue recomendada antes de publicar. El usuario considera que el diseño opcional y los términos bastan.
+- Está sin decidir si el módulo comparte datos (subida) por defecto.
+- Falta verificar que `stremio-core` de upstream sirva o que haga falta el fork, que la API del módulo sea compatible con el modelo `StreamingServer`, que `Ctx` funcione solo con perfiles locales (RF-09) y que todo compile en los sistemas de RNF-01. Las dependencias por git necesitan una regla explícita en `deny.toml`.
+Status: active
+
+## Fuentes consultadas (2026-12-18)
+
+- Documentación y código de `stremio-core` (README y `src/runtime/env.rs`), repositorio en GitHub.
+- Documentación de Microsoft sobre `MediaPlaybackItem`, pistas de audio y `TimedTextSource` en reproducción de medios de Windows.
+- Archivo `Copyright` del repositorio de mpv: licencia GPL por defecto, LGPL-2.1+ en una compilación sin archivos GPL.
+- Repositorio del cliente `stremio-native` en GitHub (README, `Cargo.toml`): licencia GPL-3.0, interfaz Slint, `stremio-core` en un fork por git, `stream-server` embebido, reproducción con mpv.
+- Repositorio `stremio-native/stream-server` en GitHub (descripción, licencia y estructura): motor de streaming de torrents.
+- Resultados de búsqueda sobre GPUI: licencia Apache-2.0, soporte de Windows, macOS y Linux, iOS experimental, sin evidencia de Android, y reproductor de video con GStreamer.
+- Resultados de búsqueda sobre Rust y WinUI 3: soporte oficial de Rust vía `windows-rs`, XAML en Rust cubierto por crates de la comunidad con cobertura parcial.

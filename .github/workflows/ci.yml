@@ -47,6 +47,33 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  # Cada commit y PR debe tener una persona responsable: sin coautores ni
+  # atribuciones de herramientas de IA (ver CLAUDE.md, reglas de la casa).
+  attribution:
+    name: Sin atribución de IA
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Revisar commits y texto del PR
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          PATTERN='(co-authored-by:.*(claude|anthropic|copilot|openai|chatgpt|gpt|gemini|cursor|codeium|devin|aider))|(generated (with|by).*(claude|copilot|chatgpt|gpt|gemini|cursor|codeium|devin|aider))'
+          if git log --format=%B "$BASE_SHA..$HEAD_SHA" | grep -iE "$PATTERN"; then
+            echo "::error::Hay commits con coautor o atribución de IA. Quita esas líneas: debe haber siempre una persona responsable."
+            exit 1
+          fi
+          if printf '%s\n%s\n' "$PR_TITLE" "$PR_BODY" | grep -iE "$PATTERN"; then
+            echo "::error::El título o la descripción del PR contiene una atribución de IA. Quítala."
+            exit 1
+          fi
+
   secrets-scan:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-latest
@@ -126,6 +153,7 @@ jobs:
     needs:
       - branch-policy
       - pr-title
+      - attribution
       - secrets-scan
       - detect
       - rust-fmt-clippy

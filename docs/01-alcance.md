@@ -1,0 +1,60 @@
+> Estado: aprobado
+> Última actualización: 2026-12-18
+> Modo: new-project
+
+# Alcance
+
+## Dentro del alcance
+
+Objetivo del proyecto:
+
+- Una aplicación de escritorio que reúne películas y series de distintos proveedores mediante addons externos. El primer objetivo funcional es Windows. El objetivo a largo plazo es que funcione en cualquier sistema operativo, incluidos los dispositivos móviles.
+- Reproducción flexible de la mayoría de los formatos de video, con HLS, MKV y MP4 como ejemplos de referencia.
+- Carga de addons y de subtítulos con el motor de Stremio en Rust: `stremio-core` embebido, y el servidor de streaming como módulo opcional que la aplicación descarga con el consentimiento del usuario.
+- Interfaz en GPUI como interfaz principal, para llegar a todos los dispositivos que sea posible.
+- Metadatos de películas y series desde TMDB.
+- Perfiles locales sin inicio de sesión.
+- Proveedores de contenido adicionales, que se agregan más adelante como addons de terceros instalados por el usuario.
+
+Primera prueba (primer corte, el único que se documenta con detalle por ahora):
+
+- Una interfaz básica con una lista de películas y una lista de series, con título, póster y sinopsis tomados de TMDB.
+- Seleccionar una película de la lista y cargarla para reproducirla a partir de un stream de un addon instalado por el usuario.
+- Elegir la pista de audio y los subtítulos durante la reproducción de esa película.
+- Mostrar un aviso, antes de agregar un addon, de que los addons externos no están asociados al proyecto, pueden ser peligrosos y se usan bajo responsabilidad del usuario.
+
+## Fuera del alcance
+
+- **Reproducción de series por episodios en la primera prueba.** La interfaz las lista, pero la prueba de reproducción es con una película. Se aborda en un corte posterior.
+- **Proveedores de contenido adicionales en la primera prueba.** Se agregan después, como addons de terceros instalados por el usuario.
+- **Addons preinstalados o listas de addons que sirvan contenido sin licencia.** La aplicación se distribuye sin ninguno. Es una regla legal de neutralidad registrada en `CLAUDE.md`.
+- **Alojar, cachear en servidores propios o hacer proxy de streams de terceros.** Mantiene la posición de intermediario pasivo.
+- **Cuentas de usuario con inicio de sesión y servidor propio.** Solo hay perfiles locales (decidido por el usuario, 2026-12-18).
+- **IMDb como proveedor de metadatos.** El usuario eligió TMDB.
+- **Funcionamiento verificado en sistemas distintos de Windows en la primera prueba.** El objetivo multiplataforma es a largo plazo (2026-12-18). GPUI no tiene soporte de Android confirmado, por lo que el objetivo móvil queda en riesgo (AD-10).
+- **Incluir, distribuir o preconfigurar addons, o integraciones propias con sitios de contenido.** La aplicación es compatible con ellos, pero el usuario los instala bajo su propia responsabilidad (decisión AD-09, 2026-12-18).
+- **Servidor de streaming en la primera prueba.** Es un módulo opcional y la primera prueba usa streams que no lo necesitan. Se verifica en un corte posterior (RF-11).
+- **Incluir o ejecutar el servidor de streaming por defecto.** Viene apagado y ausente en una instalación nueva (decisión AD-12, 2026-12-18).
+- **Ideas ofrecidas y no elegidas todavía** (fuera del primer corte, 2026-12-18): sincronización con Trakt, Chromecast o DLNA, omitir intros, biblioteca local y Jellyfin o Plex como proveedores.
+
+## Supuestos
+
+Cada uno es un riesgo hasta confirmarse.
+
+- El usuario instala por su cuenta al menos un addon que entrega streams para probar la reproducción.
+- La aplicación necesita conexión a internet para metadatos y streams.
+- "Pista" significa pista de audio. [inferido]
+- La primera prueba es un prototipo de desarrollo y no se distribuye públicamente.
+- Existe un acuerdo de uso de la API de TMDB compatible con un proyecto que será público. [inferido, por verificar]
+
+Confirmado por el usuario el 2026-12-18: no hay cuentas, solo perfiles locales sin inicio de sesión.
+
+## Preguntas abiertas
+
+Ninguna que bloquee los siguientes pasos. El usuario declaró irrelevantes por ahora (2026-12-18) estas cuatro, que se retoman cuando afecten una decisión:
+
+- Si hay un paso de revisión de pull requests entre las dos personas y quién aprueba.
+- El idioma en que se publicarán los documentos y la interfaz.
+- Si la clave de la API de TMDB la pone el equipo o cada usuario (se vuelve relevante antes de distribuir la aplicación).
+- Qué licencia tendrá el propio proyecto. Condiciona la política de dependencias (AD-06).
+- Cuándo se hace la revisión legal con un abogado de propiedad intelectual. Al ofrecer el módulo de torrents (AD-12) se recomienda antes de publicar el repositorio.

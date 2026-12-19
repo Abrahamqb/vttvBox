@@ -1,0 +1,56 @@
+> Estado: aprobado
+> Última actualización: 2026-12-18
+> Modo: new-project
+
+# Arquitectura
+
+## Visión general
+
+El núcleo es una biblioteca en Rust con la lógica del producto, organizada en capas hexagonales. La interfaz, escrita en GPUI, se ejecuta en el mismo proceso y envía acciones al núcleo, que actualiza su estado y lo devuelve. Todo lo que depende de la plataforma (red, almacenamiento, reproductor, metadatos, motor de streaming) está detrás de puertos con adaptadores reemplazables. `stremio-core` va embebido y resuelve el protocolo de addons. El servidor de streaming `stream-server` es un módulo opcional: un proceso aparte, apagado por defecto, que la aplicación descarga solo con el consentimiento del usuario. El reproductor se basa en libmpv.
+
+```
+ui-gpui  (interfaz GPUI; raíz de composición)
+   │  acciones →   ← estado
+   ▼
+application  (casos de uso, puertos)  ──► domain (entidades)
+   ▲
+   │ implementan los puertos
+infra-addons │ infra-streaming │ infra-meta │ infra-player │ infra-store
+(stremio-core) (módulo opcional) (TMDB)       (libmpv)       (SQLite)
+```
+
+## Límites
+
+- **`domain`:** entidades puras (título, stream, subtítulo, perfil). No conoce red, disco, reproductor ni interfaz.
+- **`application`:** casos de uso y puertos (`MetadataProvider`, `Player`, almacenamiento, acceso a addons y servidor de streaming). No conoce ninguna implementación concreta.
+- **`infra-addons`:** adaptador de `stremio-core`; implementa `Env` para cada plataforma.
+- **`infra-streaming`:** gestiona el módulo opcional de `stream-server`: pide el consentimiento, lo descarga, lo lanza y lo detiene como proceso aparte, y habla con él por HTTP.
+- **`infra-meta`:** adaptador de TMDB.
+- **`infra-player`:** puerto del reproductor con backend libmpv. Único lugar, junto con las integraciones nativas de la interfaz, donde se permite `unsafe`.
+- **`infra-store`:** persistencia local de perfiles y addons.
+- **`ui-gpui`:** interfaz y raíz de composición. No contiene lógica de negocio.
+
+## Convenciones
+
+- Dirección de dependencias: `domain` ← `application` ← `infra-*` ← `ui-gpui`.
+- La interfaz solo habla con `application`; las dependencias concretas se enlazan en `ui-gpui`.
+- Errores con `thiserror` en bibliotecas y sin `unwrap()` fuera de pruebas.
+- Toda dependencia nueva cumple la política de licencias de AD-06.
+- Las reglas completas de código y de CI están en `CLAUDE.md`.
+
+## Decisiones
+
+Índice de decisiones, la más reciente al final. Aplican a toda la aplicación, no solo a este corte. Las reemplazadas se conservan con su historia.
+
+- [AD-01](features/primera-prueba-de-reproduccion/decisiones.md#ad-01-capas-hexagonales-con-flujo-de-datos-unidireccional) Capas hexagonales con flujo de datos unidireccional
+- [AD-02](features/primera-prueba-de-reproduccion/decisiones.md#ad-02-usar-stremio-core-como-motor-de-addons) Usar `stremio-core` como motor de addons (reemplazada)
+- [AD-03](features/primera-prueba-de-reproduccion/decisiones.md#ad-03-núcleo-compartido-con-interfaz-nativa-por-plataforma) Núcleo compartido con interfaz nativa por plataforma (reemplazada)
+- [AD-04](features/primera-prueba-de-reproduccion/decisiones.md#ad-04-frontera-entre-núcleo-e-interfaz-con-c-abi-y-estado-serializado) Frontera entre núcleo e interfaz con C ABI y estado serializado (reemplazada)
+- [AD-05](features/primera-prueba-de-reproduccion/decisiones.md#ad-05-reproductor-detrás-de-un-puerto-con-backend-nativo-del-sistema) Reproductor detrás de un puerto con backend nativo del sistema (reemplazada)
+- [AD-06](features/primera-prueba-de-reproduccion/decisiones.md#ad-06-política-de-licencias-de-dependencias) Política de licencias de dependencias
+- [AD-07](features/primera-prueba-de-reproduccion/decisiones.md#ad-07-tmdb-como-adaptador-de-metadatos-detrás-de-un-puerto) TMDB como adaptador de metadatos detrás de un puerto
+- [AD-08](features/primera-prueba-de-reproduccion/decisiones.md#ad-08-compatibilidad-con-un-servidor-de-streaming-externo-instalado-por-el-usuario) Compatibilidad con un servidor de streaming externo instalado por el usuario (reemplazada)
+- [AD-09](features/primera-prueba-de-reproduccion/decisiones.md#ad-09-compatibilidad-con-proveedores-de-terceros-mediante-addons-sin-incluir-ninguno) Compatibilidad con proveedores de terceros mediante addons, sin incluir ninguno
+- [AD-10](features/primera-prueba-de-reproduccion/decisiones.md#ad-10-interfaz-en-gpui-como-interfaz-principal-y-nativa) Interfaz en GPUI como interfaz principal y nativa
+- [AD-11](features/primera-prueba-de-reproduccion/decisiones.md#ad-11-reproductor-basado-en-libmpv-compilado-con-licencia-lgpl) Reproductor basado en libmpv, compilado con licencia LGPL
+- [AD-12](features/primera-prueba-de-reproduccion/decisiones.md#ad-12-stremio-core-embebido-y-stream-server-como-módulo-opcional) `stremio-core` embebido y `stream-server` como módulo opcional
