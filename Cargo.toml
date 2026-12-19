@@ -15,6 +15,7 @@ application = { path = "crates/application" }
 infra-meta = { path = "crates/infra-meta" }
 infra-addons = { path = "crates/infra-addons" }
 infra-store = { path = "crates/infra-store" }
+infra-player = { path = "crates/infra-player" }
 
 gpui = "0.3.0"
 gpui_platform = "0.3.0"
@@ -28,6 +29,11 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 futures = { version = "0.3", default-features = false, features = ["executor"] }
 http = "1"
 url = "2"
+# Carga en ejecución de libmpv (AD-11, AD-24). Ya viene con gpui, misma versión.
+libloading = "0.8"
+# Fotogramas de libmpv como imagen de GPUI (AD-24). Ya viene con gpui, misma versión.
+image = { version = "0.25", default-features = false }
+smallvec = "1"
 # SQLite compilado dentro del binario, ver AD-21.
 rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }

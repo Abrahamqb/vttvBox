@@ -2719,6 +2719,11 @@ dependencies = [
 [[package]]
 name = "infra-player"
 version = "0.1.0"
+dependencies = [
+ "application",
+ "libloading",
+ "tracing",
+]
 
 [[package]]
 name = "infra-store"
