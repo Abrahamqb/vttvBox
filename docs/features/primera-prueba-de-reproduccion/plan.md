@@ -46,6 +46,6 @@ Grupo de dos personas. La asignación de personas a historias no está registrad
 - Hecho en `develop`, sin push: workspace con los ocho crates de `AGENTS.md`, HU-01 implementada (`domain`, `application`, `infra-meta`, `ui-gpui`), `deny.toml` y `docs/04-calidad.md`.
 - Decisiones nuevas AD-15 a AD-20, todas propuestas pendientes de aprobación del usuario.
 - CA-01.1 a CA-01.4 están `blocked` por falta de la clave de TMDB (ver `docs/04-calidad.md`). Para reanudar: definir `TMDB_API_KEY`, ejecutar `cargo run -p ui-gpui` y observar los cuatro criterios. CA-01.4 ya se vio en parte, sin datos.
-- No se ejecutaron `cargo audit` ni `cargo llvm-cov` porque no están instalados en el equipo. `cargo deny check` se ejecutó con una copia instalada fuera del proyecto (resultado en el informe de entrega).
+- No se ejecutaron `cargo audit` ni `cargo llvm-cov` porque no están instalados en el equipo. `cargo deny check` (cargo-deny 0.22.3, instalado fuera del proyecto) dio `advisories ok, bans ok, licenses ok, sources ok` con los targets de AD-20, con avisos de versiones duplicadas y de `ISC` sin usar. `advisories` también dio ok sin limitar targets.
 - Conflicto abierto con AD-06: en macOS, `gpui` trae dependencias MPL-2.0 (AD-20). Lo decide el usuario antes de compilar para macOS.
 - Siguiente paso: el usuario revisa y aprueba o rechaza AD-15 a AD-20 y aporta la clave de TMDB. HU-02 puede empezar.

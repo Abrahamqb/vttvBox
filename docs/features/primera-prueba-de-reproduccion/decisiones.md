@@ -221,7 +221,7 @@ Context: HU-01 necesita una interfaz GPUI, un cliente HTTP para TMDB, deserializ
 Alternatives considered:
 - A) `reqwest` en modo bloqueante con `native-tls` (schannel en Windows, OpenSSL del sistema en Linux), llamado desde el executor de fondo de GPUI. El puerto `MetadataProvider` es síncrono.
 - B) `reqwest` asíncrono con un runtime de tokio dentro de `ui-gpui`. Rechazada: añade un segundo executor que coordinar con GPUI para lo mismo.
-- C) `reqwest` con su TLS por defecto (rustls con `aws-lc-rs`). Su licencia cabe en AD-06, pero compila una biblioteca criptográfica en C. No se eligió porque A usa el almacén de certificados del sistema sin esa compilación. [inferido: no se midió el costo de compilar `aws-lc-sys` en este equipo]
+- C) `reqwest` con su TLS por defecto (rustls con `aws-lc-rs`). Su licencia parece caber en AD-06 [inferido: solo se leyeron los manifiestos de `aws-lc-rs` y `aws-lc-sys`, no el árbol resuelto], pero compila una biblioteca criptográfica en C. No se eligió porque A usa el almacén de certificados del sistema sin esa compilación. [inferido: no se midió el costo de compilar `aws-lc-sys` en este equipo]
 - D) `ureq` 3 con sus opciones por defecto. Rechazada: trae `webpki-roots` (CDLA-Permissive-2.0), fuera de la lista de AD-06.
 Decision: A (propuesta del asistente, pendiente de aprobación del usuario). Dependencias añadidas, con la licencia observada en `Cargo.toml` de cada crate:
 - `gpui` 0.3.0 y `gpui_platform` 0.3.0 (Apache-2.0), en `ui-gpui`. Versión fijada a la usada en el spike de AD-11.
@@ -272,6 +272,7 @@ Alternatives considered:
 Decision: A (propuesta del asistente, pendiente de aprobación del usuario).
 Consequences:
 - Con la clave v3, la URL contiene la clave. Los errores de red se reducen con `without_url()`, `TmdbClient` no implementa `Debug` y no se registra ninguna URL. Una prueba comprueba que el error de red no contiene la clave.
+- Algunas dependencias de red (`hyper-util`) registran URIs en nivel DEBUG, así que el binario fija el nivel máximo de registro en INFO. Subirlo exigiría pasar antes a token v4 o filtrar esos registros.
 - La clave solo se envía a la API. Las imágenes se piden al servidor de imágenes de TMDB sin credenciales y solo si la dirección empieza por esa base.
 - Sin clave, la aplicación abre la ventana con un mensaje que dice qué variable definir, y no se cierra.
 Status: active
