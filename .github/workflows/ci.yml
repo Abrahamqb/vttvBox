@@ -4,8 +4,6 @@ on:
   pull_request:
     branches: [main, develop]
     types: [opened, synchronize, reopened, edited, ready_for_review]
-  push:
-    branches: [develop]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -52,6 +50,9 @@ jobs:
   secrets-scan:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@v4
         with:
