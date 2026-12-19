@@ -32,20 +32,11 @@ Grupo de dos personas. La asignación de personas a historias no está registrad
 - `stremio-core` incluye el inicio de sesión con cuentas de Stremio. Falta verificar que se pueda usar solo con perfiles locales y que compile para móviles (AD-12). El cliente de referencia usa un fork de `stremio-core`, lo que sugiere que upstream puede no bastar.
 - GPUI no tiene soporte de Android confirmado y es anterior a la versión 1.0 (AD-10). El objetivo móvil queda en riesgo.
 
-## Siguiente paso y traspaso (2026-12-18)
+## Siguiente paso y traspaso (2026-12-19)
 
-- Revisión de partida: `1fcc589` en `develop`.
-- En curso: esqueleto del workspace (crates de `AGENTS.md`) y HU-01, delegados a un agente. HU-02 empieza cuando HU-01 vuelva y se revise, para no editar los mismos crates a la vez en la misma copia de `develop`.
-- Autorizado al agente: editar código y documentos en `develop`, añadir dependencias registrando cada una en `decisiones.md` con su licencia según AD-06, compilar y ejecutar pruebas locales, hacer commits en `develop` con Conventional Commits y sin atribución de IA, y hacer peticiones GET de solo lectura a la API de TMDB con la clave que el usuario ponga en una variable de entorno.
-- Reservado al usuario: push, pull requests, aprobar decisiones nuevas, cambiar alcance o criterios, y dar la clave de TMDB.
-- Aprueba lo demás: el usuario.
-- Bloqueos conocidos: sin clave de TMDB, CA-01.1 a CA-01.4 quedan `blocked`.
-
-## Estado de HU-01 al volver el agente (2026-12-18)
-
-- Hecho en `develop`, sin push: workspace con los ocho crates de `AGENTS.md`, HU-01 implementada (`domain`, `application`, `infra-meta`, `ui-gpui`), `deny.toml` y `docs/04-calidad.md`.
-- Decisiones nuevas AD-15 a AD-20, todas propuestas pendientes de aprobación del usuario.
-- CA-01.1 a CA-01.4 están `blocked` por falta de la clave de TMDB (ver `docs/04-calidad.md`). Para reanudar: definir `TMDB_API_KEY`, ejecutar `cargo run -p ui-gpui` y observar los cuatro criterios. CA-01.4 ya se vio en parte, sin datos.
-- No se ejecutaron `cargo audit` ni `cargo llvm-cov` porque no están instalados en el equipo. `cargo deny check` (cargo-deny 0.22.3, instalado fuera del proyecto) dio `advisories ok, bans ok, licenses ok, sources ok` con los targets de AD-20, con avisos de versiones duplicadas y de `ISC` sin usar. `advisories` también dio ok sin limitar targets.
+- HU-01: los cuatro criterios en `pass` (ver `docs/04-calidad.md`) y AD-15 a AD-20 aprobadas el 2026-12-19. Se cierra cuando el pull request a `main` pase el CI (cobertura de 80 % y `cargo audit` sin medir todavía).
 - Conflicto abierto con AD-06: en macOS, `gpui` trae dependencias MPL-2.0 (AD-20). Lo decide el usuario antes de compilar para macOS.
-- Siguiente paso: el usuario revisa y aprueba o rechaza AD-15 a AD-20 y aporta la clave de TMDB. HU-02 puede empezar.
+- En curso: HU-02, delegada a un agente sobre `develop`.
+- Autorizado al agente: editar código y documentos en `develop`, añadir dependencias registrando cada una en `decisiones.md` con su licencia según AD-06, compilar y ejecutar pruebas locales, hacer commits en `develop` con Conventional Commits y sin atribución de IA, y pedir por HTTP el manifiesto de addons de prueba que él mismo sirva en local.
+- Reservado al usuario: push, pull requests, aprobar decisiones nuevas, cambiar alcance o criterios, e instalar addons de terceros.
+- Aprueba lo demás: el usuario.

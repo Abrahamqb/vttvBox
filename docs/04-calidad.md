@@ -26,6 +26,6 @@ Resultados con un único valor por criterio (`pass`, `fail` o `blocked`), como e
 
 Observación adicional, sin criterio propio, repetida sobre `2b58861`: sin `TMDB_API_KEY`, la aplicación abrió la ventana con el mensaje "falta la clave de TMDB: define la variable de entorno TMDB_API_KEY y vuelve a abrir la aplicación" y seguía abierta a los 12 segundos, cuando se cerró a mano (misma captura).
 
-HU-01, 2026-12-19: los cuatro criterios tienen `pass`. La historia sigue en progreso hasta que se aprueben AD-15 a AD-20 y el pull request a `main` pase el CI, que incluye la cobertura de 80 % y `cargo audit`, todavía sin medir.
+HU-01, 2026-12-19: los cuatro criterios tienen `pass`. AD-15 a AD-20 se aprobaron el 2026-12-19. La historia sigue en progreso hasta que el pull request a `main` pase el CI, que incluye la cobertura de 80 % y `cargo audit`, todavía sin medir.
 
 Observación sin criterio propio (2026-12-19): las sinopsis largas se cortan a media frase dentro de la tarjeta (por ejemplo, Spider-Man: Brand New Day y House).

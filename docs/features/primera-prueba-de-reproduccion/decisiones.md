@@ -223,7 +223,7 @@ Alternatives considered:
 - B) `reqwest` asíncrono con un runtime de tokio dentro de `ui-gpui`. Rechazada: añade un segundo executor que coordinar con GPUI para lo mismo.
 - C) `reqwest` con su TLS por defecto (rustls con `aws-lc-rs`). Su licencia parece caber en AD-06 [inferido: solo se leyeron los manifiestos de `aws-lc-rs` y `aws-lc-sys`, no el árbol resuelto], pero compila una biblioteca criptográfica en C. No se eligió porque A usa el almacén de certificados del sistema sin esa compilación. [inferido: no se midió el costo de compilar `aws-lc-sys` en este equipo]
 - D) `ureq` 3 con sus opciones por defecto. Rechazada: trae `webpki-roots` (CDLA-Permissive-2.0), fuera de la lista de AD-06.
-Decision: A (propuesta del asistente, pendiente de aprobación del usuario). Dependencias añadidas, con la licencia observada en `Cargo.toml` de cada crate:
+Decision: A (propuesta del asistente, aprobada por el usuario el 2026-12-19). Dependencias añadidas, con la licencia observada en `Cargo.toml` de cada crate:
 - `gpui` 0.3.0 y `gpui_platform` 0.3.0 (Apache-2.0), en `ui-gpui`. Versión fijada a la usada en el spike de AD-11.
 - `reqwest` 0.13 con `blocking` y `native-tls`, sin opciones por defecto (MIT OR Apache-2.0), en `infra-meta`.
 - `serde` y `serde_json` 1 (MIT OR Apache-2.0), `thiserror` 2 (MIT OR Apache-2.0) y `tracing` 0.1 (MIT), en las bibliotecas.
@@ -244,7 +244,7 @@ Alternatives considered:
 - A) `/movie/popular` y `/tv/popular`, primera página (hasta 20 títulos cada una), con `language=es-ES`.
 - B) `/trending/{movie,tv}/week`. Igual de válida; no se eligió para no depender de una ventana de tiempo.
 - C) Sin parámetro de idioma, que en TMDB equivale a inglés. Las sinopsis faltan menos, pero la interfaz está en español.
-Decision: A (propuesta del asistente, pendiente de aprobación del usuario).
+Decision: A (propuesta del asistente, aprobada por el usuario el 2026-12-19).
 Consequences:
 - Para CA-01.3 hay que consultar la página de TMDB en español de España, o el nombre puede no coincidir.
 - Los títulos sin sinopsis en español se descartan (AD-17), así que una lista puede tener menos de 20 elementos.
@@ -258,7 +258,7 @@ Alternatives considered:
 - A) El caso de uso `BrowseCatalog` en `application` descarta esos títulos.
 - B) Mostrarlos con un marcador ("sin sinopsis"). Rechazada: incumpliría CA-01.2.
 - C) Pedir la sinopsis en otro idioma como respaldo. No se eligió: duplica peticiones sin que nadie lo haya pedido.
-Decision: A (propuesta del asistente, pendiente de aprobación del usuario).
+Decision: A (propuesta del asistente, aprobada por el usuario el 2026-12-19).
 Consequences: es una regla de negocio en `application`, cubierta por pruebas unitarias. Si TMDB devolviera solo títulos incompletos, la lista quedaría vacía e incumpliría CA-01.1.
 Status: active
 
@@ -270,7 +270,7 @@ Alternatives considered:
 - A) Leer `TMDB_API_KEY` al arrancar, de la variable de entorno o, si no está definida, de un archivo `.env` en el directorio de trabajo (crate `dotenvy`; una variable ya definida gana sobre `.env`). Si el valor empieza por `eyJ` (forma de un JWT) se trata como token v4; si no, como clave v3.
 - B) Archivo de configuración propio. Rechazada: el usuario pidió una variable de entorno. El `.env` de A solo es una forma cómoda de definirla en local.
 - C) Solo token v4, que evita la clave en la URL. No se eligió por no saber qué credencial tendrá el usuario.
-Decision: A (propuesta del asistente, pendiente de aprobación del usuario).
+Decision: A (propuesta del asistente, aprobada por el usuario el 2026-12-19).
 Consequences:
 - Con la clave v3, la URL contiene la clave. Los errores de red se reducen con `without_url()`, `TmdbClient` no implementa `Debug` y no se registra ninguna URL. Una prueba comprueba que el error de red no contiene la clave.
 - Algunas dependencias de red (`hyper-util`) registran URIs en nivel DEBUG, así que el binario fija el nivel máximo de registro en INFO. Subirlo exigiría pasar antes a token v4 o filtrar esos registros.
@@ -286,7 +286,7 @@ Context: RF-10.1 y CA-01.4 piden la atribución de TMDB visible en la interfaz p
 Alternatives considered:
 - A) El aviso en inglés, tal cual, y una línea en español que nombra a TMDB como fuente, en el pie de la ventana.
 - B) Añadir además el logotipo de TMDB. Pendiente: requiere descargar el archivo oficial y revisar sus reglas de uso.
-Decision: A (propuesta del asistente, pendiente de aprobación del usuario).
+Decision: A (propuesta del asistente, aprobada por el usuario el 2026-12-19).
 Consequences: hay que comprobar el texto y la obligación del logotipo contra los términos de TMDB antes de cualquier distribución pública (regla legal de `AGENTS.md`).
 Status: active
 
@@ -298,7 +298,7 @@ Alternatives considered:
 - A) Limitar `[graph] targets` de `deny.toml` a `x86_64-pc-windows-msvc` y `x86_64-unknown-linux-gnu`.
 - B) Admitir esas dos dependencias de MPL-2.0 con una decisión propia según AD-06 C. Corresponde al usuario; no se tomó.
 - C) No limitar los targets y dejar `cargo deny` en rojo.
-Decision: A (propuesta del asistente, pendiente de aprobación del usuario). No se añadió ninguna excepción de licencia.
+Decision: A (propuesta del asistente, aprobada por el usuario el 2026-12-19). No se añadió ninguna excepción de licencia.
 Consequences: las licencias de macOS, iOS y Android no se comprueban en el CI. Antes de compilar para macOS hay que decidir B o reabrir esta decisión.
 Status: active
 
