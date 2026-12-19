@@ -1,5 +1,5 @@
 > Estado: aprobado
-> Última actualización: 2026-12-18
+> Última actualización: 2026-12-19
 > Modo: new-project
 
 # Historias de usuario: primera prueba de reproducción
@@ -39,7 +39,7 @@ Cubre: RF-03.1, RF-12.1, RNF-02.1
 8. CA-02.8: Si el usuario no acepta el aviso, el addon no se agrega y la lista no cambia.
 9. CA-02.9: En una instalación nueva y tras usar la aplicación sin activar el servidor de streaming, no hay archivos del módulo ni un proceso de servidor de streaming en ejecución, y la aplicación no descargó nada del módulo.
 
-**Estado.** pendiente
+**Estado.** en progreso (2026-12-19): los nueve criterios tienen `pass` en `docs/04-calidad.md`. Falta que el usuario apruebe AD-21 y AD-22 y que el pull request a `main` pase el CI.
 
 ## HU-03: Elegir un stream y reproducir una película
 

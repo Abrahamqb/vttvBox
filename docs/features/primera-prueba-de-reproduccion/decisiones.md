@@ -1,5 +1,5 @@
 > Estado: aprobado
-> Última actualización: 2026-12-18
+> Última actualización: 2026-12-19
 > Modo: new-project
 
 # Decisiones: primera prueba de reproducción
@@ -342,7 +342,7 @@ Decision: A (propuesta del asistente, pendiente de aprobación del usuario).
 - `deny.toml`: `allow-git` para `Stremio/stremio-core` y `Stremio/local-search`, e `ignore` de RUSTSEC-2026-0543 con su motivo. La excepción del aviso es lo que más conviene revisar al aprobar.
 - Dependencias añadidas: `stremio-core` (git, MIT) y, como dependencias directas porque las pide el trait `Env`, `chrono` 0.4, `futures` 0.3 (`executor`), `http` 1 y `url` 2 (MIT OR Apache-2.0), que ya venían con `stremio-core`.
 Consequences:
-- La fuente de la dependencia (en la caché de cargo, fuera del repositorio) contiene direcciones de addons. El repositorio no las contiene (CA-02.2), y el binario no las incluye mientras solo se use `manifest()`: ver la verificación más abajo.
+- La fuente de la dependencia (en la caché de cargo, fuera del repositorio) contiene direcciones de addons. El repositorio no las contiene (CA-02.2), y el binario no las incluye mientras solo se use `manifest()`. Verificado el 2026-12-19 en `target/release/vttvbox.exe` compilado en `b5071fd`: no contiene `strem.io`, `stremio.com` ni ninguno de los seis hosts de `addons.json`, ni el puerto `11470` del servidor de streaming.
 - `resource()`, que HU-03 necesitará para pedir streams, usa `CINEMETA_URL`. HU-03 debe repetir la búsqueda en el binario; si la dirección de Cinemeta queda enlazada, choca con RNF-02.1 y el usuario decide entre aceptarlo, un fork (C) o un cliente propio (D).
 - RNF-04.1 pide además entre 30 y 60 s con conexiones lentas. Aquí la espera es siempre de 10 s: distinguir la velocidad de la conexión queda para HU-03 (CA-03.6).
 - `localsearch` sigue una rama en upstream. `Cargo.lock` fija su commit, pero un `cargo update` puede moverlo.
