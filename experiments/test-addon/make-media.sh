@@ -41,7 +41,7 @@ ffmpeg -y -loglevel error -f lavfi -i testsrc=size=854x480:rate=30 \
   -metadata:s:s:1 language=eng -metadata:s:s:1 title="Subtitulos EN" \
   -f matroska "$out/multi.mkv"
 
-# Imagen para el servidor de TMDB falso de serve.py (AD-27): ruido, para que pese más de 1 MiB.
+# Imagen para el servidor de TMDB falso de serve.py (AD-29): ruido, para que pese más de 1 MiB.
 ffmpeg -y -loglevel error -f lavfi -i "nullsrc=size=1500x2250,geq=random(1)*255:128:128" \
   -frames:v 1 -update 1 -q:v 2 "$out/poster-large.jpg"
 ffmpeg -y -loglevel error -f lavfi -i testsrc=size=342x513 -frames:v 1 -update 1 "$out/poster-small.jpg"

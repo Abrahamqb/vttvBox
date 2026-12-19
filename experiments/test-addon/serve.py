@@ -16,7 +16,7 @@ tienen una sola pista de audio y ningún subtítulo.
 la conexión (AD-25): el tamaño `original` es `poster-large.jpg` (más de 1 MiB) y se sirve a
 IMAGE_MBPS megabits por segundo si está definida (por defecto, sin límite); los demás tamaños
 son `poster-small.jpg`. Se usa arrancando la aplicación con
-TMDB_IMAGE_BASE=http://127.0.0.1:8765/tmdb/t/p/w342 (AD-27).
+TMDB_IMAGE_BASE=http://127.0.0.1:8765/tmdb/t/p/w342 (AD-29).
 """
 
 import json

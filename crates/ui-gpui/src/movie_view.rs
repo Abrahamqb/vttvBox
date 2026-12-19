@@ -505,7 +505,8 @@ fn selectable(
         .rounded_md()
         .bg(rgb(if selected { 0x2a5a34 } else { 0x1e2128 }))
         .cursor_pointer()
-        .hover(|row| row.bg(rgb(0x2a3040)))
+        // La fila en uso conserva su color aunque el puntero esté encima.
+        .when(!selected, |row| row.hover(|row| row.bg(rgb(0x2a3040))))
         .text_sm()
         .child(SharedString::from(label))
 }

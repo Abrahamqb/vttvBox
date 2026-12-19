@@ -16,7 +16,7 @@ medios ni binarios versionados: se generan en una carpeta fuera del repositorio.
 `libmpv-2.dll` se consigue como dice `experiments/spikes/README.md` y se pone junto a
 `vttvbox.exe` o en la ruta de `VTTVBOX_LIBMPV` (AD-24).
 
-## Medición de la conexión (AD-25, AD-27)
+## Medición de la conexión (AD-25, AD-29)
 
 `serve.py` también hace de servidor de imágenes de TMDB, con el tamaño `original` limitado a
 `IMAGE_MBPS` Mbps. Arranca la aplicación con `TMDB_IMAGE_BASE=http://127.0.0.1:8765/tmdb/t/p/w342`

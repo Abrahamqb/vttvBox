@@ -16,7 +16,7 @@ pub const API_BASE: &str = "https://api.themoviedb.org/3";
 pub const IMAGE_BASE: &str = "https://image.tmdb.org/t/p/w342";
 pub const KEY_VAR: &str = "TMDB_API_KEY";
 /// Cambia el servidor de imágenes, para observar la medición de la conexión contra un
-/// servidor local de ancho de banda limitado (AD-25, AD-27). Sin definir, el de TMDB.
+/// servidor local de ancho de banda limitado (AD-25, AD-29). Sin definir, el de TMDB.
 pub const IMAGE_BASE_VAR: &str = "TMDB_IMAGE_BASE";
 /// Idioma de nombres y sinopsis (AD-16).
 const LANGUAGE: &str = "es-ES";
