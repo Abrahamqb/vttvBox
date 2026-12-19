@@ -130,24 +130,30 @@ mod tests {
         let path = temp_db("persist");
         {
             let store = SqliteStore::open(&path).unwrap();
-            store.save(&addon("http://a/manifest.json", "A")).unwrap();
-            store.save(&addon("http://b/manifest.json", "B")).unwrap();
-            store.save(&addon("http://a/manifest.json", "A2")).unwrap();
+            store
+                .save(&addon("http://127.0.0.1:1/a/manifest.json", "A"))
+                .unwrap();
+            store
+                .save(&addon("http://127.0.0.1:1/b/manifest.json", "B"))
+                .unwrap();
+            store
+                .save(&addon("http://127.0.0.1:1/a/manifest.json", "A2"))
+                .unwrap();
         }
         let store = SqliteStore::open(&path).unwrap();
         assert_eq!(
             store.list().unwrap(),
             [
-                addon("http://a/manifest.json", "A2"),
-                addon("http://b/manifest.json", "B")
+                addon("http://127.0.0.1:1/a/manifest.json", "A2"),
+                addon("http://127.0.0.1:1/b/manifest.json", "B")
             ]
         );
-        store.remove("http://a/manifest.json").unwrap();
+        store.remove("http://127.0.0.1:1/a/manifest.json").unwrap();
         drop(store);
         let store = SqliteStore::open(&path).unwrap();
         assert_eq!(
             store.list().unwrap(),
-            [addon("http://b/manifest.json", "B")]
+            [addon("http://127.0.0.1:1/b/manifest.json", "B")]
         );
         drop(store);
         std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap()).unwrap();
