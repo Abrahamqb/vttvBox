@@ -14,7 +14,9 @@ dotenvy.workspace = true
 domain.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
+infra-addons.workspace = true
 infra-meta.workspace = true
+infra-store.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 

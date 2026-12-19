@@ -1,13 +1,18 @@
 //! Interfaz GPUI y raíz de composición. Sin lógica de negocio: solo pide datos a
 //! `application` y los dibuja.
 
-use application::{BrowseCatalog, Catalog, MetadataError};
+mod addons_panel;
+
+use addons_panel::AddonsPanel;
+use application::{BrowseCatalog, Catalog, ManageAddons, MetadataError};
 use domain::Title;
 use gpui::{
-    App, Bounds, Context, FontWeight, Image, ImageFormat, SharedString, TitlebarOptions, Window,
-    WindowBounds, WindowOptions, div, img, prelude::*, px, rgb, size,
+    App, Bounds, Context, Entity, FontWeight, Image, ImageFormat, SharedString, TitlebarOptions,
+    Window, WindowBounds, WindowOptions, div, img, prelude::*, px, rgb, size,
 };
+use infra_addons::StremioAddons;
 use infra_meta::TmdbClient;
+use infra_store::SqliteStore;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -25,10 +30,17 @@ struct CatalogView {
     service: Option<BrowseCatalog>,
     state: State,
     posters: HashMap<String, Arc<Image>>,
+    addons: Entity<AddonsPanel>,
 }
 
 impl CatalogView {
-    fn new(service: Result<BrowseCatalog, String>, cx: &mut Context<Self>) -> Self {
+    fn new(
+        service: Result<BrowseCatalog, String>,
+        addons: Result<ManageAddons, String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let addons = cx.new(|cx| AddonsPanel::new(addons, window, cx));
         let (service, state) = match service {
             Ok(service) => (Some(service), State::Loading),
             Err(message) => (None, State::Failed(message)),
@@ -47,6 +59,7 @@ impl CatalogView {
             service,
             state,
             posters: HashMap::new(),
+            addons,
         }
     }
 
@@ -199,7 +212,15 @@ impl Render for CatalogView {
                     .font_weight(FontWeight::BOLD)
                     .child("vttvBox"),
             )
-            .child(div().flex_1().min_h_0().child(body))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .gap_4()
+                    .child(div().flex_1().min_w_0().min_h_0().child(body))
+                    .child(self.addons.clone()),
+            )
             .child(
                 div()
                     .text_xs()
@@ -227,6 +248,14 @@ fn main() {
             tracing::error!(%error, "TMDB sin configurar");
             error.to_string()
         });
+    let addons = infra_store::default_database_path()
+        .ok_or_else(|| "no se encontró el directorio de datos del usuario".to_owned())
+        .and_then(|path| SqliteStore::open(&path).map_err(|error| error.to_string()))
+        .map(|store| ManageAddons::new(Arc::new(StremioAddons), Arc::new(store)))
+        .map_err(|error| {
+            tracing::error!(%error, "no se pudo abrir el almacén de addons");
+            format!("No se pudo abrir la lista de addons: {error}")
+        });
 
     gpui_platform::application().run(move |cx: &mut App| {
         cx.on_window_closed(|cx, _| {
@@ -244,7 +273,9 @@ fn main() {
             }),
             ..Default::default()
         };
-        let window = cx.open_window(options, |_, cx| cx.new(|cx| CatalogView::new(service, cx)));
+        let window = cx.open_window(options, |window, cx| {
+            cx.new(|cx| CatalogView::new(service, addons, window, cx))
+        });
         cx.spawn(async move |cx| {
             if let Err(error) = window.await {
                 tracing::error!(%error, "no se pudo abrir la ventana");

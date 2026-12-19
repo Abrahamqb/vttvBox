@@ -5941,7 +5941,9 @@ dependencies = [
  "dotenvy",
  "gpui",
  "gpui_platform",
+ "infra-addons",
  "infra-meta",
+ "infra-store",
  "tracing",
  "tracing-subscriber",
 ]

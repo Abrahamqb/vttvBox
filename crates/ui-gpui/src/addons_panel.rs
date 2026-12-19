@@ -1,0 +1,287 @@
+//! Panel de addons (HU-02): agregar por dirección de manifiesto, ver la lista y quitar.
+//! Sin lógica de negocio: el aviso, la validación y el guardado viven en `application`.
+
+use application::{ADDON_WARNING, AddonError, ManageAddons};
+use domain::Addon;
+use gpui::{
+    ClickEvent, Context, FocusHandle, FontWeight, KeyDownEvent, SharedString, Window, div,
+    prelude::*, px, rgb,
+};
+
+pub struct AddonsPanel {
+    service: Result<ManageAddons, String>,
+    addons: Vec<Addon>,
+    input: String,
+    focus: FocusHandle,
+    /// Dirección que espera a que el usuario acepte o rechace el aviso (CA-02.7).
+    pending: Option<String>,
+    busy: bool,
+    message: Option<String>,
+}
+
+impl AddonsPanel {
+    pub fn new(
+        service: Result<ManageAddons, String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        let mut panel = Self {
+            service,
+            addons: Vec::new(),
+            input: String::new(),
+            focus,
+            pending: None,
+            busy: false,
+            message: None,
+        };
+        panel.run(cx, |service| service.list());
+        panel
+    }
+
+    /// Ejecuta una operación del caso de uso en el executor de fondo y muestra su resultado.
+    fn run(
+        &mut self,
+        cx: &mut Context<Self>,
+        op: impl FnOnce(&ManageAddons) -> Result<Vec<Addon>, AddonError> + Send + 'static,
+    ) {
+        let service = match &self.service {
+            Ok(service) => service.clone(),
+            Err(message) => {
+                self.message = Some(message.clone());
+                return;
+            }
+        };
+        self.busy = true;
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { op(&service) })
+                .await;
+            this.update(cx, |panel, cx| {
+                panel.busy = false;
+                match result {
+                    Ok(addons) => {
+                        panel.addons = addons;
+                        panel.message = None;
+                    }
+                    Err(error) => {
+                        tracing::warn!(%error, "operación de addons fallida");
+                        panel.message = Some(format!("No se pudo completar: {error}"));
+                    }
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn request_add(&mut self, cx: &mut Context<Self>) {
+        if self.busy || self.pending.is_some() {
+            return;
+        }
+        let url = self.input.trim();
+        self.message = if url.is_empty() {
+            Some("Escribe la dirección del manifiesto del addon.".into())
+        } else {
+            self.pending = Some(url.to_owned());
+            None
+        };
+        cx.notify();
+    }
+
+    fn accept(&mut self, _: &ClickEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let Some(url) = self.pending.take() else {
+            return;
+        };
+        self.input.clear();
+        self.run(cx, move |service| service.add(&url, true));
+        cx.notify();
+    }
+
+    fn decline(&mut self, cx: &mut Context<Self>) {
+        if self.pending.take().is_some() {
+            self.message = Some("No se agregó el addon: no se aceptó el aviso.".into());
+            cx.notify();
+        }
+    }
+
+    // shortcut: campo de texto mínimo (teclas, retroceso y pegar), sin cursor ni IME;
+    // pasar a un `EntityInputHandler` como `examples/input.rs` de gpui si hace falta editar.
+    fn on_key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let keystroke = &event.keystroke;
+        let mods = &keystroke.modifiers;
+        match keystroke.key.as_str() {
+            "enter" => self.request_add(cx),
+            "escape" => self.decline(cx),
+            _ if self.pending.is_some() || self.busy => {}
+            "backspace" => {
+                self.input.pop();
+            }
+            "v" if mods.control || mods.platform => {
+                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                    self.input.push_str(text.trim());
+                }
+            }
+            _ if mods.control || mods.platform => {}
+            _ => {
+                if let Some(text) = &keystroke.key_char {
+                    self.input.push_str(text);
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    fn row(&self, index: usize, addon: &Addon, cx: &mut Context<Self>) -> impl IntoElement {
+        let url = addon.manifest_url.clone();
+        div()
+            .flex()
+            .gap_2()
+            .items_center()
+            .p_2()
+            .rounded_md()
+            .bg(rgb(0x1e2128))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .font_weight(FontWeight::BOLD)
+                            .child(addon.name.clone()),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgb(0x9aa0ab))
+                            .truncate()
+                            .child(addon.manifest_url.clone()),
+                    ),
+            )
+            .child(
+                button(("remove", index), "Quitar", 0x5a2a2a).on_click(cx.listener(
+                    move |panel, _: &ClickEvent, _, cx| {
+                        let url = url.clone();
+                        panel.run(cx, move |service| service.remove(&url));
+                    },
+                )),
+            )
+    }
+}
+
+fn button(
+    id: impl Into<gpui::ElementId>,
+    label: &'static str,
+    color: u32,
+) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(id)
+        .px_3()
+        .py_1()
+        .rounded_md()
+        .bg(rgb(color))
+        .cursor_pointer()
+        .child(label)
+}
+
+impl Render for AddonsPanel {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let focused = self.focus.is_focused(window);
+        let field_text = if self.input.is_empty() {
+            div()
+                .text_color(rgb(0x6b7080))
+                .child("http://…/manifest.json")
+        } else {
+            div().child(SharedString::from(self.input.clone()))
+        };
+        let field = div()
+            .id("manifest-url")
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::on_key))
+            .px_2()
+            .py_1()
+            .rounded_md()
+            .border_1()
+            .border_color(rgb(if focused { 0x5b8def } else { 0x3a3f4b }))
+            .bg(rgb(0x0f1114))
+            .truncate()
+            .child(field_text);
+
+        let action = match &self.pending {
+            Some(_) => div()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .p_3()
+                .rounded_md()
+                .bg(rgb(0x4a3a12))
+                .child(div().font_weight(FontWeight::BOLD).child("Aviso"))
+                .child(ADDON_WARNING)
+                .child(
+                    div()
+                        .flex()
+                        .gap_2()
+                        .child(
+                            button("accept", "Acepto, agregar", 0x2a5a34)
+                                .on_click(cx.listener(Self::accept)),
+                        )
+                        .child(button("decline", "No acepto", 0x3a3f4b).on_click(
+                            cx.listener(|panel, _: &ClickEvent, _, cx| panel.decline(cx)),
+                        )),
+                )
+                .into_any_element(),
+            None => button("add", "Agregar addon", 0x2f4b7a)
+                .on_click(cx.listener(|panel, _: &ClickEvent, _, cx| panel.request_add(cx)))
+                .into_any_element(),
+        };
+
+        let rows: Vec<_> = (self.addons.clone().iter().enumerate())
+            .map(|(i, a)| self.row(i, a, cx).into_any_element())
+            .collect();
+        let list = if rows.is_empty() {
+            div()
+                .text_color(rgb(0x9aa0ab))
+                .child("No hay addons instalados.")
+                .into_any_element()
+        } else {
+            div()
+                .id("addon-list")
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .children(rows)
+                .into_any_element()
+        };
+
+        div()
+            .w(px(360.))
+            .flex_shrink_0()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(
+                div()
+                    .text_xl()
+                    .font_weight(FontWeight::BOLD)
+                    .child("Addons"),
+            )
+            .child(field)
+            .child(action)
+            .children(self.busy.then(|| div().child("Un momento…")))
+            .children(
+                self.message
+                    .clone()
+                    .map(|m| div().p_2().rounded_md().bg(rgb(0x4a1d1d)).child(m)),
+            )
+            .child(list)
+    }
+}
