@@ -96,28 +96,32 @@ impl CatalogView {
         cx.notify();
     }
 
-    /// Primera medición de la conexión, con el póster de la primera película (AD-25). Al
-    /// abrir cada película se mide de nuevo; esta deja constancia de la velocidad al arrancar.
-    fn measure_connection(&self, catalog: &Catalog, cx: &mut Context<Self>) {
-        let (Ok(streams), Some(poster)) = (
-            self.streams.clone(),
-            catalog.movies.first().and_then(|t| t.poster.clone()),
-        ) else {
-            return;
-        };
-        cx.background_executor()
-            .spawn(async move {
-                let (connection, mbps) = streams.measure_connection(Some(&poster));
-                tracing::info!(?connection, ?mbps, "conexión medida al arrancar");
-            })
-            .detach();
+    /// Primera medición de la conexión, con el póster de la primera película (AD-25), y
+    /// después la carga de los pósters: medir a la vez que se descargan cuarenta imágenes
+    /// daría una velocidad falsa. Al abrir cada película se mide de nuevo.
+    fn measure_then_load_posters(&self, catalog: &Catalog, cx: &mut Context<Self>) {
+        let catalog = catalog.clone();
+        let streams = self.streams.clone().ok();
+        let poster = catalog.movies.first().and_then(|t| t.poster.clone());
+        cx.spawn(async move |this, cx| {
+            if let (Some(streams), Some(poster)) = (streams, poster) {
+                cx.background_executor()
+                    .spawn(async move {
+                        let (connection, mbps) = streams.measure_connection(Some(&poster));
+                        tracing::info!(?connection, ?mbps, "conexión medida al arrancar");
+                    })
+                    .await;
+            }
+            this.update(cx, |view, cx| view.load_posters(&catalog, cx))
+                .ok();
+        })
+        .detach();
     }
 
     fn loaded(&mut self, result: Result<Catalog, MetadataError>, cx: &mut Context<Self>) {
         self.state = match result {
             Ok(catalog) => {
-                self.measure_connection(&catalog, cx);
-                self.load_posters(&catalog, cx);
+                self.measure_then_load_posters(&catalog, cx);
                 State::Ready(catalog)
             }
             Err(error) => {
