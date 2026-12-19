@@ -1,0 +1,66 @@
+# --- Rust ---
+/target/
+**/*.rs.bk
+# Cargo.lock se versiona (aplicación, no librería)
+
+# --- WinUI 3 / Visual Studio / .NET ---
+[Bb]in/
+[Oo]bj/
+.vs/
+*.user
+*.suo
+*.csproj.user
+AppPackages/
+BundleArtifacts/
+*.msix
+*.msixbundle
+*.appx
+*.appxbundle
+
+# --- Datos sensibles: secretos y credenciales (NUNCA versionar) ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+*.snk
+*.keystore
+*.jks
+id_rsa*
+id_ed25519*
+secrets/
+secrets.*
+*.secrets.*
+credentials*
+*.credentials
+appsettings.*.local.json
+appsettings.Development.json
+local.settings.json
+config.local.*
+*.local.toml
+.cargo/credentials*
+.npmrc
+.netrc
+
+# --- Datos de usuario y runtime (tokens, historial, caché) ---
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+*.db-wal
+*.db-shm
+/data/
+/cache/
+*.log
+logs/
+
+# --- Herramientas locales ---
+.claude/settings.local.json
+graphify-out/cache/
+.idea/
+.vscode/*
+!.vscode/extensions.json
+Thumbs.db
+.DS_Store
