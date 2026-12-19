@@ -316,8 +316,12 @@ mod tests {
     #[test]
     fn asks_every_addon_with_the_imdb_id_and_the_wait_of_a_slow_connection() {
         let ok = Ok(vec![stream("A", "http://127.0.0.1:1/x")]);
-        let (service, provider, _) =
-            service_with_speed(Some("tt0000001"), &["A", "B"], replies(&["A", "B"], ok), SLOW);
+        let (service, provider, _) = service_with_speed(
+            Some("tt0000001"),
+            &["A", "B"],
+            replies(&["A", "B"], ok),
+            SLOW,
+        );
         let report = service.for_movie(&movie()).unwrap();
         assert_eq!(report.connection, Connection::Slow);
         assert!(report.mbps.unwrap() < 15.0);
@@ -335,8 +339,7 @@ mod tests {
 
     #[test]
     fn a_fast_connection_waits_10_seconds_for_each_addon() {
-        let (service, provider) =
-            service(Some("tt1"), &["A"], replies(&["A"], Ok(vec![])));
+        let (service, provider) = service(Some("tt1"), &["A"], replies(&["A"], Ok(vec![])));
         let report = service.for_movie(&movie()).unwrap();
         assert_eq!(report.connection, Connection::Stable);
         assert!(report.mbps.unwrap() > 15.0);

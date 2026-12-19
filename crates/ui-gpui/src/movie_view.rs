@@ -3,7 +3,8 @@
 
 use crate::addons_panel::button;
 use application::{
-    Connection, ListStreams, PlaybackInfo, PlaybackState, Player, StreamError, StreamsReport,
+    Connection, ExternalSubtitle, ListStreams, PlaybackInfo, PlaybackState, Player, StreamError,
+    StreamsReport, Track,
 };
 use domain::{Stream, Title};
 use futures::StreamExt;
@@ -52,11 +53,10 @@ impl MovieView {
             Ok(service) => {
                 let movie = title.clone();
                 cx.spawn(async move |this, cx| {
-                    // shortcut: siempre `Stable`; distinguir una conexión lenta (CA-03.6) no
-                    // está implementado, ver AD-23.
+                    // `for_movie` mide la conexión y decide cuánto esperar a cada addon (AD-25).
                     let result = cx
                         .background_executor()
-                        .spawn(async move { service.for_movie(&movie, Connection::Stable) })
+                        .spawn(async move { service.for_movie(&movie) })
                         .await;
                     this.update(cx, |view, cx| {
                         view.streams = match result {
@@ -167,7 +167,16 @@ impl MovieView {
             }
         };
         self.message = None;
-        match player.load(&stream.url) {
+        let subtitles: Vec<_> = stream
+            .subtitles
+            .iter()
+            .map(|sub| ExternalSubtitle {
+                url: sub.url.clone(),
+                lang: Some(sub.lang.clone()).filter(|lang| !lang.is_empty()),
+                title: None,
+            })
+            .collect();
+        match player.load(&stream.url, &subtitles) {
             Ok(()) => {
                 self.playing = Some(describe(stream));
                 self.shown = 0;
@@ -175,6 +184,21 @@ impl MovieView {
             }
             Err(error) => self.message = Some(format!("No se pudo reproducir: {error}")),
         }
+        cx.notify();
+    }
+
+    fn pick_audio(&mut self, id: u32, cx: &mut Context<Self>) {
+        let Ok(player) = &self.player else { return };
+        player.select_audio(id);
+        mark_selected(&mut self.info.audio_tracks, Some(id));
+        cx.notify();
+    }
+
+    /// `None` oculta los subtítulos (CA-05.4).
+    fn pick_subtitle(&mut self, id: Option<u32>, cx: &mut Context<Self>) {
+        let Ok(player) = &self.player else { return };
+        player.select_subtitle(id);
+        mark_selected(&mut self.info.subtitle_tracks, id);
         cx.notify();
     }
 
@@ -289,6 +313,12 @@ impl MovieView {
                     .font_weight(FontWeight::BOLD)
                     .child("Streams"),
             )
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(rgb(0x9aa0ab))
+                    .child(SharedString::from(connection_line(report))),
+            )
             .children(rows)
             .children(notes)
             .into_any_element()
@@ -315,6 +345,29 @@ impl MovieView {
         } else {
             "Pausar"
         };
+        let video =
+            div()
+                .flex()
+                .flex_col()
+                .gap_2()
+                .child(picture)
+                .child(
+                    div()
+                        .text_sm()
+                        .text_color(rgb(0xb8bcc6))
+                        .child(SharedString::from(status_line(&self.info, self.shown))),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .gap_2()
+                        .child(button("pause", pause_label, 0x2f4b7a).on_click(
+                            cx.listener(|view, _: &ClickEvent, _, cx| view.toggle_pause(cx)),
+                        ))
+                        .child(button("stop", "Detener", 0x5a2a2a).on_click(
+                            cx.listener(|view, _: &ClickEvent, window, cx| view.stop(window, cx)),
+                        )),
+                );
         div()
             .flex()
             .flex_col()
@@ -324,26 +377,78 @@ impl MovieView {
                     .font_weight(FontWeight::BOLD)
                     .child(SharedString::from(chosen.to_owned())),
             )
-            .child(picture)
-            .child(
-                div()
-                    .text_sm()
-                    .text_color(rgb(0xb8bcc6))
-                    .child(SharedString::from(status_line(&self.info, self.shown))),
-            )
             .child(
                 div()
                     .flex()
-                    .gap_2()
-                    .child(
-                        button("pause", pause_label, 0x2f4b7a).on_click(
-                            cx.listener(|view, _: &ClickEvent, _, cx| view.toggle_pause(cx)),
-                        ),
-                    )
-                    .child(button("stop", "Detener", 0x5a2a2a).on_click(
-                        cx.listener(|view, _: &ClickEvent, window, cx| view.stop(window, cx)),
-                    )),
+                    .gap_3()
+                    .child(video)
+                    .child(self.tracks_panel(cx)),
             )
+            .into_any_element()
+    }
+
+    /// Pistas de audio y de subtítulos del medio en reproducción (HU-04, HU-05).
+    fn tracks_panel(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
+        let heading = |text: &'static str| div().font_weight(FontWeight::BOLD).child(text);
+        let note = |text: &'static str| {
+            div()
+                .text_sm()
+                .text_color(rgb(0xb8bcc6))
+                .child(text)
+                .into_any_element()
+        };
+        let audio = &self.info.audio_tracks;
+        let mut audio_rows: Vec<gpui::AnyElement> = audio
+            .iter()
+            .map(|track| {
+                let id = track.id;
+                track_button(("audio", id as usize), track)
+                    .on_click(cx.listener(move |view, _: &ClickEvent, _, cx| {
+                        view.pick_audio(id, cx);
+                    }))
+                    .into_any_element()
+            })
+            .collect();
+        if audio.is_empty() {
+            audio_rows.push(note("Sin pistas de audio."));
+        } else if audio.len() == 1 {
+            audio_rows.push(note("No hay otras pistas de audio."));
+        }
+        let subtitles = &self.info.subtitle_tracks;
+        let none_selected = subtitles.iter().all(|t| !t.selected);
+        let mut subtitle_rows: Vec<gpui::AnyElement> = Vec::new();
+        if subtitles.is_empty() {
+            subtitle_rows.push(note("No hay subtítulos disponibles para esta película."));
+        } else {
+            subtitle_rows.push(
+                selectable("sub-off", "Ocultar subtítulos".to_owned(), none_selected)
+                    .on_click(cx.listener(|view, _: &ClickEvent, _, cx| {
+                        view.pick_subtitle(None, cx);
+                    }))
+                    .into_any_element(),
+            );
+            subtitle_rows.extend(subtitles.iter().map(|track| {
+                let id = track.id;
+                track_button(("sub", id as usize), track)
+                    .on_click(cx.listener(move |view, _: &ClickEvent, _, cx| {
+                        view.pick_subtitle(Some(id), cx);
+                    }))
+                    .into_any_element()
+            }));
+        }
+        div()
+            .id("tracks")
+            .w(px(260.))
+            .max_h(px(480.))
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .child(heading("Audio"))
+            .children(audio_rows)
+            .child(div().h(px(8.)))
+            .child(heading("Subtítulos"))
+            .children(subtitle_rows)
             .into_any_element()
     }
 }
@@ -385,6 +490,66 @@ impl Render for MovieView {
             )
             .child(body)
     }
+}
+
+/// Fila elegible de una lista: resaltada si es la que está en uso.
+fn selectable(
+    id: impl Into<gpui::ElementId>,
+    label: String,
+    selected: bool,
+) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(id)
+        .px_2()
+        .py_1()
+        .rounded_md()
+        .bg(rgb(if selected { 0x2a5a34 } else { 0x1e2128 }))
+        .cursor_pointer()
+        .hover(|row| row.bg(rgb(0x2a3040)))
+        .text_sm()
+        .child(SharedString::from(label))
+}
+
+fn track_button(id: impl Into<gpui::ElementId>, track: &Track) -> gpui::Stateful<gpui::Div> {
+    selectable(id, track_label(track), track.selected)
+}
+
+/// Texto de una pista: título e idioma si los hay, y si viene de un addon.
+fn track_label(track: &Track) -> String {
+    let base = match (&track.title, &track.lang) {
+        (Some(title), Some(lang)) => format!("{title} ({lang})"),
+        (Some(name), None) | (None, Some(name)) => name.clone(),
+        (None, None) => format!("Pista {}", track.id),
+    };
+    if track.external {
+        format!("{base} · del addon")
+    } else {
+        base
+    }
+}
+
+/// Marca como elegida la pista `id` (ninguna con `None`) sin esperar al reproductor, para
+/// que la lista responda al clic al instante; el reproductor confirma en su siguiente lectura.
+fn mark_selected(tracks: &mut [Track], id: Option<u32>) {
+    for track in tracks {
+        track.selected = Some(track.id) == id;
+    }
+}
+
+/// Qué conexión se midió y cuánto se espera por ello a cada addon (AD-25).
+fn connection_line(report: &StreamsReport) -> String {
+    let speed = match report.mbps {
+        Some(mbps) => format!("{mbps:.0} Mbps medidos"),
+        None => "sin medida".to_owned(),
+    };
+    let kind = match report.connection {
+        Connection::Stable => "estable",
+        Connection::Slow => "lenta o con caídas",
+    };
+    format!(
+        "Conexión {kind} ({speed}): se espera hasta {} s a cada addon.",
+        report.connection.addon_wait().as_secs()
+    )
 }
 
 fn error_box(message: String) -> gpui::Div {
@@ -460,12 +625,66 @@ mod tests {
                 output: "wasapi".into(),
                 clock_secs: Some(65.3),
             }),
+            ..PlaybackInfo::default()
         };
         assert_eq!(
             status_line(&info, 90),
             "Reproduciendo · 01:05 / 02:00 · audio por wasapi (reloj 65.3 s) · 90 fotogramas dibujados"
         );
         assert!(status_line(&PlaybackInfo::default(), 0).starts_with("Cargando"));
+    }
+
+    fn track(id: u32, lang: Option<&str>, title: Option<&str>, external: bool) -> Track {
+        Track {
+            id,
+            lang: lang.map(Into::into),
+            title: title.map(Into::into),
+            selected: false,
+            external,
+        }
+    }
+
+    #[test]
+    fn track_labels_use_title_language_and_origin() {
+        assert_eq!(
+            track_label(&track(1, Some("spa"), Some("Español"), false)),
+            "Español (spa)"
+        );
+        assert_eq!(track_label(&track(2, Some("eng"), None, false)), "eng");
+        assert_eq!(track_label(&track(3, None, None, false)), "Pista 3");
+        assert_eq!(
+            track_label(&track(4, Some("fra"), None, true)),
+            "fra · del addon"
+        );
+    }
+
+    #[test]
+    fn marking_a_track_selects_only_that_one_and_none_clears_all() {
+        let mut tracks = vec![track(1, None, None, false), track(2, None, None, false)];
+        mark_selected(&mut tracks, Some(2));
+        assert_eq!(
+            tracks.iter().map(|t| t.selected).collect::<Vec<_>>(),
+            [false, true]
+        );
+        mark_selected(&mut tracks, None);
+        assert!(tracks.iter().all(|t| !t.selected));
+    }
+
+    #[test]
+    fn the_connection_line_says_what_was_measured_and_how_long_it_waits() {
+        let report = |connection, mbps| StreamsReport {
+            addons: vec![],
+            connection,
+            mbps,
+        };
+        assert_eq!(
+            connection_line(&report(Connection::Stable, Some(83.6))),
+            "Conexión estable (84 Mbps medidos): se espera hasta 10 s a cada addon."
+        );
+        assert_eq!(
+            connection_line(&report(Connection::Slow, None)),
+            "Conexión lenta o con caídas (sin medida): se espera hasta 45 s a cada addon."
+        );
     }
 
     #[test]
@@ -475,6 +694,7 @@ mod tests {
             name: name.into(),
             description: description.into(),
             url: String::new(),
+            subtitles: vec![],
         };
         assert_eq!(stream_label(&stream("HLS", "alta")), "HLS: alta");
         assert_eq!(stream_label(&stream("", "alta")), "alta");

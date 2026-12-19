@@ -7,7 +7,10 @@
 mod api;
 
 use api::{Api, Core, Event};
-use application::{AudioInfo, PlaybackInfo, PlaybackState, Player, PlayerError, VideoFrame};
+use application::{
+    AudioInfo, ExternalSubtitle, PlaybackInfo, PlaybackState, Player, PlayerError, Track,
+    VideoFrame,
+};
 use std::collections::VecDeque;
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
@@ -26,6 +29,8 @@ const FRAME_HEIGHT: u32 = 540;
 /// Cada cuánto se leen la posición y el audio, y cuánto espera el hilo sin avisos.
 const POLL: Duration = Duration::from_millis(200);
 const START_TIMEOUT: Duration = Duration::from_secs(10);
+/// Pistas que se leen de mpv: un medio no puede llenar la interfaz con miles.
+const MAX_TRACKS: usize = 64;
 
 #[cfg(windows)]
 const LIBRARY_FILE: &str = "libmpv-2.dll";
@@ -44,6 +49,12 @@ const OPTIONS: &[(&str, &str)] = &[
     ("input-default-bindings", "no"),
     ("osc", "no"),
     ("idle", "yes"),
+    // Ningún subtítulo se muestra hasta que el usuario lo elige (HU-05), y mpv no busca
+    // archivos de subtítulos por su cuenta.
+    ("sid", "no"),
+    ("sub-auto", "no"),
+    // Un subtítulo o un archivo que no responde no cuelga la carga más de esto (segundos).
+    ("network-timeout", "15"),
     ("vo", "libmpv"),
     ("hwdec", "no"),
     ("audio-client-name", "vttvBox"),
@@ -68,7 +79,9 @@ pub fn default_library_path() -> PathBuf {
 }
 
 enum Command {
-    Load(String),
+    Load(String, Vec<ExternalSubtitle>),
+    SelectAudio(u32),
+    SelectSubtitle(Option<u32>),
     Pause(bool),
     Stop,
     Quit,
@@ -178,13 +191,36 @@ fn check_url(url: &str) -> Result<(), PlayerError> {
 }
 
 impl Player for MpvPlayer {
-    fn load(&self, url: &str) -> Result<(), PlayerError> {
+    fn load(&self, url: &str, subtitles: &[ExternalSubtitle]) -> Result<(), PlayerError> {
         check_url(url)?;
+        // Un subtítulo con una dirección no admitida se descarta; el video se reproduce igual.
+        let subtitles: Vec<_> = subtitles
+            .iter()
+            .filter(|sub| check_url(&sub.url).is_ok())
+            .cloned()
+            .collect();
         *lock(&self.shared.frame) = None;
-        self.shared.set_state(PlaybackState::Loading);
-        self.shared
-            .send(|s| s.commands.push_back(Command::Load(url.to_owned())));
+        {
+            let mut info = lock(&self.shared.info);
+            info.state = PlaybackState::Loading;
+            info.audio_tracks.clear();
+            info.subtitle_tracks.clear();
+        }
+        self.shared.send(|s| {
+            s.commands
+                .push_back(Command::Load(url.to_owned(), subtitles))
+        });
         Ok(())
+    }
+
+    fn select_audio(&self, id: u32) {
+        self.shared
+            .send(|s| s.commands.push_back(Command::SelectAudio(id)));
+    }
+
+    fn select_subtitle(&self, id: Option<u32>) {
+        self.shared
+            .send(|s| s.commands.push_back(Command::SelectSubtitle(id)));
     }
 
     fn set_paused(&self, paused: bool) {
@@ -234,6 +270,8 @@ fn run(api: Arc<Api>, shared: Arc<Shared>, started: mpsc::Sender<Result<(), Stri
         }
     };
     let mut last_poll = Instant::now();
+    // Subtítulos del medio que se está cargando, que mpv solo acepta una vez cargado.
+    let mut pending: Vec<ExternalSubtitle> = Vec::new();
     loop {
         let (commands, render, events) = {
             let mut signal = lock(&shared.signal);
@@ -250,28 +288,37 @@ fn run(api: Arc<Api>, shared: Arc<Shared>, started: mpsc::Sender<Result<(), Stri
                 std::mem::take(&mut signal.events),
             )
         };
+        let refresh_now = !commands.is_empty();
         for command in commands {
             match command {
                 Command::Quit => return,
-                command => apply(&core, &shared, command),
+                command => apply(&core, &shared, command, &mut pending),
             }
         }
-        if events {
-            drain_events(&core, &shared);
+        if events && drain_events(&core, &shared) {
+            add_subtitles(&core, std::mem::take(&mut pending));
         }
         if render && core.frame_ready() {
             draw(&core, &shared);
         }
-        if last_poll.elapsed() >= POLL {
+        if refresh_now || last_poll.elapsed() >= POLL {
             last_poll = Instant::now();
             refresh_info(&core, &shared);
         }
     }
 }
 
-fn apply(core: &Core, shared: &Shared, command: Command) {
+fn apply(core: &Core, shared: &Shared, command: Command, pending: &mut Vec<ExternalSubtitle>) {
     let result = match command {
-        Command::Load(url) => core.command(&["loadfile", &url, "replace"]),
+        Command::Load(url, subtitles) => {
+            *pending = subtitles;
+            core.command(&["loadfile", &url, "replace"])
+        }
+        Command::SelectAudio(id) => core.set_property("aid", &id.to_string()),
+        Command::SelectSubtitle(id) => core.set_property(
+            "sid",
+            &id.map_or_else(|| "no".to_owned(), |id| id.to_string()),
+        ),
         Command::Pause(paused) => {
             let result = core.set_property("pause", if paused { "yes" } else { "no" });
             let mut info = lock(&shared.info);
@@ -282,7 +329,10 @@ fn apply(core: &Core, shared: &Shared, command: Command) {
             }
             result
         }
-        Command::Stop => core.command(&["stop"]),
+        Command::Stop => {
+            pending.clear();
+            core.command(&["stop"])
+        }
         Command::Quit => Ok(()),
     };
     if let Err(why) = result {
@@ -291,11 +341,14 @@ fn apply(core: &Core, shared: &Shared, command: Command) {
     }
 }
 
-fn drain_events(core: &Core, shared: &Shared) {
+/// Vacía la cola de eventos; `true` si el medio acaba de cargarse.
+fn drain_events(core: &Core, shared: &Shared) -> bool {
+    let mut loaded = false;
     loop {
         match core.next_event() {
-            Event::None | Event::Shutdown => return,
+            Event::None | Event::Shutdown => return loaded,
             Event::FileLoaded => {
+                loaded = true;
                 let paused = core.property("pause").as_deref() == Some("yes");
                 shared.set_state(if paused {
                     PlaybackState::Paused
@@ -309,6 +362,23 @@ fn drain_events(core: &Core, shared: &Shared) {
                 shared.set_state(PlaybackState::Failed(why));
             }
             Event::Other => {}
+        }
+    }
+}
+
+/// Añade los subtítulos externos sin seleccionarlos (`auto`). Un fallo de uno no afecta
+/// a los demás ni a la reproducción; no se registra la dirección.
+fn add_subtitles(core: &Core, subtitles: Vec<ExternalSubtitle>) {
+    for sub in subtitles {
+        let args = [
+            "sub-add",
+            &sub.url,
+            "auto",
+            sub.title.as_deref().unwrap_or(""),
+            sub.lang.as_deref().unwrap_or(""),
+        ];
+        if let Err(why) = core.command(&args) {
+            tracing::warn!(%why, "mpv no pudo añadir un subtítulo");
         }
     }
 }
@@ -337,10 +407,46 @@ fn refresh_info(core: &Core, shared: &Shared) {
         output,
         clock_secs: number("audio-pts"),
     });
+    let (audio_tracks, subtitle_tracks) = read_tracks(|name| core.property(name));
     let mut info = lock(&shared.info);
     info.position_secs = position;
     info.duration_secs = duration;
     info.audio = audio;
+    info.audio_tracks = audio_tracks;
+    info.subtitle_tracks = subtitle_tracks;
+}
+
+/// Pistas de audio y de subtítulos a partir de las propiedades `track-list/N/...` de mpv.
+/// `get` devuelve el valor de una propiedad.
+fn read_tracks(get: impl Fn(&str) -> Option<String>) -> (Vec<Track>, Vec<Track>) {
+    let count = get("track-list/count")
+        .and_then(|c| c.parse::<usize>().ok())
+        .unwrap_or(0);
+    let (mut audio, mut subtitles) = (Vec::new(), Vec::new());
+    for n in 0..count.min(MAX_TRACKS) {
+        let field = |name: &str| get(&format!("track-list/{n}/{name}"));
+        let text = |name: &str| {
+            field(name)
+                .map(|v| v.trim().to_owned())
+                .filter(|v| !v.is_empty())
+        };
+        let Some(id) = field("id").and_then(|v| v.parse().ok()) else {
+            continue;
+        };
+        let track = Track {
+            id,
+            lang: text("lang"),
+            title: text("title"),
+            selected: field("selected").as_deref() == Some("yes"),
+            external: field("external").as_deref() == Some("yes"),
+        };
+        match field("type").as_deref() {
+            Some("audio") => audio.push(track),
+            Some("sub") => subtitles.push(track),
+            _ => {}
+        }
+    }
+    (audio, subtitles)
 }
 
 #[cfg(test)]
@@ -366,6 +472,82 @@ mod tests {
                 "{bad:?}"
             );
         }
+    }
+
+    /// `track-list` de un medio con video, dos audios (el segundo elegido), un subtítulo
+    /// del medio y uno externo.
+    fn fake_property(name: &str) -> Option<String> {
+        let value = match name {
+            "track-list/count" => "6",
+            "track-list/0/type" => "video",
+            "track-list/0/id" => "1",
+            "track-list/1/type" | "track-list/2/type" => "audio",
+            "track-list/1/id" => "1",
+            "track-list/1/lang" => "spa",
+            "track-list/1/title" => "Español",
+            "track-list/1/selected" => "no",
+            "track-list/2/id" => "2",
+            "track-list/2/lang" => "eng",
+            "track-list/2/selected" => "yes",
+            "track-list/3/type" | "track-list/4/type" => "sub",
+            "track-list/3/id" => "1",
+            "track-list/3/lang" => "spa",
+            "track-list/3/external" => "no",
+            "track-list/4/id" => "2",
+            "track-list/4/title" => "  ",
+            "track-list/4/external" => "yes",
+            "track-list/5/type" => "sub",
+            "track-list/5/id" => "no-es-un-numero",
+            _ => return None,
+        };
+        Some(value.to_owned())
+    }
+
+    fn track(
+        id: u32,
+        lang: Option<&str>,
+        title: Option<&str>,
+        selected: bool,
+        external: bool,
+    ) -> Track {
+        Track {
+            id,
+            lang: lang.map(Into::into),
+            title: title.map(Into::into),
+            selected,
+            external,
+        }
+    }
+
+    #[test]
+    fn the_track_list_is_split_into_audio_and_subtitles() {
+        let (audio, subtitles) = read_tracks(fake_property);
+        assert_eq!(
+            audio,
+            [
+                track(1, Some("spa"), Some("Español"), false, false),
+                track(2, Some("eng"), None, true, false),
+            ]
+        );
+        assert_eq!(
+            subtitles,
+            [
+                track(1, Some("spa"), None, false, false),
+                track(2, None, None, false, true),
+            ]
+        );
+    }
+
+    #[test]
+    fn no_track_list_gives_no_tracks_and_a_huge_count_is_capped() {
+        assert_eq!(read_tracks(|_| None), (vec![], vec![]));
+        let many = |name: &str| match name {
+            "track-list/count" => Some("1000000".to_owned()),
+            n if n.ends_with("/type") => Some("audio".to_owned()),
+            n if n.ends_with("/id") => Some("1".to_owned()),
+            _ => None,
+        };
+        assert_eq!(read_tracks(many).0.len(), MAX_TRACKS);
     }
 
     #[test]

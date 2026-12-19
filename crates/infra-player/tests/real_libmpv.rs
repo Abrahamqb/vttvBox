@@ -4,7 +4,7 @@
 //! CI no necesite la biblioteca. No sustituye a la observación en la aplicación.
 #![allow(clippy::unwrap_used)] // archivo de pruebas: unwrap es la aserción.
 
-use application::{PlaybackState, Player};
+use application::{ExternalSubtitle, PlaybackInfo, PlaybackState, Player};
 use infra_player::MpvPlayer;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -23,7 +23,7 @@ fn plays_every_test_stream_with_picture_and_audio() {
     }));
     for url in urls.split_whitespace() {
         notified.store(0, Ordering::Relaxed);
-        player.load(url).unwrap();
+        player.load(url, &[]).unwrap();
         let started = Instant::now();
         while player.info().state != PlaybackState::Playing {
             assert!(
@@ -62,4 +62,82 @@ fn plays_every_test_stream_with_picture_and_audio() {
         );
         player.stop();
     }
+}
+
+/// HU-04 y HU-05 contra la libmpv real, con `multi.mkv` (dos audios y dos subtítulos
+/// embebidos) y un `.srt` externo. Solo corre si `VTTVBOX_TEST_MULTI_URL` y
+/// `VTTVBOX_TEST_SUB_URL` están definidas.
+#[test]
+fn lists_and_switches_audio_and_subtitle_tracks() {
+    let (Some(video), Some(sub)) = (
+        std::env::var("VTTVBOX_TEST_MULTI_URL").ok(),
+        std::env::var("VTTVBOX_TEST_SUB_URL").ok(),
+    ) else {
+        return;
+    };
+    let player = MpvPlayer::open_default().unwrap();
+    let external = ExternalSubtitle {
+        url: sub,
+        lang: Some("fra".into()),
+        title: None,
+    };
+    player.load(&video, &[external]).unwrap();
+    let wait_for = |what: &str, ok: &dyn Fn(&PlaybackInfo) -> bool| {
+        let started = Instant::now();
+        loop {
+            let info = player.info();
+            if ok(&info) {
+                return info;
+            }
+            assert!(
+                started.elapsed() < Duration::from_secs(15),
+                "{what}: {info:?}"
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    };
+    let info = wait_for("pistas", &|i| {
+        i.audio_tracks.len() == 2 && i.subtitle_tracks.len() == 3
+    });
+    eprintln!(
+        "audio {:?}\nsubs {:?}",
+        info.audio_tracks, info.subtitle_tracks
+    );
+    assert!(info.audio_tracks[0].selected && !info.audio_tracks[1].selected);
+    assert!(
+        info.subtitle_tracks.iter().all(|t| !t.selected),
+        "ningún subtítulo por defecto"
+    );
+    assert!(info.subtitle_tracks[2].external && !info.subtitle_tracks[0].external);
+
+    std::thread::sleep(Duration::from_secs(3));
+    let before = player.info().position_secs.unwrap();
+    player.select_audio(2);
+    let info = wait_for("audio 2", &|i| {
+        i.audio_tracks.iter().any(|t| t.id == 2 && t.selected)
+    });
+    let after = info.position_secs.unwrap();
+    eprintln!("posición {before:.1} -> {after:.1}");
+    assert!(
+        after >= before && after < before + 3.0,
+        "la película no debe volver al inicio"
+    );
+
+    player.select_subtitle(Some(2));
+    wait_for("sub 2", &|i| {
+        i.subtitle_tracks.iter().any(|t| t.id == 2 && t.selected)
+    });
+    player.select_subtitle(Some(3));
+    let info = wait_for("sub 3", &|i| {
+        i.subtitle_tracks.iter().any(|t| t.id == 3 && t.selected)
+    });
+    assert_eq!(
+        info.subtitle_tracks.iter().filter(|t| t.selected).count(),
+        1
+    );
+    player.select_subtitle(None);
+    wait_for("sin subtítulos", &|i| {
+        i.subtitle_tracks.iter().all(|t| !t.selected)
+    });
+    player.stop();
 }

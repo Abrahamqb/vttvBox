@@ -13,7 +13,8 @@ pub use link::{
     SpeedSample,
 };
 pub use player::{
-    AudioInfo, ExternalSubtitle, PlaybackInfo, PlaybackState, Player, PlayerError, Track, VideoFrame,
+    AudioInfo, ExternalSubtitle, PlaybackInfo, PlaybackState, Player, PlayerError, Track,
+    VideoFrame,
 };
 use std::sync::Arc;
 pub use streams::{

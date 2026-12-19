@@ -5,7 +5,9 @@ mod addons_panel;
 mod movie_view;
 
 use addons_panel::AddonsPanel;
-use application::{BrowseCatalog, Catalog, ListStreams, ManageAddons, MetadataError, Player};
+use application::{
+    BrowseCatalog, Catalog, ConnectionMonitor, ListStreams, ManageAddons, MetadataError, Player,
+};
 use domain::{Title, TitleKind};
 use gpui::{
     App, Bounds, ClickEvent, Context, Entity, FontWeight, Image, ImageFormat, SharedString,
@@ -94,9 +96,27 @@ impl CatalogView {
         cx.notify();
     }
 
+    /// Primera medición de la conexión, con el póster de la primera película (AD-25). Al
+    /// abrir cada película se mide de nuevo; esta deja constancia de la velocidad al arrancar.
+    fn measure_connection(&self, catalog: &Catalog, cx: &mut Context<Self>) {
+        let (Ok(streams), Some(poster)) = (
+            self.streams.clone(),
+            catalog.movies.first().and_then(|t| t.poster.clone()),
+        ) else {
+            return;
+        };
+        cx.background_executor()
+            .spawn(async move {
+                let (connection, mbps) = streams.measure_connection(Some(&poster));
+                tracing::info!(?connection, ?mbps, "conexión medida al arrancar");
+            })
+            .detach();
+    }
+
     fn loaded(&mut self, result: Result<Catalog, MetadataError>, cx: &mut Context<Self>) {
         self.state = match result {
             Ok(catalog) => {
+                self.measure_connection(&catalog, cx);
                 self.load_posters(&catalog, cx);
                 State::Ready(catalog)
             }
@@ -316,7 +336,10 @@ fn compose() -> Services {
             .clone()
             .map(|store| ManageAddons::new(Arc::new(StremioAddons), store)),
         streams: metadata.and_then(|metadata| {
-            store.map(|store| ListStreams::new(metadata, store, Arc::new(StremioAddons)))
+            store.map(|store| {
+                let monitor = Arc::new(ConnectionMonitor::new(metadata.clone()));
+                ListStreams::new(metadata, store, Arc::new(StremioAddons), monitor)
+            })
         }),
         player,
     }

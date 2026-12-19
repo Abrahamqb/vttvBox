@@ -10,7 +10,7 @@
 //! dirección de Cinemeta en el binario (AD-22, AD-23).
 
 use application::{AddonError, AddonSource, StreamError, StreamProvider};
-use domain::{Addon, Stream};
+use domain::{Addon, Stream, Subtitle};
 use futures::future;
 use http::Request;
 use reqwest::blocking::Client;
@@ -36,6 +36,8 @@ const TIMED_OUT: &str = "el addon no respondió a tiempo";
 const MAX_BODY: u64 = 1024 * 1024;
 const ATTEMPTS: u32 = 3;
 const FIRST_BACKOFF: Duration = Duration::from_millis(250);
+/// Subtítulos que se aceptan por stream: un addon no puede llenar la interfaz ni a mpv (AD-28).
+const MAX_SUBTITLES: usize = 30;
 
 /// Cliente del protocolo de addons para el puerto `AddonSource`.
 pub struct StremioAddons;
@@ -127,6 +129,20 @@ struct RawStream {
     name: Option<String>,
     #[serde(alias = "title")]
     description: Option<String>,
+    /// Subtítulos del propio stream (AD-28). Un elemento mal formado se descarta solo.
+    #[serde(default)]
+    subtitles: Vec<serde_json::Value>,
+}
+
+/// Subtítulo de un stream: `{"id": …, "url": …, "lang": "spa"}`.
+#[derive(Deserialize)]
+struct RawSubtitle {
+    url: String,
+    lang: Option<String>,
+}
+
+fn is_http(url: &str) -> bool {
+    Url::parse(url).is_ok_and(|u| matches!(u.scheme(), "http" | "https"))
 }
 
 fn parse_streams(body: &[u8], addon: &str) -> Result<Vec<Stream>, StreamError> {
@@ -138,12 +154,24 @@ fn parse_streams(body: &[u8], addon: &str) -> Result<Vec<Stream>, StreamError> {
         .into_iter()
         .filter_map(|value| serde_json::from_value::<RawStream>(value).ok())
         // La dirección llega de un tercero y mpv abre también `file://` o `edl://`.
-        .filter(|raw| Url::parse(&raw.url).is_ok_and(|u| matches!(u.scheme(), "http" | "https")))
+        .filter(|raw| is_http(&raw.url))
         .map(|raw| Stream {
             addon: addon.to_owned(),
             name: raw.name.unwrap_or_default().trim().to_owned(),
             description: raw.description.unwrap_or_default().trim().to_owned(),
             url: raw.url,
+            subtitles: raw
+                .subtitles
+                .into_iter()
+                .filter_map(|v| serde_json::from_value::<RawSubtitle>(v).ok())
+                // Igual que el stream: mpv abre también `file://` o `edl://`.
+                .filter(|sub| is_http(&sub.url))
+                .map(|sub| Subtitle {
+                    url: sub.url,
+                    lang: sub.lang.unwrap_or_default().trim().to_owned(),
+                })
+                .take(MAX_SUBTITLES)
+                .collect(),
         })
         .collect())
 }
@@ -365,6 +393,40 @@ mod tests {
         assert_eq!(streams[0].name, "HLS");
         assert_eq!(streams[0].description, "Calidad alta");
         assert_eq!(streams[1].addon, "Prueba");
+    }
+
+    #[test]
+    fn subtitles_of_a_stream_keep_only_http_ones_and_a_limited_number() {
+        let many: Vec<_> = (0..MAX_SUBTITLES + 5)
+            .map(|i| serde_json::json!({"url": format!("http://127.0.0.1:1/{i}.srt")}))
+            .collect();
+        let body = serde_json::json!({"streams": [
+            {"url": "http://127.0.0.1:1/a.mp4", "subtitles": [
+                {"id": "1", "url": "http://127.0.0.1:1/es.srt", "lang": " spa "},
+                {"url": "https://127.0.0.1:1/en.srt"},
+                {"url": "file:///C:/secreto.srt", "lang": "eng"},
+                {"lang": "fra"},
+                "no es un objeto"
+            ]},
+            {"url": "http://127.0.0.1:1/b.mp4"},
+            {"url": "http://127.0.0.1:1/c.mp4", "subtitles": many},
+            {"url": "http://127.0.0.1:1/d.mp4", "subtitles": "no es una lista"}
+        ]});
+        let streams = parse_streams(body.to_string().as_bytes(), "A").unwrap();
+        let langs: Vec<_> = streams[0]
+            .subtitles
+            .iter()
+            .map(|s| (&*s.url, &*s.lang))
+            .collect();
+        assert_eq!(
+            langs,
+            [
+                ("http://127.0.0.1:1/es.srt", "spa"),
+                ("https://127.0.0.1:1/en.srt", "")
+            ]
+        );
+        assert!(streams[1].subtitles.is_empty());
+        assert_eq!(streams[2].subtitles.len(), MAX_SUBTITLES);
     }
 
     #[test]

@@ -80,9 +80,10 @@ impl TmdbClient {
             .map_err(|e| ConfigError::Client(e.without_url().to_string()))?;
         let image_base = image_base.trim_end_matches('/').to_owned();
         // `…/t/p/w342` pasa a `…/t/p/original`: se cambia el último segmento, que es el tamaño.
-        let original_base = image_base
-            .rsplit_once('/')
-            .map_or_else(|| image_base.clone(), |(root, _)| format!("{root}/original"));
+        let original_base = image_base.rsplit_once('/').map_or_else(
+            || image_base.clone(),
+            |(root, _)| format!("{root}/original"),
+        );
         Ok(Self {
             http,
             api_base: api_base.trim_end_matches('/').to_owned(),

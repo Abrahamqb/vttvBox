@@ -271,7 +271,10 @@ async fn imdb_id_with_an_unexpected_shape_is_rejected() {
 
 async fn sample(server: &MockServer, poster: &'static str) -> Result<SpeedSample, MetadataError> {
     let poster = format!("{}{poster}", image_base(server));
-    blocking(server.uri(), image_base(server), V3_KEY, move |c| c.sample(&poster)).await
+    blocking(server.uri(), image_base(server), V3_KEY, move |c| {
+        c.sample(&poster)
+    })
+    .await
 }
 
 #[tokio::test(flavor = "multi_thread")]
