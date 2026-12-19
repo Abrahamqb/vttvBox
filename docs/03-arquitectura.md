@@ -21,7 +21,7 @@ infra-addons │ infra-streaming │ infra-meta │ infra-player │ infra-store
 
 ## Partes interesadas y preocupaciones
 
-Según ISO/IEC/IEEE 42010. La lista la propuso el asistente el 2026-12-18 a partir de `00-contexto.md`. [inferido]
+Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-contexto.md` y la aprobó el usuario el 2026-12-18.
 
 | Parte interesada | Preocupaciones | Vista que las responde |
 | --- | --- | --- |
@@ -54,7 +54,7 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente el 2026-12-18 a part
 - La interfaz solo habla con `application`; las dependencias concretas se enlazan en `ui-gpui`.
 - Errores con `thiserror` en bibliotecas y sin `unwrap()` fuera de pruebas.
 - Toda dependencia nueva cumple la política de licencias de AD-06.
-- Las reglas completas de código y de CI están en `CLAUDE.md`.
+- Las reglas completas de código y de CI están en `AGENTS.md`.
 
 ## Decisiones
 

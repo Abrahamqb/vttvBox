@@ -52,7 +52,7 @@ Alternatives considered:
 - B) UniFFI, que genera enlaces para Kotlin y Swift y tiene soporte de terceros para C#. Rechazada por ahora: su licencia está por verificar frente a la política de AD-06 y C# no es un objetivo oficial.
 - C) Un servicio local con gRPC o HTTP. Rechazada: no sirve en móviles, donde el núcleo debe vivir dentro de la aplicación.
 Decision: A. Se verifica la licencia de cualquier generador de enlaces con `cargo deny` antes de adoptarlo.
-Consequences: el estado se serializa en cada cambio, con un costo pequeño. El contrato queda estable y es el mismo para todas las interfaces. `unsafe` queda confinado a la frontera, como pide `CLAUDE.md`.
+Consequences: el estado se serializa en cada cambio, con un costo pequeño. El contrato queda estable y es el mismo para todas las interfaces. `unsafe` queda confinado a la frontera, como pide `AGENTS.md`.
 Status: superseded by AD-10
 
 ## AD-05: Reproductor detrás de un puerto con backend nativo del sistema
@@ -101,7 +101,7 @@ Context: el usuario propuso `stremio-native/stream-server` y aclaró que la apli
 Alternatives considered:
 - A) Mantener `stremio-core` para el protocolo de addons (AD-02) y ser compatible con un servidor de streaming que el usuario instala y ejecuta por su cuenta, indicando su dirección en la configuración. La aplicación no lo incluye ni lo instala.
 - B) Sustituir `stremio-core` por `stream-server`. Rechazada: no lee ni gestiona addons.
-- C) Incluir `stream-server` dentro de la aplicación. Rechazada: la aplicación pasaría a descargar y compartir contenido por BitTorrent, lo que contradice la posición de intermediario pasivo (RNF-02 y la regla de neutralidad de `CLAUDE.md`).
+- C) Incluir `stream-server` dentro de la aplicación. Rechazada: la aplicación pasaría a descargar y compartir contenido por BitTorrent, lo que contradice la posición de intermediario pasivo (RNF-02 y la regla de neutralidad de `AGENTS.md`).
 Decision: A. La compatibilidad se apoya en el modelo `StreamingServer` de `stremio-core`.
 Consequences: los streams que requieren un servidor propio solo se reproducen si el usuario configura uno. La primera prueba no los necesita. Los términos de uso deben decir que el usuario es responsable de los servidores y addons que instale. Pendiente verificar la compatibilidad real con `stream-server` y con el servidor de Stremio.
 Status: superseded by AD-12
@@ -210,7 +210,7 @@ Alternatives considered:
 - C) Pagar un plan que los aplique en privado. No elegida.
 Decision: A (decisión del usuario).
 Consequences:
-- Hoy nada impide técnicamente un push directo a `main` ni fusionar con el CI en rojo. `CLAUDE.md` lo declara como regla de disciplina.
+- Hoy nada impide técnicamente un push directo a `main` ni fusionar con el CI en rojo. `AGENTS.md` lo declara como regla de disciplina.
 - Al hacer público el repositorio, o con un plan que los aplique, se recrean los rulesets (protección de `main` con pull request y el check `CI gate`, protección de `develop` contra borrado y force push, bloqueo de otras ramas) y esta decisión pasa a `superseded`. El contenido anterior queda en el historial de git (commit `2683673`).
 Status: active
 

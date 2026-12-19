@@ -44,7 +44,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   # Cada commit y PR debe tener una persona responsable: sin coautores ni
-  # atribuciones de herramientas de IA (ver CLAUDE.md, reglas de la casa).
+  # atribuciones de herramientas de IA (ver AGENTS.md, reglas de la casa).
   attribution:
     name: Sin atribución de IA
     if: github.event_name == 'pull_request'

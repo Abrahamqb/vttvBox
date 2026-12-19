@@ -8,7 +8,7 @@
 - [ ] fix
 - [ ] refactor / chore / docs / test
 
-## Lista de verificación (CLAUDE.md)
+## Lista de verificación (AGENTS.md)
 
 - [ ] El título del PR sigue Conventional Commits.
 - [ ] Respeta la dirección de capas (`domain` ← `application` ← `infra-*` ← `ui-gpui`).

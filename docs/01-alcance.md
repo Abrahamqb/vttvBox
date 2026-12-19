@@ -27,7 +27,7 @@ Primera prueba (primer corte, el único que se documenta con detalle por ahora):
 
 - **Reproducción de series por episodios en la primera prueba.** La interfaz las lista, pero la prueba de reproducción es con una película. Se aborda en un corte posterior.
 - **Proveedores de contenido adicionales en la primera prueba.** Se agregan después, como addons de terceros instalados por el usuario.
-- **Addons preinstalados o listas de addons que sirvan contenido sin licencia.** La aplicación se distribuye sin ninguno. Es una regla legal de neutralidad registrada en `CLAUDE.md`.
+- **Addons preinstalados o listas de addons que sirvan contenido sin licencia.** La aplicación se distribuye sin ninguno. Es una regla legal de neutralidad registrada en `AGENTS.md`.
 - **Alojar, cachear en servidores propios o hacer proxy de streams de terceros.** Mantiene la posición de intermediario pasivo.
 - **Cuentas de usuario con inicio de sesión y servidor propio.** Solo hay perfiles locales (decidido por el usuario, 2026-12-18).
 - **IMDb como proveedor de metadatos.** El usuario eligió TMDB.

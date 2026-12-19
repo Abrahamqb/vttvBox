@@ -31,7 +31,7 @@ Solo las que declaró el usuario:
 - El repositorio será público en algún momento.
 - Flujo de trabajo del repositorio: solo existen `develop` y `main`. Todo el trabajo va directo a `develop` y pasa a `main` por pull request (confirmado por el usuario el 2026-12-18, AD-13).
 
-El usuario no decidió el reproductor ni la estructura de capas. Las capas hexagonales de `CLAUDE.md` las propuso el asistente y el usuario no las rechazó. Se registran como decisiones en `docs/03-arquitectura.md`.
+El usuario no decidió el reproductor ni la estructura de capas. Las capas hexagonales de `AGENTS.md` las propuso el asistente y el usuario no las rechazó. Se registran como decisiones en `docs/03-arquitectura.md`.
 
 ## Equipo
 

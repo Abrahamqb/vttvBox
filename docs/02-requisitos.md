@@ -4,7 +4,7 @@
 
 # Requisitos
 
-Cada requisito cita su fuente. Lo que no vino de una declaración directa del usuario o de `CLAUDE.md` (reglas que el usuario pidió adoptar como obligatorias) lleva `[inferido]`.
+Cada requisito cita su fuente. Lo que no vino de una declaración directa del usuario o de `AGENTS.md` (reglas que el usuario pidió adoptar como obligatorias) lleva `[inferido]`.
 
 ## Funcionales
 
@@ -70,7 +70,7 @@ Fuente: elección de TMDB como proveedor.
 
 ## No funcionales
 
-Cada requisito no funcional indica su característica de ISO/IEC 25010:2023, como exige `CLAUDE.md`. La clasificación la propuso el asistente el 2026-12-18. [inferido]
+Cada requisito no funcional indica su característica de ISO/IEC 25010:2023, como exige `AGENTS.md`. La clasificación la propuso el asistente y la aprobó el usuario el 2026-12-18.
 
 ### RNF-01: Portabilidad del núcleo
 
@@ -81,24 +81,24 @@ Fuente: declaración del usuario (compatible con cualquier sistema operativo, ha
 
 ### RNF-02: Neutralidad de la distribución
 
-Característica ISO/IEC 25010: adecuación funcional (corrección). [inferido: es una restricción legal sin característica directa en la norma; se clasifica por el comportamiento observable de una instalación nueva]
+Característica ISO/IEC 25010: adecuación funcional (corrección). Es una restricción legal sin característica directa en la norma; se clasifica por el comportamiento observable de una instalación nueva (aprobado por el usuario el 2026-12-18).
 
 Una instalación nueva debe tener 0 addons instalados, 0 direcciones de addons preconfiguradas en el código y en la configuración por defecto, y ningún servidor de streaming descargado ni en ejecución.
-Fuente: declaración del usuario (agregador neutral, contenido solo por extensiones externas) y regla legal de `CLAUDE.md`.
+Fuente: declaración del usuario (agregador neutral, contenido solo por extensiones externas) y regla legal de `AGENTS.md`.
 
 ### RNF-03: Mantenibilidad verificable
 
 Característica ISO/IEC 25010: mantenibilidad (capacidad de prueba y analizabilidad).
 
 La lógica de negocio del núcleo, sin acceso a red ni a disco, debe tener cobertura de líneas de al menos 80 %, y el CI no debe tener advertencias de formato ni de análisis estático.
-Fuente: `CLAUDE.md`, sección de pruebas y puertas de calidad (reglas que el usuario pidió adoptar como obligatorias).
+Fuente: `AGENTS.md`, sección de pruebas y puertas de calidad (reglas que el usuario pidió adoptar como obligatorias).
 
 ### RNF-04: Tiempo de espera a un addon
 
 Característica ISO/IEC 25010: fiabilidad (tolerancia a fallos).
 
 Con una conexión estable de más de 15 Mbps, el sistema debe esperar como máximo 10 segundos la respuesta de un addon. Con una conexión de 15 Mbps o menos, o con caídas, debe esperar entre 30 y 60 segundos. Agotado el tiempo, debe mostrar un mensaje de error y seguir funcionando. [inferido: mostrar error y no cerrarse]
-Fuente: declaración del usuario (10 segundos con más de 15 Mbps estables; 30 a 60 con menos o con caídas) y regla de timeouts de `CLAUDE.md`.
+Fuente: declaración del usuario (10 segundos con más de 15 Mbps estables; 30 a 60 con menos o con caídas) y regla de timeouts de `AGENTS.md`.
 
 ## Sin requisito todavía
 
