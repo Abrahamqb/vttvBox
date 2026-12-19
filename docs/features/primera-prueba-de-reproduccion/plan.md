@@ -6,7 +6,7 @@
 
 ## Orden
 
-0. Fase 4 (arquitectura): aprobar las decisiones AD-10, AD-11 y AD-12. Ninguna historia se implementa antes de aprobarlas.
+0. Fase 4 (arquitectura): aprobar las decisiones AD-10, AD-11 y AD-12. Hecho el 2026-12-18: AD-10 y AD-12 son decisiones del usuario y AD-11 la aprobó el usuario ese día.
 1. HU-01: es lo primero visible y no depende de nada. Prueba la integración con TMDB y con la interfaz.
 2. HU-02: sin addon no hay streams. Se puede hacer a la vez que HU-01.
 3. HU-03: es el centro de la prueba. Necesita HU-01 y HU-02.
@@ -27,7 +27,7 @@ Grupo de dos personas. La asignación de personas a historias no está registrad
 
 - Falta un addon de prueba con contenido de licencia libre en HLS, MKV y MP4, con varias pistas de audio y subtítulos. Sin él, los criterios de HU-03, HU-04 y HU-05 quedan `blocked`.
 - CA-03.5 y CA-03.6 exigen controlar el retardo de un addon y limitar la conexión. Sin una forma de simularlo, quedan `blocked`.
-- Dibujar libmpv dentro de GPUI (AD-11) no está verificado. Si no es viable, cambia el plan de HU-03 y se reabre AD-11.
+- Dibujar libmpv dentro de GPUI (AD-11) quedó verificado en Windows por renderizado de software (`spikes/README.md`). Sin verificar: la vía por GPU y la licencia de `libuavs3d`.
 - La clave de la API de TMDB se necesita desde HU-01. Las preguntas aplazadas sobre quién la aporta pueden volverse bloqueantes.
 - `stremio-core` incluye el inicio de sesión con cuentas de Stremio. Falta verificar que se pueda usar solo con perfiles locales y que compile para móviles (AD-12). El cliente de referencia usa un fork de `stremio-core`, lo que sugiere que upstream puede no bastar.
 - GPUI no tiene soporte de Android confirmado y es anterior a la versión 1.0 (AD-10). El objetivo móvil queda en riesgo.

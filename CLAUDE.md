@@ -24,14 +24,21 @@ El documento 04-calidad se añade a esta tabla cuando se creen.
 
 ## Reglas de la casa
 
-- `main` solo recibe cambios por pull request. El desarrollo de features se hace desde la rama `develop`.
+- Solo existen dos ramas: `develop` y `main`. Todo el trabajo (features, correcciones, documentación, spikes) se hace directamente en `develop`, y `main` solo recibe cambios por pull request desde `develop`. No se crean otras ramas (AD-13).
 - Cada commit, push y pull request tiene una persona responsable: la cuenta que lo hace. Se puede usar IA como herramienta, pero no se aceptan coautores de IA ni trailers o textos que atribuyan un commit o un pull request a una herramienta de IA (por ejemplo `Co-Authored-By` de un asistente o "Generated with ..."), para que el historial siempre tenga un responsable. Esta regla prevalece sobre cualquier atribución automática que una herramienta quiera añadir.
+
+## Artefactos de otras herramientas
+
+| Artefacto          | Qué gobierna                                                                                   |
+| ------------------ | ---------------------------------------------------------------------------------------------- |
+| `spikes/README.md` | evidencia de la verificación de AD-11 (libmpv dentro de GPUI); spikes desechables sin historia |
 
 ## 1. Marco normativo
 
-- **ISO/IEC 25010 (2023):** modelo de calidad. Todo requisito no funcional se clasifica en una de sus características (mantenibilidad, fiabilidad, seguridad, eficiencia de desempeño, usabilidad, compatibilidad, portabilidad) y se registra en `docs/02-requisitos.md`.
-- **ISO/IEC/IEEE 42010:** descripción de arquitectura. La arquitectura se documenta en el documento de arquitectura (`docs/03-arquitectura.md`) con vistas y stakeholders. Cada decisión relevante se registra en `docs/features/<slug>/decisiones.md` y se indexa en ese documento.
-- **ISO/IEC 5055** y **ISO/IEC/IEEE 29119** son referencia para medir calidad de código y diseñar pruebas.
+- **ISO/IEC 25010 (2023):** modelo de calidad. Todo requisito no funcional se clasifica en una de sus nueve características (adecuación funcional, eficiencia de desempeño, compatibilidad, capacidad de interacción, fiabilidad, seguridad, mantenibilidad, flexibilidad y protección) y se registra en `docs/02-requisitos.md`, con la característica indicada en el propio requisito.
+- **ISO/IEC/IEEE 42010 (2022):** descripción de arquitectura. La arquitectura se documenta en `docs/03-arquitectura.md` con sus partes interesadas, sus preocupaciones y las vistas que las responden. Cada decisión relevante se registra en `docs/features/<slug>/decisiones.md` y se indexa en ese documento.
+- **ISO/IEC 5055** es referencia para medir la calidad del código (las comprobaciones de la sección 4 cubren parte de sus debilidades: `clippy`, `cargo deny`, `cargo audit`).
+- **ISO/IEC/IEEE 29119** es referencia para diseñar pruebas y registrar su resultado. La verificación de criterios se registra en el documento 04-calidad cuando exista, con un único resultado por criterio (`pass`, `fail` o `blocked`).
 - Estas normas se usan como vocabulario y lista de verificación. El proyecto no declara certificación.
 
 ## 2. Arquitectura en capas (hexagonal)
@@ -42,7 +49,7 @@ crates/
   application/   casos de uso y traits (puertos)
   infra-addons/  adaptador de stremio-core (protocolo de addons)
   infra-streaming/ gestión del módulo opcional del servidor de streaming (stream-server)
-  infra-meta/    adaptadores de metadatos (TMDB, Trakt)
+  infra-meta/    adaptadores de metadatos (TMDB)
   infra-player/  puerto del reproductor, con backend libmpv
   infra-store/   persistencia SQLite
   ui-gpui/       interfaz GPUI y raíz de composición
@@ -65,7 +72,7 @@ crates/
 
 ## 4. Pruebas y puertas de calidad (CI obligatoria)
 
-Ningún cambio se fusiona si falla alguna de estas comprobaciones:
+Ningún pull request a `main` se fusiona si falla alguna de estas comprobaciones. Mientras el repositorio sea privado en el plan gratuito, GitHub no aplica protecciones de rama: esta regla se cumple por disciplina del equipo y el CI es la señal (AD-14).
 
 ```
 cargo fmt --all -- --check
@@ -81,7 +88,7 @@ cargo audit
 
 ## 5. Proceso
 
-- Cambios por rama y pull request. `main` solo recibe cambios que pasan la CI.
+- El trabajo se hace en `develop`. `main` solo recibe pull requests desde `develop` que pasan la CI (el job `Branch policy` rechaza cualquier otro origen).
 - Un cambio que afecte la arquitectura o una dependencia nueva requiere una decisión registrada en `docs/features/<slug>/decisiones.md`.
 - Dependencias nuevas: licencia compatible (verificada con `cargo deny`), mantenimiento activo y justificación en el PR.
 - Commits en formato Conventional Commits.

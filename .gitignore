@@ -3,20 +3,6 @@
 **/*.rs.bk
 # Cargo.lock se versiona (aplicación, no librería)
 
-# --- WinUI 3 / Visual Studio / .NET ---
-[Bb]in/
-[Oo]bj/
-.vs/
-*.user
-*.suo
-*.csproj.user
-AppPackages/
-BundleArtifacts/
-*.msix
-*.msixbundle
-*.appx
-*.appxbundle
-
 # --- Datos sensibles: secretos y credenciales (NUNCA versionar) ---
 .env
 .env.*

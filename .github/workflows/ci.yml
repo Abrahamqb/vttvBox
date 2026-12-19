@@ -141,7 +141,8 @@ jobs:
       - if: needs.detect.outputs.deny == 'true'
         uses: EmbarkStudios/cargo-deny-action@v2
 
-  # Unico check requerido en los rulesets. Los jobs omitidos cuentan como OK;
+  # Resumen unico de todos los checks (era el check requerido de los rulesets, retirados en AD-14).
+  # Los jobs omitidos cuentan como OK;
   # los fallidos o cancelados bloquean.
   ci-gate:
     name: CI gate

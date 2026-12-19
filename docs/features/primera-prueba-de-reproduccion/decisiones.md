@@ -143,7 +143,7 @@ Alternatives considered:
 - B) GStreamer mediante el crate `gpui-video-player` (LGPL). Existe un reproductor para GPUI, pero la versión 0.1.2 exige una versión de GPUI tomada del repositorio de Zed y GStreamer instalado en el equipo del usuario (verificado en búsqueda web, 2026-12-18).
 - C) Reproductores nativos del sistema (AD-05). Rechazada: no se pueden incrustar en GPUI.
 - D) Decodificadores propios en Rust con licencia permisiva. Rechazada: no hay uno con cobertura amplia de video.
-Decision: A (propuesta del asistente, pendiente de aprobación del usuario).
+Decision: A (propuesta del asistente, aprobada por el usuario el 2026-12-18, incluida la licencia LGPL v3 para escritorio).
 Consequences:
 - La compilación por defecto de mpv es GPL, y solo la compilación sin componentes GPL es LGPL. Hay que compilarla o conseguirla así y comprobarlo.
 - La LGPL exige enlace dinámico, aviso de licencia y permitir reemplazar la biblioteca. Hay que distribuir un binario de libmpv por plataforma.
@@ -156,7 +156,8 @@ Consequences:
   - `gpui-libmpv` compila en `release` con un único ajuste de API de `gpui` 0.3.0 y se ejecuta: `produced_by_mpv` entre 387 y 388 y `shown_in_gpui=270` en tres ejecuciones; una captura muestra el fotograma de libmpv en la ventana GPUI con los colores correctos; el usuario observó el movimiento sin tirones visibles. Uso aproximado de CPU: 12 % de un núcleo; memoria: 88 MB.
   - La ventana recibe unos 21 FPS frente a los 30 de mpv. [inferido: probablemente lo limita el temporizador del spike de ~33 ms, que en Windows rinde ~47 ms por la resolución de 15,6 ms; no medido] El producto debería sincronizar el dibujo con el callback de actualización de mpv o con el refresco de pantalla, no con un temporizador.
   - Licencia: mpv está compilado con `-Dgpl=false` (observado en `mpv-configuration`). FFmpeg está compilado sin `--enable-gpl` ni `--enable-nonfree` y con `--enable-version3`, es decir LGPL v3 (observado en el `ffmpeg.exe` de la misma release; que `libmpv-2.dll` use esa misma configuración se infiere del mismo run de CI). Sin verificar: la licencia de `libuavs3d` (GitHub la reporta como `NOASSERTION`).
-  - Se propone aceptar LGPL v3 para escritorio; en móviles queda pendiente de revisión legal. [inferido: propuesta del asistente, pendiente de confirmar por el usuario]
+  - LGPL v3 aceptada para escritorio por el usuario el 2026-12-18; en móviles queda pendiente de revisión legal.
+- Los spikes de `spikes/` se escribieron sin historia, como excepción desechable ligada a esta decisión (aprobada por el usuario el 2026-12-18). No son código del producto, no entran en el workspace y no se amplían: el código del reproductor se escribe desde HU-03.
 Status: active
 
 ## AD-12: `stremio-core` embebido y `stream-server` como módulo opcional
@@ -183,6 +184,34 @@ Consequences:
 - Los términos de uso deben decir que el usuario acepta el módulo y los addons bajo su responsabilidad y que el proyecto no responde por datos perdidos o robados por terceros. Esos términos protegen frente al usuario, no frente a reclamaciones de titulares de derechos. La revisión legal con un abogado de propiedad intelectual sigue recomendada antes de publicar. El usuario considera que el diseño opcional y los términos bastan.
 - Está sin decidir si el módulo comparte datos (subida) por defecto.
 - Falta verificar que `stremio-core` de upstream sirva o que haga falta el fork, que la API del módulo sea compatible con el modelo `StreamingServer`, que `Ctx` funcione solo con perfiles locales (RF-09) y que todo compile en los sistemas de RNF-01. Las dependencias por git necesitan una regla explícita en `deny.toml`.
+Status: active
+
+## AD-13: Solo dos ramas: trabajo directo en develop y pull request a main
+
+Date: 2026-12-18
+Context: `00-contexto.md` decía que los cambios llegaban a `develop` por pull request y que, si se saltaba la revisión, la metodología se reabría como decisión. Desde el commit `2683673` el trabajo va directo a `develop` y se bloquea la creación de otras ramas. El usuario lo confirmó: "el trabajo de cada feature o cualquier código va a la rama develop, con PR se mueve al main".
+Alternatives considered:
+- A) Dos ramas. Todo el trabajo directo en `develop`; `main` solo por pull request desde `develop` con el CI en verde.
+- B) Ramas de feature con pull request a `develop` (la redacción original). No elegida por el usuario.
+Decision: A (decisión del usuario).
+Consequences:
+- La única revisión es el pull request de `develop` a `main`. Un error en `develop` no se detiene antes de llegar allí, y el CI solo corre en ese pull request.
+- Con dos personas en `develop` a la vez, los conflictos se resuelven con `git pull --rebase` antes de cada push.
+- El job `Branch policy` del CI rechaza pull requests que no sean de `develop` a `main`.
+Status: active
+
+## AD-14: Retirar los rulesets de GitHub mientras el repositorio sea privado
+
+Date: 2026-12-18
+Context: `.github/rulesets/` declaraba la protección de `main` y `develop` y el bloqueo de otras ramas, pero GitHub no aplica rulesets en repositorios privados del plan gratuito, y la cuenta de trabajo no es administradora. Los archivos aparentaban una protección que no existía.
+Alternatives considered:
+- A) Quitar los archivos de momento y cumplir las reglas por disciplina, con el CI como señal.
+- B) Hacer público el repositorio para que se apliquen. No elegida ahora: depende de la revisión legal pendiente.
+- C) Pagar un plan que los aplique en privado. No elegida.
+Decision: A (decisión del usuario).
+Consequences:
+- Hoy nada impide técnicamente un push directo a `main` ni fusionar con el CI en rojo. `CLAUDE.md` lo declara como regla de disciplina.
+- Al hacer público el repositorio, o con un plan que los aplique, se recrean los rulesets (protección de `main` con pull request y el check `CI gate`, protección de `develop` contra borrado y force push, bloqueo de otras ramas) y esta decisión pasa a `superseded`. El contenido anterior queda en el historial de git (commit `2683673`).
 Status: active
 
 ## Fuentes consultadas (2026-12-18)

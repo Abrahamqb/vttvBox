@@ -19,6 +19,24 @@ infra-addons │ infra-streaming │ infra-meta │ infra-player │ infra-store
 (stremio-core) (módulo opcional) (TMDB)       (libmpv)       (SQLite)
 ```
 
+## Partes interesadas y preocupaciones
+
+Según ISO/IEC/IEEE 42010. La lista la propuso el asistente el 2026-12-18 a partir de `00-contexto.md`. [inferido]
+
+| Parte interesada | Preocupaciones | Vista que las responde |
+| --- | --- | --- |
+| Espectador | reproducir la mayoría de formatos, elegir audio y subtítulos, no perder la aplicación si un addon falla | ejecución |
+| Equipo de desarrollo (dos personas) | capas reemplazables, pruebas sin red, portar a otros sistemas | lógica |
+| Autores de addons (terceros) | compatibilidad con el protocolo de Stremio sin tocar el núcleo | lógica |
+| Titulares de derechos y revisión legal | neutralidad: sin addons incluidos, sin proxy ni caché de streams, módulo de torrents opcional | despliegue |
+| TMDB (proveedor de metadatos) | atribución y límites de uso de su API | lógica |
+
+## Vistas
+
+- **Lógica:** el diagrama de la visión general y la sección Límites. Muestra las capas, los puertos y qué adaptador implementa cada uno.
+- **Ejecución:** la interfaz y el núcleo corren en un solo proceso con flujo unidireccional (acciones hacia el núcleo, estado hacia la interfaz). libmpv corre dentro de ese proceso y dibuja en una textura de GPUI (AD-11). `stream-server`, si el usuario lo acepta, es un proceso aparte al que se habla por HTTP (AD-12).
+- **Despliegue:** primer objetivo, Windows x86_64. Se distribuye el binario de la aplicación y `libmpv-2.dll` enlazada dinámicamente (LGPL, AD-11). Ningún addon ni `stream-server` viene en la instalación (RNF-02, AD-12).
+
 ## Límites
 
 - **`domain`:** entidades puras (título, stream, subtítulo, perfil). No conoce red, disco, reproductor ni interfaz.
@@ -54,3 +72,5 @@ infra-addons │ infra-streaming │ infra-meta │ infra-player │ infra-store
 - [AD-10](features/primera-prueba-de-reproduccion/decisiones.md#ad-10-interfaz-en-gpui-como-interfaz-principal-y-nativa) Interfaz en GPUI como interfaz principal y nativa
 - [AD-11](features/primera-prueba-de-reproduccion/decisiones.md#ad-11-reproductor-basado-en-libmpv-compilado-con-licencia-lgpl) Reproductor basado en libmpv, compilado con licencia LGPL
 - [AD-12](features/primera-prueba-de-reproduccion/decisiones.md#ad-12-stremio-core-embebido-y-stream-server-como-módulo-opcional) `stremio-core` embebido y `stream-server` como módulo opcional
+- [AD-13](features/primera-prueba-de-reproduccion/decisiones.md#ad-13-solo-dos-ramas-trabajo-directo-en-develop-y-pull-request-a-main) Solo dos ramas: trabajo directo en `develop` y pull request a `main`
+- [AD-14](features/primera-prueba-de-reproduccion/decisiones.md#ad-14-retirar-los-rulesets-de-github-mientras-el-repositorio-sea-privado) Retirar los rulesets de GitHub mientras el repositorio sea privado

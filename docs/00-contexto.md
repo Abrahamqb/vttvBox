@@ -29,7 +29,7 @@ Solo las que declaró el usuario:
 - El objetivo a largo plazo es que funcione en cualquier sistema operativo, incluidos los dispositivos móviles. El primer objetivo funcional es Windows.
 - No hay fecha límite.
 - El repositorio será público en algún momento.
-- Flujo de trabajo del repositorio: `main` solo recibe cambios por pull request y el desarrollo de features se hace desde la rama `develop`.
+- Flujo de trabajo del repositorio: solo existen `develop` y `main`. Todo el trabajo va directo a `develop` y pasa a `main` por pull request (confirmado por el usuario el 2026-12-18, AD-13).
 
 El usuario no decidió el reproductor ni la estructura de capas. Las capas hexagonales de `CLAUDE.md` las propuso el asistente y el usuario no las rechazó. Se registran como decisiones en `docs/03-arquitectura.md`.
 
@@ -39,9 +39,9 @@ Grupo de dos personas. Los roles de cada una no están registrados. Como el repo
 
 ## Metodología
 
-Elegida: Kanban con límite de trabajo en curso de dos historias, apoyado en prácticas XP (integración continua y revisión por pull request).
+Elegida: Kanban con límite de trabajo en curso de dos historias, apoyado en prácticas XP (integración continua y revisión en el pull request de `develop` a `main`).
 Razón: son dos personas sin fecha de entrega, y el alcance se irá descubriendo a medida que se pruebe la reproducción y los addons, por lo que los requisitos pueden cambiar. Nadie ocupa el rol de product owner, así que las ceremonias de Scrum no tendrían contraparte. La integración continua ya existe en el repositorio y las historias llevan criterios verificables, lo que favorece trabajar con pruebas.
-Consecuencias: no hay compromiso por iteración. El avance se mide por tiempo de ciclo por historia, no por velocidad. Las historias deben poder terminarse en pocos días. Con límite de dos en curso, cada persona lleva una historia a la vez. Los cambios llegan a `develop` por pull request con el CI en verde. Si en la práctica se salta el límite o la revisión, la elección se reabre como decisión.
+Consecuencias: no hay compromiso por iteración. El avance se mide por tiempo de ciclo por historia, no por velocidad. Las historias deben poder terminarse en pocos días. Con límite de dos en curso, cada persona lleva una historia a la vez. Los cambios llegan directo a `develop` y pasan a `main` por pull request con el CI en verde; esa es la única revisión (reabierta y decidida en AD-13, 2026-12-18). Si en la práctica se salta el límite o la revisión del pull request a `main`, la elección se reabre como decisión.
 
 ## Glosario
 

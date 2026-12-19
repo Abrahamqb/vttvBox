@@ -51,7 +51,7 @@ Confirmado por el usuario el 2026-12-18: no hay cuentas, solo perfiles locales s
 
 ## Preguntas abiertas
 
-Ninguna que bloquee los siguientes pasos. El usuario declaró irrelevantes por ahora (2026-12-18) estas cuatro, que se retoman cuando afecten una decisión:
+Ninguna que bloquee los siguientes pasos. El usuario declaró irrelevantes por ahora (2026-12-18) estas cinco, que se retoman cuando afecten una decisión:
 
 - Si hay un paso de revisión de pull requests entre las dos personas y quién aprueba.
 - El idioma en que se publicarán los documentos y la interfaz.
