@@ -362,7 +362,7 @@ Alternatives considered:
 - B) `AddonHTTPTransport::resource()` y buscar Cinemeta en el binario. Descartada sin probar: el código la referencia, y además `Env::fetch` es una función sin estado y no admite una espera distinta por llamada, que RNF-04.1 necesita.
 - C) Un fork de `stremio-core` sin esas referencias. Ya descartada en AD-22 (C): carga con el mantenimiento sin necesidad mientras A funcione.
 - D) Un cliente propio de todo el protocolo (AD-22 D). Contradice AD-12.
-Decision: A (propuesta del asistente, pendiente de aprobación del usuario).
+Decision: A (propuesta del asistente, aprobada por el usuario el 2026-12-19).
 - `Title` gana el `id` de TMDB. `MetadataProvider::imdb_id` lo convierte; el valor debe cumplir `tt` más 7 a 10 dígitos, porque va dentro de una ruta de addon. Sin id de IMDb, la vista muestra un mensaje y no consulta a ningún addon.
 - `StremioAddons` implementa `StreamProvider`. La dirección se arma sobre la del manifiesto, conservando lo que haya antes de `manifest.json` en la ruta, con el id como segmento de ruta codificado. Se reutilizan `get_with_retries` (reintentos con backoff, límite de 1 MiB, errores sin la dirección) y el timeout, ahora con la espera como parámetro.
 - La respuesta se deserializa con un `struct` propio (`url`, `name`, `description` o `title`). Los streams sin `url` (torrents, YouTube, enlaces externos) no se ofrecen: necesitan el módulo opcional de AD-12. Tampoco los que no sean `http` o `https`, porque mpv abre también `file://`, `edl://` y otros.
@@ -386,7 +386,7 @@ Alternatives considered:
 - B) Enlazar `libmpv` en tiempo de compilación con una biblioteca de importación. Rechazada: la compilación fallaría sin la DLL, también en el CI, y la LGPL pide que se pueda reemplazar sin recompilar.
 - C) Un crate con bindings ya hechos (`libmpv`, `libmpv2`). No se evaluó su licencia ni su mantenimiento: las funciones que se usan son unas quince y caben en un módulo.
 - D) Dibujo por GPU (OpenGL o D3D11). Queda como optimización posterior, como dice AD-11.
-Decision: A (propuesta del asistente, pendiente de aprobación del usuario).
+Decision: A (propuesta del asistente, aprobada por el usuario el 2026-12-19).
 - Puerto: `Player` con `load`, `set_paused`, `stop`, `info`, `take_frame` y `on_frame`. No conoce GPUI ni libmpv. Los fotogramas son BGRA opacos y solo se guarda el último, sin cola.
 - Backend: un hilo crea mpv y hace todas las llamadas. Los callbacks de mpv (`mpv_render_context_set_update_callback` y `mpv_set_wakeup_callback`) solo despiertan al hilo, que llama a `mpv_render_context_update` y dibuja con `mpv_render_context_render` en un búfer de 960x540, `bgr0`. La interfaz dibuja cuando el reproductor avisa. El video se escala dentro de ese tamaño. Tamaño fijo por ahora.
 - Todo el `unsafe` está en `crates/infra-player/src/api.rs`, cada bloque con su `// SAFETY:`. `ui-gpui` no tiene ninguno. `Core` no es `Send`, así que el compilador impide llamar a mpv desde otro hilo.
@@ -412,10 +412,21 @@ Alternatives considered:
 - A) Medir un tamaño fijo de descarga contra el servidor de imágenes de TMDB, que la aplicación ya contacta: leer hasta 1 MiB de un póster en tamaño `original`, calcular los Mbps y clasificar `Slow` por debajo de 15. Si se leen menos de 256 KiB, no hay medida y se asume `Stable`. Se mide al arrancar y se repite al abrir una película. Es automática y se puede observar contra un servidor local con ancho de banda limitado. Mide el camino a TMDB, no el camino al addon, y cuesta hasta 1 MiB de datos por medición. Las caídas no quedan cubiertas.
 - B) Un ajuste que el usuario cambia a mano (una opción de conexión limitada). Es lo más simple y observable, pero el texto de RNF-04.1 y de CA-03.6 habla de la conexión y no de una opción, así que no lo cumple a la letra.
 - C) Aprender de los resultados anteriores: si una consulta a un addon agota los 10 s, la siguiente espera 45 s. Cubre las caídas, pero la primera consulta ya habría fallado y el criterio exige esperar más desde el principio.
-Decision: propuesta del asistente, pendiente de aprobación del usuario: A, con C como complemento para las caídas. No se implementó.
+Decision: propuesta del asistente, aprobada por el usuario el 2026-12-19: A, con C como complemento para las caídas. Pendiente de implementar.
 - Lo que sí existe: `Connection` en `application` (`Stable` espera 10 s, `Slow` espera 45 s, el punto medio de 30 a 60 s), `StreamProvider::streams` recibe la espera, y `ListStreams::for_movie` la toma de `Connection`. Hay pruebas de que un addon que tarda más que la espera dada se abandona a tiempo (1 s dado, 1,0 a 1,5 s medidos).
 - Lo que falta: quien clasifique. `MovieView` pasa siempre `Connection::Stable`, con un comentario `shortcut:`. Con esto la aplicación espera 10 s sin importar la conexión, y CA-03.6 queda `blocked`.
 Consequences: aprobar A obliga a añadir una descarga de hasta 1 MiB que el usuario no pidió (visible en los términos de uso) y a decidir qué se hace mientras no hay medida. Si se elige B, basta una opción en la interfaz y una línea en `compose()`.
+Status: active
+
+## AD-26: Las capturas de evidencia se versionan sin recortar
+
+Date: 2026-12-19
+Context: algunas capturas de HU-01 y HU-03 en `evidencia/` muestran pósters y títulos de películas comerciales sacados de TMDB, y en HU-03 junto al botón "Reproducir" de un stream sintético de prueba. `AGENTS.md` §6 pide que ni la documentación ni las capturas promocionen contenido protegido ni su obtención sin autorización.
+Alternatives considered:
+- A) Versionarlas tal cual. Los títulos son metadatos públicos de TMDB y los streams mostrados son medios sintéticos propios, no contenido protegido.
+- B) Recortarlas o taparlas para que no se vean títulos comerciales. Propuesta del asistente, no elegida por el usuario.
+Decision: A (decisión del usuario, 2026-12-19).
+Consequences: el repositorio es privado y la documentación es interna. Antes de hacerlo público o de usar capturas fuera del repositorio (marketing, README), se revisan contra `AGENTS.md` §6, porque una captura con un título comercial junto a "Reproducir" puede leerse como promoción aunque el stream sea sintético.
 Status: active
 
 ## Fuentes consultadas (2026-12-18)
