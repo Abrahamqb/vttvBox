@@ -287,12 +287,12 @@ impl MovieView {
     fn player_area(&self, chosen: &str, cx: &mut Context<Self>) -> gpui::AnyElement {
         let picture = match &self.frame {
             Some(image) => img(image.clone())
-                .w(px(896.))
-                .h(px(504.))
+                .w(px(768.))
+                .h(px(432.))
                 .into_any_element(),
             None => div()
-                .w(px(896.))
-                .h(px(504.))
+                .w(px(768.))
+                .h(px(432.))
                 .flex()
                 .items_center()
                 .justify_center()
