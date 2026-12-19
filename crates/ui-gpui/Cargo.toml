@@ -10,6 +10,7 @@ path = "src/main.rs"
 
 [dependencies]
 application.workspace = true
+dotenvy.workspace = true
 domain.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true

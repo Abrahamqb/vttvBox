@@ -215,6 +215,12 @@ fn main() {
     tracing_subscriber::fmt()
         .with_max_level(tracing::Level::INFO)
         .init();
+    // Una variable ya definida en el entorno gana sobre `.env`. Nunca se registra su contenido (AD-18).
+    if let Err(error) = dotenvy::dotenv()
+        && !error.not_found()
+    {
+        tracing::debug!("no se pudo leer .env");
+    }
     let service = TmdbClient::from_env()
         .map(|client| BrowseCatalog::new(Arc::new(client)))
         .map_err(|error| {

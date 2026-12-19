@@ -228,6 +228,7 @@ Decision: A (propuesta del asistente, pendiente de aprobación del usuario). Dep
 - `reqwest` 0.13 con `blocking` y `native-tls`, sin opciones por defecto (MIT OR Apache-2.0), en `infra-meta`.
 - `serde` y `serde_json` 1 (MIT OR Apache-2.0), `thiserror` 2 (MIT OR Apache-2.0) y `tracing` 0.1 (MIT), en las bibliotecas.
 - `tracing-subscriber` 0.3 (MIT), solo en el binario.
+- `dotenvy` 0.15 (MIT), solo en el binario, para cargar `.env` (AD-18). Licencia leída de su `Cargo.toml` tras añadirla.
 - Solo para pruebas: `wiremock` 0.6 (MIT OR Apache-2.0), `tokio` 1 (MIT) y `proptest` 1 (MIT OR Apache-2.0).
 Consequences:
 - Cada llamada a TMDB ocupa un hilo del executor de fondo mientras espera. Con dos listas y unos cuarenta pósters es aceptable; si se cargan muchas más imágenes a la vez, conviene un cliente asíncrono.
@@ -266,15 +267,16 @@ Status: active
 Date: 2026-12-18
 Context: el plan establece que el usuario pone la clave en una variable de entorno. TMDB ofrece una clave v3, que va como parámetro `api_key` en la URL, y un token de lectura v4, que va en la cabecera `Authorization: Bearer`. No se sabe cuál de las dos aportará el usuario.
 Alternatives considered:
-- A) Leer `TMDB_API_KEY` al arrancar. Si el valor empieza por `eyJ` (forma de un JWT) se trata como token v4; si no, como clave v3.
-- B) Archivo de configuración. Rechazada: el usuario pidió una variable de entorno y el archivo podría acabar versionado.
+- A) Leer `TMDB_API_KEY` al arrancar, de la variable de entorno o, si no está definida, de un archivo `.env` en el directorio de trabajo (crate `dotenvy`; una variable ya definida gana sobre `.env`). Si el valor empieza por `eyJ` (forma de un JWT) se trata como token v4; si no, como clave v3.
+- B) Archivo de configuración propio. Rechazada: el usuario pidió una variable de entorno. El `.env` de A solo es una forma cómoda de definirla en local.
 - C) Solo token v4, que evita la clave en la URL. No se eligió por no saber qué credencial tendrá el usuario.
 Decision: A (propuesta del asistente, pendiente de aprobación del usuario).
 Consequences:
 - Con la clave v3, la URL contiene la clave. Los errores de red se reducen con `without_url()`, `TmdbClient` no implementa `Debug` y no se registra ninguna URL. Una prueba comprueba que el error de red no contiene la clave.
 - Algunas dependencias de red (`hyper-util`) registran URIs en nivel DEBUG, así que el binario fija el nivel máximo de registro en INFO. Subirlo exigiría pasar antes a token v4 o filtrar esos registros.
 - La clave solo se envía a la API. Las imágenes se piden al servidor de imágenes de TMDB sin credenciales y solo si la dirección empieza por esa base.
-- Sin clave, la aplicación abre la ventana con un mensaje que dice qué variable definir, y no se cierra.
+- `.env` no se versiona: `.gitignore` lo excluye y solo se versiona `.env.example`, con la clave vacía. La carga nunca registra la clave ni el contenido del archivo.
+- Sin clave, la aplicación abre la ventana con un mensaje que dice qué variable definir (o que puede usar `.env`), y no se cierra.
 Status: active
 
 ## AD-19: Atribución de TMDB con texto en el pie de la ventana principal, sin logotipo por ahora

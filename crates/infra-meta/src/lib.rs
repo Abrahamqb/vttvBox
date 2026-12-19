@@ -26,7 +26,7 @@ const FIRST_BACKOFF: Duration = Duration::from_millis(250);
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
     #[error(
-        "falta la clave de TMDB: define la variable de entorno TMDB_API_KEY y vuelve a abrir la aplicación"
+        "falta la clave de TMDB: define la variable de entorno TMDB_API_KEY (o ponla en un archivo .env) y vuelve a abrir la aplicación"
     )]
     MissingKey,
     #[error("no se pudo crear el cliente HTTP: {0}")]
