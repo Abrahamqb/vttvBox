@@ -56,7 +56,7 @@ Cubre: RF-04.1, RF-05.1, RNF-04.1
 5. CA-03.5: Con un addon de prueba que tarda más de 10 segundos en responder y una conexión estable de más de 15 Mbps, la aplicación deja de esperar a los 10 segundos (con 1 segundo de tolerancia), muestra un error y sigue funcionando.
 6. CA-03.6: Con la conexión limitada a 15 Mbps o menos, la aplicación espera entre 30 y 60 segundos al mismo addon, luego muestra un error y sigue funcionando.
 
-**Estado.** pendiente
+**Estado.** en progreso (2026-12-19): CA-03.1 a CA-03.5 tienen `pass` y CA-03.6 `blocked` en `docs/04-calidad.md`. Faltan: que el usuario apruebe AD-23, AD-24 y AD-25 y elija cómo distinguir una conexión lenta (AD-25); una forma de limitar el enlace a 15 Mbps o menos para observar CA-03.6; y que el usuario confirme por oído el sonido de CA-03.2 a CA-03.4.
 
 ## HU-04: Cambiar la pista de audio
 

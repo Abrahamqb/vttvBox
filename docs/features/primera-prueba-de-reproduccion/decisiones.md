@@ -353,6 +353,70 @@ Consequences:
 - `rustsec/audit-check` del CI no lee `deny.toml`. Por defecto informa los avisos `unmaintained` sin fallar. [inferido: no se ejecutó la acción; si fallara, haría falta el mismo `ignore` en `.cargo/audit.toml`]
 Status: active
 
+## AD-23: Streams de una película con el id de IMDb de TMDB y una petición propia, sin `resource()` de `stremio-core`
+
+Date: 2026-12-19
+Context: HU-03 pide a cada addon instalado los streams de una película con `/stream/movie/<id>.json` (RF-04.1). Los addons entienden el identificador de IMDb (`tt0111161`), y TMDB identifica sus películas con otro número. AD-22 dejó por verificar si `resource()` de `stremio-core` enlaza la dirección de Cinemeta. Leído en el código de la revisión fijada (`src/addon_transport/http_transport/http_transport.rs`), `resource()` referencia `CINEMETA_URL`, y `ResourceResponse` arrastra `MetaItem`, que también la referencia (`src/types/resource/meta_item.rs`). Que usarla enlazaría esa dirección es una inferencia por lectura: no se compiló esa variante.
+Alternatives considered:
+- A) Una petición propia a `<ruta del manifiesto>/stream/movie/<imdb>.json` con el cliente HTTP de AD-15, y un tipo `serde` mínimo para la respuesta, bajo un puerto nuevo `StreamProvider` en `application`. El id de IMDb sale de `GET /movie/{id}/external_ids` de TMDB.
+- B) `AddonHTTPTransport::resource()` y buscar Cinemeta en el binario. Descartada sin probar: el código la referencia, y además `Env::fetch` es una función sin estado y no admite una espera distinta por llamada, que RNF-04.1 necesita.
+- C) Un fork de `stremio-core` sin esas referencias. Ya descartada en AD-22 (C): carga con el mantenimiento sin necesidad mientras A funcione.
+- D) Un cliente propio de todo el protocolo (AD-22 D). Contradice AD-12.
+Decision: A (propuesta del asistente, pendiente de aprobación del usuario).
+- `Title` gana el `id` de TMDB. `MetadataProvider::imdb_id` lo convierte; el valor debe cumplir `tt` más 7 a 10 dígitos, porque va dentro de una ruta de addon. Sin id de IMDb, la vista muestra un mensaje y no consulta a ningún addon.
+- `StremioAddons` implementa `StreamProvider`. La dirección se arma sobre la del manifiesto, conservando lo que haya antes de `manifest.json` en la ruta, con el id como segmento de ruta codificado. Se reutilizan `get_with_retries` (reintentos con backoff, límite de 1 MiB, errores sin la dirección) y el timeout, ahora con la espera como parámetro.
+- La respuesta se deserializa con un `struct` propio (`url`, `name`, `description` o `title`). Los streams sin `url` (torrents, YouTube, enlaces externos) no se ofrecen: necesitan el módulo opcional de AD-12. Tampoco los que no sean `http` o `https`, porque mpv abre también `file://`, `edl://` y otros.
+- `ListStreams` consulta a todos los addons a la vez (`std::thread::scope`), para que uno lento no sume su espera a la de los demás, y el fallo o el tiempo agotado de uno se muestra por separado sin ocultar los streams de otro.
+- Verificado el 2026-12-19 en `target/release/vttvbox.exe` compilado en `9567989`: no contiene `strem.io`, `stremio.com`, `stremio.net`, `cinemeta`, ninguno de los hosts de `addons.json` ni el puerto `11470`.
+Consequences:
+- No se consulta el manifiesto para saber si el addon ofrece `stream` para `movie`. Un addon que no lo ofrece responde 404 y aparece como error en la lista de cada película. Mejora posible: guardar `resources` y `types` al instalar el addon y filtrar.
+- Solo películas. Las series necesitan un id con temporada y episodio y quedan para otra historia.
+- Cada addon instalado recibe el id de IMDb de la película que el usuario abre. Es inherente al protocolo, y los términos de uso deberían decirlo.
+- Los subtítulos que traen los streams se ignoran (HU-05).
+- La dirección de un stream es dato de un tercero: se valida antes de pasarla al reproductor y nunca se registra ni se muestra.
+Status: active
+
+## AD-24: Reproductor sobre libmpv cargado en ejecución, con dibujo por software sincronizado con mpv
+
+Date: 2026-12-19
+Context: HU-03 necesita reproducir HLS, MKV y MP4 con imagen y sonido dentro de GPUI (RF-05.1). AD-11 eligió libmpv, enlazado dinámicamente y dibujado en una textura de GPUI, y dejó para el producto sincronizar el dibujo con el aviso de mpv y no con un temporizador. `libmpv-2.dll` es un binario de terceros que no se versiona.
+Alternatives considered:
+- A) Un puerto `Player` en `application` y un adaptador `MpvPlayer` en `infra-player` que carga la biblioteca con `libloading` desde una ruta, con un hilo propio para mpv, dibujo por software y aviso de fotograma por callback.
+- B) Enlazar `libmpv` en tiempo de compilación con una biblioteca de importación. Rechazada: la compilación fallaría sin la DLL, también en el CI, y la LGPL pide que se pueda reemplazar sin recompilar.
+- C) Un crate con bindings ya hechos (`libmpv`, `libmpv2`). No se evaluó su licencia ni su mantenimiento: las funciones que se usan son unas quince y caben en un módulo.
+- D) Dibujo por GPU (OpenGL o D3D11). Queda como optimización posterior, como dice AD-11.
+Decision: A (propuesta del asistente, pendiente de aprobación del usuario).
+- Puerto: `Player` con `load`, `set_paused`, `stop`, `info`, `take_frame` y `on_frame`. No conoce GPUI ni libmpv. Los fotogramas son BGRA opacos y solo se guarda el último, sin cola.
+- Backend: un hilo crea mpv y hace todas las llamadas. Los callbacks de mpv (`mpv_render_context_set_update_callback` y `mpv_set_wakeup_callback`) solo despiertan al hilo, que llama a `mpv_render_context_update` y dibuja con `mpv_render_context_render` en un búfer de 960x540, `bgr0`. La interfaz dibuja cuando el reproductor avisa. El video se escala dentro de ese tamaño. Tamaño fijo por ahora.
+- Todo el `unsafe` está en `crates/infra-player/src/api.rs`, cada bloque con su `// SAFETY:`. `ui-gpui` no tiene ninguno. `Core` no es `Send`, así que el compilador impide llamar a mpv desde otro hilo.
+- GPUI: cada fotograma es un `RenderImage`, y el anterior se retira del atlas con `Window::drop_image`. Medido el 2026-12-19: la memoria de la aplicación se mantuvo en 448 a 452 MB durante 26 s de HLS y entre las tres reproducciones.
+- Dónde está la biblioteca: la ruta de la variable `VTTVBOX_LIBMPV` si existe, y si no, `libmpv-2.dll` junto a `vttvbox.exe`. Nunca se busca por nombre, para que Windows no cargue una copia del directorio actual o de `PATH`. Si falta o no carga, la aplicación sigue y el error aparece al elegir un stream, con la ruta que se probó.
+- En desarrollo: se obtiene como dice `experiments/spikes/README.md` (queda en `experiments/spikes/vendor/`, que `.gitignore` excluye) y se copia a `target/<perfil>/`, o se apunta con `VTTVBOX_LIBMPV`. `cargo run` no la copia. Cómo la trae un instalador queda para cuando haya distribución, junto con el aviso de licencia que pide AD-11.
+- Opciones de mpv fijas: `config=no`, `load-scripts=no`, `ytdl=no`, `terminal=no`, `input-default-bindings=no`, `osc=no`, `hwdec=no`, `vo=libmpv`, y una lista blanca de protocolos para el demuxer de ffmpeg (`http,https,tcp,tls,crypto,data`), para que una lista HLS no pueda abrir `file://`. HLS reproduce con esa lista; que bloquee `file://` no se probó. El audio usa la salida por defecto de mpv (`wasapi` en Windows).
+- Solo se aceptan direcciones `http` y `https`.
+- Dependencias, licencia leída con `cargo metadata` el 2026-12-19. Las tres ya estaban en `Cargo.lock` por `gpui`, con la misma versión, y `cargo deny check` pasa sin excepciones nuevas: `libloading` 0.8.9 (ISC, en `infra-player`), `image` 0.25.10 (MIT OR Apache-2.0, sin opciones por defecto, en `ui-gpui` para `Frame` y `RgbaImage`) y `smallvec` 1.16.6 (MIT OR Apache-2.0, en `ui-gpui` para `RenderImage::new`). `futures` pasa también a `ui-gpui` para el canal de avisos.
+Consequences:
+- Dibujo por software a 960x540: el rendimiento y la calidad en videos grandes no se midieron. Sí se observaron unos 30 fotogramas por segundo con los medios de prueba de 854x480 en un i5-10300H (894 de unos 900 fotogramas en una reproducción completa de 30 s). El uso de CPU no se midió.
+- La interfaz usa un temporizador de 400 ms solo para refrescar el texto de estado (posición, audio), no para dibujar.
+- Sin verificar: la vía por GPU, libmpv en Linux y macOS (los nombres de archivo `libmpv.so.2` y `libmpv.2.dylib` son una suposición), y la licencia de `libuavs3d` dentro de la DLL (AD-11).
+- El sonido se comprobó por propiedades de mpv, no por oído (ver `docs/04-calidad.md`).
+- `cargo test` no necesita la DLL. `crates/infra-player/tests/real_libmpv.rs` la usa solo si se define `VTTVBOX_TEST_STREAM_URLS`.
+Status: active
+
+## AD-25: Distinguir una conexión lenta de una estable para la espera a un addon (propuesta, sin implementar)
+
+Date: 2026-12-19
+Context: RNF-04.1 pide esperar como máximo 10 s con más de 15 Mbps estables, y entre 30 y 60 s con 15 Mbps o menos o con caídas (CA-03.5 y CA-03.6). Hace falta algo que clasifique la conexión. Un addon lento no envía bytes mientras espera, así que la señal no puede salir de su respuesta.
+Alternatives considered:
+- A) Medir un tamaño fijo de descarga contra el servidor de imágenes de TMDB, que la aplicación ya contacta: leer hasta 1 MiB de un póster en tamaño `original`, calcular los Mbps y clasificar `Slow` por debajo de 15. Si se leen menos de 256 KiB, no hay medida y se asume `Stable`. Se mide al arrancar y se repite al abrir una película. Es automática y se puede observar contra un servidor local con ancho de banda limitado. Mide el camino a TMDB, no el camino al addon, y cuesta hasta 1 MiB de datos por medición. Las caídas no quedan cubiertas.
+- B) Un ajuste que el usuario cambia a mano (una opción de conexión limitada). Es lo más simple y observable, pero el texto de RNF-04.1 y de CA-03.6 habla de la conexión y no de una opción, así que no lo cumple a la letra.
+- C) Aprender de los resultados anteriores: si una consulta a un addon agota los 10 s, la siguiente espera 45 s. Cubre las caídas, pero la primera consulta ya habría fallado y el criterio exige esperar más desde el principio.
+Decision: propuesta del asistente, pendiente de aprobación del usuario: A, con C como complemento para las caídas. No se implementó.
+- Lo que sí existe: `Connection` en `application` (`Stable` espera 10 s, `Slow` espera 45 s, el punto medio de 30 a 60 s), `StreamProvider::streams` recibe la espera, y `ListStreams::for_movie` la toma de `Connection`. Hay pruebas de que un addon que tarda más que la espera dada se abandona a tiempo (1 s dado, 1,0 a 1,5 s medidos).
+- Lo que falta: quien clasifique. `MovieView` pasa siempre `Connection::Stable`, con un comentario `shortcut:`. Con esto la aplicación espera 10 s sin importar la conexión, y CA-03.6 queda `blocked`.
+Consequences: aprobar A obliga a añadir una descarga de hasta 1 MiB que el usuario no pidió (visible en los términos de uso) y a decidir qué se hace mientras no hay medida. Si se elige B, basta una opción en la interfaz y una línea en `compose()`.
+Status: active
+
 ## Fuentes consultadas (2026-12-18)
 
 - Documentación y código de `stremio-core` (README y `src/runtime/env.rs`), repositorio en GitHub.
