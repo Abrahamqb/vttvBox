@@ -155,7 +155,17 @@ impl MovieView {
     }
 
     fn play(&mut self, stream: &Stream, cx: &mut Context<Self>) {
-        let Ok(player) = &self.player else { return };
+        let player = match &self.player {
+            Ok(player) => player,
+            Err(why) => {
+                self.message = Some(format!(
+                    "No se puede reproducir: {why}. Pon libmpv-2.dll junto a vttvbox.exe o \
+                     define VTTVBOX_LIBMPV con su ruta."
+                ));
+                cx.notify();
+                return;
+            }
+        };
         self.message = None;
         match player.load(&stream.url) {
             Ok(()) => {
@@ -344,14 +354,9 @@ impl Render for MovieView {
             Some(year) => format!("{} ({year})", self.title.name),
             None => self.title.name.clone(),
         };
-        let body = match (self.playing.clone(), &self.player) {
-            (Some(_), Err(message)) => error_box(format!(
-                "No se puede reproducir: {message}. Pon libmpv-2.dll junto a vttvbox.exe o \
-                 define VTTVBOX_LIBMPV con su ruta."
-            ))
-            .into_any_element(),
-            (Some(chosen), Ok(_)) => self.player_area(&chosen, cx),
-            (None, _) => self.streams_area(cx),
+        let body = match self.playing.clone() {
+            Some(chosen) => self.player_area(&chosen, cx),
+            None => self.streams_area(cx),
         };
         div()
             .size_full()

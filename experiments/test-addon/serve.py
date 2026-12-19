@@ -28,7 +28,9 @@ class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def log_message(self, fmt, *args):
-        sys.stderr.write("%s %s\n" % (time.strftime("%H:%M:%S"), fmt % args))
+        now = time.time()
+        stamp = time.strftime("%H:%M:%S", time.localtime(now)) + ".%03d" % (now % 1 * 1000)
+        sys.stderr.write("%s %s\n" % (stamp, fmt % args))
 
     def json(self, body):
         data = json.dumps(body).encode()
@@ -40,6 +42,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
+        self.log_message("llega %s", self.path)  # el registro normal sale al responder
         path = self.path.split("?")[0]
         parts = path.strip("/").split("/")
         if parts[0] == "media":
