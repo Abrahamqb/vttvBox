@@ -147,9 +147,16 @@ Decision: A (propuesta del asistente, pendiente de aprobación del usuario).
 Consequences:
 - La compilación por defecto de mpv es GPL, y solo la compilación sin componentes GPL es LGPL. Hay que compilarla o conseguirla así y comprobarlo.
 - La LGPL exige enlace dinámico, aviso de licencia y permitir reemplazar la biblioteca. Hay que distribuir un binario de libmpv por plataforma.
-- Dibujar libmpv dentro de GPUI no está verificado. Es el riesgo principal de HU-03 y requiere una prueba técnica antes de implementarla.
+- Dibujar libmpv dentro de GPUI quedó verificado en escritorio Windows por renderizado de software (ver la verificación del 2026-12-18). La vía por GPU queda como optimización posterior.
 - No hay verificación de libmpv en móviles.
-- Verificación parcial del 2026-12-18 (detalle y pendientes en `spikes/README.md`): libmpv, en una compilación LGPL de la comunidad, entregó fotogramas por renderizado de software a un búfer de memoria (12 de 12 fotogramas distintos y no vacíos, 640x360). Está sin observar que los fotogramas se vean en una ventana de GPUI, el rendimiento en `release` y que la DLL sea solo LGPL. La prueba se continúa en otro equipo.
+- Verificación del 2026-12-18 (detalle en `spikes/README.md`):
+  - Equipo: Windows 11 Pro, Intel Core i5-10300H, Intel UHD Graphics y NVIDIA GTX 1650 Ti, Visual Studio Community 2026 (MSVC 14.52).
+  - Integridad: el SHA-256 del archivo de libmpv coincide con el publicado en GitHub.
+  - `mpv-headless` en `release`: 164 de 164 fotogramas no vacíos y distintos, 27,3 FPS por renderizado de software.
+  - `gpui-libmpv` compila en `release` con un único ajuste de API de `gpui` 0.3.0 y se ejecuta: `produced_by_mpv` entre 387 y 388 y `shown_in_gpui=270` en tres ejecuciones; una captura muestra el fotograma de libmpv en la ventana GPUI con los colores correctos; el usuario observó el movimiento sin tirones visibles. Uso aproximado de CPU: 12 % de un núcleo; memoria: 88 MB.
+  - La ventana recibe unos 21 FPS frente a los 30 de mpv. [inferido: probablemente lo limita el temporizador del spike de ~33 ms, que en Windows rinde ~47 ms por la resolución de 15,6 ms; no medido] El producto debería sincronizar el dibujo con el callback de actualización de mpv o con el refresco de pantalla, no con un temporizador.
+  - Licencia: mpv está compilado con `-Dgpl=false` (observado en `mpv-configuration`). FFmpeg está compilado sin `--enable-gpl` ni `--enable-nonfree` y con `--enable-version3`, es decir LGPL v3 (observado en el `ffmpeg.exe` de la misma release; que `libmpv-2.dll` use esa misma configuración se infiere del mismo run de CI). Sin verificar: la licencia de `libuavs3d` (GitHub la reporta como `NOASSERTION`).
+  - Se propone aceptar LGPL v3 para escritorio; en móviles queda pendiente de revisión legal. [inferido: propuesta del asistente, pendiente de confirmar por el usuario]
 Status: active
 
 ## AD-12: `stremio-core` embebido y `stream-server` como módulo opcional

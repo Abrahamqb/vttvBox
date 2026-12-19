@@ -22,6 +22,7 @@ fn c(s: &str) -> CString { CString::new(s).unwrap() }
 
 // All libmpv calls stay on this one thread (the render context requires it).
 fn mpv_thread(src: String) {
+    // SAFETY: symbols are resolved from libmpv-2.dll with the C signatures of mpv/client.h and render.h; `lib` outlives every call, all pointers passed (CStrings, params, buffer of W*H*4 with stride W*4) stay alive across each call, and the render context is used only from this thread.
     unsafe {
         let lib = Library::new("libmpv-2.dll").expect("load libmpv-2.dll");
         let create: Symbol<unsafe extern "C" fn() -> *mut c_void> = lib.get(b"mpv_create").unwrap();
@@ -109,7 +110,7 @@ fn main() {
                     let _ = v.update(cx, |this, cx| { this.image = Some(ri); this.shown += 1; cx.notify(); });
                 }
                 if ticks >= 270 { // ~9 s
-                    let shown = v.read_with(cx, |this, _| this.shown).unwrap_or(0);
+                    let shown = v.read_with(cx, |this, _| this.shown);
                     println!("RESULT produced_by_mpv={} shown_in_gpui={}", PRODUCED.load(Ordering::Relaxed), shown);
                     let _ = cx.update(|cx| cx.quit());
                     break;

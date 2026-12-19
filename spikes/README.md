@@ -1,15 +1,17 @@
 # Spikes técnicos (descartables)
 
-Pruebas para verificar el riesgo principal de AD-11 (`docs/features/primera-prueba-de-reproduccion/decisiones.md`): que los fotogramas de libmpv se puedan dibujar dentro de una ventana de GPUI. No son código del producto y no tienen historia. No se fusionan a `develop` ni a `main`; esta rama existe para probarlas en otro equipo.
+Pruebas para verificar el riesgo principal de AD-11 (`docs/features/primera-prueba-de-reproduccion/decisiones.md`): que los fotogramas de libmpv se puedan dibujar dentro de una ventana de GPUI. No son código del producto y no tienen historia. Viven en `develop` fuera del workspace del producto, para poder repetir la prueba en otro equipo.
 
 ## Estado al 2026-12-18
 
 | Prueba | Estado | Evidencia |
 | --- | --- | --- |
-| `mpv-headless`: libmpv entrega fotogramas por renderizado de software | observado en un equipo con gráficos Intel UHD, en modo `debug` | 12 fotogramas de 640x360, todos distintos y no vacíos; `current-vo = libmpv`. El valor de FPS de esa ejecución no sirve: era `debug` y el cálculo de la suma de verificación lo ralentizaba. |
-| `gpui-libmpv`: GPUI compila | las dependencias de `gpui` 0.3.0 compilaron; el código de esta prueba **no se llegó a compilar** | la compilación se detuvo antes de terminar |
-| `gpui-libmpv`: los fotogramas se ven en la ventana | **sin observar** | pendiente |
-| La DLL es solo LGPL | **sin observar** | solo lo respalda el nombre del archivo `mpv-dev-lgpl-...` |
+| `mpv-headless` en release | observado | 164/164 fotogramas distintos y no vacíos, 27,3 FPS, renderizado de software, i5-10300H. |
+| `gpui-libmpv` compila | observado | un ajuste: `Entity::read_with` devuelve el valor directamente en gpui 0.3.0. Compilado con VS Community 2026. |
+| `gpui-libmpv`: los fotogramas se ven en la ventana | observado | `produced_by_mpv` entre 387 y 388, `shown_in_gpui=270`; captura con el fotograma correcto; el usuario no vio tirones. Unos 21 FPS recibidos, probablemente limitados por el temporizador (inferido). |
+| La DLL es solo LGPL | observado en parte | mpv `-Dgpl=false`; FFmpeg LGPL v3 según el `ffmpeg.exe` de la misma release; libuavs3d sin verificar. |
+
+Antecedente: la primera ejecución, en `debug` y con gráficos Intel UHD, entregó 12 fotogramas de 640x360 distintos y no vacíos (`current-vo = libmpv`). Su FPS no sirve porque era `debug`.
 
 ## Preparar libmpv (compilación LGPL de la comunidad, no oficial)
 
@@ -44,7 +46,7 @@ Esperado: una ventana de 700x440 con una carta de ajuste en movimiento (`testsrc
 - si la imagen se ve y se mueve de forma fluida (sí o no, y cuántos fotogramas por segundo aproximados);
 - los valores de `produced_by_mpv` y `shown_in_gpui`;
 - el uso de CPU durante la ejecución;
-- cualquier error de compilación. El código de esta prueba nunca se compiló, así que puede necesitar correcciones por cambios en la API de `gpui`.
+- cualquier error de compilación. El código compiló el 2026-12-18 con `gpui` 0.3.0; otra versión de `gpui` puede requerir ajustes de API.
 
 ## Qué decide el resultado
 
