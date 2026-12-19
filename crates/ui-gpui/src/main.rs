@@ -211,7 +211,10 @@ impl Render for CatalogView {
 }
 
 fn main() {
-    tracing_subscriber::fmt::init();
+    // Máximo INFO: dependencias de red registran URIs en DEBUG, y la clave v3 va en la URL (AD-18).
+    tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::INFO)
+        .init();
     let service = TmdbClient::from_env()
         .map(|client| BrowseCatalog::new(Arc::new(client)))
         .map_err(|error| {
