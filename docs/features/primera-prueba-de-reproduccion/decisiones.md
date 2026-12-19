@@ -346,7 +346,11 @@ Consequences:
 - `resource()`, que HU-03 necesitará para pedir streams, usa `CINEMETA_URL`. HU-03 debe repetir la búsqueda en el binario; si la dirección de Cinemeta queda enlazada, choca con RNF-02.1 y el usuario decide entre aceptarlo, un fork (C) o un cliente propio (D).
 - RNF-04.1 pide además entre 30 y 60 s con conexiones lentas. Aquí la espera es siempre de 10 s: distinguir la velocidad de la conexión queda para HU-03 (CA-03.6).
 - `localsearch` sigue una rama en upstream. `Cargo.lock` fija su commit, pero un `cargo update` puede moverlo.
-- `chrono` queda sin mantenimiento dentro del árbol hasta que `stremio-core` lo cambie.
+- Conflicto con `AGENTS.md` §5, que pide mantenimiento activo a toda dependencia nueva: `chrono` entra como dependencia directa (la firma `Env::now()` lo exige) y tiene el aviso RUSTSEC-2026-0543 de falta de mantenimiento. `cargo deny check` solo pasa con el `ignore` propuesto. Lo decide el usuario:
+  - Aceptar la excepción mientras `stremio-core` use `chrono`. Costo: ninguno inmediato; queda una dependencia sin correcciones futuras, sin vulnerabilidad conocida hoy.
+  - Un fork de `stremio-core` que cambie `chrono` por `jiff` o `time`. Costo: tocar el trait `Env` y los tipos de fecha de todo `stremio-core` y mantener el fork.
+  - Un cliente propio del protocolo (D). Costo: reescribir el transporte y los tipos de addon; contradice AD-12.
+- `rustsec/audit-check` del CI no lee `deny.toml`. Por defecto informa los avisos `unmaintained` sin fallar. [inferido: no se ejecutó la acción; si fallara, haría falta el mismo `ignore` en `.cargo/audit.toml`]
 Status: active
 
 ## Fuentes consultadas (2026-12-18)
