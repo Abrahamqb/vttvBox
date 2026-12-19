@@ -4,14 +4,18 @@
 //! cuyo perfil por defecto ya trae los addons oficiales de Stremio (CA-02.1).
 //! Las direcciones de addons pueden llevar credenciales, así que nunca se registran
 //! ni aparecen en los errores (`without_url()`).
+//!
+//! Los streams se piden con una petición propia y un tipo serde mínimo, no con
+//! `AddonTransport::resource()`: esa función referencia `CINEMETA_URL` y enlazaría la
+//! dirección de Cinemeta en el binario (AD-22, AD-23).
 
-use application::{AddonError, AddonSource};
-use domain::Addon;
+use application::{AddonError, AddonSource, StreamError, StreamProvider};
+use domain::{Addon, Stream};
 use futures::future;
 use http::Request;
 use reqwest::blocking::Client;
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use std::future::Future;
 use std::io::Read;
 use std::sync::OnceLock;
@@ -25,8 +29,10 @@ use stremio_core::runtime::{
 use stremio_core::types::remote_config::ClientInfo;
 use url::Url;
 
-/// Espera máxima total a un addon, reintentos incluidos (RNF-04.1, conexión estable).
+/// Espera máxima total al manifiesto de un addon, reintentos incluidos (RNF-04.1,
+/// conexión estable). La de los streams la fija quien llama (`Connection::addon_wait`).
 const BUDGET: Duration = Duration::from_secs(10);
+const TIMED_OUT: &str = "el addon no respondió a tiempo";
 const MAX_BODY: u64 = 1024 * 1024;
 const ATTEMPTS: u32 = 3;
 const FIRST_BACKOFF: Duration = Duration::from_millis(250);
@@ -76,6 +82,72 @@ fn env_error(error: EnvError) -> AddonError {
     }
 }
 
+impl StreamProvider for StremioAddons {
+    fn streams(
+        &self,
+        addon: &Addon,
+        imdb_id: &str,
+        wait: Duration,
+    ) -> Result<Vec<Stream>, StreamError> {
+        let url = stream_url(&addon.manifest_url, imdb_id)
+            .map_err(|why| StreamError::InvalidResponse(why.into()))?;
+        let request = Request::get(url.as_str())
+            .body(())
+            .map_err(|_| StreamError::InvalidResponse("dirección no válida".into()))?;
+        let body = get_with_retries(&request, wait).map_err(|error| match error {
+            EnvError::Fetch(reason) if reason == TIMED_OUT => StreamError::TimedOut,
+            other => StreamError::Unavailable(other.message()),
+        })?;
+        parse_streams(&body, &addon.name)
+    }
+}
+
+/// `…/manifest.json` pasa a `…/stream/movie/<id>.json`, conservando lo que haya antes
+/// del manifiesto en la ruta (algunos addons llevan ahí su configuración).
+fn stream_url(manifest_url: &str, imdb_id: &str) -> Result<Url, &'static str> {
+    let mut url =
+        parse_manifest_url(manifest_url).map_err(|_| "la dirección del addon no es válida")?;
+    url.path_segments_mut()
+        .map_err(|_| "la dirección del addon no es válida")?
+        .pop()
+        .extend(["stream", "movie", &format!("{imdb_id}.json")]);
+    Ok(url)
+}
+
+#[derive(Deserialize)]
+struct StreamsBody {
+    streams: Option<Vec<serde_json::Value>>,
+}
+
+/// Forma mínima de un stream del protocolo. Los que no traen `url` (torrents, YouTube,
+/// enlaces externos) necesitan otro módulo y no se ofrecen.
+#[derive(Deserialize)]
+struct RawStream {
+    url: String,
+    name: Option<String>,
+    #[serde(alias = "title")]
+    description: Option<String>,
+}
+
+fn parse_streams(body: &[u8], addon: &str) -> Result<Vec<Stream>, StreamError> {
+    let body: StreamsBody = serde_json::from_slice(body)
+        .map_err(|_| StreamError::InvalidResponse("no es una respuesta de streams".into()))?;
+    Ok(body
+        .streams
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|value| serde_json::from_value::<RawStream>(value).ok())
+        // La dirección llega de un tercero y mpv abre también `file://` o `edl://`.
+        .filter(|raw| Url::parse(&raw.url).is_ok_and(|u| matches!(u.scheme(), "http" | "https")))
+        .map(|raw| Stream {
+            addon: addon.to_owned(),
+            name: raw.name.unwrap_or_default().trim().to_owned(),
+            description: raw.description.unwrap_or_default().trim().to_owned(),
+            url: raw.url,
+        })
+        .collect())
+}
+
 /// `Env` mínimo: solo `fetch` hace trabajo real, que es lo único que usa el transporte.
 struct HttpEnv;
 
@@ -98,7 +170,14 @@ fn attempt(request: &Request<()>, timeout: Duration) -> Result<Vec<u8>, (EnvErro
         .get(request.uri().to_string())
         .timeout(timeout)
         .send()
-        .map_err(|e| (EnvError::Fetch(e.without_url().to_string()), true))?;
+        .map_err(|e| {
+            let reason = if e.is_timeout() {
+                TIMED_OUT.to_owned()
+            } else {
+                e.without_url().to_string()
+            };
+            (EnvError::Fetch(reason), true)
+        })?;
     let status = response.status();
     if !status.is_success() {
         let reason = format!("estado HTTP {}", status.as_u16());
@@ -133,9 +212,9 @@ fn attempt(request: &Request<()>, timeout: Duration) -> Result<Vec<u8>, (EnvErro
     Ok(body)
 }
 
-/// GET con límite de tamaño y reintentos con backoff, dentro de `BUDGET` en total.
-fn get_with_retries(request: &Request<()>) -> Result<Vec<u8>, EnvError> {
-    let deadline = Instant::now() + BUDGET;
+/// GET con límite de tamaño y reintentos con backoff, dentro de `budget` en total.
+fn get_with_retries(request: &Request<()>, budget: Duration) -> Result<Vec<u8>, EnvError> {
+    let deadline = Instant::now() + budget;
     let mut backoff = FIRST_BACKOFF;
     for n in 1.. {
         let remaining = deadline.saturating_duration_since(Instant::now());
@@ -154,7 +233,7 @@ fn get_with_retries(request: &Request<()>) -> Result<Vec<u8>, EnvError> {
             result => return result.map_err(|(error, _)| error),
         }
     }
-    Err(EnvError::Fetch("el addon no respondió a tiempo".into()))
+    Err(EnvError::Fetch(TIMED_OUT.into()))
 }
 
 impl Env for HttpEnv {
@@ -167,7 +246,7 @@ impl Env for HttpEnv {
         // El transporte de addons solo hace GET sin cuerpo.
         let (parts, _) = request.into_parts();
         let request = Request::from_parts(parts, ());
-        let result = get_with_retries(&request).and_then(|body| {
+        let result = get_with_retries(&request, BUDGET).and_then(|body| {
             serde_json::from_slice(&body).map_err(|e| EnvError::Serde(e.to_string()))
         });
         future::ready(result).boxed_env()
@@ -243,6 +322,60 @@ mod tests {
                 "{bad}"
             );
         }
+    }
+
+    #[test]
+    fn stream_url_keeps_the_path_before_the_manifest() {
+        let url = stream_url("http://127.0.0.1:1/secreto/manifest.json", "tt0111161").unwrap();
+        assert_eq!(
+            url.as_str(),
+            "http://127.0.0.1:1/secreto/stream/movie/tt0111161.json"
+        );
+        let url = stream_url("http://127.0.0.1:1/manifest.json", "tt1").unwrap();
+        assert_eq!(url.path(), "/stream/movie/tt1.json");
+    }
+
+    #[test]
+    fn stream_url_cannot_be_redirected_by_the_id() {
+        let url = stream_url("http://127.0.0.1:1/manifest.json", "../../x?y#z").unwrap();
+        assert_eq!(url.host_str(), Some("127.0.0.1"));
+        assert!(url.query().is_none() && url.fragment().is_none(), "{url}");
+        assert!(url.path().starts_with("/stream/movie/"), "{url}");
+        assert_eq!(url.path_segments().map(Iterator::count), Some(3));
+    }
+
+    #[test]
+    fn only_http_streams_with_a_url_are_kept() {
+        let body = serde_json::json!({"streams": [
+            {"url": "http://127.0.0.1:1/a.m3u8", "name": " HLS ", "title": "Calidad alta"},
+            {"url": "https://127.0.0.1:1/b.mp4", "description": "otra"},
+            {"url": "file:///C:/secreto.mkv"},
+            {"url": "edl://x"},
+            {"infoHash": "abc", "fileIdx": 1},
+            {"ytId": "xyz"},
+            {"url": 5},
+            "no es un objeto"
+        ]});
+        let streams = parse_streams(body.to_string().as_bytes(), "Prueba").unwrap();
+        let urls: Vec<_> = streams.iter().map(|s| s.url.as_str()).collect();
+        assert_eq!(
+            urls,
+            ["http://127.0.0.1:1/a.m3u8", "https://127.0.0.1:1/b.mp4"]
+        );
+        assert_eq!(streams[0].name, "HLS");
+        assert_eq!(streams[0].description, "Calidad alta");
+        assert_eq!(streams[1].addon, "Prueba");
+    }
+
+    #[test]
+    fn a_response_without_streams_is_empty_and_junk_is_invalid() {
+        assert!(parse_streams(b"{}", "A").unwrap().is_empty());
+        assert!(
+            parse_streams(br#"{"streams": null}"#, "A")
+                .unwrap()
+                .is_empty()
+        );
+        assert!(parse_streams(b"<html>", "A").is_err());
     }
 
     #[test]

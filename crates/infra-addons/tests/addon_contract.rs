@@ -2,7 +2,7 @@
 //! El cliente es bloqueante, así que se usa dentro de `spawn_blocking`.
 #![allow(clippy::unwrap_used)] // archivo de pruebas: unwrap es la aserción.
 
-use application::{AddonError, AddonSource};
+use application::{AddonError, AddonSource, StreamError, StreamProvider};
 use domain::Addon;
 use infra_addons::StremioAddons;
 use serde_json::json;
@@ -176,4 +176,138 @@ async fn network_errors_do_not_reveal_the_address() {
     let result = fetch(format!("{uri}{MANIFEST}")).await;
     let message = result.unwrap_err().to_string();
     assert!(!message.contains("secreto-del-usuario"), "{message}");
+}
+
+const STREAMS: &str = "/secreto-del-usuario/stream/movie/tt0111161.json";
+
+async fn streams(
+    server: &MockServer,
+    wait: Duration,
+) -> (Result<Vec<domain::Stream>, StreamError>, Duration) {
+    let addon = Addon {
+        manifest_url: format!("{}{MANIFEST}", server.uri()),
+        name: "Prueba".into(),
+    };
+    tokio::task::spawn_blocking(move || {
+        let started = Instant::now();
+        let result = StremioAddons.streams(&addon, "tt0111161", wait);
+        (result, started.elapsed())
+    })
+    .await
+    .unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn streams_are_requested_under_the_addon_path_and_parsed() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(STREAMS))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"streams": [
+            {"url": "http://127.0.0.1:1/video.m3u8", "name": "HLS"},
+            {"infoHash": "abc"}
+        ]})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let (result, _) = streams(&server, Duration::from_secs(5)).await;
+    let result = result.unwrap();
+    assert_eq!(result.len(), 1);
+    assert_eq!(result[0].url, "http://127.0.0.1:1/video.m3u8");
+    assert_eq!(result[0].addon, "Prueba");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_slow_addon_is_abandoned_at_the_wait_it_was_given() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(STREAMS))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({"streams": []}))
+                .set_delay(Duration::from_secs(10)),
+        )
+        .mount(&server)
+        .await;
+    let (result, elapsed) = streams(&server, Duration::from_secs(1)).await;
+    assert_eq!(result, Err(StreamError::TimedOut));
+    assert!(elapsed >= Duration::from_secs(1), "{elapsed:?}");
+    assert!(elapsed < Duration::from_millis(1500), "{elapsed:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_addon_that_answers_inside_the_wait_is_not_cut_short() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(STREAMS))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({"streams": [{"url": "http://127.0.0.1:1/a.mp4"}]}))
+                .set_delay(Duration::from_secs(2)),
+        )
+        .mount(&server)
+        .await;
+    let (result, _) = streams(&server, Duration::from_secs(5)).await;
+    assert_eq!(result.unwrap().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_addon_without_the_stream_resource_is_unavailable_without_retrying() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(STREAMS))
+        .respond_with(ResponseTemplate::new(404))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let (result, _) = streams(&server, Duration::from_secs(5)).await;
+    assert!(
+        matches!(result, Err(StreamError::Unavailable(_))),
+        "{result:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_web_page_instead_of_streams_is_invalid_and_errors_do_not_leak_the_address() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(STREAMS))
+        .respond_with(ResponseTemplate::new(200).set_body_string("<html></html>"))
+        .mount(&server)
+        .await;
+    let (result, _) = streams(&server, Duration::from_secs(5)).await;
+    let error = result.unwrap_err();
+    assert!(
+        matches!(error, StreamError::InvalidResponse(_)),
+        "{error:?}"
+    );
+
+    let dead = Addon {
+        manifest_url: format!("http://127.0.0.1:9{MANIFEST}"),
+        name: "Muerto".into(),
+    };
+    let error = tokio::task::spawn_blocking(move || {
+        StremioAddons.streams(&dead, "tt0111161", Duration::from_secs(2))
+    })
+    .await
+    .unwrap()
+    .unwrap_err();
+    assert!(
+        !format!("{error:?}").contains("secreto-del-usuario"),
+        "{error:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_oversized_streams_response_is_refused() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(STREAMS))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(vec![b' '; 1024 * 1024 + 1]))
+        .mount(&server)
+        .await;
+    let (result, _) = streams(&server, Duration::from_secs(5)).await;
+    assert!(
+        matches!(result, Err(StreamError::Unavailable(_))),
+        "{result:?}"
+    );
 }
