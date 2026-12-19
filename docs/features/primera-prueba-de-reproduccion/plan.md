@@ -38,6 +38,8 @@ Grupo de dos personas. La asignación de personas a historias no está registrad
 - Conflicto abierto con AD-06: en macOS, `gpui` trae dependencias MPL-2.0 (AD-20). Lo decide el usuario antes de compilar para macOS.
 - HU-02 (2026-12-19): los nueve criterios en `pass` (CA-02.3 y CA-02.4 reobservados por el usuario después de `d6b0c7f`). AD-21 y AD-22 aprobadas el 2026-12-19, con la excepción temporal de `chrono`. Se cierra cuando el pull request a `main` pase el CI.
 - HU-03 (2026-12-19): CA-03.1 a CA-03.5 en `pass` y CA-03.6 en `blocked` (ver `docs/04-calidad.md`). AD-23 (streams con id de IMDb y petición propia, sin Cinemeta enlazada), AD-24 (libmpv cargado en ejecución, dibujo por software) y AD-25 (cómo distinguir una conexión lenta, sin implementar) son propuestas pendientes de aprobación del usuario.
+- HU-03, 2026-12-19: sonido de CA-03.2 a CA-03.4 confirmado por el usuario, y AD-23 a AD-25 aprobadas. AD-25 falta implementarla.
+- En curso: implementar AD-25 y hacer HU-04 y HU-05 con un solo agente sobre `develop`, porque las tres tocan el reproductor y la vista de película.
 - Para probar HU-03 en otro equipo: `experiments/test-addon/README.md` (medios sintéticos y addon falso) y `libmpv-2.dll` junto a `vttvbox.exe` o en `VTTVBOX_LIBMPV` (AD-24).
 - HU-04 y HU-05 ya tienen reproducción activa de la que partir, pero el puerto `Player` aún no tiene pistas de audio ni subtítulos, y `infra-player` solo dibuja por software a 960x540.
 - Mejoras sin criterio, para después: "Acepto, agregar" solo se activa con el ratón (Intro y Escape cubren agregar y rechazar), y el campo de dirección se vacía aunque el addon falle.
