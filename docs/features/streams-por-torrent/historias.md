@@ -4,21 +4,21 @@
 
 # Historias de usuario: streams por torrent
 
-Las pruebas usan el addon de prueba propio, ampliado para ofrecer un torrent de contenido de licencia libre. Ningún criterio exige contenido protegido.
+Las pruebas usan el addon de prueba propio, ampliado para ofrecer un torrent de contenido de licencia libre. Ningún criterio exige contenido protegido. Criterios reescritos el 2026-12-20 por AD-34 (motor integrado en lugar de un servidor descargado aparte).
 
-## HU-07: Activar, apagar y quitar el servidor de streaming
+## HU-07: Activar y apagar el motor de torrents
 
 Cubre: RF-11.1, RNF-05.1
 
-**Historia.** Como espectador, quiero activar el servidor de streaming solo cuando lo necesite, y poder apagarlo y quitarlo, para reproducir torrents sin tenerlo instalado por defecto.
+**Historia.** Como espectador, quiero activar el motor de torrents solo cuando lo necesite y poder apagarlo, para reproducir torrents sin que esté funcionando por defecto.
 
 **Criterios de aceptación.**
 
-1. CA-07.1: Antes de descargar el servidor, se muestra un aviso con su nombre, su versión y la dirección de donde se descarga. Si el usuario no lo acepta, no se descarga nada y no aparece ningún archivo del módulo en el directorio de datos.
-2. CA-07.2: Al aceptar el aviso, se descarga la versión fijada en el repositorio, la aplicación lo muestra como activo y hay un proceso del servidor en ejecución.
-3. CA-07.3: Al apagarlo, no queda ningún proceso del servidor en ejecución. Al quitarlo, no queda ningún archivo del módulo en el directorio de datos.
-4. CA-07.4: Con el servidor activo, todos sus puertos en escucha están en `127.0.0.1` y ninguno en otra interfaz.
-5. CA-07.5: Si el usuario lo dejó apagado, al reiniciar la aplicación sigue apagado y no hay proceso del servidor.
+1. CA-07.1: Antes de activar el motor se muestra un aviso que dice que se conectará a redes de torrents y compartirá con otros equipos las partes que descargue mientras esté activo. Si el usuario no lo acepta, el motor sigue apagado.
+2. CA-07.2: Al aceptar el aviso, la aplicación muestra el motor como activo, sin descargar ningún programa aparte ni lanzar otro proceso.
+3. CA-07.3: Al apagar el motor, la aplicación deja de tener conexiones de torrents y no quedan datos de torrents en su directorio de datos.
+4. CA-07.4: Con el motor activo, la aplicación no tiene ningún puerto TCP en escucha.
+5. CA-07.5: Al reiniciar la aplicación, el motor está apagado.
 
 **Estado.** pendiente
 
@@ -30,8 +30,8 @@ Cubre: RF-11.2
 
 **Criterios de aceptación.**
 
-1. CA-08.1: Con el servidor activo y el addon de prueba que ofrece un torrent de contenido de licencia libre, ese stream aparece en la lista de la película y, al elegirlo, se reproducen imagen y sonido sin intervención adicional.
-2. CA-08.2: Con el servidor apagado o sin instalar, los streams de torrent aparecen en la lista marcados como que necesitan el servidor de streaming, en lugar de desaparecer.
-3. CA-08.3: Al elegir un stream de torrent con el servidor apagado o sin instalar, se ofrece activarlo con el aviso de CA-07.1. Si el usuario lo rechaza, no se descarga nada y la lista sigue igual.
+1. CA-08.1: Con el motor activo y el addon de prueba que ofrece un torrent de contenido de licencia libre, ese stream aparece en la lista y, al elegirlo, se reproducen imagen y sonido sin intervención adicional.
+2. CA-08.2: Con el motor apagado, los streams de torrent aparecen en la lista marcados como que necesitan el motor de torrents, en lugar de desaparecer.
+3. CA-08.3: Al elegir un stream de torrent con el motor apagado, se ofrece activarlo con el aviso de CA-07.1. Si el usuario lo rechaza, el motor sigue apagado y la lista sigue igual.
 
 **Estado.** pendiente

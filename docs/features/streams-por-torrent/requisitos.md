@@ -4,26 +4,25 @@
 
 # Requisitos: streams por torrent
 
-Tercer corte. Permite reproducir los streams de addons que entregan torrents en lugar de una dirección HTTP, con el servidor de streaming como módulo opcional (AD-12, AD-31). Cada entrada refina un requisito de `docs/02-requisitos.md` y no amplía su alcance.
+Tercer corte. Permite reproducir los streams de addons que entregan torrents en lugar de una dirección HTTP, con un motor de torrents integrado en la aplicación y apagado por defecto (AD-34). Cada entrada refina un requisito de `docs/02-requisitos.md` y no amplía su alcance.
 
 ## Funcionales
 
-### RF-11.1: Activar, apagar y quitar el servidor de streaming
+### RF-11.1: Activar y apagar el motor de torrents
 
 Refines: RF-11
-El sistema debe ofrecer descargar el servidor de streaming solo tras un aviso que el usuario acepte, en la versión fijada en el repositorio, y permitir apagarlo y quitarlo desde la aplicación. Apagado, no debe quedar ningún proceso; quitado, ningún archivo del módulo.
+El sistema debe activar el motor de torrents solo tras un aviso que el usuario acepte, y permitir apagarlo desde la aplicación. Apagado, no debe quedar ninguna conexión a redes de torrents ni datos de torrents en disco.
 
-### RF-11.2: Reproducir streams que necesitan el servidor
+### RF-11.2: Reproducir streams que necesitan el motor
 
 Refines: RF-11
-El sistema debe mostrar los streams de torrent que ofrecen los addons y reproducirlos a través del servidor de streaming cuando está activo. Con el servidor apagado o ausente, debe mostrar esos streams indicando que lo necesitan y ofrecer activarlo. [inferido: mostrarlos marcados en lugar de ocultarlos es propuesta del asistente, sin objeción del usuario]
+El sistema debe mostrar los streams de torrent que ofrecen los addons y reproducirlos con el motor cuando está activo. Con el motor apagado, debe mostrar esos streams indicando que lo necesitan y ofrecer activarlo. [inferido: mostrarlos marcados en lugar de ocultarlos es propuesta del asistente, sin objeción del usuario]
 
 ## No funcionales
 
-### RNF-05.1: El servidor de streaming solo atiende al propio equipo
+### RNF-05.1: Sin puertos de escucha
 
 Refines: RNF-05
-El servidor de streaming debe aceptar conexiones solo en `127.0.0.1`: 0 puertos suyos en escucha en otras interfaces.
-Fuente: `AGENTS.md` §6 (el servidor corre en el dispositivo del usuario y el proyecto no hace proxy de streams de terceros).
+Con el motor de torrents activo, la aplicación debe tener 0 puertos TCP en escucha.
 
-Sigue aplicando RNF-02.1: una instalación nueva no tiene el módulo ni proceso de servidor de streaming.
+Sigue aplicando RNF-02.1: una instalación nueva tiene el motor apagado.

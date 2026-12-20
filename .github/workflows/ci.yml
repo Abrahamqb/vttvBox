@@ -140,6 +140,9 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
       - if: needs.detect.outputs.deny == 'true'
         uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          # Sin licencias (AD-35).
+          command: check advisories bans sources
 
   # Resumen unico de todos los checks (era el check requerido de los rulesets, retirados en AD-14).
   # Los jobs omitidos cuentan como OK;

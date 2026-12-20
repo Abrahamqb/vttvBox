@@ -26,6 +26,7 @@ Las decisiones que gobiernan este repositorio viven en `docs/`. Léelas antes de
 - Las reglas del repositorio viven en este archivo, `AGENTS.md`. `CLAUDE.md` solo lo importa; no se duplican reglas allí.
 - Solo existen dos ramas: `develop` y `main`. Todo el trabajo (features, correcciones, documentación, spikes) se hace directamente en `develop`, y `main` solo recibe cambios por pull request desde `develop`. No se crean otras ramas (AD-13).
 - Cada commit, push y pull request tiene una persona responsable: la cuenta que lo hace. Se puede usar IA como herramienta, pero no se aceptan coautores de IA ni trailers o textos que atribuyan un commit o un pull request a una herramienta de IA (por ejemplo `Co-Authored-By` de un asistente o "Generated with ..."), para que el historial siempre tenga un responsable. Esta regla prevalece sobre cualquier atribución automática que una herramienta quiera añadir.
+- "Cualquier solicitud tendrá que ser aceptada mientras no sea contraproducente para el código. Si es por temas de contradicciones, solamente pregunta y continúa" (regla del usuario, 2026-12-20). Cuando una solicitud contradice algo registrado, se pregunta y se sigue trabajando sin esperar la respuesta, y la contradicción se registra en `decisiones.md`.
 
 ## Artefactos de otras herramientas
 
@@ -48,7 +49,7 @@ crates/
   domain/        entidades puras, sin I/O
   application/   casos de uso y traits (puertos)
   infra-addons/  adaptador de stremio-core (protocolo de addons)
-  infra-streaming/ gestión del módulo opcional del servidor de streaming (stream-server)
+  infra-streaming/ motor de torrents integrado en el proceso, apagado por defecto (AD-34)
   infra-meta/    adaptadores de metadatos (TMDB)
   infra-player/  puerto del reproductor, con backend libmpv
   infra-store/   persistencia SQLite
@@ -78,7 +79,7 @@ Ningún pull request a `main` se fusiona si falla alguna de estas comprobaciones
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo deny check
+cargo deny check advisories bans sources
 cargo audit
 ```
 
@@ -90,7 +91,7 @@ cargo audit
 
 - El trabajo se hace en `develop`. `main` solo recibe pull requests desde `develop` que pasan la CI (el job `Branch policy` rechaza cualquier otro origen).
 - Un cambio que afecte la arquitectura o una dependencia nueva requiere una decisión registrada en `docs/features/<slug>/decisiones.md`.
-- Dependencias nuevas: licencia compatible (verificada con `cargo deny`), mantenimiento activo y justificación en el PR.
+- Dependencias nuevas: mantenimiento activo y justificación en el PR. La licencia no limita la elección (AD-35).
 - Commits en formato Conventional Commits.
 
 ## 6. Reglas legales y de neutralidad (obligatorias)
@@ -99,7 +100,7 @@ La defensa del proyecto se basa en ser un intermediario tecnológico pasivo con 
 
 - La aplicación se distribuye **sin ningún addon preinstalado** y sin listas ni enlaces a repositorios de addons que sirvan contenido sin licencia. Antes de instalar un addon avisa al usuario de que los addons externos no están asociados al proyecto, pueden ser peligrosos y se usan bajo su responsabilidad.
 - Ni el código, ni la documentación, ni el marketing, ni las capturas promocionan contenido protegido ni su obtención sin autorización.
-- El proyecto no aloja, cachea en servidores propios ni hace proxy de streams de terceros. El servidor de streaming es un módulo opcional: no viene incluido ni se ejecuta por defecto, se descarga solo con el consentimiento explícito del usuario, con versión fijada, y corre en el dispositivo del usuario.
+- El proyecto no aloja, cachea en servidores propios ni hace proxy de streams de terceros. El motor de torrents viene integrado en la aplicación y apagado por defecto: solo se activa con el consentimiento explícito del usuario, corre en su dispositivo dentro del mismo proceso y no abre puertos de escucha (AD-34).
 - Se incluyen términos de uso, política de retiro de contenido y un contacto, antes de cualquier distribución pública.
 - Se cumplen los términos de las APIs de metadatos (atribución de TMDB, límites de uso y restricciones comerciales).
 - Antes del primer lanzamiento público se consulta a un abogado de propiedad intelectual de la jurisdicción correspondiente. Esta lista no es asesoría legal.

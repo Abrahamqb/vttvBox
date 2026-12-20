@@ -58,7 +58,7 @@ El sistema debe listar los subtítulos disponibles del stream en reproducción, 
 ### RNF-02.1: Instalación nueva sin addons
 
 Refines: RNF-02
-Una instalación nueva debe tener 0 addons instalados, el código y la configuración por defecto no deben contener direcciones de addons, y no debe existir ningún servidor de streaming descargado ni en ejecución.
+Una instalación nueva debe tener 0 addons instalados, el código y la configuración por defecto no deben contener direcciones de addons, y el motor de torrents debe estar apagado: sin conexiones a redes de torrents ni datos de torrents en disco (texto cambiado el 2026-12-20, AD-34).
 
 ### RNF-04.1: Espera a un addon
 

@@ -53,9 +53,9 @@ Fuente: declaración del usuario (el objetivo incluye series). Se verifica en un
 El sistema debe permitir crear, elegir, renombrar y eliminar perfiles locales sin solicitar usuario, contraseña ni ningún otro dato de autenticación.
 Fuente: declaración del usuario (sin cuentas, solo perfiles sin inicio de sesión).
 
-### RF-11: Servidor de streaming opcional
+### RF-11: Motor de torrents integrado y opcional
 
-El sistema debe ofrecer el servidor de streaming del motor de Stremio como un módulo opcional: descargarlo solo tras el consentimiento explícito del usuario, permitir apagarlo y quitarlo, y usarlo para reproducir los streams que lo requieran. No debe venir incluido ni ejecutarse por defecto.
+El sistema debe incluir un motor de torrents dentro del propio proceso, apagado por defecto: activarlo solo tras el consentimiento explícito del usuario, permitir apagarlo y usarlo para reproducir los streams que lo requieran. Cambiado el 2026-12-20 por declaración del usuario (todo en el mismo sistema, sin puertos en uso y apto para móviles, AD-34); antes el servidor se descargaba aparte.
 Fuente: declaración del usuario (usar el motor de Stremio en Rust para toda la compatibilidad; los motores no vienen embebidos y son opcionales; la aplicación los descarga pidiendo consentimiento). Se verifica en un corte posterior a la primera prueba.
 
 ### RF-12: Aviso sobre addons externos
@@ -83,7 +83,7 @@ Fuente: declaración del usuario (compatible con cualquier sistema operativo, ha
 
 Característica ISO/IEC 25010: adecuación funcional (corrección). Es una restricción legal sin característica directa en la norma; se clasifica por el comportamiento observable de una instalación nueva (aprobado por el usuario el 2026-12-18).
 
-Una instalación nueva debe tener 0 addons instalados, 0 direcciones de addons preconfiguradas en el código y en la configuración por defecto, y ningún servidor de streaming descargado ni en ejecución.
+Una instalación nueva debe tener 0 addons instalados, 0 direcciones de addons preconfiguradas en el código y en la configuración por defecto, y el motor de torrents apagado: sin conexiones a redes de torrents ni datos de torrents en disco.
 Fuente: declaración del usuario (agregador neutral, contenido solo por extensiones externas) y regla legal de `AGENTS.md`.
 
 ### RNF-03: Mantenibilidad verificable
@@ -100,12 +100,12 @@ Característica ISO/IEC 25010: fiabilidad (tolerancia a fallos).
 Con una conexión estable de más de 15 Mbps, el sistema debe esperar como máximo 10 segundos la respuesta de un addon. Con una conexión de 15 Mbps o menos, o con caídas, debe esperar entre 30 y 60 segundos. Agotado el tiempo, debe mostrar un mensaje de error y seguir funcionando. [inferido: mostrar error y no cerrarse]
 Fuente: declaración del usuario (10 segundos con más de 15 Mbps estables; 30 a 60 con menos o con caídas) y regla de timeouts de `AGENTS.md`.
 
-### RNF-05: El servidor de streaming solo atiende al propio equipo
+### RNF-05: El motor de torrents no abre puertos de escucha
 
 Característica ISO/IEC 25010: seguridad (confidencialidad e integridad). Clasificación propuesta por el asistente y aprobada por el usuario el 2026-12-20.
 
-El servidor de streaming debe aceptar conexiones solo en `127.0.0.1`: 0 puertos suyos en escucha en otras interfaces.
-Fuente: `AGENTS.md` §6 (el servidor corre en el dispositivo del usuario y el proyecto no hace proxy de streams de terceros). Aprobado por el usuario el 2026-12-20.
+Con el motor de torrents activo, la aplicación debe tener 0 puertos TCP en escucha.
+Fuente: declaración del usuario del 2026-12-20 (todo en el mismo sistema, para evitar puertos que ya estén en uso) y `AGENTS.md` §6. Reemplaza la versión anterior, que permitía escuchar en `127.0.0.1`.
 
 ## Sin requisito todavía
 

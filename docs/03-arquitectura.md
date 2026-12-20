@@ -1,12 +1,12 @@
 > Estado: aprobado
-> Última actualización: 2026-12-18
+> Última actualización: 2026-12-20
 > Modo: new-project
 
 # Arquitectura
 
 ## Visión general
 
-El núcleo es una biblioteca en Rust con la lógica del producto, organizada en capas hexagonales. La interfaz, escrita en GPUI, se ejecuta en el mismo proceso y envía acciones al núcleo, que actualiza su estado y lo devuelve. Todo lo que depende de la plataforma (red, almacenamiento, reproductor, metadatos, motor de streaming) está detrás de puertos con adaptadores reemplazables. `stremio-core` va embebido y resuelve el protocolo de addons. El servidor de streaming `stream-server` es un módulo opcional: un proceso aparte, apagado por defecto, que la aplicación descarga solo con el consentimiento del usuario. El reproductor se basa en libmpv.
+El núcleo es una biblioteca en Rust con la lógica del producto, organizada en capas hexagonales. La interfaz, escrita en GPUI, se ejecuta en el mismo proceso y envía acciones al núcleo, que actualiza su estado y lo devuelve. Todo lo que depende de la plataforma (red, almacenamiento, reproductor, metadatos, motor de streaming) está detrás de puertos con adaptadores reemplazables. `stremio-core` va embebido y resuelve el protocolo de addons. El motor de torrents (`librqbit`) va integrado en el mismo proceso, apagado por defecto, y solo se activa con el consentimiento del usuario; no abre puertos de escucha (AD-34). El reproductor se basa en libmpv.
 
 ```
 ui-gpui  (interfaz GPUI; raíz de composición)
@@ -34,15 +34,15 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 ## Vistas
 
 - **Lógica:** el diagrama de la visión general y la sección Límites. Muestra las capas, los puertos y qué adaptador implementa cada uno.
-- **Ejecución:** la interfaz y el núcleo corren en un solo proceso con flujo unidireccional (acciones hacia el núcleo, estado hacia la interfaz). libmpv corre dentro de ese proceso y dibuja en una textura de GPUI (AD-11). `stream-server`, si el usuario lo acepta, es un proceso aparte al que se habla por HTTP (AD-12).
-- **Despliegue:** primer objetivo, Windows x86_64. Se distribuye el binario de la aplicación y `libmpv-2.dll` enlazada dinámicamente (LGPL, AD-11). Ningún addon ni `stream-server` viene en la instalación (RNF-02, AD-12).
+- **Ejecución:** la interfaz y el núcleo corren en un solo proceso con flujo unidireccional (acciones hacia el núcleo, estado hacia la interfaz). libmpv corre dentro de ese proceso y dibuja en una textura de GPUI (AD-11). El motor de torrents, si el usuario lo activa, corre en el mismo proceso y entrega los datos a libmpv por llamadas de lectura, sin HTTP ni puertos (AD-34).
+- **Despliegue:** primer objetivo, Windows x86_64. Se distribuye el binario de la aplicación y `libmpv-2.dll` enlazada dinámicamente (AD-11). Ningún addon viene en la instalación, y el motor de torrents viene apagado (RNF-02, AD-34).
 
 ## Límites
 
 - **`domain`:** entidades puras (título, stream, subtítulo, perfil). No conoce red, disco, reproductor ni interfaz.
-- **`application`:** casos de uso y puertos (`MetadataProvider`, `Player`, almacenamiento, acceso a addons y servidor de streaming). No conoce ninguna implementación concreta.
+- **`application`:** casos de uso y puertos (`MetadataProvider`, `Player`, almacenamiento, acceso a addons y motor de torrents). No conoce ninguna implementación concreta.
 - **`infra-addons`:** adaptador de `stremio-core`; implementa `Env` para cada plataforma.
-- **`infra-streaming`:** gestiona el módulo opcional de `stream-server`: pide el consentimiento, lo descarga, lo lanza y lo detiene como proceso aparte, y habla con él por HTTP.
+- **`infra-streaming`:** motor de torrents con `librqbit` dentro del proceso (AD-34): lo enciende y apaga, abre el archivo de un torrent y lo entrega como fuente de lectura con salto. Sin servidor HTTP ni puertos de escucha.
 - **`infra-meta`:** adaptador de TMDB.
 - **`infra-player`:** puerto del reproductor con backend libmpv. Único lugar, junto con las integraciones nativas de la interfaz, donde se permite `unsafe`.
 - **`infra-store`:** persistencia local de perfiles y addons.
@@ -53,7 +53,6 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - Dirección de dependencias: `domain` ← `application` ← `infra-*` ← `ui-gpui`.
 - La interfaz solo habla con `application`; las dependencias concretas se enlazan en `ui-gpui`.
 - Errores con `thiserror` en bibliotecas y sin `unwrap()` fuera de pruebas.
-- Toda dependencia nueva cumple la política de licencias de AD-06.
 - Las reglas completas de código y de CI están en `AGENTS.md`.
 
 ## Decisiones
@@ -65,13 +64,13 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-03](features/primera-prueba-de-reproduccion/decisiones.md#ad-03-núcleo-compartido-con-interfaz-nativa-por-plataforma) Núcleo compartido con interfaz nativa por plataforma (reemplazada)
 - [AD-04](features/primera-prueba-de-reproduccion/decisiones.md#ad-04-frontera-entre-núcleo-e-interfaz-con-c-abi-y-estado-serializado) Frontera entre núcleo e interfaz con C ABI y estado serializado (reemplazada)
 - [AD-05](features/primera-prueba-de-reproduccion/decisiones.md#ad-05-reproductor-detrás-de-un-puerto-con-backend-nativo-del-sistema) Reproductor detrás de un puerto con backend nativo del sistema (reemplazada)
-- [AD-06](features/primera-prueba-de-reproduccion/decisiones.md#ad-06-política-de-licencias-de-dependencias) Política de licencias de dependencias
+- [AD-06](features/primera-prueba-de-reproduccion/decisiones.md#ad-06-política-de-licencias-de-dependencias) Política de licencias de dependencias (reemplazada por AD-35)
 - [AD-07](features/primera-prueba-de-reproduccion/decisiones.md#ad-07-tmdb-como-adaptador-de-metadatos-detrás-de-un-puerto) TMDB como adaptador de metadatos detrás de un puerto
 - [AD-08](features/primera-prueba-de-reproduccion/decisiones.md#ad-08-compatibilidad-con-un-servidor-de-streaming-externo-instalado-por-el-usuario) Compatibilidad con un servidor de streaming externo instalado por el usuario (reemplazada)
 - [AD-09](features/primera-prueba-de-reproduccion/decisiones.md#ad-09-compatibilidad-con-proveedores-de-terceros-mediante-addons-sin-incluir-ninguno) Compatibilidad con proveedores de terceros mediante addons, sin incluir ninguno
 - [AD-10](features/primera-prueba-de-reproduccion/decisiones.md#ad-10-interfaz-en-gpui-como-interfaz-principal-y-nativa) Interfaz en GPUI como interfaz principal y nativa
-- [AD-11](features/primera-prueba-de-reproduccion/decisiones.md#ad-11-reproductor-basado-en-libmpv-compilado-con-licencia-lgpl) Reproductor basado en libmpv, compilado con licencia LGPL
-- [AD-12](features/primera-prueba-de-reproduccion/decisiones.md#ad-12-stremio-core-embebido-y-stream-server-como-módulo-opcional) `stremio-core` embebido y `stream-server` como módulo opcional
+- [AD-11](features/primera-prueba-de-reproduccion/decisiones.md#ad-11-reproductor-basado-en-libmpv-compilado-con-licencia-lgpl) Reproductor basado en libmpv, compilado con licencia LGPL (la condición LGPL la retira AD-35)
+- [AD-12](features/primera-prueba-de-reproduccion/decisiones.md#ad-12-stremio-core-embebido-y-stream-server-como-módulo-opcional) `stremio-core` embebido y `stream-server` como módulo opcional (reemplazada por AD-34)
 - [AD-13](features/primera-prueba-de-reproduccion/decisiones.md#ad-13-solo-dos-ramas-trabajo-directo-en-develop-y-pull-request-a-main) Solo dos ramas: trabajo directo en `develop` y pull request a `main`
 - [AD-14](features/primera-prueba-de-reproduccion/decisiones.md#ad-14-retirar-los-rulesets-de-github-mientras-el-repositorio-sea-privado) Retirar los rulesets de GitHub mientras el repositorio sea privado
 - [AD-15](features/primera-prueba-de-reproduccion/decisiones.md#ad-15-dependencias-del-workspace-para-hu-01-con-cliente-http-bloqueante-y-tls-del-sistema) Dependencias del workspace para HU-01, con cliente HTTP bloqueante y TLS del sistema (propuesta)
@@ -87,6 +86,8 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-25](features/primera-prueba-de-reproduccion/decisiones.md#ad-25-distinguir-una-conexión-lenta-de-una-estable-para-la-espera-a-un-addon-propuesta-sin-implementar) Distinguir una conexión lenta de una estable para la espera a un addon (aprobada, sin implementar)
 - [AD-26](features/primera-prueba-de-reproduccion/decisiones.md#ad-26-las-capturas-de-evidencia-se-versionan-sin-recortar) Las capturas de evidencia se versionan sin recortar
 - [AD-30](features/primera-prueba-de-reproduccion/decisiones.md#ad-30-compilación-de-desarrollo-sin-información-de-depuración-completa-y-con-el-enlazador-lld) Compilación de desarrollo sin información de depuración completa y con el enlazador LLD
-- [AD-31](features/streams-por-torrent/decisiones.md#ad-31-el-módulo-de-torrents-es-stream-server-en-rust-para-uso-personal) El módulo de torrents es `stream-server` en Rust, para uso personal
+- [AD-31](features/streams-por-torrent/decisiones.md#ad-31-el-módulo-de-torrents-es-stream-server-en-rust-para-uso-personal) El módulo de torrents es `stream-server` en Rust, para uso personal (reemplazada por AD-34)
 - [AD-32](features/series-por-episodios/decisiones.md#ad-32-temporadas-episodios-e-id-de-imdb-de-una-serie-desde-tmdb-y-streams-con-el-id-de-episodio-del-protocolo) Temporadas, episodios e id de IMDb de una serie desde TMDB, y streams con el id de episodio del protocolo (propuesta)
 - [AD-33](features/series-por-episodios/decisiones.md#ad-33-la-serie-se-abre-en-una-vista-propia-que-conserva-la-temporada-elegida-y-el-episodio-reutiliza-la-vista-de-streams-y-reproducción) La serie se abre en una vista propia que conserva la temporada elegida, y el episodio reutiliza la vista de streams y reproducción (propuesta)
+- [AD-34](features/streams-por-torrent/decisiones.md#ad-34-motor-de-torrents-integrado-en-el-proceso-con-librqbit-y-lectura-directa-desde-libmpv) Motor de torrents integrado en el proceso con `librqbit` y lectura directa desde libmpv
+- [AD-35](features/streams-por-torrent/decisiones.md#ad-35-la-licencia-no-limita-la-elección-de-dependencias) La licencia no limita la elección de dependencias

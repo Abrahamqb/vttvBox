@@ -80,7 +80,7 @@ Alternatives considered:
 - D) Permitir cualquier licencia de código abierto, incluida GPL y AGPL. Rechazada: obligaría a cambiar la licencia del propio proyecto, y esa licencia aún no se ha elegido.
 Decision: B como lista permitida por defecto, con C admisible solo con una decisión registrada por dependencia. GPL y AGPL requieren antes decidir la licencia del proyecto. [inferido: el usuario dijo "lo que sea necesario"; el asistente fijó el límite en GPL y AGPL] La lista se aplica en `deny.toml` y se verifica con `cargo deny` en el CI.
 Consequences: la mayor parte del ecosistema Rust es utilizable. Cada dependencia con copyleft débil requiere su propia decisión y cumplimiento de obligaciones. Falta elegir la licencia del propio proyecto, que condiciona esta política.
-Status: active
+Status: superseded by AD-35
 
 ## AD-07: TMDB como adaptador de metadatos detrás de un puerto
 
@@ -158,6 +158,7 @@ Consequences:
   - Licencia: mpv está compilado con `-Dgpl=false` (observado en `mpv-configuration`). FFmpeg está compilado sin `--enable-gpl` ni `--enable-nonfree` y con `--enable-version3`, es decir LGPL v3 (observado en el `ffmpeg.exe` de la misma release; que `libmpv-2.dll` use esa misma configuración se infiere del mismo run de CI). Sin verificar: la licencia de `libuavs3d` (GitHub la reporta como `NOASSERTION`).
   - LGPL v3 aceptada para escritorio por el usuario el 2026-12-18; en móviles queda pendiente de revisión legal.
 - Los spikes de `experiments/spikes/` se escribieron sin historia, como excepción desechable ligada a esta decisión (aprobada por el usuario el 2026-12-18). No son código del producto, no entran en el workspace y no se amplían: el código del reproductor se escribe desde HU-03.
+Nota (2026-12-20): AD-35 retira la condición de usar una compilación LGPL de libmpv; el resto de la decisión sigue activo.
 Status: active
 
 ## AD-12: `stremio-core` embebido y `stream-server` como módulo opcional
@@ -184,7 +185,7 @@ Consequences:
 - Los términos de uso deben decir que el usuario acepta el módulo y los addons bajo su responsabilidad y que el proyecto no responde por datos perdidos o robados por terceros. Esos términos protegen frente al usuario, no frente a reclamaciones de titulares de derechos. La revisión legal con un abogado de propiedad intelectual sigue recomendada antes de publicar. El usuario considera que el diseño opcional y los términos bastan.
 - Está sin decidir si el módulo comparte datos (subida) por defecto.
 - Falta verificar que `stremio-core` de upstream sirva o que haga falta el fork, que la API del módulo sea compatible con el modelo `StreamingServer`, que `Ctx` funcione solo con perfiles locales (RF-09) y que todo compile en los sistemas de RNF-01. Las dependencias por git necesitan una regla explícita en `deny.toml`.
-Status: active
+Status: superseded by AD-34
 
 ## AD-13: Solo dos ramas: trabajo directo en develop y pull request a main
 

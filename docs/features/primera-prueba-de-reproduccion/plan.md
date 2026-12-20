@@ -35,7 +35,7 @@ Grupo de dos personas. La asignación de personas a historias no está registrad
 ## Siguiente paso y traspaso (2026-12-19)
 
 - HU-01: los cuatro criterios en `pass` (ver `docs/04-calidad.md`) y AD-15 a AD-20 aprobadas el 2026-12-19. Se cierra cuando el pull request a `main` pase el CI (cobertura de 80 % y `cargo audit` sin medir todavía).
-- Conflicto abierto con AD-06: en macOS, `gpui` trae dependencias MPL-2.0 (AD-20). Lo decide el usuario antes de compilar para macOS.
+- Resuelto el 2026-12-20: el conflicto de licencias de `gpui` en macOS (MPL-2.0) desaparece con AD-35, que quita los límites de licencia.
 - HU-02 (2026-12-19): los nueve criterios en `pass` (CA-02.3 y CA-02.4 reobservados por el usuario después de `d6b0c7f`). AD-21 y AD-22 aprobadas el 2026-12-19, con la excepción temporal de `chrono`. Se cierra cuando el pull request a `main` pase el CI.
 - HU-03 (2026-12-19): CA-03.1 a CA-03.5 en `pass` y CA-03.6 en `blocked` (ver `docs/04-calidad.md`). AD-23 (streams con id de IMDb y petición propia, sin Cinemeta enlazada), AD-24 (libmpv cargado en ejecución, dibujo por software) y AD-25 (cómo distinguir una conexión lenta, sin implementar) son propuestas pendientes de aprobación del usuario.
 - HU-03, 2026-12-19: sonido de CA-03.2 a CA-03.4 confirmado por el usuario, y AD-23 a AD-25 aprobadas. AD-25 falta implementarla.
@@ -49,6 +49,6 @@ Grupo de dos personas. La asignación de personas a historias no está registrad
 - HU-04 y HU-05 ya tienen reproducción activa de la que partir, pero el puerto `Player` aún no tiene pistas de audio ni subtítulos, y `infra-player` solo dibuja por software a 960x540.
 - Mejoras sin criterio, para después: "Acepto, agregar" solo se activa con el ratón (Intro y Escape cubren agregar y rechazar), y el campo de dirección se vacía aunque el addon falle.
 - Cerrado en HU-03: `resource()` de `stremio-core` no se usa (AD-23) y el binario no enlaza Cinemeta. Sigue sin implementar la espera de 30 a 60 s con conexiones lentas (RNF-04.1, AD-25).
-- Autorizado al agente: editar código y documentos en `develop`, añadir dependencias registrando cada una en `decisiones.md` con su licencia según AD-06, compilar y ejecutar pruebas locales, hacer commits en `develop` con Conventional Commits y sin atribución de IA, pedir por HTTP addons de prueba que él mismo sirva en `127.0.0.1`, y generar en local medios de prueba sintéticos (patrón de color y tono) para HLS, MKV y MP4.
+- Autorizado al agente: editar código y documentos en `develop`, añadir dependencias registrando cada una en `decisiones.md`, compilar y ejecutar pruebas locales, hacer commits en `develop` con Conventional Commits y sin atribución de IA, pedir por HTTP addons de prueba que él mismo sirva en `127.0.0.1`, y generar en local medios de prueba sintéticos (patrón de color y tono) para HLS, MKV y MP4.
 - Reservado al usuario: push, pull requests, aprobar decisiones nuevas, cambiar alcance o criterios, e instalar addons de terceros.
 - Aprueba lo demás: el usuario.
