@@ -1,5 +1,5 @@
 > Estado: aprobado
-> Última actualización: 2026-12-19
+> Última actualización: 2026-12-20
 > Modo: new-project
 
 # Decisiones: primera prueba de reproducción
@@ -427,6 +427,20 @@ Alternatives considered:
 - B) Recortarlas o taparlas para que no se vean títulos comerciales. Propuesta del asistente, no elegida por el usuario.
 Decision: A (decisión del usuario, 2026-12-19).
 Consequences: el repositorio es privado y la documentación es interna. Antes de hacerlo público o de usar capturas fuera del repositorio (marketing, README), se revisan contra `AGENTS.md` §6, porque una captura con un título comercial junto a "Reproducir" puede leerse como promoción aunque el stream sea sintético.
+Status: active
+
+## AD-30: Compilación de desarrollo sin información de depuración completa y con el enlazador LLD
+
+Date: 2026-12-20
+Context: el usuario pidió que compilar tarde menos en su equipo (Intel i3-10110U, 2 núcleos, 3,8 GB de RAM, Windows). Medido el 2026-12-20 con el perfil `dev` por defecto: tocar solo `crates/ui-gpui/src/main.rs` y compilar tardó 2 min 52 s (170 s en la unidad `vttvbox`), y tocar `crates/domain/src/lib.rs`, 3 min 14 s. El ejecutable pesaba 45 MB y su `vttvbox.pdb`, 393 MB: casi todo el tiempo se va en generar y enlazar información de depuración completa de `gpui` y del resto de dependencias con `link.exe` y poca memoria.
+Alternatives considered:
+- A) En `Cargo.toml`, `[profile.dev] debug = "line-tables-only"` y `[profile.dev.package."*"] debug = false`, y en `.cargo/config.toml` el enlazador `rust-lld.exe` para `x86_64-pc-windows-msvc`, que viene con la toolchain de Rust y no es una dependencia nueva. Los backtraces siguen mostrando archivo y línea del código propio. Se pierde inspeccionar variables con un depurador, y en las dependencias también las líneas.
+- B) Solo cambiar el enlazador. Menos ganancia: la información de depuración se sigue generando y escribiendo.
+- C) Optimizar las dependencias en `dev` (`opt-level` mayor en `profile.dev.package."*"`). Acelera la aplicación en ejecución, pero alarga cada compilación desde cero; no responde a lo pedido.
+- D) Cambios fuera del repositorio que decide cada persona: excluir `target` y `%USERPROFILE%\.cargo` del análisis en tiempo real de Microsoft Defender, o usar una Dev Drive. Requieren permisos de administrador.
+Decision: propuesta del asistente, aprobada por el usuario el 2026-12-20: A, con D recomendada como paso aparte de cada persona.
+Consequences: el primer `cargo build` tras el cambio recompila todo una vez. Quien necesite depurar con variables puede volver a `debug = true` en local sin commitearlo. El CI de Windows usa la misma toolchain y por tanto el mismo enlazador; si `rust-lld` falla con alguna dependencia, se revierte `.cargo/config.toml` sin tocar el perfil.
+Medidas con A en el mismo equipo (2026-12-20): la recompilación completa tardó 19 min 38 s; tocar `main.rs`, 2 min 9 s (antes 2 min 52 s); tocar `domain`, 2 min 14 s (antes 3 min 14 s). El `.pdb` bajó de 393 MB a 47 MB y el ejecutable de 45 MB a 40 MB. `cargo check` tras tocar `main.rs` tarda 6 s: el resto del tiempo es generación de código y enlace del binario, que concentra las instancias genéricas de `gpui` y con 2 núcleos apenas se paraleliza.
 Status: active
 
 ## Fuentes consultadas (2026-12-18)

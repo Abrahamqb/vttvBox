@@ -50,3 +50,12 @@ wiremock = "0.6"
 unwrap_used = "deny"
 expect_used = "deny"
 panic = "deny"
+
+# Compilación de desarrollo más rápida y liviana (AD-30): sin información de depuración en
+# las dependencias y solo tablas de líneas en el código propio, para que los backtraces
+# sigan mostrando archivo y línea.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
