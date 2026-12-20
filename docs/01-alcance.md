@@ -1,5 +1,5 @@
 > Estado: aprobado
-> Última actualización: 2026-12-18
+> Última actualización: 2026-12-20
 > Modo: new-project
 
 # Alcance
@@ -23,6 +23,11 @@ Primera prueba (primer corte, el único que se documenta con detalle por ahora):
 - Elegir la pista de audio y los subtítulos durante la reproducción de esa película.
 - Mostrar un aviso, antes de agregar un addon, de que los addons externos no están asociados al proyecto, pueden ser peligrosos y se usan bajo responsabilidad del usuario.
 
+Cortes siguientes (aprobados por el usuario el 2026-12-20):
+
+- `series-por-episodios`: elegir temporada y episodio de una serie y reproducirlo (RF-08).
+- `streams-por-torrent`: activar, apagar y quitar el servidor de streaming opcional y reproducir streams de torrent (RF-11, AD-31). Va después de `series-por-episodios`.
+
 ## Fuera del alcance
 
 - **Reproducción de series por episodios en la primera prueba.** La interfaz las lista, pero la prueba de reproducción es con una película. Se aborda en un corte posterior.
@@ -44,7 +49,7 @@ Cada uno es un riesgo hasta confirmarse.
 - El usuario instala por su cuenta al menos un addon que entrega streams para probar la reproducción.
 - La aplicación necesita conexión a internet para metadatos y streams.
 - "Pista" significa pista de audio. [inferido]
-- La primera prueba es un prototipo de desarrollo y no se distribuye públicamente.
+- La primera prueba es un prototipo de desarrollo y no se distribuye públicamente. Confirmado por el usuario el 2026-12-20: por ahora el código es solo para uso personal (AD-31).
 - Existe un acuerdo de uso de la API de TMDB compatible con un proyecto que será público. [inferido, por verificar]
 
 Confirmado por el usuario el 2026-12-18: no hay cuentas, solo perfiles locales sin inicio de sesión.

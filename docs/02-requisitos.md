@@ -1,5 +1,5 @@
 > Estado: aprobado
-> Última actualización: 2026-12-18
+> Última actualización: 2026-12-20
 > Modo: new-project
 
 # Requisitos
@@ -99,6 +99,13 @@ Característica ISO/IEC 25010: fiabilidad (tolerancia a fallos).
 
 Con una conexión estable de más de 15 Mbps, el sistema debe esperar como máximo 10 segundos la respuesta de un addon. Con una conexión de 15 Mbps o menos, o con caídas, debe esperar entre 30 y 60 segundos. Agotado el tiempo, debe mostrar un mensaje de error y seguir funcionando. [inferido: mostrar error y no cerrarse]
 Fuente: declaración del usuario (10 segundos con más de 15 Mbps estables; 30 a 60 con menos o con caídas) y regla de timeouts de `AGENTS.md`.
+
+### RNF-05: El servidor de streaming solo atiende al propio equipo
+
+Característica ISO/IEC 25010: seguridad (confidencialidad e integridad). Clasificación propuesta por el asistente y aprobada por el usuario el 2026-12-20.
+
+El servidor de streaming debe aceptar conexiones solo en `127.0.0.1`: 0 puertos suyos en escucha en otras interfaces.
+Fuente: `AGENTS.md` §6 (el servidor corre en el dispositivo del usuario y el proyecto no hace proxy de streams de terceros). Aprobado por el usuario el 2026-12-20.
 
 ## Sin requisito todavía
 
