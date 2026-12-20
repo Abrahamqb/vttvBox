@@ -1,7 +1,7 @@
-//! Streams de una película (HU-03): puerto de los addons y caso de uso.
+//! Streams de una película (HU-03) o de un episodio (HU-06): puerto de los addons y caso de uso.
 
 use crate::{AddonError, AddonStore, ConnectionMonitor, MetadataError, MetadataProvider};
-use domain::{Addon, Stream, Subtitle, Title};
+use domain::{Addon, Episode, Stream, Subtitle, Title};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -37,13 +37,27 @@ pub enum StreamError {
     InvalidResponse(String),
 }
 
+/// Qué se le pide a un addon (AD-23, AD-32), con el id de IMDb que entienden los addons.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StreamTarget {
+    Movie {
+        imdb_id: String,
+    },
+    /// Episodio `episode` de la temporada `season` de la serie `imdb_id`.
+    Episode {
+        imdb_id: String,
+        season: u16,
+        episode: u16,
+    },
+}
+
 /// Puerto del protocolo de addons para el recurso `stream` (AD-23).
 pub trait StreamProvider: Send + Sync {
-    /// Streams reproducibles de la película `imdb_id` en `addon`. Espera como máximo `wait`.
+    /// Streams reproducibles de `target` en `addon`. Espera como máximo `wait`.
     fn streams(
         &self,
         addon: &Addon,
-        imdb_id: &str,
+        target: &StreamTarget,
         wait: Duration,
     ) -> Result<Vec<Stream>, StreamError>;
 
@@ -56,7 +70,7 @@ pub trait StreamProvider: Send + Sync {
 /// concreto va en `StreamsReport`, no aquí.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum StreamsError {
-    #[error("la película no tiene identificador de IMDb, así que los addons no la reconocen")]
+    #[error("el título no tiene identificador de IMDb, así que los addons no lo reconocen")]
     NoImdbId,
     #[error("no se pudo obtener el identificador de la película: {0}")]
     Metadata(#[from] MetadataError),
@@ -98,7 +112,8 @@ impl StreamsReport {
     }
 }
 
-/// Caso de uso de HU-03: pedir a cada addon instalado los streams de una película.
+/// Caso de uso de HU-03 y HU-06: pedir a cada addon instalado los streams de una película
+/// o de un episodio.
 #[derive(Clone)]
 pub struct ListStreams {
     metadata: Arc<dyn MetadataProvider>,
@@ -141,17 +156,39 @@ impl ListStreams {
     /// no sume su espera a la de los demás, sin dejar que el fallo de uno oculte los
     /// streams de otro. Si un addon agota su espera, la siguiente consulta espera más.
     pub fn for_movie(&self, movie: &Title) -> Result<StreamsReport, StreamsError> {
-        let (connection, mbps) = self.monitor.refresh(movie.poster.as_deref());
+        self.query(movie, |imdb_id| StreamTarget::Movie { imdb_id })
+    }
+
+    /// Lo mismo que `for_movie`, para el episodio `episode` de `series` (HU-06, AD-32).
+    pub fn for_episode(
+        &self,
+        series: &Title,
+        episode: &Episode,
+    ) -> Result<StreamsReport, StreamsError> {
+        self.query(series, |imdb_id| StreamTarget::Episode {
+            imdb_id,
+            season: episode.season,
+            episode: episode.number,
+        })
+    }
+
+    fn query(
+        &self,
+        title: &Title,
+        target: impl FnOnce(String) -> StreamTarget,
+    ) -> Result<StreamsReport, StreamsError> {
+        let (connection, mbps) = self.monitor.refresh(title.poster.as_deref());
         let imdb_id = self
             .metadata
-            .imdb_id(movie.id)?
+            .imdb_id(title.kind, title.id)?
             .ok_or(StreamsError::NoImdbId)?;
+        let target = target(imdb_id);
         let addons = self.addons.list()?;
         let wait = connection.addon_wait();
         let results = std::thread::scope(|scope| {
             let jobs: Vec<_> = addons
                 .iter()
-                .map(|addon| scope.spawn(|| self.provider.streams(addon, &imdb_id, wait)))
+                .map(|addon| scope.spawn(|| self.provider.streams(addon, &target, wait)))
                 .collect();
             jobs.into_iter()
                 .map(|job| {
@@ -182,7 +219,7 @@ impl ListStreams {
 mod tests {
     use super::*;
     use crate::{LinkProbe, SAMPLE_BYTES, SpeedSample};
-    use domain::TitleKind;
+    use domain::{Season, TitleKind};
     use std::collections::HashMap;
     use std::sync::Mutex;
     use std::time::Instant;
@@ -196,8 +233,18 @@ mod tests {
         fn poster(&self, _: &str) -> Result<Vec<u8>, MetadataError> {
             Ok(vec![])
         }
-        fn imdb_id(&self, _: u64) -> Result<Option<String>, MetadataError> {
-            Ok(self.0.clone())
+        fn imdb_id(&self, kind: TitleKind, _: u64) -> Result<Option<String>, MetadataError> {
+            // Película y serie tienen ids distintos, para comprobar que se pide el del tipo.
+            Ok(self.0.clone().map(|id| match kind {
+                TitleKind::Movie => id,
+                TitleKind::Series => format!("{id}9"),
+            }))
+        }
+        fn seasons(&self, _: u64) -> Result<Vec<Season>, MetadataError> {
+            Ok(vec![])
+        }
+        fn episodes(&self, _: u64, _: u16) -> Result<Vec<Episode>, MetadataError> {
+            Ok(vec![])
         }
     }
 
@@ -219,20 +266,20 @@ mod tests {
     #[derive(Default)]
     struct FakeProvider {
         replies: HashMap<String, (Duration, Result<Vec<Stream>, StreamError>)>,
-        asked: Mutex<Vec<(String, String, Duration)>>,
+        asked: Mutex<Vec<(String, StreamTarget, Duration)>>,
     }
 
     impl StreamProvider for FakeProvider {
         fn streams(
             &self,
             addon: &Addon,
-            imdb_id: &str,
+            target: &StreamTarget,
             wait: Duration,
         ) -> Result<Vec<Stream>, StreamError> {
             self.asked
                 .lock()
                 .unwrap()
-                .push((addon.name.clone(), imdb_id.into(), wait));
+                .push((addon.name.clone(), target.clone(), wait));
             let (delay, reply) = self.replies[&addon.name].clone();
             std::thread::sleep(delay);
             reply
@@ -344,13 +391,39 @@ mod tests {
         assert!(report.mbps.unwrap() < 15.0);
         assert_eq!(report.streams().count(), 2);
         let mut asked = provider.asked.lock().unwrap().clone();
-        asked.sort();
+        asked.sort_by(|a, b| a.0.cmp(&b.0));
+        let movie = StreamTarget::Movie {
+            imdb_id: "tt0000001".into(),
+        };
         assert_eq!(
             asked,
             [
-                ("A".into(), "tt0000001".into(), Duration::from_secs(45)),
-                ("B".into(), "tt0000001".into(), Duration::from_secs(45)),
+                ("A".into(), movie.clone(), Duration::from_secs(45)),
+                ("B".into(), movie, Duration::from_secs(45)),
             ]
+        );
+    }
+
+    #[test]
+    fn an_episode_is_asked_with_the_series_imdb_id_season_and_number() {
+        let (service, provider) = service(Some("tt1"), &["A"], replies(&["A"], Ok(vec![])));
+        let series = Title {
+            kind: TitleKind::Series,
+            ..movie()
+        };
+        let episode = Episode {
+            season: 2,
+            number: 5,
+            name: "E".into(),
+        };
+        service.for_episode(&series, &episode).unwrap();
+        assert_eq!(
+            provider.asked.lock().unwrap()[0].1,
+            StreamTarget::Episode {
+                imdb_id: "tt19".into(),
+                season: 2,
+                episode: 5
+            }
         );
     }
 

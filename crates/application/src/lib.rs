@@ -7,7 +7,7 @@ mod player;
 mod streams;
 
 pub use addons::{ADDON_WARNING, AddonError, AddonSource, AddonStore, ManageAddons};
-use domain::{Title, TitleKind};
+use domain::{Episode, Season, Title, TitleKind};
 pub use link::{
     ConnectionMonitor, LinkProbe, MIN_SAMPLE_BYTES, SAMPLE_BYTES, SLOW_AT_OR_BELOW_MBPS,
     SpeedSample,
@@ -18,7 +18,8 @@ pub use player::{
 };
 use std::sync::Arc;
 pub use streams::{
-    AddonStreams, Connection, ListStreams, StreamError, StreamProvider, StreamsError, StreamsReport,
+    AddonStreams, Connection, ListStreams, StreamError, StreamProvider, StreamTarget, StreamsError,
+    StreamsReport,
 };
 
 /// Error de un proveedor de metadatos, sin detalles del proveedor concreto.
@@ -38,9 +39,13 @@ pub trait MetadataProvider: Send + Sync {
     fn list(&self, kind: TitleKind) -> Result<Vec<Title>, MetadataError>;
     /// Bytes de la imagen de un póster, a partir de `Title::poster`.
     fn poster(&self, poster: &str) -> Result<Vec<u8>, MetadataError>;
-    /// Identificador de IMDb de la película con `tmdb_id`, que es el que entienden los
-    /// addons (AD-23). `None` si el proveedor no lo tiene.
-    fn imdb_id(&self, tmdb_id: u64) -> Result<Option<String>, MetadataError>;
+    /// Identificador de IMDb del título `kind` con `tmdb_id`, que es el que entienden los
+    /// addons (AD-23, AD-32). `None` si el proveedor no lo tiene.
+    fn imdb_id(&self, kind: TitleKind, tmdb_id: u64) -> Result<Option<String>, MetadataError>;
+    /// Temporadas de la serie `series_id`, en el orden del proveedor (AD-32).
+    fn seasons(&self, series_id: u64) -> Result<Vec<Season>, MetadataError>;
+    /// Episodios de la temporada `season` de la serie `series_id` (AD-32).
+    fn episodes(&self, series_id: u64, season: u16) -> Result<Vec<Episode>, MetadataError>;
 }
 
 /// Las dos listas que muestra la interfaz al abrirse.
@@ -74,6 +79,31 @@ impl BrowseCatalog {
         self.provider.poster(poster)
     }
 
+    /// Temporadas de una serie para elegir (CA-06.1, AD-32): sin las que aún no tienen
+    /// episodios y con los especiales (temporada 0) al final.
+    pub fn seasons(&self, series: &Title) -> Result<Vec<Season>, MetadataError> {
+        let mut seasons = self.provider.seasons(series.id)?;
+        seasons.retain(|s| s.episode_count > 0);
+        seasons.sort_by_key(|s| (s.number == 0, s.number));
+        Ok(seasons)
+    }
+
+    /// Episodios de una temporada, por número. Un episodio sin nombre se llama
+    /// "Episodio <n>" (AD-32).
+    pub fn episodes(&self, series: &Title, season: u16) -> Result<Vec<Episode>, MetadataError> {
+        let mut episodes = self.provider.episodes(series.id, season)?;
+        for episode in &mut episodes {
+            let name = episode.name.trim();
+            episode.name = if name.is_empty() {
+                format!("Episodio {}", episode.number)
+            } else {
+                name.to_owned()
+            };
+        }
+        episodes.sort_by_key(|e| e.number);
+        Ok(episodes)
+    }
+
     fn list(&self, kind: TitleKind) -> Result<Vec<Title>, MetadataError> {
         let mut titles = self.provider.list(kind)?;
         titles.retain(|t| {
@@ -91,6 +121,22 @@ mod tests {
         result: Result<Vec<Title>, MetadataError>,
     }
 
+    fn season(number: u16, episode_count: u16) -> Season {
+        Season {
+            number,
+            name: format!("T{number}"),
+            episode_count,
+        }
+    }
+
+    fn episode(number: u16, name: &str) -> Episode {
+        Episode {
+            season: 1,
+            number,
+            name: name.into(),
+        }
+    }
+
     impl MetadataProvider for FakeProvider {
         fn list(&self, kind: TitleKind) -> Result<Vec<Title>, MetadataError> {
             self.result
@@ -102,8 +148,21 @@ mod tests {
             Ok(poster.as_bytes().to_vec())
         }
 
-        fn imdb_id(&self, _tmdb_id: u64) -> Result<Option<String>, MetadataError> {
+        fn imdb_id(&self, _: TitleKind, _: u64) -> Result<Option<String>, MetadataError> {
             Ok(None)
+        }
+
+        fn seasons(&self, _: u64) -> Result<Vec<Season>, MetadataError> {
+            Ok(vec![
+                season(0, 3),
+                season(2, 8),
+                season(1, 10),
+                season(3, 0),
+            ])
+        }
+
+        fn episodes(&self, _: u64, _: u16) -> Result<Vec<Episode>, MetadataError> {
+            Ok(vec![episode(2, " Segundo "), episode(1, "  ")])
         }
     }
 
@@ -152,6 +211,32 @@ mod tests {
             .load()
             .unwrap_err();
         assert_eq!(err, MetadataError::Unauthorized);
+    }
+
+    #[test]
+    fn seasons_without_episodes_are_hidden_and_specials_go_last() {
+        let series = Title {
+            kind: TitleKind::Series,
+            ..title("S", "s", Some("p"))
+        };
+        let numbers: Vec<_> = service(Ok(vec![]))
+            .seasons(&series)
+            .unwrap()
+            .iter()
+            .map(|s| s.number)
+            .collect();
+        assert_eq!(numbers, [1, 2, 0]);
+    }
+
+    #[test]
+    fn episodes_are_sorted_and_unnamed_ones_get_a_name() {
+        let series = title("S", "s", Some("p"));
+        let episodes = service(Ok(vec![])).episodes(&series, 1).unwrap();
+        let names: Vec<_> = episodes
+            .iter()
+            .map(|e| (e.number, e.name.as_str()))
+            .collect();
+        assert_eq!(names, [(1, "Episodio 1"), (2, "Segundo")]);
     }
 
     #[test]

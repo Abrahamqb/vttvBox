@@ -2,7 +2,7 @@
 //! El cliente es bloqueante, así que se usa dentro de `spawn_blocking`.
 #![allow(clippy::unwrap_used)] // archivo de pruebas: unwrap es la aserción.
 
-use application::{AddonError, AddonSource, StreamError, StreamProvider};
+use application::{AddonError, AddonSource, StreamError, StreamProvider, StreamTarget};
 use domain::Addon;
 use infra_addons::StremioAddons;
 use serde_json::json;
@@ -180,6 +180,12 @@ async fn network_errors_do_not_reveal_the_address() {
 
 const STREAMS: &str = "/secreto-del-usuario/stream/movie/tt0111161.json";
 
+fn movie() -> StreamTarget {
+    StreamTarget::Movie {
+        imdb_id: "tt0111161".into(),
+    }
+}
+
 async fn streams(
     server: &MockServer,
     wait: Duration,
@@ -190,7 +196,7 @@ async fn streams(
     };
     tokio::task::spawn_blocking(move || {
         let started = Instant::now();
-        let result = StremioAddons.streams(&addon, "tt0111161", wait);
+        let result = StremioAddons.streams(&addon, &movie(), wait);
         (result, started.elapsed())
     })
     .await
@@ -214,6 +220,38 @@ async fn streams_are_requested_under_the_addon_path_and_parsed() {
     assert_eq!(result.len(), 1);
     assert_eq!(result[0].url, "http://127.0.0.1:1/video.m3u8");
     assert_eq!(result[0].addon, "Prueba");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn episode_streams_are_requested_with_the_series_path() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(
+            "/secreto-del-usuario/stream/series/tt0903747:2:5.json",
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"streams": [
+            {"url": "http://127.0.0.1:1/e.mkv", "name": "MKV"}
+        ]})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let addon = Addon {
+        manifest_url: format!("{}{MANIFEST}", server.uri()),
+        name: "Prueba".into(),
+    };
+    let episode = StreamTarget::Episode {
+        imdb_id: "tt0903747".into(),
+        season: 2,
+        episode: 5,
+    };
+    let result = tokio::task::spawn_blocking(move || {
+        StremioAddons.streams(&addon, &episode, Duration::from_secs(5))
+    })
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(result.len(), 1);
+    assert_eq!(result[0].url, "http://127.0.0.1:1/e.mkv");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -286,7 +324,7 @@ async fn a_web_page_instead_of_streams_is_invalid_and_errors_do_not_leak_the_add
         name: "Muerto".into(),
     };
     let error = tokio::task::spawn_blocking(move || {
-        StremioAddons.streams(&dead, "tt0111161", Duration::from_secs(2))
+        StremioAddons.streams(&dead, &movie(), Duration::from_secs(2))
     })
     .await
     .unwrap()

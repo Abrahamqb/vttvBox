@@ -234,7 +234,100 @@ async fn imdb_id(
         .respond_with(ResponseTemplate::new(200).set_body_json(body))
         .mount(server)
         .await;
-    blocking(server.uri(), image_base(server), V3_KEY, |c| c.imdb_id(42)).await
+    blocking(server.uri(), image_base(server), V3_KEY, |c| {
+        c.imdb_id(TitleKind::Movie, 42)
+    })
+    .await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_imdb_id_of_a_series_comes_from_tv_external_ids() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/tv/7/external_ids"))
+        .and(query_param("api_key", V3_KEY))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"imdb_id": "tt0903747"})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let id = blocking(server.uri(), image_base(&server), V3_KEY, |c| {
+        c.imdb_id(TitleKind::Series, 7)
+    })
+    .await;
+    assert_eq!(id.unwrap(), Some("tt0903747".to_owned()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn seasons_come_from_tv_details() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/tv/7"))
+        .and(query_param("language", "es-ES"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "id": 7, "name": "Serie",
+            "seasons": [
+                {"season_number": 0, "name": "Especiales", "episode_count": 2},
+                {"season_number": 1, "name": " Temporada 1 ", "episode_count": 7},
+                {"season_number": 2, "name": null, "episode_count": null}
+            ]
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let seasons = blocking(server.uri(), image_base(&server), V3_KEY, |c| c.seasons(7))
+        .await
+        .unwrap();
+    let got: Vec<_> = seasons
+        .iter()
+        .map(|s| (s.number, s.name.as_str(), s.episode_count))
+        .collect();
+    assert_eq!(
+        got,
+        [(0, "Especiales", 2), (1, "Temporada 1", 7), (2, "", 0)]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn episodes_come_from_the_season_and_keep_its_number() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/tv/7/season/2"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "season_number": 2,
+            "episodes": [
+                {"episode_number": 1, "name": " Piloto ", "air_date": "2008-01-20"},
+                {"episode_number": 2, "name": null}
+            ]
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let episodes = blocking(server.uri(), image_base(&server), V3_KEY, |c| {
+        c.episodes(7, 2)
+    })
+    .await
+    .unwrap();
+    let got: Vec<_> = episodes
+        .iter()
+        .map(|e| (e.season, e.number, e.name.as_str()))
+        .collect();
+    assert_eq!(got, [(2, 1, "Piloto"), (2, 2, "")]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_season_response_with_junk_is_invalid() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/tv/7/season/1"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("<html>"))
+        .mount(&server)
+        .await;
+    let err = blocking(server.uri(), image_base(&server), V3_KEY, |c| {
+        c.episodes(7, 1)
+    })
+    .await
+    .unwrap_err();
+    assert!(matches!(err, MetadataError::InvalidResponse(_)), "{err:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

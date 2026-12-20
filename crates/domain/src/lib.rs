@@ -55,3 +55,23 @@ pub struct Subtitle {
     /// Idioma que declara el addon (por ejemplo `spa`); puede venir vacío.
     pub lang: String,
 }
+
+/// Temporada de una serie (RF-08.1).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Season {
+    /// Número de la temporada; la 0 son los especiales.
+    pub number: u16,
+    /// Nombre que da el proveedor de metadatos (por ejemplo "Temporada 1").
+    pub name: String,
+    /// Episodios que tiene según el proveedor.
+    pub episode_count: u16,
+}
+
+/// Episodio de una temporada (RF-08.1).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Episode {
+    pub season: u16,
+    pub number: u16,
+    /// Nombre del episodio; puede venir vacío.
+    pub name: String,
+}

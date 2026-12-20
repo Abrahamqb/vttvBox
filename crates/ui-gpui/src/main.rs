@@ -3,6 +3,7 @@
 
 mod addons_panel;
 mod movie_view;
+mod series_view;
 
 use addons_panel::AddonsPanel;
 use application::{
@@ -17,7 +18,8 @@ use infra_addons::StremioAddons;
 use infra_meta::TmdbClient;
 use infra_player::MpvPlayer;
 use infra_store::SqliteStore;
-use movie_view::{Back, MovieView};
+use movie_view::{Back, MovieView, Watch};
+use series_view::SeriesView;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -46,8 +48,14 @@ struct CatalogView {
     addons: Entity<AddonsPanel>,
     streams: Result<ListStreams, String>,
     player: Result<Arc<dyn Player>, String>,
-    /// Película abierta, que ocupa el lugar de las listas.
-    movie: Option<Entity<MovieView>>,
+    /// Película o serie abierta, que ocupa el lugar de las listas.
+    opened: Option<Opened>,
+}
+
+/// Lo que ocupa el lugar de las listas al elegir un título.
+enum Opened {
+    Movie(Entity<MovieView>),
+    Series(Entity<SeriesView>),
 }
 
 impl CatalogView {
@@ -80,19 +88,38 @@ impl CatalogView {
             addons,
             streams,
             player,
-            movie: None,
+            opened: None,
         }
     }
 
-    fn open_movie(&mut self, title: Title, window: &mut Window, cx: &mut Context<Self>) {
+    /// Abre una película (HU-03) o una serie (HU-06) en lugar de las listas.
+    fn open(&mut self, title: Title, window: &mut Window, cx: &mut Context<Self>) {
         let (streams, player) = (self.streams.clone(), self.player.clone());
-        let movie = cx.new(|cx| MovieView::new(title, streams, player, window, cx));
-        cx.subscribe(&movie, |this, _, _: &Back, cx| {
-            this.movie = None;
-            cx.notify();
-        })
-        .detach();
-        self.movie = Some(movie);
+        let opened = match title.kind {
+            TitleKind::Movie => {
+                let watch = Watch::Movie(title);
+                let movie = cx.new(|cx| MovieView::new(watch, streams, player, window, cx));
+                cx.subscribe(&movie, |this, _, _: &Back, cx| this.close(cx))
+                    .detach();
+                Opened::Movie(movie)
+            }
+            TitleKind::Series => {
+                // Las series solo se listan si hay catálogo, así que siempre hay servicio.
+                let Some(catalog) = self.service.clone() else {
+                    return;
+                };
+                let series = cx.new(|cx| SeriesView::new(title, catalog, streams, player, cx));
+                cx.subscribe(&series, |this, _, _: &Back, cx| this.close(cx))
+                    .detach();
+                Opened::Series(series)
+            }
+        };
+        self.opened = Some(opened);
+        cx.notify();
+    }
+
+    fn close(&mut self, cx: &mut Context<Self>) {
+        self.opened = None;
         cx.notify();
     }
 
@@ -200,7 +227,8 @@ impl CatalogView {
             .child(body)
     }
 
-    /// Fila de un título. Las películas se pueden abrir para ver sus streams (HU-03).
+    /// Fila de un título. Una película se abre para ver sus streams (HU-03) y una serie para
+    /// elegir temporada y episodio (HU-06).
     fn row(&self, index: usize, title: &Title, cx: &mut Context<Self>) -> impl IntoElement {
         let poster = title.poster.as_ref().and_then(|url| self.posters.get(url));
         let picture = match poster {
@@ -216,22 +244,23 @@ impl CatalogView {
             None => title.name.clone(),
         };
         let opened = title.clone();
-        let movie = title.kind == TitleKind::Movie;
+        let id = match title.kind {
+            TitleKind::Movie => "movie",
+            TitleKind::Series => "series",
+        };
         div()
-            .id(("title", index))
+            .id((id, index))
             .flex()
             .flex_shrink_0()
             .gap_3()
             .p_2()
             .rounded_md()
             .bg(rgb(0x1e2128))
-            .when(movie, |row| {
-                row.cursor_pointer()
-                    .hover(|row| row.bg(rgb(0x2a3040)))
-                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                        this.open_movie(opened.clone(), window, cx);
-                    }))
-            })
+            .cursor_pointer()
+            .hover(|row| row.bg(rgb(0x2a3040)))
+            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                this.open(opened.clone(), window, cx);
+            }))
             .child(picture)
             .child(
                 div()
@@ -291,9 +320,12 @@ impl Render for CatalogView {
                     .min_h_0()
                     .flex()
                     .gap_4()
-                    .children(match &self.movie {
-                        Some(movie) => {
+                    .children(match &self.opened {
+                        Some(Opened::Movie(movie)) => {
                             vec![div().flex_1().min_w_0().min_h_0().child(movie.clone())]
+                        }
+                        Some(Opened::Series(series)) => {
+                            vec![div().flex_1().min_w_0().min_h_0().child(series.clone())]
                         }
                         None => vec![
                             div().flex_1().min_w_0().min_h_0().child(body),

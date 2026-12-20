@@ -4,6 +4,7 @@
 
 Cada addon es una carpeta distinta de la misma dirección:
   /prueba/manifest.json  streams HLS, MKV y MP4 de la carpeta de medios, para cualquier película
+                         y para cualquier episodio de serie (HU-06)
   /vacio/manifest.json   sin streams
   /lento/manifest.json   tarda LENTO_S segundos (por defecto 15) en responder los streams
 Con SUB_LENTO_S=<segundos>, "prueba" ofrece también un stream cuyo subtítulo externo tarda eso en llegar.
@@ -68,8 +69,10 @@ class Handler(BaseHTTPRequestHandler):
         if path.endswith("/manifest.json"):
             return self.json({"id": "org.vttvbox.prueba." + variant, "version": "1.0.0",
                               "name": NAMES[variant], "description": "Addon falso de prueba",
-                              "resources": ["stream"], "types": ["movie"], "catalogs": []})
-        if len(parts) == 4 and parts[1:3] == ["stream", "movie"] and parts[3].endswith(".json"):
+                              "resources": ["stream"], "types": ["movie", "series"],
+                              "catalogs": []})
+        if (len(parts) == 4 and parts[1] == "stream" and parts[2] in ("movie", "series")
+                and parts[3].endswith(".json")):
             if variant == "vacio":
                 return self.json({"streams": []})
             if variant == "lento":

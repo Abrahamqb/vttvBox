@@ -9,7 +9,7 @@
 //! `AddonTransport::resource()`: esa función referencia `CINEMETA_URL` y enlazaría la
 //! dirección de Cinemeta en el binario (AD-22, AD-23).
 
-use application::{AddonError, AddonSource, StreamError, StreamProvider};
+use application::{AddonError, AddonSource, StreamError, StreamProvider, StreamTarget};
 use domain::{Addon, Stream, Subtitle};
 use futures::future;
 use http::Request;
@@ -88,10 +88,10 @@ impl StreamProvider for StremioAddons {
     fn streams(
         &self,
         addon: &Addon,
-        imdb_id: &str,
+        target: &StreamTarget,
         wait: Duration,
     ) -> Result<Vec<Stream>, StreamError> {
-        let url = stream_url(&addon.manifest_url, imdb_id)
+        let url = stream_url(&addon.manifest_url, target)
             .map_err(|why| StreamError::InvalidResponse(why.into()))?;
         let request = Request::get(url.as_str())
             .body(())
@@ -138,15 +138,24 @@ fn decode_subtitle(bytes: &[u8]) -> Result<String, StreamError> {
     Ok(text)
 }
 
-/// `…/manifest.json` pasa a `…/stream/movie/<id>.json`, conservando lo que haya antes
+/// `…/manifest.json` pasa a `…/stream/movie/<id>.json` o, para un episodio, a
+/// `…/stream/series/<id>:<temporada>:<episodio>.json` (AD-32), conservando lo que haya antes
 /// del manifiesto en la ruta (algunos addons llevan ahí su configuración).
-fn stream_url(manifest_url: &str, imdb_id: &str) -> Result<Url, &'static str> {
+fn stream_url(manifest_url: &str, target: &StreamTarget) -> Result<Url, &'static str> {
+    let (kind, id) = match target {
+        StreamTarget::Movie { imdb_id } => ("movie", imdb_id.clone()),
+        StreamTarget::Episode {
+            imdb_id,
+            season,
+            episode,
+        } => ("series", format!("{imdb_id}:{season}:{episode}")),
+    };
     let mut url =
         parse_manifest_url(manifest_url).map_err(|_| "la dirección del addon no es válida")?;
     url.path_segments_mut()
         .map_err(|_| "la dirección del addon no es válida")?
         .pop()
-        .extend(["stream", "movie", &format!("{imdb_id}.json")]);
+        .extend(["stream", kind, &format!("{id}.json")]);
     Ok(url)
 }
 
@@ -386,20 +395,39 @@ mod tests {
         }
     }
 
+    fn movie(id: &str) -> StreamTarget {
+        StreamTarget::Movie { imdb_id: id.into() }
+    }
+
     #[test]
     fn stream_url_keeps_the_path_before_the_manifest() {
-        let url = stream_url("http://127.0.0.1:1/secreto/manifest.json", "tt0111161").unwrap();
+        let url = stream_url(
+            "http://127.0.0.1:1/secreto/manifest.json",
+            &movie("tt0111161"),
+        )
+        .unwrap();
         assert_eq!(
             url.as_str(),
             "http://127.0.0.1:1/secreto/stream/movie/tt0111161.json"
         );
-        let url = stream_url("http://127.0.0.1:1/manifest.json", "tt1").unwrap();
+        let url = stream_url("http://127.0.0.1:1/manifest.json", &movie("tt1")).unwrap();
         assert_eq!(url.path(), "/stream/movie/tt1.json");
     }
 
     #[test]
+    fn an_episode_uses_the_series_type_and_the_protocol_episode_id() {
+        let episode = StreamTarget::Episode {
+            imdb_id: "tt0903747".into(),
+            season: 1,
+            episode: 2,
+        };
+        let url = stream_url("http://127.0.0.1:1/cfg/manifest.json", &episode).unwrap();
+        assert_eq!(url.path(), "/cfg/stream/series/tt0903747:1:2.json");
+    }
+
+    #[test]
     fn stream_url_cannot_be_redirected_by_the_id() {
-        let url = stream_url("http://127.0.0.1:1/manifest.json", "../../x?y#z").unwrap();
+        let url = stream_url("http://127.0.0.1:1/manifest.json", &movie("../../x?y#z")).unwrap();
         assert_eq!(url.host_str(), Some("127.0.0.1"));
         assert!(url.query().is_none() && url.fragment().is_none(), "{url}");
         assert!(url.path().starts_with("/stream/movie/"), "{url}");

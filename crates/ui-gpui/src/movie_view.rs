@@ -1,12 +1,13 @@
-//! Vista de una película (HU-03): sus streams y la reproducción. Sin lógica de negocio:
-//! pide los streams a `application` y dibuja los fotogramas que entrega el reproductor.
+//! Vista de una película (HU-03) o de un episodio (HU-06, AD-33): sus streams y la
+//! reproducción. Sin lógica de negocio: pide los streams a `application` y dibuja los
+//! fotogramas que entrega el reproductor.
 
 use crate::addons_panel::button;
 use application::{
     Connection, ExternalSubtitle, ListStreams, PlaybackInfo, PlaybackState, Player, StreamError,
     StreamsReport, Track,
 };
-use domain::{Stream, Subtitle, Title};
+use domain::{Episode, Stream, Subtitle, Title};
 use futures::StreamExt;
 use futures::channel::mpsc;
 use gpui::{
@@ -18,8 +19,38 @@ use smallvec::SmallVec;
 use std::sync::Arc;
 use std::time::Duration;
 
-/// El usuario quiere volver a las listas.
+/// El usuario quiere volver a la vista anterior.
 pub struct Back;
+
+/// Lo que se va a ver: una película, o un episodio de una serie (AD-33).
+#[derive(Clone)]
+pub enum Watch {
+    Movie(Title),
+    Episode(Title, Episode),
+}
+
+impl Watch {
+    fn heading(&self) -> String {
+        match self {
+            Self::Movie(movie) => match movie.year {
+                Some(year) => format!("{} ({year})", movie.name),
+                None => movie.name.clone(),
+            },
+            Self::Episode(series, episode) => format!(
+                "{} · T{}E{} · {}",
+                series.name, episode.season, episode.number, episode.name
+            ),
+        }
+    }
+
+    /// "esta película" o "este episodio", para los mensajes.
+    const fn this(&self) -> &'static str {
+        match self {
+            Self::Movie(_) => "esta película",
+            Self::Episode(..) => "este episodio",
+        }
+    }
+}
 
 impl EventEmitter<Back> for MovieView {}
 
@@ -30,7 +61,7 @@ enum StreamsState {
 }
 
 pub struct MovieView {
-    title: Title,
+    watch: Watch,
     service: Result<ListStreams, String>,
     streams: StreamsState,
     player: Result<Arc<dyn Player>, String>,
@@ -46,7 +77,7 @@ pub struct MovieView {
 
 impl MovieView {
     pub fn new(
-        title: Title,
+        watch: Watch,
         service: Result<ListStreams, String>,
         player: Result<Arc<dyn Player>, String>,
         window: &mut Window,
@@ -54,12 +85,19 @@ impl MovieView {
     ) -> Self {
         let streams = match service.clone() {
             Ok(service) => {
-                let movie = title.clone();
+                let wanted = watch.clone();
                 cx.spawn(async move |this, cx| {
-                    // `for_movie` mide la conexión y decide cuánto esperar a cada addon (AD-25).
+                    // La consulta mide la conexión y decide cuánto esperar a cada addon (AD-25).
                     let result = cx
                         .background_executor()
-                        .spawn(async move { service.for_movie(&movie) })
+                        .spawn(async move {
+                            match &wanted {
+                                Watch::Movie(movie) => service.for_movie(movie),
+                                Watch::Episode(series, episode) => {
+                                    service.for_episode(series, episode)
+                                }
+                            }
+                        })
                         .await;
                     this.update(cx, |view, cx| {
                         view.streams = match result {
@@ -84,7 +122,7 @@ impl MovieView {
             Self::watch_player(player, window, cx);
         }
         Self {
-            title,
+            watch,
             service,
             streams,
             player,
@@ -342,7 +380,10 @@ impl MovieView {
         } else if rows.is_empty() {
             notes.push(
                 div()
-                    .child("Ningún addon instalado ofrece streams para esta película.")
+                    .child(SharedString::from(format!(
+                        "Ningún addon instalado ofrece streams para {}.",
+                        self.watch.this()
+                    )))
                     .into_any_element(),
             );
         }
@@ -440,11 +481,11 @@ impl MovieView {
     /// Pistas de audio y de subtítulos del medio en reproducción (HU-04, HU-05).
     fn tracks_panel(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
         let heading = |text: &'static str| div().font_weight(FontWeight::BOLD).child(text);
-        let note = |text: &'static str| {
+        let note = |text: &str| {
             div()
                 .text_sm()
                 .text_color(rgb(0xb8bcc6))
-                .child(text)
+                .child(SharedString::from(text.to_owned()))
                 .into_any_element()
         };
         let audio = &self.info.audio_tracks;
@@ -468,7 +509,10 @@ impl MovieView {
         let none_selected = subtitles.iter().all(|t| !t.selected);
         let mut subtitle_rows: Vec<gpui::AnyElement> = Vec::new();
         if subtitles.is_empty() {
-            subtitle_rows.push(note("No hay subtítulos disponibles para esta película."));
+            subtitle_rows.push(note(&format!(
+                "No hay subtítulos disponibles para {}.",
+                self.watch.this()
+            )));
         } else {
             subtitle_rows.push(
                 selectable("sub-off", "Ocultar subtítulos".to_owned(), none_selected)
@@ -505,10 +549,7 @@ impl MovieView {
 
 impl Render for MovieView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let name = match self.title.year {
-            Some(year) => format!("{} ({year})", self.title.name),
-            None => self.title.name.clone(),
-        };
+        let name = self.watch.heading();
         let body = match self.playing.clone() {
             Some(chosen) => self.player_area(&chosen, cx),
             None => self.streams_area(cx),
@@ -543,7 +584,7 @@ impl Render for MovieView {
 }
 
 /// Fila elegible de una lista: resaltada si es la que está en uso.
-fn selectable(
+pub fn selectable(
     id: impl Into<gpui::ElementId>,
     label: String,
     selected: bool,
