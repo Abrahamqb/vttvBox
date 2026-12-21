@@ -35,4 +35,6 @@ allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 allow-git = [
     "https://github.com/Stremio/stremio-core",
     "https://github.com/Stremio/local-search",
+    # AD-37 (temporal): corrección de ringbuf aún sin publicar en crates.io.
+    "https://github.com/ikatson/librqbit-utp",
 ]

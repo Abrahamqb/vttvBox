@@ -55,3 +55,22 @@ Alternatives considered:
 Decision: A (propuesta del asistente, aprobada por el usuario el 2026-12-20).
 Consequences: cambiar de stream o detener la reproducción descarta lo descargado de ese torrent; volver a verlo lo descarga de nuevo. La lectura bloquea un hilo de mpv mientras faltan piezas; detener la reproducción la cancela. El addon de prueba ofrece un torrent solo si se le da `TORRENT_HASH`.
 Status: active
+
+### Aclaración de AD-36 sobre el cierre (2026-12-20)
+
+`librqbit` puede devolver el mismo torrent a dos aperturas del mismo hash. Cada apertura reserva el torrent desde antes del alta y conserva esa reserva mientras el archivo siga abierto. Un error, el vencimiento del plazo o el cierre del archivo liberan la reserva. El motor quita el torrent y sus datos al liberar la última reserva, antes de admitir otra para el mismo hash. Así, una apertura descartada que termina tarde no interrumpe la reproducción vigente.
+
+Al apagar el motor se avisa a todas las aperturas, lecturas y saltos pendientes, aunque mpv aún no haya pedido cancelar. El apagado y el borrado de la sesión siguen en segundo plano.
+
+## AD-37: `librqbit-utp` fijado temporalmente a un commit corregido de upstream
+
+Date: 2026-12-20
+Context: `librqbit` 9.1 depende de `librqbit-utp` 0.7.0 (crates.io), que a su vez exige `ringbuf` 0.4.x. Ese `ringbuf` tiene el aviso RUSTSEC-2026-0293 (doble liberación en `Consumer::skip` y `Consumer::clear` si el `Drop` de un elemento entra en pánico) y `cargo audit` lo trata como fallo. El PR 3 de `ikatson/librqbit-utp` sube la dependencia a `ringbuf` 0.5.2 y ya está fusionado, pero aún no hay versión publicada con esa corrección.
+Alternatives considered:
+- A) `[patch.crates-io]` en el `Cargo.toml` raíz hacia el commit de fusión `06e1c53c8df6edb2830d6aab64a6d4bed8479908` de `ikatson/librqbit-utp`, y ese único origen en `allow-git` de `deny.toml`. El commit solo cambia `ringbuf` de 0.4.7 a 0.5.2 en el `Cargo.toml` de la biblioteca (más su `Cargo.lock`, que no se usa aquí); sigue siendo la versión 0.7.0. En `Cargo.lock` solo cambian el origen de `librqbit-utp` y `ringbuf` 0.4.8 a 0.5.3.
+- B) Añadir RUSTSEC-2026-0293 a `ignore` en `deny.toml`. Oculta un aviso real en lugar de resolverlo.
+- C) Esperar a la publicación en crates.io. Deja el CI en rojo hasta entonces.
+Decision: A (decisión del usuario, 2026-12-20).
+Consequences: la compilación depende de un origen git de terceros, por lo que `allow-git` incluye `https://github.com/ikatson/librqbit-utp` y nada más de ese propietario. Verificado el 2026-12-20: `cargo tree -i ringbuf` muestra `ringbuf` 0.5.3 solo bajo `librqbit-utp`; `cargo audit` termina con código 0 y sin RUSTSEC-2026-0293; `cargo deny check advisories bans sources` pasa; `cargo check -p infra-streaming` compila.
+Retirada: cuando `ikatson/librqbit-utp` publique en crates.io una versión compatible con `librqbit` 9.1 que dependa de `ringbuf` 0.5.2 o posterior (se espera 0.7.1), se elimina el bloque `[patch.crates-io]` de `Cargo.toml`, se quita la línea de `allow-git` en `deny.toml`, se ejecuta `cargo update -p librqbit-utp` y se marca esta decisión como `superseded`. Si `librqbit` publica una versión que ya lo incluya, se retira igual.
+Status: active

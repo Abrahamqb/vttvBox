@@ -10,6 +10,7 @@ use librqbit::api::TorrentIdOrHash;
 use librqbit::{
     AddTorrent, AddTorrentOptions, AddTorrentResponse, DhtSessionConfig, Session, SessionOptions,
 };
+use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -17,7 +18,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncSeek, AsyncSeekExt};
 use tokio::runtime::{Handle, Runtime};
-use tokio::sync::Notify;
+use tokio::sync::{Notify, watch};
 
 /// Espera máxima a conocer el contenido de un torrent (sus metadatos) por DHT y trackers.
 const OPEN_TIMEOUT: Duration = Duration::from_secs(60);
@@ -28,9 +29,9 @@ const SHUTDOWN_WAIT: Duration = Duration::from_secs(5);
 struct Running {
     runtime: Runtime,
     session: Arc<Session>,
-    /// Pasa a `false` al apagar, para que las lecturas pendientes fallen en vez de usar un
-    /// runtime que se está cerrando.
-    alive: Arc<AtomicBool>,
+    /// Al soltar el emisor se despiertan todas las aperturas y lecturas pendientes.
+    stop: watch::Sender<()>,
+    users: Arc<Users>,
 }
 
 /// Motor de torrents de `librqbit`. Apagado al crearse (CA-07.5).
@@ -106,19 +107,24 @@ impl TorrentEngine for RqbitEngine {
             ))
             .map_err(|e| start(&format!("{e:#}")))?;
         tracing::info!("motor de torrents encendido");
+        let users = Users::new(runtime.handle().clone(), &session);
         *running = Some(Running {
             runtime,
             session,
-            alive: Arc::new(AtomicBool::new(true)),
+            stop: watch::channel(()).0,
+            users,
         });
         Ok(())
     }
 
     fn turn_off(&self) {
-        let Some(running) = lock(&self.running).take() else {
+        // La siguiente sesión no puede reutilizar el directorio hasta terminar el borrado.
+        let mut slot = lock(&self.running);
+        let Some(running) = slot.take() else {
             return;
         };
-        running.alive.store(false, Ordering::SeqCst);
+        running.users.shutdown(running.stop);
+        drop(running.users);
         running.runtime.block_on(running.session.stop());
         drop(running.session);
         running.runtime.shutdown_timeout(SHUTDOWN_WAIT);
@@ -127,27 +133,24 @@ impl TorrentEngine for RqbitEngine {
     }
 
     fn open(&self, file: &TorrentFile) -> Result<Box<dyn MediaSource>, TorrentError> {
-        let (runtime, session, alive) = {
+        let (runtime, session, stopped, lease) = {
             let running = lock(&self.running);
             let running = running.as_ref().ok_or(TorrentError::Off)?;
             (
                 running.runtime.handle().clone(),
                 running.session.clone(),
-                running.alive.clone(),
+                running.stop.subscribe(),
+                running.users.reserve(&file.info_hash),
             )
         };
-        let (stream, size, id) = runtime
-            .block_on(async { tokio::time::timeout(OPEN_TIMEOUT, open_file(&session, file)).await })
-            .map_err(|_| TorrentError::Open("no se encontró el torrent a tiempo".into()))??;
-        Ok(Box::new(TorrentSource {
+        let source = TorrentSource::open(
             runtime,
-            session,
-            id,
-            stream,
-            size,
-            alive,
-            cancel: Arc::new(Cancel::default()),
-        }))
+            stopped,
+            lease,
+            OPEN_TIMEOUT,
+            open_file(&session, file),
+        )?;
+        Ok(Box::new(source))
     }
 }
 
@@ -177,7 +180,7 @@ impl<T: AsyncRead + AsyncSeek + Unpin + Send> ReadSeek for T {}
 async fn open_file(
     session: &Arc<Session>,
     file: &TorrentFile,
-) -> Result<(Box<dyn ReadSeek>, u64, TorrentId), TorrentError> {
+) -> Result<(Box<dyn ReadSeek>, u64), TorrentError> {
     let open = |e: &dyn std::fmt::Display| TorrentError::Open(e.to_string());
     let index = match file.file_index {
         Some(index) => usize::try_from(index).map_err(|e| open(&e))?,
@@ -213,13 +216,12 @@ async fn open_file(
     let handle = added
         .into_handle()
         .ok_or_else(|| open(&"el torrent no se añadió"))?;
-    let id = handle.id();
     let stream = handle
         .stream(index)
         .await
         .map_err(|e| open(&format!("{e:#}")))?;
     let size = stream.len();
-    Ok((Box::new(stream), size, id))
+    Ok((Box::new(stream), size))
 }
 
 #[derive(Default)]
@@ -228,21 +230,87 @@ struct Cancel {
     notify: Notify,
 }
 
-type TorrentId = usize;
+/// librqbit comparte el mismo torrent por hash, incluso entre archivos distintos.
+/// Se cuenta desde antes del alta para cubrir errores y plazos vencidos tras el alta.
+struct Users {
+    counts: Mutex<HashMap<String, usize>>,
+    delete: Box<dyn Fn(&str) + Send + Sync>,
+}
+
+impl Users {
+    fn new(runtime: Handle, session: &Arc<Session>) -> Arc<Self> {
+        // Una fuente que mpv aún no ha soltado no debe mantener viva la sesión apagada.
+        let session = Arc::downgrade(session);
+        Arc::new(Self {
+            counts: Mutex::default(),
+            delete: Box::new(move |hash| {
+                let Some(session) = session.upgrade() else {
+                    return;
+                };
+                let Ok(id @ TorrentIdOrHash::Hash(_)) = TorrentIdOrHash::try_from(hash) else {
+                    return;
+                };
+                // Si la apertura falló antes del alta, no hay nada que quitar.
+                if let Some(handle) = session.get(id)
+                    && let Err(error) = runtime.block_on(session.delete(handle.id().into(), true))
+                {
+                    tracing::warn!(error = format!("{error:#}"), "no se pudo quitar un torrent");
+                }
+            }),
+        })
+    }
+
+    fn reserve(self: &Arc<Self>, hash: &str) -> Lease {
+        let hash = hash.to_ascii_lowercase();
+        *lock(&self.counts).entry(hash.clone()).or_default() += 1;
+        Lease {
+            users: self.clone(),
+            hash,
+        }
+    }
+
+    fn shutdown(&self, stop: watch::Sender<()>) {
+        // Espera cualquier borrado en curso antes de despertar a los lectores.
+        // Desde aquí se limpia la sesión entera, sin borrados por archivo.
+        lock(&self.counts).clear();
+        drop(stop);
+    }
+}
+
+struct Lease {
+    users: Arc<Users>,
+    hash: String,
+}
+
+impl Drop for Lease {
+    fn drop(&mut self) {
+        // Se mantiene el candado hasta terminar el borrado para que otra apertura
+        // no reciba de librqbit el torrent que se está quitando.
+        let mut counts = lock(&self.users.counts);
+        let Some(count) = counts.get_mut(&self.hash) else {
+            return;
+        };
+        *count -= 1;
+        if *count == 0 {
+            counts.remove(&self.hash);
+            (self.users.delete)(&self.hash);
+        }
+    }
+}
 
 /// Archivo de un torrent leído mientras se descarga. Las lecturas esperan a que lleguen las
-/// piezas que faltan, salvo que se cancelen o se apague el motor. Al soltarlo se quita el
-/// torrent y sus datos: no se sigue descargando ni compartiendo lo que ya no se ve.
+/// piezas que faltan, salvo que se cancelen o se apague el motor. Al soltar el último
+/// archivo de un torrent se quitan el torrent y sus datos.
 ///
 /// Se usa desde hilos que no son del runtime (el de mpv), así que `block_on` es válido.
 struct TorrentSource {
     runtime: Handle,
-    session: Arc<Session>,
-    id: TorrentId,
     stream: Box<dyn ReadSeek>,
     size: u64,
-    alive: Arc<AtomicBool>,
+    stopped: watch::Receiver<()>,
     cancel: Arc<Cancel>,
+    // Se suelta después de cerrar el archivo.
+    _lease: Lease,
 }
 
 fn interrupted() -> io::Error {
@@ -250,8 +318,35 @@ fn interrupted() -> io::Error {
 }
 
 impl TorrentSource {
+    fn open(
+        runtime: Handle,
+        mut stopped: watch::Receiver<()>,
+        lease: Lease,
+        timeout: Duration,
+        open_file: impl Future<Output = Result<(Box<dyn ReadSeek>, u64), TorrentError>>,
+    ) -> Result<Self, TorrentError> {
+        // La reserva vive fuera de block_on. Si falla la apertura, su destructor
+        // puede entrar en el runtime para quitar el torrent sin anidar block_on.
+        let (stream, size) = runtime.block_on(async {
+            tokio::select! {
+                biased;
+                _ = stopped.changed() => Err(TorrentError::Off),
+                result = async { tokio::time::timeout(timeout, open_file).await } =>
+                    result.map_err(|_| TorrentError::Open("no se encontró el torrent a tiempo".into()))?,
+            }
+        })?;
+        Ok(Self {
+            runtime,
+            stream,
+            size,
+            stopped,
+            cancel: Arc::default(),
+            _lease: lease,
+        })
+    }
+
     fn usable(&self) -> io::Result<()> {
-        if !self.alive.load(Ordering::SeqCst) {
+        if self.stopped.has_changed().is_err() {
             return Err(io::Error::other("el motor de torrents está apagado"));
         }
         if self.cancel.cancelled.load(Ordering::SeqCst) {
@@ -261,39 +356,30 @@ impl TorrentSource {
     }
 }
 
-impl Drop for TorrentSource {
-    fn drop(&mut self) {
-        // Con el motor apagado, la sesión ya se cerró y sus datos se borraron.
-        if !self.alive.load(Ordering::SeqCst) {
-            return;
-        }
-        let (session, id) = (&self.session, self.id);
-        if let Err(error) = self
-            .runtime
-            .block_on(session.delete(TorrentIdOrHash::from(id), true))
-        {
-            tracing::warn!(error = format!("{error:#}"), "no se pudo quitar un torrent");
-        }
-    }
-}
-
 impl MediaSource for TorrentSource {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         self.usable()?;
-        let (stream, cancel) = (&mut self.stream, &self.cancel);
+        let (stream, cancel, stopped) = (&mut self.stream, &self.cancel, &mut self.stopped);
         self.runtime.block_on(async {
             tokio::select! {
-                read = stream.read(buf) => read,
+                biased;
+                _ = stopped.changed() => Err(interrupted()),
                 () = cancel.notify.notified() => Err(interrupted()),
+                read = stream.read(buf) => read,
             }
         })
     }
 
     fn seek(&mut self, offset: u64) -> io::Result<u64> {
         self.usable()?;
-        let stream = &mut self.stream;
-        self.runtime
-            .block_on(async { stream.seek(io::SeekFrom::Start(offset)).await })
+        let (stream, stopped) = (&mut self.stream, &mut self.stopped);
+        self.runtime.block_on(async {
+            tokio::select! {
+                biased;
+                _ = stopped.changed() => Err(interrupted()),
+                position = stream.seek(io::SeekFrom::Start(offset)) => position,
+            }
+        })
     }
 
     fn size(&self) -> Option<u64> {
@@ -313,6 +399,149 @@ impl MediaSource for TorrentSource {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::pin::Pin;
+    use std::sync::mpsc;
+    use std::task::{Context, Poll};
+    use tokio::io::ReadBuf;
+
+    fn runtime() -> Runtime {
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_time()
+            .build()
+            .unwrap()
+    }
+
+    fn fake_users() -> (Arc<Users>, mpsc::Receiver<String>) {
+        let (tx, rx) = mpsc::channel();
+        let users = Users {
+            counts: Mutex::default(),
+            delete: Box::new(move |hash| tx.send(hash.to_owned()).unwrap()),
+        };
+        (Arc::new(users), rx)
+    }
+
+    struct Waiting(mpsc::Sender<()>);
+
+    impl AsyncRead for Waiting {
+        fn poll_read(
+            self: Pin<&mut Self>,
+            _: &mut Context<'_>,
+            _: &mut ReadBuf<'_>,
+        ) -> Poll<io::Result<()>> {
+            self.0.send(()).unwrap();
+            Poll::Pending
+        }
+    }
+
+    impl AsyncSeek for Waiting {
+        fn start_seek(self: Pin<&mut Self>, _: io::SeekFrom) -> io::Result<()> {
+            Ok(())
+        }
+
+        fn poll_complete(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<io::Result<u64>> {
+            Poll::Pending
+        }
+    }
+
+    #[test]
+    fn stopping_wakes_a_read_already_waiting_for_a_piece() {
+        let runtime = runtime();
+        let (users, _deleted) = fake_users();
+        let (stop, stopped) = watch::channel(());
+        let (started, reading) = mpsc::channel();
+        let (done, finished) = mpsc::channel();
+        let mut source = TorrentSource::open(
+            runtime.handle().clone(),
+            stopped,
+            users.reserve("a"),
+            OPEN_TIMEOUT,
+            async { Ok((Box::new(Waiting(started)) as Box<dyn ReadSeek>, 1)) },
+        )
+        .unwrap();
+        let reader = std::thread::spawn(move || {
+            done.send(source.read(&mut [0])).unwrap();
+        });
+        reading.recv_timeout(SHUTDOWN_WAIT).unwrap();
+        drop(stop);
+        let error = finished.recv_timeout(SHUTDOWN_WAIT).unwrap().unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::Interrupted);
+        reader.join().unwrap();
+    }
+
+    #[test]
+    fn shutdown_cancels_an_open_without_deleting_twice() {
+        let runtime = runtime();
+        let (users, deleted) = fake_users();
+        let (stop, stopped) = watch::channel(());
+        let result = TorrentSource::open(
+            runtime.handle().clone(),
+            stopped,
+            users.reserve("a"),
+            SHUTDOWN_WAIT,
+            async {
+                users.shutdown(stop);
+                std::future::pending().await
+            },
+        );
+        assert_eq!(result.err(), Some(TorrentError::Off));
+        assert!(deleted.try_recv().is_err());
+    }
+
+    #[test]
+    fn an_error_or_timeout_after_adding_a_torrent_releases_it() {
+        let runtime = runtime();
+        let (users, deleted) = fake_users();
+        let (_stop, stopped) = watch::channel(());
+        let failure = TorrentError::Open("falló la inicialización".into());
+        let result = TorrentSource::open(
+            runtime.handle().clone(),
+            stopped.clone(),
+            users.reserve("a"),
+            OPEN_TIMEOUT,
+            async { Err(failure.clone()) },
+        );
+        assert_eq!(result.err(), Some(failure));
+        assert_eq!(deleted.try_recv().unwrap(), "a");
+        let result = TorrentSource::open(
+            runtime.handle().clone(),
+            stopped,
+            users.reserve("b"),
+            Duration::ZERO,
+            std::future::pending(),
+        );
+        assert!(matches!(result, Err(TorrentError::Open(_))));
+        assert_eq!(deleted.try_recv().unwrap(), "b");
+        assert!(lock(&users.counts).is_empty());
+    }
+
+    #[test]
+    fn a_stale_open_cannot_remove_the_new_playback_of_the_same_torrent() {
+        let runtime = runtime();
+        let (users, deleted) = fake_users();
+        let (_stop, stopped) = watch::channel(());
+        let first = users.reserve("ABC");
+        let second = users.reserve("abc");
+        let open = |lease| {
+            TorrentSource::open(
+                runtime.handle().clone(),
+                stopped.clone(),
+                lease,
+                OPEN_TIMEOUT,
+                async { Ok((Box::new(io::Cursor::new([42u8])) as Box<dyn ReadSeek>, 1)) },
+            )
+            .unwrap()
+        };
+        let mut current = open(second);
+        drop(open(first));
+        assert!(deleted.try_recv().is_err());
+        let mut buf = [0];
+        assert_eq!(current.read(&mut buf).unwrap(), 1);
+        assert_eq!(buf, [42]);
+        drop(current);
+        assert_eq!(deleted.try_recv().unwrap(), "abc");
+        assert!(deleted.try_recv().is_err());
+    }
 
     fn file(trackers: &[&str], file_index: Option<u32>) -> TorrentFile {
         TorrentFile {

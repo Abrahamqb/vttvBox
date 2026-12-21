@@ -54,6 +54,11 @@ unwrap_used = "deny"
 expect_used = "deny"
 panic = "deny"
 
+# AD-37 (temporal): librqbit-utp 0.7.0 de crates.io depende de ringbuf 0.4.8 (RUSTSEC-2026-0293).
+# Se fija el commit 06e1c53 de ikatson/librqbit-utp (PR 3, ringbuf 0.5.2). Se retira cuando se publique una versión compatible.
+[patch.crates-io]
+librqbit-utp = { git = "https://github.com/ikatson/librqbit-utp", rev = "06e1c53c8df6edb2830d6aab64a6d4bed8479908" }
+
 # Compilación de desarrollo más rápida y liviana (AD-30): sin información de depuración en
 # las dependencias y solo tablas de líneas en el código propio, para que los backtraces
 # sigan mostrando archivo y línea.
