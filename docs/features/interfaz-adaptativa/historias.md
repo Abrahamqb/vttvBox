@@ -44,7 +44,7 @@ Cubre: RF-13.1, RNF-06.1. Mockups: 01 a 09, 11 y 12.
 5. CA-09.5: La barra no se muestra en la selección de perfiles ni durante la reproducción.
 6. CA-09.6: Desde una ficha, Volver regresa a la pantalla anterior con el mismo elemento enfocado.
 
-**Estado.** Implementada (2026-12-21), pendiente de revisión cruzada. Decisión [AD-61](decisiones.md#ad-61-barra-lateral-compacta-de-hu-09-destinos-y-pantallas-existentes). Capturas `evidencia/hu09-0N-*.png`.
+**Estado.** Implementada (2026-12-21), cerrada tras la revisión cruzada (2026-12-21). Decisión [AD-61](decisiones.md#ad-61-barra-lateral-compacta-de-hu-09-destinos-y-pantallas-existentes). Capturas `evidencia/hu09-0N-*.png`.
 
 ## HU-10: Navegación superior en televisión y selector de modo
 
@@ -61,7 +61,7 @@ Cubre: RF-13.2, RF-13.3. Mockups: 11 (vista previa y barra superior).
 5. CA-10.5: Tras cerrar y volver a abrir la aplicación, el modo elegido se conserva.
 6. CA-10.6: Cada destino muestra las mismas pantallas y datos en los dos modos.
 
-**Estado.** Implementada (2026-12-21), pendiente de revisión cruzada. Decisión [AD-63](decisiones.md#ad-63-modo-televisión-y-selector-de-modo-de-hu-10). Capturas `evidencia/hu10-0N-*.png`. CA-10.3 cerrado con HU-22: «Buscar» abre la búsqueda con teclado en pantalla.
+**Estado.** Implementada (2026-12-21), cerrada tras la revisión cruzada (2026-12-21). Decisión [AD-63](decisiones.md#ad-63-modo-televisión-y-selector-de-modo-de-hu-10). Capturas `evidencia/hu10-0N-*.png`. CA-10.3 cerrado con HU-22: «Buscar» abre la búsqueda con teclado en pantalla.
 
 ## HU-11: Foco y navegación con teclado
 
@@ -93,7 +93,7 @@ Cubre: RF-14.2, RNF-06.1. Mockups: todos.
 4. CA-12.4: En el reproductor, mover el ratón muestra los controles; la barra de progreso admite clic y arrastre.
 5. CA-12.5: Tras un clic, el foco de teclado queda en el elemento clicado.
 
-**Estado.** implementada (2026-12-21), revisión cruzada aplicada (`6d50844`), pendiente de la observación de la fase B (aspecto del resaltado). CA-12.4 queda para HU-18 y la fase C. Decisión [AD-50](decisiones.md#ad-50-convenciones-de-ratón-de-hu-12-resaltado-único-fila-con-botones-solo-para-el-ratón).
+**Estado.** cerrada (2026-12-21), revisión cruzada aplicada (`6d50844`), pendiente de la observación de la fase B (aspecto del resaltado). CA-12.4 queda para HU-18 y la fase C. Decisión [AD-50](decisiones.md#ad-50-convenciones-de-ratón-de-hu-12-resaltado-único-fila-con-botones-solo-para-el-ratón).
 
 ## HU-13: Mando
 
@@ -184,7 +184,7 @@ Cubre: RF-04.2, RF-11.2, RNF-02.2, RNF-04.1. Mockup: 03.
 8. CA-17.8: Al cerrar con Esc, el foco vuelve a Reproducir.
 9. CA-17.9: Elegir una fuente inicia la reproducción de HU-18.
 
-**Estado.** implementada (2026-12-21), pendiente de revisión cruzada. Reutiliza CA-03.1 a CA-03.6 y CA-08.1 a CA-08.3.
+**Estado.** implementada (2026-12-21), cerrada tras la revisión cruzada (2026-12-21). Reutiliza CA-03.1 a CA-03.6 y CA-08.1 a CA-08.3.
 
 ## HU-18: Controles del reproductor
 
@@ -205,7 +205,7 @@ Cubre: RF-05.2. Mockup: 04.
 9. CA-18.9: Volver detiene la reproducción y regresa a la ficha; desde un episodio, a la lista de episodios de la misma temporada (CA-06.6).
 10. CA-18.10: El engranaje del mockup no se muestra hasta definir su contenido.
 
-**Estado.** Implementada (2026-12-21), pendiente de revisión cruzada y del hito M2 con confirmación de oído y mando físico. Reutiliza CA-03.2 a CA-03.4.
+**Estado.** Implementada (2026-12-21), revisión cruzada aplicada, cerrada; pendiente del hito M2 con confirmación de oído y mando físico. Reutiliza CA-03.2 a CA-03.4.
 
 ## HU-19: Menú de audio y subtítulos
 
@@ -225,7 +225,7 @@ Cubre: RF-06.2. Mockup: 05.
 8. CA-19.8: "Ajustar subtítulos" no aparece hasta aprobar HU-32.
 9. CA-19.9: El panel conserva el tratamiento de cristal translúcido aprobado y alcanza 4.5:1 de contraste en texto; si no, usa mayor opacidad o superficie sólida (CA-14.5).
 
-**Estado.** Implementada (2026-12-21), pendiente de revisión cruzada y de la confirmación de oído del usuario (CA-19.4 `blocked`). Reutiliza CA-04.1 a CA-04.3 y CA-05.1 a CA-05.5.
+**Estado.** Implementada (2026-12-21), revisión cruzada aplicada, cerrada; pendiente de la confirmación de oído del usuario (CA-19.4 `blocked`). Reutiliza CA-04.1 a CA-04.3 y CA-05.1 a CA-05.5.
 
 ## HU-20: Ficha de serie y episodios
 
@@ -261,7 +261,7 @@ Cubre: RF-02.2. Mockup: 07.
 6. CA-21.6: Al volver desde una ficha se conservan el género elegido y la posición.
 7. CA-21.7: Sin conexión, se muestra un mensaje de error y la aplicación sigue funcionando.
 
-**Estado.** Implementada (2026-12-21), pendiente de revisión cruzada. Decisión [AD-65](decisiones.md#ad-65-catálogo-de-películas-y-series-y-tarjeta-de-póster-de-hu-21). Capturas `evidencia/hu21-0N-*.png`. El mando físico y el modo televisión quedan `blocked`.
+**Estado.** Implementada (2026-12-21), cerrada tras la revisión cruzada (2026-12-21). Decisión [AD-65](decisiones.md#ad-65-catálogo-de-películas-y-series-y-tarjeta-de-póster-de-hu-21). Capturas `evidencia/hu21-0N-*.png`. El mando físico y el modo televisión quedan `blocked`.
 
 ## HU-22: Búsqueda
 
@@ -338,7 +338,7 @@ Cubre: RF-17.1, RNF-11.1. Mockups: 01, 06 y 09.
 8. CA-25.8: Lo guardado es el título, la temporada y el episodio, la posición y la fecha; el almacén no contiene la dirección del stream ni credenciales.
 9. CA-25.9: Los datos son del perfil activo (CA-23.6).
 
-**Estado.** implementada, con revisión cruzada aplicada. La integración de la fila en Inicio sigue en HU-15.
+**Estado.** cerrada (2026-12-21), con revisión cruzada aplicada. La integración de la fila en Inicio sigue en HU-15.
 
 ## HU-26: Colecciones
 
@@ -356,7 +356,7 @@ Cubre: RF-18.1. Mockups: 09 y 02.
 6. CA-26.6: La portada de la colección es la imagen de su primer título. Si el texto sobre la portada necesita contraste adicional, usa el velo local de CA-14.3.
 7. CA-26.7: Las colecciones persisten tras reiniciar y son del perfil activo.
 
-**Estado.** implementada (2026-12-21), pendiente de revisión cruzada.
+**Estado.** implementada (2026-12-21), cerrada tras la revisión cruzada (2026-12-21).
 
 ## HU-27: Configuración por secciones
 
@@ -374,7 +374,7 @@ Cubre: RF-19.1, RNF-06.1. Mockup: 11.
 6. CA-27.6: La sección “Acerca de” no se implementa hasta aprobarse como propuesta. La atribución a TMDB se muestra discretamente en Inicio (CA-15.7).
 7. CA-27.7: La sección elegida se conserva al volver desde otra pantalla dentro de la misma sesión.
 
-**Estado.** Implementada (2026-12-21), pendiente de revisión cruzada. Decisión [AD-62](decisiones.md#ad-62-configuración-por-secciones-de-hu-27). Capturas `evidencia/hu27-0N-*.png`.
+**Estado.** Implementada (2026-12-21), cerrada tras la revisión cruzada (2026-12-21). Decisión [AD-62](decisiones.md#ad-62-configuración-por-secciones-de-hu-27). Capturas `evidencia/hu27-0N-*.png`.
 
 ## HU-28: Addons con aviso previo
 
@@ -396,7 +396,7 @@ Cubre: RF-03.2, RF-12.1, RNF-02.2. Mockup: 12.
 10. CA-28.10: Funciona con teclado, ratón y mando, y en televisión se escribe la dirección con el teclado en pantalla.
 11. CA-28.11: Cada addon instalado muestra la versión, los recursos y los tipos globales que declara el manifiesto. Las instalaciones migradas conservan su fila y muestran estos datos cuando se vuelve a instalar la misma dirección.
 
-**Estado.** Implementada (2026-12-21), pendiente de revisión cruzada. Reubica la gestión de HU-02; se mantienen CA-02.1, CA-02.5 y CA-02.9. Decisión [AD-64](decisiones.md#ad-64-addons-con-aviso-previo-y-campo-de-texto-de-hu-28). Capturas `evidencia/hu28-0N-*.png`.
+**Estado.** Implementada (2026-12-21), cerrada tras la revisión cruzada (2026-12-21). Reubica la gestión de HU-02; se mantienen CA-02.1, CA-02.5 y CA-02.9. Decisión [AD-64](decisiones.md#ad-64-addons-con-aviso-previo-y-campo-de-texto-de-hu-28). Capturas `evidencia/hu28-0N-*.png`.
 
 ## HU-29: Cambio automático de modo (propuesta)
 

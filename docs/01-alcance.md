@@ -63,7 +63,7 @@ Cada uno es un riesgo hasta confirmarse.
 - "Pista" significa pista de audio. [inferido]
 - La primera prueba es un prototipo de desarrollo y no se distribuye públicamente. Confirmado por el usuario el 2026-12-20: por ahora el código es solo para uso personal (AD-31).
 - Existe un acuerdo de uso de la API de TMDB compatible con un proyecto que será público. [inferido, por verificar]
-- El mando funciona con un mando de disposición estándar (tipo Xbox) en Windows. GPUI no ofrece soporte de mando confirmado: hay que verificarlo y puede requerir una dependencia nueva con decisión registrada. [inferido, por verificar]
+- El mando funciona con un mando de disposición estándar (tipo Xbox) en Windows. GPUI no ofrece soporte de mando confirmado: hay que verificarlo y puede requerir una dependencia nueva con decisión registrada. [inferido, por verificar] Ajuste (2026-12-21): el mando se lee con WinMM y XInput fuera de GPUI (AD-41), implementado y a la espera de M1 con mando físico.
 - Los datos opcionales (duración, géneros, reparto, similares, resolución, idiomas) se muestran solo si TMDB, el addon o el stream los entregan. [inferido]
 - Los addons son de toda la instalación y no de cada perfil, como hasta ahora (HU-02). [inferido, por confirmar]
 

@@ -1,5 +1,5 @@
 > Estado: aprobado
-> Última actualización: 2026-12-20
+> Última actualización: 2026-12-21
 > Modo: new-project
 
 # Arquitectura
@@ -118,6 +118,9 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-60](features/interfaz-adaptativa/decisiones.md#ad-60-diálogo-de-fuentes-sobre-la-ficha) Diálogo de fuentes sobre la ficha
 - [AD-61](features/interfaz-adaptativa/decisiones.md#ad-61-barra-lateral-compacta-de-hu-09-destinos-y-pantallas-existentes) Barra lateral compacta de HU-09
 - [AD-62](features/interfaz-adaptativa/decisiones.md#ad-62-configuración-por-secciones-de-hu-27) Configuración por secciones de HU-27
+- [AD-63](features/interfaz-adaptativa/decisiones.md#ad-63-modo-televisión-y-selector-de-modo-de-hu-10) Modo televisión y selector de modo de HU-10
 - [AD-64](features/interfaz-adaptativa/decisiones.md#ad-64-addons-con-aviso-previo-y-campo-de-texto-de-hu-28) Addons con aviso previo y campo de texto de HU-28
 - [AD-65](features/interfaz-adaptativa/decisiones.md#ad-65-catálogo-de-películas-y-series-y-tarjeta-de-póster-de-hu-21) Catálogo de Películas y Series y tarjeta de póster de HU-21
 - [AD-66](features/interfaz-adaptativa/decisiones.md#ad-66-pantalla-de-búsqueda-y-teclado-en-pantalla-de-hu-22) Pantalla de búsqueda y teclado en pantalla de HU-22
+- [AD-67](features/interfaz-adaptativa/decisiones.md#ad-67-ficha-de-película-de-hu-16) Ficha de película de HU-16
+- [AD-68](features/interfaz-adaptativa/decisiones.md#ad-68-inicio-de-hu-15) Inicio de HU-15
