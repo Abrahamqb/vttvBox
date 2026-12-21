@@ -60,6 +60,7 @@ Cubre: RF-13.2, RF-13.3. Mockups: 11 (vista previa y barra superior).
 4. CA-10.4: [propuesta C-4] En modo televisión, Configuración se alcanza desde el avatar.
 5. CA-10.5: Tras cerrar y volver a abrir la aplicación, el modo elegido se conserva.
 6. CA-10.6: Cada destino muestra las mismas pantallas y datos en los dos modos.
+7. CA-10.7: El destino activo de la barra superior va en marfil, y el anillo de foco se ve alrededor de él.
 
 **Estado.** Implementada (2026-12-21), cerrada tras la revisión cruzada (2026-12-21). Decisión [AD-63](decisiones.md#ad-63-modo-televisión-y-selector-de-modo-de-hu-10). Capturas `evidencia/hu10-0N-*.png`. CA-10.3 cerrado con HU-22: «Buscar» abre la búsqueda con teclado en pantalla.
 
@@ -144,6 +145,9 @@ Cubre: RF-02.2, RF-10.1. Mockup: 01.
 6. CA-15.6: La fila "Continuar viendo" aparece solo si el perfil tiene progreso (HU-25). Sin progreso no hay fila ni título de fila.
 7. CA-15.7: La atribución a TMDB aparece de forma discreta y legible al final del contenido de Inicio (C-2, aprobado).
 8. CA-15.8: Sin conexión, el Inicio muestra un mensaje de error y la aplicación sigue funcionando.
+9. CA-15.9: El destacado tiene un botón "+" junto a "Más información" que abre el panel "Agregar a" de HU-24.
+10. CA-15.10: Los títulos grandes de Inicio y de las fichas muestran enteros los descendentes, en una y en dos líneas.
+11. CA-15.11: El oscurecido sobre la foto no deja una línea visible donde empieza a aclarar.
 
 **Estado.** implementada (pendiente de revisión). Reemplaza la lista inicial de HU-01 en la interfaz; CA-01.1 a CA-01.4 siguen vigentes.
 
@@ -163,6 +167,7 @@ Cubre: RF-01.2, RF-10.1. Mockup: 02.
 6. CA-16.6: "+" abre el panel "Agregar a" de HU-24 y HU-26.
 7. CA-16.7: La atribución discreta a TMDB se muestra en Inicio (CA-15.7); no se requiere repetirla en cada ficha.
 8. CA-16.8: La foto de fondo cumple CA-14.3.
+9. CA-16.9: La sinopsis de la ficha ocupa como mucho cuatro líneas; si se corta, "Leer más" la muestra entera y "Leer menos" la recoge.
 
 **Estado.** implementada (2026-12-21), pendiente de revisión ([AD-67](decisiones.md#ad-67-ficha-de-película-de-hu-16), sustituido en parte por [AD-70](decisiones.md#ad-70-fichas-con-la-foto-a-sangre-completa): foto a sangre completa). C-5 aplicada por defecto, pendiente de aprobación. Captura con TMDB real y arte pixelado: `evidencia/hu16-03-ficha-a-sangre.png`.
 
@@ -338,6 +343,8 @@ Cubre: RF-17.1, RNF-11.1. Mockups: 01, 06 y 09.
 7. CA-25.7: En una instalación nueva no hay filas ni pestañas con contenido vacío engañoso: la pestaña indica que no hay historial.
 8. CA-25.8: Lo guardado es el título, la temporada y el episodio, la posición y la fecha; el almacén no contiene la dirección del stream ni credenciales.
 9. CA-25.9: Los datos son del perfil activo (CA-23.6).
+10. CA-25.10: La tarjeta de "Continuar viendo" dice cuánto queda ("Quedan 45 min") o, sin duración, hasta dónde se llegó ("Visto hasta 1 h 41 min").
+11. CA-25.11: "Quitar" se ve con el puntero o el foco en su tarjeta, sin mover nada, y se alcanza con teclado y mando.
 
 **Estado.** cerrada (2026-12-21), con revisión cruzada aplicada. La integración de la fila en Inicio sigue en HU-15.
 
