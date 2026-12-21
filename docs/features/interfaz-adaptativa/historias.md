@@ -356,7 +356,7 @@ Cubre: RF-18.1. Mockups: 09 y 02.
 6. CA-26.6: La portada de la colección es la imagen de su primer título. Si el texto sobre la portada necesita contraste adicional, usa el velo local de CA-14.3.
 7. CA-26.7: Las colecciones persisten tras reiniciar y son del perfil activo.
 
-**Estado.** pendiente.
+**Estado.** implementada (2026-12-21), pendiente de revisión cruzada.
 
 ## HU-27: Configuración por secciones
 

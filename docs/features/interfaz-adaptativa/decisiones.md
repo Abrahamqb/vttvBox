@@ -263,7 +263,9 @@ El fondo, los retratos del reparto y las miniaturas de episodios usan rutas de i
 
 La migración 006 crea `collections` y `collection_titles`. Borrar el perfil borra sus colecciones y borrar una colección borra sus títulos. Favoritos y Pendientes conservan sus propias filas (AD-55). La tarjeta y la clave de título se reutilizan de B7. Las colecciones se listan en orden de creación con su recuento. Los títulos conservan el orden de alta para que el primero determine la portada. Repetir un alta conserva la tarjeta original.
 
-**Estado** Implementada en B9. Revisión ponytail aplicada por Claude (2026-12-21).
+El nombre y el recuento se dibujan debajo de la portada, así que el texto no necesita velo. «Agregar a» crea la colección vacía y muestra su casilla para que la incorporación del título sea explícita. Los diálogos de nombre reutilizan el campo de HU-28.
+
+**Estado.** B9 cerrada con revisión ponytail aplicada. La interfaz de HU-26 está implementada (2026-12-21), pendiente de revisión cruzada.
 
 ## AD-59: Búsqueda de títulos en TMDB
 
