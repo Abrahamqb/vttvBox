@@ -287,6 +287,10 @@ impl CatalogView {
                 .children(theme::photo_shade(theme::page_color(cx), edge))
         });
         let text = if wide { rems(1.25) } else { rems(1.) };
+        let big = if wide { 4.5 } else { 3. };
+        // `line_clamp` recorta a la caja, más baja que las letras: el relleno deja ver los
+        // descendentes y el margen negativo lo descuenta de la disposición.
+        let descent = rems(big * 0.2);
         div()
             .debug_selector(|| "home-hero".into())
             .relative()
@@ -316,8 +320,10 @@ impl CatalogView {
                             .debug_selector(|| "home-title".into())
                             .max_w(rems(48.))
                             .line_clamp(2)
-                            .text_size(if wide { rems(4.5) } else { rems(3.) })
+                            .text_size(rems(big))
                             .line_height(gpui::relative(1.1))
+                            .pb(descent)
+                            .mb(-descent)
                             .font_weight(FontWeight::BOLD)
                             .child(SharedString::from(title.name.clone())),
                     )
