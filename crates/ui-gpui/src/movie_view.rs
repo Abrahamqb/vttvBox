@@ -13,7 +13,7 @@ use application::{
 };
 use domain::{Episode, ProfileId, Stream, StreamSource, Subtitle, Title, TitleKind, TorrentFile};
 use gpui::{
-    ClickEvent, Context, Div, Entity, EventEmitter, ScrollHandle, Task, Window, div, prelude::*,
+    ClickEvent, Context, Entity, EventEmitter, Pixels, ScrollHandle, Task, Window, div, prelude::*,
 };
 use std::sync::Arc;
 
@@ -186,8 +186,12 @@ impl MovieView {
         }
     }
 
-    pub(crate) fn backdrop(&self) -> Option<Div> {
-        self.detail.backdrop()
+    pub(crate) fn scroll_y(&self) -> Pixels {
+        self.detail.scroll_y()
+    }
+
+    pub(crate) fn borrow_backdrop(&mut self, series: &Detail) {
+        self.detail.borrow_backdrop(series);
     }
 
     #[cfg(test)]

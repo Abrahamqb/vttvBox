@@ -9,7 +9,6 @@ use crate::theme;
 use crate::widgets::button::{RING_ROOM, button, glass_button, primary_button};
 use crate::widgets::poster_card::{Card, poster_card};
 use crate::widgets::row::scroll_row;
-use application::DisplayMode;
 use domain::{Title, TitleDetails, TitleKind};
 use gpui::accesskit::Role;
 use gpui::{
@@ -22,8 +21,6 @@ use std::sync::Arc;
 /// Ficha de cada título de Inicio, para su foto y sus datos; `None` mientras llega o si falló.
 pub(super) type Art = HashMap<(TitleKind, u64), Option<TitleDetails>>;
 
-/// Parte del alto de la ventana que ocupa la portada.
-pub(super) const HERO_HEIGHT: f32 = 0.66;
 /// «Continuar viendo» con foto: los demás quedan con su nombre.
 // shortcut: cada foto de 1280 px decodificada pesa unos 3,6 MB; reducir el tamaño si hacen falta más.
 const RESUME_ART: usize = 8;
@@ -47,12 +44,7 @@ impl CatalogView {
     ) -> AnyElement {
         let viewport = window.viewport_size();
         let rem = f32::from(window.rem_size());
-        // A la izquierda va la barra lateral, que flota sobre la portada; en televisión no hay.
-        let left = if self.mode == DisplayMode::Television {
-            rems(3.)
-        } else {
-            rems(7.5)
-        };
+        let left = theme::content_left(window);
         if self.art_ready {
             let featured = self.featured.iter().map(|title| (title.kind, title.id));
             let resume = self.library.home_entries().iter().take(RESUME_ART);
@@ -106,9 +98,10 @@ impl CatalogView {
                 let featured = self.featured.get(self.featured_at).cloned();
                 let first_row = featured.is_none() && resume.is_none();
                 let hero = featured.map(|title| {
-                    let height = px(f32::from(viewport.height) * HERO_HEIGHT);
+                    let height = px(f32::from(viewport.height) * theme::HERO_HEIGHT);
                     let wide = f32::from(viewport.width) >= 1500.;
-                    self.hero(&title, left, height, wide, cx)
+                    let edge = theme::text_edge(window);
+                    self.hero(&title, (left, edge), height, wide, cx)
                 });
                 let top = if hero.is_some() { rems(1.25) } else { rems(6.) };
                 body = body.children(hero).child(
@@ -227,12 +220,12 @@ impl CatalogView {
             .children(retry)
     }
 
-    /// La portada: la foto a todo el ancho bajo un velo uniforme y, encima, título, datos,
+    /// La portada: la foto a todo el ancho bajo el oscurecido y, encima, título, datos,
     /// resumen, acciones e indicadores.
     fn hero(
         &self,
         title: &Title,
-        left: gpui::Rems,
+        (left, edge): (gpui::Rems, f32),
         height: gpui::Pixels,
         wide: bool,
         cx: &mut Context<Self>,
@@ -269,7 +262,7 @@ impl CatalogView {
                 .absolute()
                 .inset_0()
                 .child(img(image).size_full().object_fit(ObjectFit::Cover))
-                .child(div().absolute().inset_0().bg(theme::photo_veil()))
+                .children(theme::photo_shade(theme::bg(), edge))
         });
         let text = if wide { rems(1.25) } else { rems(1.) };
         div()
@@ -287,8 +280,8 @@ impl CatalogView {
             .child(
                 div()
                     .relative()
+                    .w(gpui::relative(edge))
                     .pl(left)
-                    .pr_6()
                     .pt(rems(6.))
                     .pb(rems(2.75))
                     .flex()
@@ -298,6 +291,7 @@ impl CatalogView {
                     .text_size(text)
                     .child(
                         div()
+                            .debug_selector(|| "home-title".into())
                             .max_w(rems(48.))
                             .line_clamp(2)
                             .text_size(if wide { rems(4.5) } else { rems(3.) })
@@ -308,6 +302,7 @@ impl CatalogView {
                     .children((!facts.is_empty()).then(|| div().child(facts)))
                     .child(
                         div()
+                            .debug_selector(|| "home-synopsis".into())
                             .max_w(rems(if wide { 40. } else { 34. }))
                             .line_clamp(3)
                             .child(summary(&title.synopsis)),

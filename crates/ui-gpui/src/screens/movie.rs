@@ -1,19 +1,18 @@
 //! Ficha de película (HU-16, AD-57): foto de fondo, datos del título, reparto y «Más como esta».
-//! Solo se pintan las secciones que TMDB entregó; el texto va directamente sobre la foto, que
-//! lleva un velo negro uniforme (AD-70). La foto la pinta la ventana (`Detail::backdrop`) para
-//! que llegue bajo la cabecera y la barra lateral.
+//! Solo se pintan las secciones que TMDB entregó. La foto es la banda superior de la página, con
+//! el texto encima bajo el oscurecido (`theme::photo_shade`); las filas van sobre el fondo.
 
 use crate::input::{self, Spot};
 use crate::screens::profiles::initial;
 use crate::theme;
 use crate::widgets::button::RING_ROOM;
-use crate::widgets::poster_card::{Card, poster_card_over_photo};
+use crate::widgets::poster_card::{Card, poster_card};
 use crate::widgets::row::scroll_row;
 use application::BrowseCatalog;
 use domain::{Title, TitleDetails, TitleKind};
 use gpui::{
-    AnyElement, ClickEvent, Context, Div, FontWeight, Image, ImageFormat, ObjectFit, ScrollHandle,
-    SharedString, Stateful, Window, div, img, prelude::*, px, relative, rems,
+    AnyElement, ClickEvent, Context, Div, FontWeight, Image, ImageFormat, ObjectFit, Pixels,
+    ScrollHandle, SharedString, Stateful, Window, div, img, prelude::*, px, relative, rems,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -81,15 +80,14 @@ impl Detail {
             .is_some_and(|d| !d.recommendations.is_empty())
     }
 
-    /// Foto de fondo a sangre completa con su velo; la ventana la pone detrás de todo.
-    pub(crate) fn backdrop(&self) -> Option<Div> {
-        let image = self.backdrop.clone()?;
-        let full = || div().absolute().top_0().left_0().size_full();
-        Some(
-            full()
-                .child(img(image).size_full().object_fit(ObjectFit::Cover))
-                .child(full().bg(theme::photo_veil())),
-        )
+    /// Cuánto ha subido la página; la cabecera, que pinta la ventana, sube con ella.
+    pub(crate) fn scroll_y(&self) -> Pixels {
+        self.page.offset().y
+    }
+
+    /// La foto de la serie, para la vista de uno de sus episodios, que no tiene ficha propia.
+    pub(crate) fn borrow_backdrop(&mut self, series: &Detail) {
+        self.backdrop = series.backdrop.clone();
     }
 
     #[cfg(test)]
@@ -193,13 +191,21 @@ impl Detail {
             .id("movie-page")
             .size_full()
             .overflow_y_scroll()
-            .p_6()
+            .flex()
+            .flex_col();
+        let hero = self.hero(title, details, controls, window);
+        let rows = div()
             .flex()
             .flex_col()
+            .flex_shrink_0()
             .gap_6()
-            .items_start();
+            .items_start()
+            .pl(theme::content_left(window))
+            .pr_6()
+            .pt_4()
+            .pb_6();
         input::page(page, &self.page, |page| {
-            page.child(header(title, details, controls))
+            let rows = rows
                 .children(body)
                 .children(
                     details
@@ -210,8 +216,46 @@ impl Detail {
                     details
                         .filter(|_| matches!(show, Show::All | Show::More))
                         .and_then(|details| self.more(details, headed, window, cx, open)),
-                )
+                );
+            page.child(hero).child(rows)
         })
+    }
+
+    /// La banda con la foto, bajo el oscurecido, y la cabecera del título encima.
+    fn hero(
+        &self,
+        title: &Title,
+        details: Option<&TitleDetails>,
+        controls: Controls,
+        window: &Window,
+    ) -> Div {
+        let edge = theme::text_edge(window);
+        let full = || div().absolute().top_0().left_0().size_full();
+        let photo = self.backdrop.clone().map(|image| {
+            full()
+                .child(img(image).size_full().object_fit(ObjectFit::Cover))
+                .children(theme::photo_shade(theme::bg(), edge))
+        });
+        div()
+            .debug_selector(|| "sheet-hero".into())
+            .relative()
+            .flex_shrink_0()
+            .w_full()
+            .min_h(window.viewport_size().height * theme::HERO_HEIGHT)
+            .overflow_hidden()
+            .flex()
+            .flex_col()
+            .justify_end()
+            .children(photo)
+            .child(
+                header(title, details, controls)
+                    .relative()
+                    .w(relative(edge))
+                    .pl(theme::content_left(window))
+                    // Deja libre la cabecera de la ventana, que flota encima.
+                    .pt(rems(5.5))
+                    .pb_4(),
+            )
     }
 
     fn cast(&self, details: &TitleDetails, headed: bool) -> Option<Div> {
@@ -286,7 +330,7 @@ impl Detail {
             .map(|(i, title)| {
                 let key = format!("movie/more/{i}");
                 let chosen = title.clone();
-                poster_card_over_photo(
+                poster_card(
                     ("more", i),
                     Card {
                         title,
@@ -305,11 +349,12 @@ impl Detail {
                 .into_any_element()
             });
         Some(
-            section("movie-more", headed.then_some("Más como esta")).child(scroll_row(
-                "movie-more-row",
-                &self.more,
-                cards,
-            )),
+            section("movie-more", headed.then_some("Más como esta")).child(
+                // El relleno de la tarjeta queda fuera: el póster se alinea con el título.
+                div()
+                    .ml(rems(-0.25))
+                    .child(scroll_row("movie-more-row", &self.more, cards)),
+            ),
         )
     }
 }
@@ -340,8 +385,6 @@ fn header(title: &Title, details: Option<&TitleDetails>, controls: Controls) -> 
     );
     let directors = details.map_or_else(String::new, |d| d.directors.join(", "));
     div()
-        .w(rems(56.))
-        .max_w_full()
         .flex()
         .flex_col()
         .gap_3()
@@ -349,6 +392,7 @@ fn header(title: &Title, details: Option<&TitleDetails>, controls: Controls) -> 
         .child(controls.back)
         .child(
             div()
+                .debug_selector(|| "sheet-title".into())
                 .text_size(rems(4.))
                 .line_height(relative(1.1))
                 .font_weight(FontWeight::SEMIBOLD)
@@ -361,6 +405,7 @@ fn header(title: &Title, details: Option<&TitleDetails>, controls: Controls) -> 
         }))
         .children((!title.synopsis.is_empty()).then(|| {
             div()
+                .debug_selector(|| "sheet-synopsis".into())
                 .max_w(rems(40.))
                 .child(SharedString::from(title.synopsis.clone()))
         }))

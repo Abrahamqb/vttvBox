@@ -20,8 +20,8 @@ use crate::widgets::selectable::selectable;
 use application::{BrowseCatalog, ListStreams, ManageProgress, Player, ProgressEntry};
 use domain::{Episode, ProfileId, Season, Title};
 use gpui::{
-    App, ClickEvent, Context, Div, Entity, EventEmitter, FontWeight, Image, ImageFormat, ObjectFit,
-    ScrollHandle, SharedString, Window, div, img, prelude::*, px, rems,
+    App, ClickEvent, Context, Entity, EventEmitter, FontWeight, Image, ImageFormat, ObjectFit,
+    Pixels, ScrollHandle, SharedString, Window, div, img, prelude::*, px, rems,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -319,13 +319,19 @@ impl SeriesView {
             cx.emit(PlaybackChanged)
         })
         .detach();
-        view.update(cx, MovieView::open_sources);
+        view.update(cx, |view, cx| {
+            view.borrow_backdrop(&self.detail);
+            view.open_sources(cx);
+        });
         self.episode = Some(view);
         cx.notify();
     }
 
-    pub(crate) fn backdrop(&self) -> Option<Div> {
-        self.detail.backdrop()
+    pub(crate) fn scroll_y(&self, cx: &App) -> Pixels {
+        match &self.episode {
+            Some(episode) => episode.read(cx).scroll_y(),
+            None => self.detail.scroll_y(),
+        }
     }
 
     pub(crate) fn playback<'a>(&'a self, cx: &'a App) -> Option<&'a Entity<PlayerView>> {
@@ -539,7 +545,12 @@ impl SeriesView {
             .collect();
         div()
             .w_full()
-            .child(scroll_row("episodes", &self.episodes_scroll, cards))
+            // El relleno de la tarjeta queda fuera: la miniatura se alinea con las pestañas.
+            .child(div().ml(rems(-0.25)).child(scroll_row(
+                "episodes",
+                &self.episodes_scroll,
+                cards,
+            )))
             .into_any_element()
     }
 

@@ -429,7 +429,8 @@ impl CatalogView {
                     .when(!tv, |title| title.flex_1())
                     .text_2xl()
                     .font_weight(FontWeight::BOLD)
-                    .child("vttvBox"),
+                    .flex()
+                    .child(div().debug_selector(|| "brand".into()).child("vttvBox")),
             )
             .child(if tv {
                 // Sin Configuración en la barra: el avatar la abre (C-4).
@@ -518,10 +519,10 @@ impl Render for CatalogView {
             (None, Destination::Search) => vec![fill().child(self.search_screen(window, cx))],
             (None, Destination::Home) => Vec::new(),
         };
-        // La foto de una ficha va a sangre completa, bajo la cabecera y la barra (AD-70).
-        let backdrop = match &self.opened {
-            Some(Opened::Movie(movie)) => movie.read(cx).backdrop(),
-            Some(Opened::Series(series)) => series.read(cx).backdrop(),
+        // La ficha lleva su foto dentro de la página: aquí solo se sube la cabecera con ella.
+        let sheet = match &self.opened {
+            Some(Opened::Movie(movie)) => Some(movie.read(cx).scroll_y()),
+            Some(Opened::Series(series)) => Some(series.read(cx).scroll_y(cx)),
             None => None,
         };
         let at_home = self.opened.is_none() && self.destination == Destination::Home;
@@ -543,25 +544,38 @@ impl Render for CatalogView {
             .flex()
             .bg(theme::bg())
             .text_color(theme::text());
-        let root = if at_home {
-            // La portada ocupa la ventana entera y la barra flota encima de ella.
-            root.child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .child(self.home(header, window, cx)),
-            )
-            // Centrada en la portada y bajo la marca; en ventanas bajas puede pasar de su borde.
-            .child(
+        let root = if at_home || sheet.is_some() {
+            // La foto ocupa la ventana a lo ancho y la barra flota encima de ella.
+            let page = match sheet {
+                None => vec![
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .child(self.home(header, window, cx)),
+                ],
+                Some(scrolled) => vec![
+                    div().absolute().inset_0().flex().children(screen),
+                    div()
+                        .absolute()
+                        .top(scrolled)
+                        .left_0()
+                        .w_full()
+                        .px_6()
+                        .pt_4()
+                        .child(header),
+                ],
+            };
+            // Centrada en la foto y bajo la marca; en ventanas bajas puede pasar de su borde.
+            root.children(page).child(
                 rail.absolute()
                     .top_0()
                     .left_0()
-                    .h(gpui::relative(home::HERO_HEIGHT))
+                    .h(gpui::relative(theme::HERO_HEIGHT))
                     .min_h(rems(32.))
                     .pt(rems(3.)),
             )
         } else {
-            root.children(backdrop).child(rail).child(
+            root.child(rail).child(
                 div()
                     .flex_1()
                     .min_w_0()
@@ -571,8 +585,7 @@ impl Render for CatalogView {
                     .p_4()
                     .child(header)
                     .child(div().flex_1().min_h_0().flex().gap_4().children(screen))
-                    // Las fichas no repiten la atribución (CA-16.7).
-                    .children(self.opened.is_none().then(credit)),
+                    .child(credit()),
             )
         };
         // Aviso de consentimiento de torrents (AD-34): superpuesto, desde cualquier pantalla.
@@ -1196,6 +1209,87 @@ mod tests {
         cx.simulate_keystrokes("right enter");
         focused("home/dot/1", cx);
         assert_eq!(view.read_with(cx, |view, _| view.featured_at), 1);
+    }
+
+    #[gpui::test]
+    fn text_over_a_photo_stays_inside_the_dense_shade(cx: &mut TestAppContext) {
+        let covers = Arc::new(Covers(Default::default()));
+        let (view, cx) = cx.add_window_view(catalog(0));
+        view.update(cx, |view, cx| {
+            view.service = Some(BrowseCatalog::new(covers.clone()));
+            view.start_load(cx);
+        });
+        cx.run_until_parked();
+
+        let screens = [
+            (DisplayMode::Desktop, 1920., 1080.),
+            (DisplayMode::Desktop, 1100., 760.),
+            (DisplayMode::Television, 1920., 1080.),
+        ];
+        let fits = |cx: &mut gpui::VisualTestContext, width: f32, selectors: &[&'static str]| {
+            let edge = cx.update(|window, _| theme::text_edge(window));
+            for &selector in selectors {
+                let bounds = cx.debug_bounds(selector).expect(selector);
+                assert!(
+                    bounds.right() <= px(width * edge + 1.),
+                    "{selector} a {width}: {:?} pasa de la zona densa ({edge})",
+                    bounds.right()
+                );
+            }
+        };
+        for (mode, width, height) in screens {
+            view.update(cx, |view, cx| {
+                view.mode = mode;
+                cx.notify();
+            });
+            cx.simulate_resize(gpui::size(px(width), px(height)));
+            cx.run_until_parked();
+            fits(cx, width, &["home-title", "home-synopsis", "brand"]);
+        }
+
+        cx.update(|window, cx| view.update(cx, |view, cx| view.open(title(1), window, cx)));
+        // La ficha que pide al abrirse llega antes que la de la prueba, que la sustituye.
+        cx.run_until_parked();
+        view.update(cx, |view, cx| {
+            let Some(Opened::Movie(movie)) = &view.opened else {
+                panic!("no se abrió la ficha");
+            };
+            movie.update(cx, |movie, cx| {
+                movie.set_details_for_test(domain::TitleDetails {
+                    title: Title {
+                        name: "Un título bastante largo que tiene que partirse en líneas".into(),
+                        synopsis: "Una sinopsis larga que ocupa varias líneas. ".repeat(8),
+                        ..title(1)
+                    },
+                    backdrop: None,
+                    genres: Vec::new(),
+                    runtime_minutes: None,
+                    directors: Vec::new(),
+                    cast: vec![domain::CastMember {
+                        name: "Intérprete".into(),
+                        character: None,
+                        portrait: None,
+                    }],
+                    recommendations: Vec::new(),
+                    season_count: None,
+                    seasons: Vec::new(),
+                });
+                cx.notify();
+            });
+        });
+        for (mode, width, height) in screens {
+            view.update(cx, |view, cx| {
+                view.mode = mode;
+                cx.notify();
+            });
+            cx.simulate_resize(gpui::size(px(width), px(height)));
+            cx.run_until_parked();
+            fits(cx, width, &["sheet-title", "sheet-synopsis", "brand"]);
+            let hero = cx.debug_bounds("sheet-hero").expect("banda");
+            assert_eq!((hero.left(), hero.size.width), (px(0.), px(width)));
+            let cast = cx.debug_bounds("movie-cast").expect("reparto");
+            assert!(cast.top() >= hero.bottom(), "las filas van sobre el fondo");
+        }
     }
 
     struct NoEngine;
