@@ -4,19 +4,27 @@
 use crate::compose::{OpenStore, Services};
 use crate::input;
 use crate::screens::catalog::{CatalogView, SwitchProfile};
+use crate::screens::library::{ActiveLibrary, LibrarySession};
 use crate::screens::profiles::{Chosen, ProfilesView, RetryStore};
+use application::ManageLibrary;
 use domain::Profile;
 use gpui::{Context, Entity, Window, div, prelude::*};
 
 pub struct AppRoot {
     services: Services,
+    library: Result<ManageLibrary, String>,
     profiles: Entity<ProfilesView>,
     /// Catálogo del perfil elegido; sin él se muestra el selector.
     catalog: Option<Entity<CatalogView>>,
 }
 
 impl AppRoot {
-    pub fn new(services: Services, open_store: OpenStore, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        services: Services,
+        library: Result<ManageLibrary, String>,
+        open_store: OpenStore,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let profiles = cx.new(|cx| ProfilesView::new(services.profiles(), cx));
         cx.subscribe(&profiles, |this, _, Chosen(profile): &Chosen, cx| {
             this.enter(profile.clone(), cx);
@@ -30,7 +38,10 @@ impl AppRoot {
                     .spawn(async move { open_store() })
                     .await;
                 this.update(cx, |root, cx| {
-                    root.services.store = store;
+                    (root.services.store, root.library) = match store {
+                        Ok((store, library)) => (Ok(store), Ok(library)),
+                        Err(error) => (Err(error.clone()), Err(error)),
+                    };
                     let service = root.services.profiles();
                     root.profiles
                         .update(cx, |view, cx| view.set_service(service, cx));
@@ -42,6 +53,7 @@ impl AppRoot {
         .detach();
         Self {
             services,
+            library,
             profiles,
             catalog: None,
         }
@@ -54,6 +66,11 @@ impl AppRoot {
 
     fn enter(&mut self, profile: Profile, cx: &mut Context<Self>) {
         input::reset(cx);
+        cx.set_global(ActiveLibrary(Some(LibrarySession {
+            profile: profile.id,
+            service: self.library.clone(),
+            catalog: self.services.catalog.as_ref().ok().cloned(),
+        })));
         let catalog = cx.new(|cx| CatalogView::new(self.services.clone(), profile, cx));
         cx.subscribe(&catalog, |this, _, _: &SwitchProfile, cx| this.leave(cx))
             .detach();
@@ -67,6 +84,7 @@ impl AppRoot {
         }
         input::reset(cx);
         self.catalog = None;
+        cx.set_global(ActiveLibrary(None));
         self.profiles.update(cx, ProfilesView::show);
         cx.notify();
     }
@@ -259,7 +277,12 @@ mod tests {
     ) -> (Entity<AppRoot>, &mut gpui::VisualTestContext) {
         cx.update(|cx| cx.bind_keys(input::actions::bindings()));
         cx.add_window_view(|_, cx| {
-            AppRoot::new(services, Arc::new(|| panic!("almacén abierto")), cx)
+            AppRoot::new(
+                services,
+                Err("sin biblioteca".into()),
+                Arc::new(|| panic!("almacén abierto")),
+                cx,
+            )
         })
     }
 
@@ -359,11 +382,18 @@ mod tests {
                 if *attempts == 1 {
                     Err("almacén aún ocupado".into())
                 } else {
-                    Ok(store(&["Ana"]))
+                    Ok((
+                        store(&["Ana"]),
+                        ManageLibrary::new(Arc::new(
+                            SqliteStore::open(Path::new(":memory:")).unwrap(),
+                        )),
+                    ))
                 }
             })
         };
-        let (app, cx) = cx.add_window_view(|_, cx| AppRoot::new(services, open_store, cx));
+        let (app, cx) = cx.add_window_view(|_, cx| {
+            AppRoot::new(services, Err("almacén ocupado".into()), open_store, cx)
+        });
         click("profiles/retry", cx);
         assert_eq!(catalog_of(&app, cx), None);
         click("profiles/retry", cx);

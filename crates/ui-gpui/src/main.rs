@@ -29,7 +29,7 @@ fn main() {
     {
         tracing::debug!("no se pudo leer .env");
     }
-    let (services, open_store) = compose();
+    let (services, library, open_store) = compose();
 
     gpui_platform::application().run(move |cx: &mut App| {
         cx.bind_keys(input::actions::bindings());
@@ -52,7 +52,7 @@ fn main() {
         let window = cx.open_window(options, |_window, cx| {
             #[cfg(target_os = "windows")]
             input::gamepad::start(_window, cx);
-            cx.new(|cx| AppRoot::new(services, open_store, cx))
+            cx.new(|cx| AppRoot::new(services, library, open_store, cx))
         });
         cx.spawn(async move |cx| {
             if let Err(error) = window.await {

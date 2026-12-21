@@ -1,10 +1,10 @@
 //! Raíz de composición: elige los adaptadores concretos de cada puerto.
 
-use application::ManageProgress;
 use application::{
     BrowseCatalog, ConnectionMonitor, DiscoverCatalog, ListStreams, ManageAddons, ManageProfiles,
     ManageSettings, Player, Torrents,
 };
+use application::{ManageLibrary, ManageProgress};
 use infra_addons::StremioAddons;
 use infra_meta::TmdbClient;
 use infra_player::MpvPlayer;
@@ -24,7 +24,7 @@ pub struct Services {
 }
 
 /// Raíz de composición: elige los adaptadores concretos de cada puerto.
-pub fn compose() -> (Services, OpenStore) {
+pub fn compose() -> (Services, Result<ManageLibrary, String>, OpenStore) {
     let metadata = TmdbClient::from_env().map(Arc::new).map_err(|error| {
         tracing::error!(%error, "TMDB sin configurar");
         error.to_string()
@@ -44,7 +44,8 @@ pub fn compose() -> (Services, OpenStore) {
                 tracing::error!(%error, "no se pudo abrir el almacén local");
                 format!("No se pudo abrir el almacén local: {error}")
             })?;
-        Ok(StoreServices {
+        let library = ManageLibrary::new(store.clone());
+        let services = StoreServices {
             addons: ManageAddons::new(Arc::new(StremioAddons), store.clone()),
             profiles: ManageProfiles::new(store.clone()),
             progress: ManageProgress::new(store.clone()),
@@ -53,7 +54,8 @@ pub fn compose() -> (Services, OpenStore) {
                 let monitor = Arc::new(ConnectionMonitor::new(metadata.clone()));
                 ListStreams::new(metadata, store, Arc::new(StremioAddons), monitor)
             }),
-        })
+        };
+        Ok((services, library))
     });
     // Sin la biblioteca el resto de la aplicación sigue; el error sale al reproducir.
     let player = MpvPlayer::open_default()
@@ -67,14 +69,18 @@ pub fn compose() -> (Services, OpenStore) {
         .and_then(|db| db.parent().map(|dir| dir.join("torrents")))
         .map(|dir| Torrents::new(Arc::new(RqbitEngine::new(dir))))
         .ok_or_else(|| "no se encontró el directorio de datos del usuario".to_owned());
+    let (store, library) = match open_store() {
+        Ok((store, library)) => (Ok(store), Ok(library)),
+        Err(error) => (Err(error.clone()), Err(error)),
+    };
     let services = Services {
         catalog,
         discover,
-        store: open_store(),
+        store,
         player,
         torrents,
     };
-    (services, open_store)
+    (services, library, open_store)
 }
 
 #[derive(Clone)]
@@ -86,7 +92,7 @@ pub struct StoreServices {
     pub streams: Result<ListStreams, String>,
 }
 
-pub type OpenStore = Arc<dyn Fn() -> Result<StoreServices, String> + Send + Sync>;
+pub type OpenStore = Arc<dyn Fn() -> Result<(StoreServices, ManageLibrary), String> + Send + Sync>;
 
 impl Services {
     pub fn profiles(&self) -> Result<ManageProfiles, String> {

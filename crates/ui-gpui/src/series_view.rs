@@ -9,10 +9,10 @@ use crate::movie_view::{Back, MovieView, PlaybackChanged, Watch};
 use crate::player::view::PlayerView;
 use crate::theme;
 use crate::torrent_panel::TorrentPanel;
-use crate::widgets::button::button;
 use crate::widgets::continue_row;
 use crate::widgets::row::scroll_row;
 use crate::widgets::selectable::selectable;
+use crate::widgets::{add_to_panel::AddToPanel, button::button};
 use application::{
     BrowseCatalog, ListStreams, ManageProgress, MetadataError, Player, ProgressEntry,
 };
@@ -47,6 +47,7 @@ pub struct SeriesView {
     episodes_scroll: ScrollHandle,
     progress: Option<(ManageProgress, ProfileId)>,
     saved: Vec<ProgressEntry>,
+    add_to: AddToPanel,
     /// Episodio abierto, que ocupa el lugar de temporadas y episodios.
     episode: Option<Entity<MovieView>>,
 }
@@ -87,6 +88,7 @@ impl SeriesView {
             episodes_scroll: ScrollHandle::new(),
             progress: None,
             saved: Vec::new(),
+            add_to: AddToPanel::default(),
             episode: None,
         }
     }
@@ -299,6 +301,9 @@ impl Render for SeriesView {
         if let Some(episode) = &self.episode {
             return div().size_full().child(episode.clone());
         }
+        let (add_button, add_panel) = self
+            .add_to
+            .render(&self.series, cx, |view| &mut view.add_to);
         // Sin episodios a la vista el foco de partida es «Volver», no el botón de la cabecera.
         let back = Spot::new("series/back");
         let back = match &self.episodes {
@@ -311,6 +316,7 @@ impl Render for SeriesView {
         };
         div()
             .size_full()
+            .relative()
             .flex()
             .flex_col()
             .gap_3()
@@ -330,7 +336,8 @@ impl Render for SeriesView {
                             .text_xl()
                             .font_weight(FontWeight::BOLD)
                             .child(SharedString::from(heading)),
-                    ),
+                    )
+                    .child(add_button),
             )
             .child(
                 div()
@@ -346,6 +353,7 @@ impl Render for SeriesView {
                     .child("Episodios"),
             )
             .child(self.episodes_list(cx))
+            .children(add_panel)
     }
 }
 

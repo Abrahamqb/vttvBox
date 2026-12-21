@@ -1,5 +1,6 @@
 //! Piezas de interfaz reutilizables entre pantallas (HU-12).
 
+pub mod add_to_panel;
 pub mod button;
 pub mod continue_row;
 pub mod poster_card;

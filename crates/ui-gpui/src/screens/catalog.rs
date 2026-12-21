@@ -533,7 +533,7 @@ impl Render for CatalogView {
                 },
                 |this, cx| this.switch_profile(cx),
             ))],
-            (None, Destination::Library) => vec![fill().child(self.library.render(cx))],
+            (None, Destination::Library) => vec![fill().child(self.library.render(cx, Self::open))],
             (None, Destination::Movies) => {
                 vec![fill().child(self.browse(TitleKind::Movie, window, cx))]
             }

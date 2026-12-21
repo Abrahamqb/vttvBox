@@ -6,7 +6,7 @@ use crate::player::view::{PlayerAction, PlayerView};
 use crate::screens::sources::{self, StreamsState, describe_error};
 use crate::theme;
 use crate::torrent_panel::{Engine, TorrentPanel};
-use crate::widgets::button::button;
+use crate::widgets::{add_to_panel::AddToPanel, button::button};
 use application::{
     ExternalSubtitle, ListStreams, ManageProgress, Player, ProgressEntry, StreamError, Torrents,
 };
@@ -105,6 +105,7 @@ pub struct MovieView {
     streams: StreamsState,
     source_lookup: Option<Task<()>>,
     sources_open: bool,
+    add_to: AddToPanel,
     streams_scroll: ScrollHandle,
     player: Result<Arc<dyn Player>, String>,
     playing: Option<Entity<PlayerView>>,
@@ -140,6 +141,7 @@ impl MovieView {
             streams: StreamsState::Loading,
             source_lookup: None,
             sources_open: false,
+            add_to: AddToPanel::default(),
             streams_scroll: ScrollHandle::new(),
             player,
             playing: None,
@@ -510,6 +512,13 @@ impl MovieView {
 
 impl Render for MovieView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (add_button, add_panel) = match &self.watch {
+            Watch::Movie(title) => {
+                let (button, panel) = self.add_to.render(title, cx, |view| &mut view.add_to);
+                (Some(button), panel)
+            }
+            Watch::Episode(..) => (None, None),
+        };
         let dialog = self.sources_open.then(|| {
             sources::Panel {
                 title: self.watch.heading(),
@@ -548,13 +557,20 @@ impl Render for MovieView {
                     .line_clamp(6)
                     .child(self.watch.title().synopsis.clone()),
             )
-            .child(input::clickable(
-                button("movie-play", "Reproducir", theme::selection_fill()),
-                Spot::new(sources::TRIGGER).initial(),
-                cx,
-                |view, _, _, cx| view.open_sources(cx),
-            ))
+            .child(
+                div()
+                    .flex()
+                    .gap_2()
+                    .child(input::clickable(
+                        button("movie-play", "Reproducir", theme::selection_fill()),
+                        Spot::new(sources::TRIGGER).initial(),
+                        cx,
+                        |view, _, _, cx| view.open_sources(cx),
+                    ))
+                    .children(add_button),
+            )
             .children(dialog)
+            .children(add_panel)
     }
 }
 

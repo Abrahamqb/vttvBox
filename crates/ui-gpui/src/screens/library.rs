@@ -1,18 +1,87 @@
-//! Pestañas de Mi biblioteca y acciones sobre el progreso del perfil.
+//! Pestañas de Mi biblioteca y acciones del perfil activo.
 
 use super::{catalog::CatalogView, library_history};
 use crate::input::{self, Spot};
 use crate::theme;
 use crate::widgets::{button::button, continue_row, selectable::selectable};
-use application::{ManageProgress, ProgressEntry};
-use domain::ProfileId;
-use gpui::{Context, Div, FontWeight, ScrollHandle, Window, div, prelude::*, rems};
+use application::{
+    BrowseCatalog, LibraryList, ManageLibrary, ManageProgress, ProgressEntry, SavedTitle,
+};
+use domain::{ProfileId, Title};
+use gpui::{
+    App, Context, Div, FontWeight, Global, Image, ImageFormat, ObjectFit, ScrollHandle, Window,
+    div, img, prelude::*, rems,
+};
+use std::{collections::HashMap, sync::Arc};
+
+/// Servicio y perfil de la ventana activa, compartidos por la biblioteca y las fichas.
+pub(crate) struct ActiveLibrary(pub Option<LibrarySession>);
+
+pub(crate) struct LibrarySession {
+    pub profile: ProfileId,
+    pub service: Result<ManageLibrary, String>,
+    pub catalog: Option<BrowseCatalog>,
+}
+
+impl Global for ActiveLibrary {}
+
+impl ActiveLibrary {
+    pub(crate) fn get(cx: &App) -> Result<(ProfileId, ManageLibrary), String> {
+        let session = Self::session(cx).ok_or_else(|| "No hay un perfil activo.".to_owned())?;
+        Ok((session.profile, session.service.clone()?))
+    }
+
+    fn session(cx: &App) -> Option<&LibrarySession> {
+        cx.try_global::<Self>()?.0.as_ref()
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SavedList {
+    Favorites,
+    Watchlist,
+}
+
+impl SavedList {
+    pub(crate) const ALL: [Self; 2] = [Self::Favorites, Self::Watchlist];
+
+    pub(crate) fn kind(self) -> LibraryList {
+        match self {
+            Self::Favorites => LibraryList::Favorites,
+            Self::Watchlist => LibraryList::Watchlist,
+        }
+    }
+
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            Self::Favorites => "favorites",
+            Self::Watchlist => "watchlist",
+        }
+    }
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Favorites => "Favoritos",
+            Self::Watchlist => "Pendientes",
+        }
+    }
+
+    fn empty(self) -> &'static str {
+        match self {
+            Self::Favorites => "Aún no hay favoritos. Guarda títulos desde su ficha.",
+            Self::Watchlist => "Aún no hay pendientes. Guarda títulos desde su ficha.",
+        }
+    }
+}
+
+type OpenTitle = fn(&mut CatalogView, Title, &mut Window, &mut Context<CatalogView>);
 
 pub(super) const REMOVE: &str = "library-remove";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tab {
     Summary,
+    Saved(SavedList),
     History,
 }
 
@@ -20,6 +89,7 @@ impl Tab {
     fn key(self) -> &'static str {
         match self {
             Self::Summary => "summary",
+            Self::Saved(list) => list.key(),
             Self::History => "history",
         }
     }
@@ -27,6 +97,7 @@ impl Tab {
     fn label(self) -> &'static str {
         match self {
             Self::Summary => "Resumen",
+            Self::Saved(list) => list.label(),
             Self::History => "Historial",
         }
     }
@@ -37,6 +108,8 @@ pub(super) struct Library {
     profile: ProfileId,
     tab: Tab,
     entries: Result<Vec<ProgressEntry>, String>,
+    saved: Option<Result<Vec<SavedTitle>, String>>,
+    posters: HashMap<String, Option<Arc<Image>>>,
     removal: Option<ProgressEntry>,
     remove_error: Option<String>,
     scroll: ScrollHandle,
@@ -49,6 +122,8 @@ impl Library {
             profile,
             tab: Tab::Summary,
             entries: Ok(Vec::new()),
+            saved: None,
+            posters: HashMap::new(),
             removal: None,
             remove_error: None,
             scroll: ScrollHandle::new(),
@@ -60,6 +135,11 @@ impl Library {
     }
 
     pub fn reload(&mut self) {
+        self.saved = None;
+        self.remove_error = None;
+        if matches!(self.tab, Tab::Saved(_)) {
+            return;
+        }
         self.entries = self
             .service
             .as_ref()
@@ -68,6 +148,7 @@ impl Library {
                 match self.tab {
                     Tab::Summary => service.continue_watching(self.profile),
                     Tab::History => service.history(self.profile),
+                    Tab::Saved(_) => Ok(Vec::new()),
                 }
                 .map_err(|error| error.to_string())
             });
@@ -111,53 +192,59 @@ impl Library {
         cx.notify();
     }
 
-    pub fn render(&self, cx: &mut Context<CatalogView>) -> Div {
-        let tabs = [Tab::Summary, Tab::History].map(|tab| {
-            input::clickable(
-                selectable(tab.key(), tab.label().into(), self.tab == tab)
-                    .px_4()
-                    .py_2(),
-                Spot::new(format!("library/{}", tab.key())),
+    pub fn render(&mut self, cx: &mut Context<CatalogView>, open: OpenTitle) -> Div {
+        let tabs = [Tab::Summary]
+            .into_iter()
+            .chain(SavedList::ALL.map(Tab::Saved))
+            .chain([Tab::History])
+            .map(|tab| {
+                input::clickable(
+                    selectable(tab.key(), tab.label().into(), self.tab == tab)
+                        .px_4()
+                        .py_2(),
+                    Spot::new(format!("library/{}", tab.key())),
+                    cx,
+                    move |view, _, _, cx| {
+                        if view.library.tab != tab {
+                            view.library.tab = tab;
+                            view.library.scroll = ScrollHandle::new();
+                            view.library.reload();
+                            cx.notify();
+                        }
+                    },
+                )
+            });
+        let tabs: Vec<_> = tabs.collect();
+        let body = match (self.tab, &self.entries) {
+            (Tab::Saved(list), _) => self.saved_list(list, open, cx),
+            (_, Err(error)) => div().text_color(theme::error()).child(error.clone()),
+            (Tab::Summary, Ok(entries)) => continue_row::row(
+                entries,
+                &self.scroll,
                 cx,
-                move |view, _, _, cx| {
-                    if view.library.tab != tab {
-                        view.library.tab = tab;
-                        view.library.scroll = ScrollHandle::new();
-                        view.library.reload();
-                        cx.notify();
-                    }
-                },
+                CatalogView::resume,
+                Self::request_remove,
             )
-        });
-        let body =
-            match &self.entries {
-                Err(error) => div().text_color(theme::error()).child(error.clone()),
-                Ok(entries) => {
-                    match self.tab {
-                        Tab::Summary => continue_row::row(
-                            entries,
-                            &self.scroll,
-                            cx,
-                            CatalogView::resume,
-                            Self::request_remove,
-                        )
-                        .unwrap_or_else(|| {
-                            div()
-                                .text_color(theme::text_secondary())
-                                .child("Las reproducciones que dejes a medias aparecerán aquí.")
-                        }),
-                        Tab::History => div().flex_1().min_h_0().flex().flex_col().child(
-                            library_history::history(
-                                entries,
-                                &self.scroll,
-                                cx,
-                                CatalogView::resume,
-                                Self::request_remove,
-                            ),
-                        ),
-                    }
-                }
-            };
+            .unwrap_or_else(|| {
+                div()
+                    .text_color(theme::text_secondary())
+                    .child("Las reproducciones que dejes a medias aparecerán aquí.")
+            }),
+            (Tab::History, Ok(entries)) => {
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .child(library_history::history(
+                        entries,
+                        &self.scroll,
+                        cx,
+                        CatalogView::resume,
+                        Self::request_remove,
+                    ))
+            }
+        };
         div()
             .relative()
             .size_full()
@@ -170,9 +257,175 @@ impl Library {
                     .font_weight(FontWeight::BOLD)
                     .child("Mi biblioteca"),
             )
-            .child(div().flex().gap_2().children(tabs))
+            .child(div().flex().flex_wrap().gap_2().children(tabs))
             .child(body)
             .children(self.removal.as_ref().map(|entry| self.confirm(entry, cx)))
+    }
+
+    fn saved_list(
+        &mut self,
+        list: SavedList,
+        open: OpenTitle,
+        cx: &mut Context<CatalogView>,
+    ) -> Div {
+        if self.saved.is_none() {
+            self.saved = Some(ActiveLibrary::get(cx).and_then(|(profile, service)| {
+                service
+                    .list(profile, list.kind())
+                    .map_err(|error| error.to_string())
+            }));
+        }
+        let Some(entries) = &self.saved else {
+            return div();
+        };
+        let entries = match entries {
+            Ok(entries) if entries.is_empty() => {
+                return div()
+                    .debug_selector(|| "saved-empty".into())
+                    .text_color(theme::text_secondary())
+                    .child(list.empty());
+            }
+            Ok(entries) => entries,
+            Err(error) => return div().text_color(theme::error()).child(error.clone()),
+        };
+        if let Some(catalog) =
+            ActiveLibrary::session(cx).and_then(|session| session.catalog.clone())
+        {
+            for url in entries.iter().filter_map(|title| title.poster.as_ref()) {
+                self.posters.entry(url.clone()).or_insert_with(|| {
+                    let (catalog, url) = (catalog.clone(), url.clone());
+                    cx.spawn(async move |this, cx| {
+                        let fetched = url.clone();
+                        let result = cx
+                            .background_executor()
+                            .spawn(async move { catalog.poster(&fetched) })
+                            .await;
+                        if let Ok(bytes) = result {
+                            this.update(cx, |view, cx| {
+                                let image = Arc::new(Image::from_bytes(ImageFormat::Jpeg, bytes));
+                                view.library.posters.insert(url, Some(image));
+                                cx.notify();
+                            })
+                            .ok();
+                        }
+                    })
+                    .detach();
+                    None
+                });
+            }
+        }
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .gap_2()
+            .children(
+                self.remove_error
+                    .as_ref()
+                    .map(|error| div().text_color(theme::error()).child(error.clone())),
+            )
+            .child(
+                div()
+                    .id("saved-list")
+                    .track_scroll(&self.scroll)
+                    .overflow_y_scroll()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .children(
+                        entries
+                            .iter()
+                            .enumerate()
+                            .map(|(index, title)| self.saved_row(list, title, index, open, cx)),
+                    ),
+            )
+    }
+
+    fn saved_row(
+        &self,
+        list: SavedList,
+        title: &SavedTitle,
+        index: usize,
+        open: OpenTitle,
+        cx: &mut Context<CatalogView>,
+    ) -> Div {
+        let poster = title
+            .poster
+            .as_ref()
+            .and_then(|url| self.posters.get(url))
+            .and_then(Option::as_ref);
+        let cover = div()
+            .w(rems(3.))
+            .h(rems(4.5))
+            .flex_shrink_0()
+            .rounded_md()
+            .overflow_hidden()
+            .bg(theme::surface_2())
+            .children(
+                poster.map(|poster| img(poster.clone()).size_full().object_fit(ObjectFit::Cover)),
+            );
+        let key = format!("library/{}/{:?}/{}", list.key(), title.kind, title.id);
+        let chosen = Title {
+            kind: title.kind,
+            id: title.id,
+            name: title.name.clone(),
+            poster: title.poster.clone(),
+            synopsis: String::new(),
+            year: None,
+        };
+        let card = input::clickable(
+            theme::pointer(div().id(("saved-title", index)))
+                .flex()
+                .items_center()
+                .flex_1()
+                .min_w_0()
+                .gap_3()
+                .p_2()
+                .rounded_md()
+                .child(cover)
+                .child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .line_clamp(2)
+                        .child(title.name.clone()),
+                ),
+            Spot::new(key.clone()).in_list(&self.scroll, index),
+            cx,
+            move |view, _, window, cx| open(view, chosen.clone(), window, cx),
+        );
+        let (kind, id) = (title.kind, title.id);
+        let remove = input::clickable(
+            button(("saved-remove", index), "Quitar", theme::surface_2()),
+            Spot::new(format!("{key}/remove")).in_list(&self.scroll, index),
+            cx,
+            move |view, _, _, cx| {
+                let result = ActiveLibrary::get(cx).and_then(|(profile, service)| {
+                    service
+                        .remove(profile, list.kind(), kind, id)
+                        .map_err(|error| error.to_string())
+                });
+                match result {
+                    Ok(()) => view.library.reload(),
+                    Err(error) => view.library.remove_error = Some(error),
+                }
+                cx.notify();
+            },
+        );
+        div()
+            .flex()
+            .flex_shrink_0()
+            .items_center()
+            .gap_2()
+            .rounded_md()
+            .pr_3()
+            .bg(theme::surface_color())
+            .border_1()
+            .border_color(theme::border())
+            .child(card)
+            .child(remove)
     }
 
     fn confirm(&self, entry: &ProgressEntry, cx: &mut Context<CatalogView>) -> gpui::AnyElement {
