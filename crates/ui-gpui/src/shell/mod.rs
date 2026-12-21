@@ -3,14 +3,16 @@
 //! (selector de perfiles y reproductor no la pintan).
 
 mod sidebar;
+mod topbar;
 
 pub use sidebar::sidebar;
+pub use topbar::topbar;
 
 use crate::input::{self, Spot};
 use crate::screens::profiles::initial;
 use crate::theme;
 use domain::Profile;
-use gpui::{ClickEvent, Context, Div, FontWeight, Stateful, Window, div, prelude::*, px};
+use gpui::{ClickEvent, Context, Div, FontWeight, Stateful, Window, div, prelude::*};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Destination {
@@ -89,8 +91,7 @@ pub fn avatar<V: 'static>(
 ) -> Stateful<Div> {
     let circle = div()
         .id("avatar")
-        .w(px(40.))
-        .h(px(40.))
+        .size_10()
         .rounded_full()
         .bg(theme::avatar(profile.id.0))
         .flex()

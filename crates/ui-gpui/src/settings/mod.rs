@@ -2,6 +2,8 @@
 //! La sección vive en `CatalogView`, que dura toda la sesión, así que se conserva al volver
 //! desde otro destino (CA-27.7). Sin lógica de negocio: cada sección aloja un panel existente.
 
+pub mod general;
+
 use crate::addons_panel::{AddonsPanel, button};
 use crate::input::{self, Spot};
 use crate::theme;
@@ -78,6 +80,7 @@ fn legal(title: &'static str) -> Div {
 /// `switch_profile` lleva a la gestión de perfiles de HU-23.
 pub fn screen<V: 'static>(
     section: Section,
+    general: Div,
     addons: &Entity<AddonsPanel>,
     torrents: &Entity<TorrentPanel>,
     cx: &mut Context<V>,
@@ -98,8 +101,7 @@ pub fn screen<V: 'static>(
         )
     });
     let body = match section {
-        // El selector de modo de HU-10 se añade aquí; hasta entonces no hay ajustes.
-        Section::General => div().child(note("Aún no hay ajustes en esta sección.")),
+        Section::General => general,
         Section::Profiles => div()
             .flex()
             .flex_col()

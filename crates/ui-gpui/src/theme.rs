@@ -4,6 +4,15 @@
 
 use gpui::{Div, Rgba, Stateful, prelude::*, rgb, rgba};
 
+/// Tamaño base del rem y factor del modo televisión (HU-10).
+pub const BASE_REM: f32 = 16.;
+pub fn scale(mode: application::DisplayMode) -> f32 {
+    match mode {
+        application::DisplayMode::Desktop => 1.,
+        application::DisplayMode::Television => 1.25,
+    }
+}
+
 // Superficies.
 pub fn bg() -> Rgba {
     rgb(0x111315)

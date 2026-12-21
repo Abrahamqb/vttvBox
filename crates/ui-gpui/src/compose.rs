@@ -1,7 +1,8 @@
 //! Raíz de composición: elige los adaptadores concretos de cada puerto.
 
 use application::{
-    BrowseCatalog, ConnectionMonitor, ListStreams, ManageAddons, ManageProfiles, Player, Torrents,
+    BrowseCatalog, ConnectionMonitor, ListStreams, ManageAddons, ManageProfiles, ManageSettings,
+    Player, Torrents,
 };
 use infra_addons::StremioAddons;
 use infra_meta::TmdbClient;
@@ -40,6 +41,7 @@ pub fn compose() -> (Services, OpenStore) {
         Ok(StoreServices {
             addons: ManageAddons::new(Arc::new(StremioAddons), store.clone()),
             profiles: ManageProfiles::new(store.clone()),
+            settings: ManageSettings::new(store.clone()),
             streams: metadata.clone().map(|metadata| {
                 let monitor = Arc::new(ConnectionMonitor::new(metadata.clone()));
                 ListStreams::new(metadata, store, Arc::new(StremioAddons), monitor)
@@ -71,6 +73,7 @@ pub fn compose() -> (Services, OpenStore) {
 pub struct StoreServices {
     pub addons: ManageAddons,
     pub profiles: ManageProfiles,
+    pub settings: ManageSettings,
     pub streams: Result<ListStreams, String>,
 }
 

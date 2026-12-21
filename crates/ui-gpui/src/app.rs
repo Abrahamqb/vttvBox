@@ -81,7 +81,9 @@ mod tests {
     use super::*;
     use crate::compose::StoreServices;
     use crate::screens::profiles::service;
-    use application::{ManageAddons, MediaSource, TorrentEngine, TorrentError, Torrents};
+    use application::{
+        ManageAddons, ManageSettings, MediaSource, TorrentEngine, TorrentError, Torrents,
+    };
     use domain::TorrentFile;
     use gpui::{InputEvent, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, TestAppContext};
     use infra_addons::StremioAddons;
@@ -246,10 +248,11 @@ mod tests {
     }
 
     fn store(names: &[&str]) -> StoreServices {
-        let database = SqliteStore::open(Path::new(":memory:")).unwrap();
+        let database = Arc::new(SqliteStore::open(Path::new(":memory:")).unwrap());
         StoreServices {
-            addons: ManageAddons::new(Arc::new(StremioAddons), Arc::new(database)),
+            addons: ManageAddons::new(Arc::new(StremioAddons), database.clone()),
             profiles: service(names),
+            settings: ManageSettings::new(database),
             streams: Err("sin fuentes".into()),
         }
     }

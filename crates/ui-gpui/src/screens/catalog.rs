@@ -10,7 +10,9 @@ use crate::settings::{self, Section, TMDB_NOTICE};
 use crate::shell::{self, Destination};
 use crate::theme;
 use crate::torrent_panel::{self, Engine, TorrentPanel};
-use application::{BrowseCatalog, Catalog, ListStreams, MetadataError, Player};
+use application::{
+    BrowseCatalog, Catalog, DisplayMode, ListStreams, ManageSettings, MetadataError, Player,
+};
 use domain::{Profile, Title, TitleKind};
 use gpui::{
     ClickEvent, Context, Entity, EventEmitter, FontWeight, Image, ImageFormat, ScrollHandle,
@@ -46,6 +48,9 @@ pub struct CatalogView {
     destination: Destination,
     /// Sección de Configuración, conservada durante la sesión (CA-27.7).
     section: Section,
+    /// Modo de pantalla (HU-10), leído al abrir y cambiado sin reiniciar.
+    mode: DisplayMode,
+    settings: Result<ManageSettings, String>,
 }
 
 /// Lo que ocupa el lugar de las listas al elegir un título.
@@ -63,10 +68,15 @@ impl CatalogView {
             player,
             torrents,
         } = services;
-        let (addons, streams) = match store {
-            Ok(store) => (Ok(store.addons), store.streams),
-            Err(error) => (Err(error.clone()), Err(error)),
+        let (addons, streams, settings) = match store {
+            Ok(store) => (Ok(store.addons), store.streams, Ok(store.settings)),
+            Err(error) => (Err(error.clone()), Err(error.clone()), Err(error)),
         };
+        let mode = settings
+            .as_ref()
+            .ok()
+            .and_then(|settings| settings.display_mode().ok())
+            .unwrap_or_default();
         let addons = cx.new(|cx| AddonsPanel::new(addons, cx));
         let torrents = cx.new(|_| TorrentPanel::new(torrents));
         let (service, state) = match service {
@@ -97,7 +107,23 @@ impl CatalogView {
             opened: None,
             destination: Destination::Home,
             section: Section::default(),
+            mode,
+            settings,
         }
+    }
+
+    /// Aplica el modo al instante y lo guarda; si no se puede guardar, rige esta sesión.
+    fn set_mode(&mut self, mode: DisplayMode, cx: &mut Context<Self>) {
+        self.mode = mode;
+        if let Err(error) = self
+            .settings
+            .as_ref()
+            .map_err(Clone::clone)
+            .and_then(|s| s.set_display_mode(mode).map_err(|error| error.to_string()))
+        {
+            tracing::warn!(%error, "no se pudo guardar el modo de pantalla");
+        }
+        cx.notify();
     }
 
     /// Elegir un destino de la barra cierra la ficha abierta (CA-09.3). El foco se queda en el
@@ -407,7 +433,10 @@ impl CatalogView {
 }
 
 impl Render for CatalogView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Televisión escala la interfaz entera con un factor sobre el rem (diseno.md).
+        window.set_rem_size(px(theme::BASE_REM * theme::scale(self.mode)));
+        let tv = self.mode == DisplayMode::Television;
         let playback = match &self.opened {
             Some(Opened::Movie(movie)) => movie.read(cx).playback(),
             Some(Opened::Series(series)) => series.read(cx).playback(cx),
@@ -426,6 +455,9 @@ impl Render for CatalogView {
             (Some(Opened::Series(series)), _) => vec![fill().child(series.clone())],
             (None, Destination::Settings) => vec![fill().child(settings::screen(
                 self.section,
+                settings::general::general(self.mode, cx, |this, mode, _, cx| {
+                    this.set_mode(mode, cx)
+                }),
                 &self.addons,
                 &self.torrents,
                 cx,
@@ -453,20 +485,34 @@ impl Render for CatalogView {
             .child(
                 div()
                     .flex()
-                    .items_start()
+                    .flex_wrap()
+                    .items_center()
                     .gap_4()
                     .child(
                         div()
-                            .flex_1()
+                            .when(!tv, |title| title.flex_1())
                             .text_2xl()
                             .font_weight(FontWeight::BOLD)
                             .child("vttvBox"),
                     )
                     // Privacidad aloja el control; la cabecera lo cede mientras esté a la vista.
                     .children((!in_privacy).then(|| self.torrents.clone()))
-                    .child(shell::avatar(&self.profile, cx, |this, _, _, cx| {
-                        this.switch_profile(cx)
-                    })),
+                    .child(if tv {
+                        // Sin Configuración en la barra: el avatar la abre (C-4).
+                        // En televisión la barra cabe a la derecha o baja a una fila propia.
+                        shell::topbar(
+                            self.destination,
+                            &self.profile,
+                            cx,
+                            |this, to, _, cx| this.go(to, cx),
+                            |this, _, _, cx| this.go(Destination::Settings, cx),
+                        )
+                        .ml_auto()
+                    } else {
+                        div().child(shell::avatar(&self.profile, cx, |this, _, _, cx| {
+                            this.switch_profile(cx)
+                        }))
+                    }),
             )
             .child(div().flex_1().min_h_0().flex().gap_4().children(screen))
             .child(
@@ -476,15 +522,16 @@ impl Render for CatalogView {
                     .child("Metadatos e imágenes: TMDB (The Movie Database).")
                     .child(TMDB_NOTICE),
             );
-        let rail = div()
-            .flex_none()
-            .h_full()
-            .flex()
-            .items_center()
-            .pl_4()
-            .child(shell::sidebar(self.destination, cx, |this, to, _, cx| {
-                this.go(to, cx)
-            }));
+        let rail =
+            div()
+                .flex_none()
+                .h_full()
+                .flex()
+                .items_center()
+                .pl_4()
+                .children((!tv).then(|| {
+                    shell::sidebar(self.destination, cx, |this, to, _, cx| this.go(to, cx))
+                }));
         input::root(
             div()
                 .size_full()
@@ -639,7 +686,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn enter_on_a_catalog_row_opens_its_movie(cx: &mut TestAppContext) {
+    fn enter_on_acatalog_row_opens_its_movie(cx: &mut TestAppContext) {
         cx.update(|cx| cx.bind_keys(input::actions::bindings()));
         let (catalog, cx) = cx.add_window_view(catalog(1));
         assert!(catalog.read_with(cx, |view, _| view.opened.is_none()));
@@ -770,6 +817,113 @@ mod tests {
         cx.simulate_click(row, Modifiers::default());
 
         assert!(catalog.read_with(cx, |view, _| view.opened.is_some()));
+    }
+
+    /// Catálogo con un almacén en memoria; `settings` es el mismo en cada apertura.
+    fn catalog_with(
+        settings: &ManageSettings,
+    ) -> impl FnOnce(&mut Window, &mut Context<CatalogView>) -> CatalogView {
+        let settings = settings.clone();
+        move |_, cx| {
+            let database =
+                Arc::new(infra_store::SqliteStore::open(std::path::Path::new(":memory:")).unwrap());
+            let store = crate::compose::StoreServices {
+                addons: application::ManageAddons::new(
+                    Arc::new(infra_addons::StremioAddons),
+                    database,
+                ),
+                profiles: crate::screens::profiles::service(&[]),
+                settings,
+                streams: Err("sin fuentes".into()),
+            };
+            let services = Services {
+                catalog: Err("sin catálogo".into()),
+                store: Ok(store),
+                player: Err("sin reproductor".into()),
+                torrents: Err("sin motor".into()),
+            };
+            let profile = Profile {
+                id: domain::ProfileId(1),
+                name: "Ana".into(),
+            };
+            CatalogView::new(services, profile, cx)
+        }
+    }
+
+    fn painted(key: &str, cx: &mut gpui::VisualTestContext) -> bool {
+        cx.update(|_, cx| input::is_painted_for_test(key, cx))
+    }
+
+    #[gpui::test]
+    fn the_mode_changes_without_restart_swaps_the_bars_and_persists(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let database =
+            Arc::new(infra_store::SqliteStore::open(std::path::Path::new(":memory:")).unwrap());
+        let settings = ManageSettings::new(database);
+        let (catalog, cx) = cx.add_window_view(catalog_with(&settings));
+        assert!(painted("shell/settings", cx));
+
+        click("shell/settings", cx);
+        click("settings/mode-television", cx);
+
+        // Sin reiniciar: la lateral se va y aparece la superior con cinco destinos y el avatar.
+        assert!(!painted("shell/settings", cx));
+        for key in ["home", "movies", "series", "library", "search", "avatar"] {
+            assert!(painted(&format!("shell/{key}"), cx), "falta shell/{key}");
+        }
+        assert_eq!(settings.display_mode(), Ok(DisplayMode::Television));
+
+        // «Mi lista» abre la Biblioteca y Buscar su destino; el avatar lleva a Configuración (C-4).
+        click("shell/library", cx);
+        assert_eq!(
+            catalog.read_with(cx, |v, _| v.destination),
+            Destination::Library
+        );
+        click("shell/search", cx);
+        assert_eq!(
+            catalog.read_with(cx, |v, _| v.destination),
+            Destination::Search
+        );
+        click("shell/avatar", cx);
+        assert_eq!(
+            catalog.read_with(cx, |v, _| v.destination),
+            Destination::Settings
+        );
+
+        // Se vuelve a Escritorio desde el mismo selector.
+        click("settings/mode-desktop", cx);
+        assert!(painted("shell/settings", cx));
+        assert_eq!(settings.display_mode(), Ok(DisplayMode::Desktop));
+
+        // Una apertura nueva (otra sesión) conserva el último modo elegido (CA-10.5).
+        click("settings/mode-television", cx);
+        let (reopened, cx) = cx.add_window_view(catalog_with(&settings));
+        assert_eq!(
+            reopened.read_with(cx, |v, _| v.mode),
+            DisplayMode::Television
+        );
+    }
+
+    #[gpui::test]
+    fn the_top_bar_is_walked_with_the_arrows(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let database =
+            Arc::new(infra_store::SqliteStore::open(std::path::Path::new(":memory:")).unwrap());
+        let settings = ManageSettings::new(database);
+        settings.set_display_mode(DisplayMode::Television).unwrap();
+        let (catalog, cx) = cx.add_window_view(catalog_with(&settings));
+
+        cx.update(|window, cx| input::focus_for_test("shell/home", window, cx));
+        for key in ["movies", "series", "library", "search", "avatar"] {
+            cx.simulate_keystrokes("right");
+            focused(&format!("shell/{key}"), cx);
+        }
+        cx.simulate_keystrokes("left enter");
+        focused("shell/search", cx);
+        assert_eq!(
+            catalog.read_with(cx, |v, _| v.destination),
+            Destination::Search
+        );
     }
 
     fn section(catalog: &Entity<CatalogView>, cx: &mut gpui::VisualTestContext) -> Section {
