@@ -57,6 +57,9 @@ const OPTIONS: &[(&str, &str)] = &[
     ("sub-auto", "no"),
     ("vo", "libmpv"),
     ("hwdec", "no"),
+    // mpv solo guarda por adelantado lo que viene de la red; un torrent leído por `vttvbox://`
+    // no cuenta como red y se quedaba con 1 s de margen (AD-72).
+    ("cache", "yes"),
     ("audio-client-name", "vttvBox"),
     // Lo que un HLS o un archivo de lista puede abrir además del medio: solo la red.
     // `%N%` fija la longitud del valor, porque contiene comas.
@@ -202,13 +205,15 @@ fn check_url(url: &str) -> Result<(), PlayerError> {
 }
 
 impl MpvPlayer {
-    fn start_loading(&self, command: Command) {
+    fn start_loading(&self, command: Command, warning: Option<String>) {
         *lock(&self.shared.frame) = None;
         {
             let mut info = lock(&self.shared.info);
             info.state = PlaybackState::Loading;
             info.audio_tracks.clear();
             info.subtitle_tracks.clear();
+            info.buffering = None;
+            info.warning = warning;
         }
         self.shared.send(|s| s.commands.push_back(command));
     }
@@ -217,12 +222,13 @@ impl MpvPlayer {
 impl Player for MpvPlayer {
     fn load(&self, url: &str) -> Result<(), PlayerError> {
         check_url(url)?;
-        self.start_loading(Command::Load(url.to_owned()));
+        self.start_loading(Command::Load(url.to_owned()), None);
         Ok(())
     }
 
     fn load_source(&self, source: Box<dyn MediaSource>) -> Result<(), PlayerError> {
-        self.start_loading(Command::LoadSource(source));
+        let warning = source.warning();
+        self.start_loading(Command::LoadSource(source), warning);
         Ok(())
     }
 
@@ -377,8 +383,16 @@ fn apply(core: &Core, shared: &Shared, command: Command, subtitles: &mut Subtitl
             load(core, subtitles, &url)
         }
         Command::LoadSource(source) => {
+            let paused = source.warning().is_some();
             let url = shared.pending.put(source);
-            load(core, subtitles, &url)
+            load(core, subtitles, &url).and_then(|()| {
+                // `load` deja `pause=no`; con aviso, la reproducción la decide el usuario.
+                if paused {
+                    core.set_property("pause", "yes")
+                } else {
+                    Ok(())
+                }
+            })
         }
         Command::SelectAudio(id) => core.set_property("aid", &id.to_string()),
         Command::SelectSubtitle(id) => core.set_property(
@@ -542,7 +556,9 @@ fn refresh_info(core: &Core, shared: &Shared) {
         clock_secs: number("audio-pts"),
     });
     let (audio_tracks, subtitle_tracks) = read_tracks(|name| core.property(name));
+    let waiting = buffering(|name| core.property(name));
     let mut info = lock(&shared.info);
+    info.buffering = waiting;
     info.position_secs = position;
     info.duration_secs = duration;
     info.volume_percent = volume;
@@ -550,6 +566,18 @@ fn refresh_info(core: &Core, shared: &Shared) {
     info.audio = audio;
     info.audio_tracks = audio_tracks;
     info.subtitle_tracks = subtitle_tracks;
+}
+
+/// Si mpv espera datos, el porcentaje de búfer que lleva para seguir. Tras un salto mpv busca
+/// (`seeking`) sin declarar la pausa por caché, y todavía no tiene nada del sitio nuevo.
+fn buffering(get: impl Fn(&str) -> Option<String>) -> Option<u8> {
+    let yes = |name| get(name).as_deref() == Some("yes");
+    if yes("paused-for-cache") {
+        let percent = get("cache-buffering-state").and_then(|v| v.parse::<u8>().ok());
+        Some(percent.unwrap_or(0).min(100))
+    } else {
+        yes("seeking").then_some(0)
+    }
 }
 
 /// Pistas de audio y de subtítulos a partir de las propiedades `track-list/N/...` de mpv.
@@ -684,6 +712,34 @@ mod tests {
             _ => None,
         };
         assert_eq!(read_tracks(many).0.len(), MAX_TRACKS);
+    }
+
+    /// Regresión: la imagen se congelaba con la app creyendo que reproducía.
+    #[test]
+    fn waiting_for_data_is_reported_with_the_buffer_percentage() {
+        let properties = |values: &'static [(&str, &str)]| {
+            move |name: &str| values.iter().find(|v| v.0 == name).map(|v| v.1.to_owned())
+        };
+        assert_eq!(buffering(properties(&[("paused-for-cache", "no")])), None);
+        assert_eq!(
+            buffering(properties(&[
+                ("paused-for-cache", "yes"),
+                ("cache-buffering-state", "40")
+            ])),
+            Some(40)
+        );
+        assert_eq!(
+            buffering(properties(&[("paused-for-cache", "yes")])),
+            Some(0)
+        );
+        // Al saltar, `cache-buffering-state` sigue en 100 del sitio anterior.
+        assert_eq!(
+            buffering(properties(&[
+                ("seeking", "yes"),
+                ("cache-buffering-state", "100")
+            ])),
+            Some(0)
+        );
     }
 
     #[test]
