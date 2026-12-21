@@ -93,7 +93,7 @@ Cubre: RF-14.2, RNF-06.1. Mockups: todos.
 4. CA-12.4: En el reproductor, mover el ratón muestra los controles; la barra de progreso admite clic y arrastre.
 5. CA-12.5: Tras un clic, el foco de teclado queda en el elemento clicado.
 
-**Estado.** pendiente.
+**Estado.** implementada (2026-12-21), pendiente de revisión cruzada y de la observación de la fase B (aspecto del resaltado). CA-12.4 queda para HU-18 y la fase C. Decisión [AD-50](decisiones.md#ad-50-convenciones-de-ratón-de-hu-12-resaltado-único-fila-con-botones-solo-para-el-ratón).
 
 ## HU-13: Mando
 

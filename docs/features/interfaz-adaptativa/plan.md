@@ -178,7 +178,7 @@ La observación en pantalla es una por fase, corta, con lista de pasos escrita a
 
 ### Tareas de pantalla por historia
 
-- **HU-12 (S):** archivos `crates/ui-gpui/src/widgets/{hover,row}.rs`. Estilo de resaltado, fila desplazable con rueda y botones de avanzar y retroceder, foco de teclado en el elemento clicado, botón de cierre y Volver reutilizables.
+- **HU-12 (S):** archivos `crates/ui-gpui/src/widgets/{hover,row}.rs`. Estilo de resaltado, fila desplazable con rueda y botones de avanzar y retroceder, foco de teclado en el elemento clicado, botón de cierre y Volver reutilizables. **Implementada (2026-12-21), pendiente de revisión cruzada** ([AD-50](decisiones.md#ad-50-convenciones-de-ratón-de-hu-12-resaltado-único-fila-con-botones-solo-para-el-ratón)): el botón de cierre reutilizable se extrae con el segundo diálogo (HU-17 o HU-19) y CA-12.4 llega con HU-18.
 - **HU-23 (M):** `screens/profiles.rs`. Primer perfil, "¿Quién está viendo?" y "Editar perfiles", con capturas de CA-23.x en una instalación limpia y apertura de una base antigua con solo `addons`.
 - **HU-13 (S):** cableado del mando a las pantallas existentes y observación con el mando del usuario sobre el selector de perfiles. Sin mando físico los CA-13.x quedan `blocked`.
 - **HU-09 (M):** `shell/{mod,sidebar}.rs` y rutas en `main.rs`. Seis destinos, destino activo con relleno sólido, avatar que abre el cambio de perfil, barra oculta en perfiles y reproducción, pila de navegación que restaura el foco (CA-09.6).

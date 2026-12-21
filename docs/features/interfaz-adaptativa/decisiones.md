@@ -140,3 +140,17 @@ Elegir un perfil solo comprueba que su identificador existe en la lista. El perf
 **Persistencia.** `PRAGMA user_version` numera las migraciones. Una transacción inmediata lee la versión, aplica las migraciones pendientes y actualiza la versión con su cambio de esquema. La 001 conserva la tabla `addons` y la 002 crea `profiles` con identificadores que no se reutilizan. Se rechazan versiones futuras. Cada conexión activa `foreign_keys`. Las tablas futuras con datos del perfil usarán `profile_id REFERENCES profiles(id) ON DELETE CASCADE` para eliminar solo los datos del perfil borrado.
 
 **Estado** Implementada en B1, pendiente de revisión cruzada.
+
+## AD-50: Convenciones de ratón de HU-12 (resaltado único, fila con botones solo para el ratón)
+
+**Fecha** 2026-12-21.
+
+**Decisión.**
+- Todo elemento activable se resalta al pasar el ratón con un solo fondo, `theme::hover()` (`#32373C`, con el contraste del texto probado en `theme`), y puntero de mano. Filas y botones lo toman de `widgets::hover::pointer`; la fila elegida de una lista conserva su relleno de selección.
+- `widgets::row::scroll_row` es la fila horizontal desplazable: la rueda la mueve de lado y los botones «‹» y «›» avanzan o retroceden el 80 % del ancho visible sin pasar de los extremos. Los botones son solo para el ratón y no entran en el recorrido de flechas ni del mando, que ya recorren los elementos de la fila con `Spot::in_list` y la desplazan hasta mostrarlos. La usa por ahora la fila de temporadas, que antes se partía en varias líneas; las filas de pósters de HU-15 y HU-21 la reutilizarán.
+- Los avisos (addons y torrents) se cierran con su botón de rechazo «No acepto»; no se añade un «Cerrar» redundante. Los diálogos nuevos de HU-17, HU-19 y HU-24 llevan su propio botón de cierre visible, y el botón de cierre reutilizable se extrae cuando haya un segundo diálogo que lo comparta. Los paneles integrados en la pantalla (addons, pistas) no son superpuestos y no se cierran. CA-12.4 pertenece al reproductor de HU-18.
+- Corrección de HU-11 hallada al probar los clics: la sonda de cada elemento enfocable se fija a la esquina superior izquierda. Sin los bordes, en un botón de bloque quedaba debajo del texto y su rectángulo (usado por las flechas y por `Item::hidden`) no coincidía con lo pintado.
+
+**Consecuencias.** El aspecto del resaltado se observa al final de la fase B. Cambiar el color es tocar un token. Si las flechas de la fila deben ser alcanzables con teclado o mando, hay que registrarlas como elementos enfocables y aceptar que entren en el recorrido.
+
+**Estado** Implementada en HU-12, pendiente de revisión cruzada.
