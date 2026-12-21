@@ -53,12 +53,8 @@ impl CatalogView {
             }
         }
         body = body.children(confirm);
-        div()
-            .id("home")
-            .size_full()
-            .overflow_y_scroll()
-            .child(body)
-            .into_any_element()
+        let page = div().id("home").size_full().overflow_y_scroll();
+        input::page(page, &self.home_scroll, |page| page.child(body)).into_any_element()
     }
 
     /// Sin conexión: el mensaje y Reintentar; el resto de la aplicación sigue funcionando.

@@ -169,24 +169,25 @@ impl Detail {
             .id("movie-page")
             .size_full()
             .overflow_y_scroll()
-            .track_scroll(&self.page)
             .p_6()
             .flex()
             .flex_col()
             .gap_4()
-            .items_start()
-            .child(header(title, details, controls))
-            .children(body)
-            .children(
-                details
-                    .filter(|_| matches!(show, Show::All | Show::Cast))
-                    .and_then(cast),
-            )
-            .children(
-                details
-                    .filter(|_| matches!(show, Show::All | Show::More))
-                    .and_then(|details| self.more(details, window, cx, open)),
-            );
+            .items_start();
+        let page = input::page(page, &self.page, |page| {
+            page.child(header(title, details, controls))
+                .children(body)
+                .children(
+                    details
+                        .filter(|_| matches!(show, Show::All | Show::Cast))
+                        .and_then(cast),
+                )
+                .children(
+                    details
+                        .filter(|_| matches!(show, Show::All | Show::More))
+                        .and_then(|details| self.more(details, window, cx, open)),
+                )
+        });
         let backdrop = self.backdrop.clone().map(|image| {
             img(image)
                 .absolute()
@@ -221,8 +222,6 @@ impl Detail {
             .map(|(i, title)| {
                 let key = format!("movie/more/{i}");
                 let chosen = title.clone();
-                // shortcut: la ficha se desplaza en vertical solo con la rueda; el foco por
-                // teclado no baja la página, subir cuando Spot admita dos listas.
                 poster_card(
                     ("more", i),
                     Card {

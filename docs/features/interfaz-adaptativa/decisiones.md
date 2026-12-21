@@ -421,8 +421,6 @@ El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal co
 - Elegir un título de «Más como esta» apila la ficha actual en `CatalogView::trail`; Volver o Esc desapila y `input::close_screen` devuelve el foco a la tarjeta elegida.
 - Se conserva `from_library` (y `Watch::from_progress`): las pruebas de HU-25 exigen que cerrar fuentes o reproductor tras reanudar vuelva directo a Mi biblioteca. Simplificarlos cambiaría ese comportamiento; queda como deuda de HU-25 hasta decidirlo.
 
-**Límite conocido.** La ficha se desplaza en vertical solo con la rueda: el foco por teclado no baja la página hasta las tarjetas de «Más como esta» si no caben en la ventana (`Spot` admite una sola lista). Con modo televisión (escala 1,5) es un riesgo real; se registra en `shortcut:` de `movie.rs`.
-
 **Diferencias con el mockup 02.** Sin «Ver tráiler» (fuera de alcance), sin 4K/HDR (C-5), reparto sin retratos y de hasta 8 personas, y los datos van en paneles con velo local en lugar de sobre la foto a pantalla completa. Capturas con TMDB real: [ficha](evidencia/hu16-01-ficha-pelicula.png) y [reparto y «Más como esta»](evidencia/hu16-02-reparto-mas-como-esta.png). La foto de fondo del backdrop se descarga con `poster()` aceptando también el tamaño `w780` (prueba de regresión en `tmdb_contract.rs`).
 
 ## AD-68: Inicio de HU-15
@@ -433,4 +431,18 @@ El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal co
 - **Continuar viendo** reutiliza `widgets::continue_row` con su propia lista y desplazamiento en `Library`, que se recarga al entrar en Inicio y al cerrar una ficha. Es local: también se ve sin conexión.
 - **Sin conexión** muestra el mensaje y «Reintentar» (vuelve a pedir `load_home`); la barra y el resto siguen funcionando.
 - **Crédito de TMDB.** Se conserva el pie común de la ventana (texto y aviso de TMDB); el logotipo aprobado en AD-39 sigue pendiente.
-- **Pendiente.** Sin foto de fondo en el destacado: el velo uniforme es local y la foto de la ficha no se descarga para Inicio. El desplazamiento vertical de Inicio es con la rueda; el foco por teclado no desplaza la página.
+- **Pendiente.** Sin foto de fondo en el destacado: el velo uniforme es local y la foto de la ficha no se descarga para Inicio. El teclado y el mando desplazan la página (AD-69).
+
+## AD-69: El foco por teclado y mando desplaza la página
+
+**Fecha** 2026-12-21
+
+**Contexto.** En la ficha y en Inicio el foco podía quedar fuera de la ventana: `Spot` solo admite una lista y la página vertical lleva dentro filas horizontales (CA-11.2). Era el límite conocido de AD-67 y el pendiente de AD-68.
+
+**Decisión.**
+- El contenedor vertical se marca con `input::page`; todo lo que se pinta dentro lo desplaza al recibir el foco, sin que filas ni tarjetas cambien.
+- El desplazamiento se calcula con el rectángulo del elemento, no con el índice de la sección: lo mínimo para verlo con 3 rem de margen (el título de su sección) y, si cabe sin desplazar, la página vuelve arriba.
+- En vertical se busca vecino primero en la lista, luego en la página. Sin vecino, la página avanza el 80 % (así se llega a lo que no toma el foco, como el reparto). Por abajo no se sale de la página; por arriba, solo estando arriba del todo.
+- En horizontal no cambia nada.
+
+**Consecuencias.** `home.rs` y `catalog.rs` reciben el cambio mínimo (un `ScrollHandle` y `input::page`).
