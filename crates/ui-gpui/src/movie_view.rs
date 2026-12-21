@@ -1,11 +1,11 @@
 //! Fuentes de una película (HU-03) o de un episodio (HU-06, AD-33).
 
-use crate::addons_panel::button;
 use crate::input::{self, Spot};
 use crate::player::view::{PlayerAction, PlayerView};
 use crate::screens::sources::{self, StreamsState, describe_error};
 use crate::theme;
 use crate::torrent_panel::{Engine, TorrentPanel};
+use crate::widgets::button::button;
 use application::{ExternalSubtitle, ListStreams, Player, StreamError, Torrents};
 use domain::{Episode, Stream, StreamSource, Subtitle, Title, TorrentFile};
 use gpui::{

@@ -96,7 +96,7 @@ mod tests {
     mod gamepad {
         use super::*;
         use crate::input::gamepad::{
-            Command::{Activate, Back, Down, Left, Right},
+            Command::{Activate, Back, Left, Right},
             connect_for_test,
         };
         use application::{BrowseCatalog, MetadataError, MetadataProvider};
@@ -204,17 +204,6 @@ mod tests {
             cx.update(|_, cx| assert_eq!(input::top_dialog(cx), None));
             focused("torrents/on", cx);
             assert!(!engine.is_on());
-
-            // El teclado en pantalla llega con HU-22. Preparar el texto con el teclado.
-            cx.update(|window, cx| input::focus_for_test("addons/field", window, cx));
-            cx.simulate_keystrokes("x");
-            send(Down, cx);
-            focused("addons/add", cx);
-            send(Activate, cx);
-            focused("addons/decline", cx);
-            send(Back, cx);
-            cx.update(|_, cx| assert_eq!(input::top_dialog(cx), None));
-            focused("addons/add", cx);
         }
     }
 

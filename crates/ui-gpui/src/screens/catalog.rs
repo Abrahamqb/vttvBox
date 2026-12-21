@@ -1,11 +1,11 @@
 //! Pantalla principal: listas de películas y series, y la ficha abierta.
 
-use crate::addons_panel::{self, AddonsPanel};
 use crate::compose::Services;
 use crate::input::{self, Spot, actions::GoBack};
 use crate::movie_view::{Back, MovieView, PlaybackChanged, Watch};
 use crate::screens::sources;
 use crate::series_view::SeriesView;
+use crate::settings::addons::{self, AddonsPanel};
 use crate::settings::{self, Section, TMDB_NOTICE};
 use crate::shell::{self, Destination};
 use crate::theme;
@@ -174,7 +174,7 @@ impl CatalogView {
     /// que su botón de volver, que detiene la reproducción.
     fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match input::top_dialog(cx) {
-            Some(addons_panel::DIALOG) => self.addons.update(cx, |panel, cx| panel.decline(cx)),
+            Some(addons::DIALOG) => self.addons.update(cx, |panel, cx| panel.dismiss(cx)),
             Some(torrent_panel::DIALOG) => self.torrents.update(cx, |panel, cx| panel.reject(cx)),
             Some(sources::DIALOG) | None => match self.opened.clone() {
                 Some(Opened::Movie(movie)) => movie.update(cx, |view, cx| view.back(window, cx)),
@@ -450,7 +450,7 @@ impl Render for CatalogView {
         let in_privacy = self.opened.is_none()
             && self.destination == Destination::Settings
             && self.section == Section::Privacy;
-        let mut screen = match (&self.opened, self.destination) {
+        let screen = match (&self.opened, self.destination) {
             (Some(Opened::Movie(movie)), _) => vec![fill().child(movie.clone())],
             (Some(Opened::Series(series)), _) => vec![fill().child(series.clone())],
             (None, Destination::Settings) => vec![fill().child(settings::screen(
@@ -472,9 +472,6 @@ impl Render for CatalogView {
             }
             (None, destination) => vec![fill().child(shell::empty_state(destination))],
         };
-        if self.opened.is_none() && self.destination == Destination::Home {
-            screen.push(div().child(self.addons.clone()));
-        }
         let page = div()
             .flex_1()
             .min_w_0()
@@ -549,6 +546,7 @@ impl Render for CatalogView {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use domain::Addon;
     use gpui::{Modifiers, ScrollDelta, ScrollEvent, TestAppContext, point};
 
     fn title(id: u64) -> Title {
@@ -700,8 +698,7 @@ mod tests {
     fn escape_closes_only_the_top_dialog(cx: &mut TestAppContext) {
         cx.update(|cx| cx.bind_keys(input::actions::bindings()));
         let (catalog, cx) = cx.add_window_view(catalog(1));
-        cx.update(|window, cx| input::focus_for_test("addons/field", window, cx));
-        cx.simulate_keystrokes("x enter");
+        ask_to_remove_an_addon(&catalog, cx);
         cx.update(|_, cx| assert_eq!(input::top_dialog(cx), Some("addons")));
 
         let torrents = catalog.read_with(cx, |view, _| view.torrents.clone());
@@ -779,8 +776,7 @@ mod tests {
     fn the_notices_close_with_a_click_on_their_visible_button(cx: &mut TestAppContext) {
         cx.update(|cx| cx.bind_keys(input::actions::bindings()));
         let (catalog, cx) = cx.add_window_view(catalog(1));
-        cx.update(|window, cx| input::focus_for_test("addons/field", window, cx));
-        cx.simulate_keystrokes("x enter");
+        ask_to_remove_an_addon(&catalog, cx);
         let torrents = catalog.read_with(cx, |view, _| view.torrents.clone());
         torrents.update(cx, TorrentPanel::ask);
         cx.run_until_parked();
@@ -798,25 +794,35 @@ mod tests {
     }
 
     #[gpui::test]
-    fn the_addon_notice_starts_on_decline_and_blocks_the_rows_behind_it(cx: &mut TestAppContext) {
+    fn the_removal_notice_starts_on_cancel_and_blocks_the_menu_behind_it(cx: &mut TestAppContext) {
         cx.update(|cx| cx.bind_keys(input::actions::bindings()));
         let (catalog, cx) = cx.add_window_view(catalog(1));
-        let row = point(px(150.), px(180.));
-        cx.update(|window, cx| input::focus_for_test("addons/field", window, cx));
-        cx.simulate_keystrokes("x enter");
-        cx.update(|window, cx| {
-            assert!(input::is_focused_for_test("addons/decline", window, cx));
-        });
+        ask_to_remove_an_addon(&catalog, cx);
+        focused("addons/decline", cx);
 
-        cx.simulate_click(row, Modifiers::default());
+        click("settings/about", cx);
 
-        assert!(catalog.read_with(cx, |view, _| view.opened.is_none()));
+        assert_eq!(section(&catalog, cx), Section::Addons);
 
-        // Cerrado el aviso, el mismo clic sí abre la ficha: el punto cae en la fila.
+        // Cerrado el aviso, el mismo clic sí cambia de sección.
         cx.simulate_keystrokes("escape");
-        cx.simulate_click(row, Modifiers::default());
+        click("settings/about", cx);
 
-        assert!(catalog.read_with(cx, |view, _| view.opened.is_some()));
+        assert_eq!(section(&catalog, cx), Section::About);
+    }
+
+    /// Abre Configuración, Addons, y la confirmación de quitar un addon.
+    fn ask_to_remove_an_addon(catalog: &Entity<CatalogView>, cx: &mut gpui::VisualTestContext) {
+        click("shell/settings", cx);
+        click("settings/addons", cx);
+        let addons = catalog.read_with(cx, |view, _| view.addons.clone());
+        let addon = Addon {
+            manifest_url: "https://a.invalid/manifest.json".into(),
+            name: "A".into(),
+        };
+        addons.update(cx, |panel, cx| panel.ask_remove(addon, cx));
+        cx.run_until_parked();
+        cx.update(|_, cx| assert_eq!(input::top_dialog(cx), Some("addons")));
     }
 
     /// Catálogo con un almacén en memoria; `settings` es el mismo en cada apertura.

@@ -1,9 +1,9 @@
 //! Motor de torrents (HU-07, AD-34): su estado, el aviso antes de activarlo y el botón para
 //! apagarlo. Sin lógica de negocio: llama al caso de uso `Torrents`.
 
-use crate::addons_panel::button;
 use crate::input::{self, Spot};
 use crate::theme;
+use crate::widgets::button::button;
 use application::{TORRENT_WARNING, Torrents};
 use gpui::{ClickEvent, Context, FontWeight, SharedString, Window, div, prelude::*, px};
 

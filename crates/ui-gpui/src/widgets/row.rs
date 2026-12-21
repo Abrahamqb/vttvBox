@@ -2,8 +2,8 @@
 //! (CA-12.2). Los botones son solo para el ratón: el teclado y el mando se mueven por los
 //! elementos de la fila (`Spot::in_list`), que la desplaza hasta mostrarlos.
 
-use crate::addons_panel::{button, plain_button};
 use crate::theme;
+use crate::widgets::button::{button, plain_button};
 use gpui::{AnyElement, Div, ScrollHandle, SharedString, canvas, div, point, prelude::*, px};
 
 /// Fracción del ancho visible que avanza cada pulsación; deja a la vista parte del último.

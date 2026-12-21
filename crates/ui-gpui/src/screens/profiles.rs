@@ -2,14 +2,15 @@
 //! viendo?» y «Editar perfiles». Sin lógica de negocio: las reglas del nombre y el borrado en
 //! cascada viven en `application` y en el almacén.
 
-use crate::addons_panel::{button, edit_text};
 use crate::input::{self, Spot, actions::GoBack};
 use crate::theme;
+use crate::widgets::button::button;
+use crate::widgets::text_field::{Submit, TextField};
 use application::{ManageProfiles, ProfileError};
 use domain::Profile;
 use gpui::{
-    ClickEvent, Context, Div, EventEmitter, FocusHandle, FontWeight, KeyDownEvent, ScrollHandle,
-    Window, div, prelude::*, px,
+    ClickEvent, Context, Div, Entity, EventEmitter, FontWeight, ScrollHandle, Window, div,
+    prelude::*, px,
 };
 
 /// Diálogo de crear o editar, y el de confirmar el borrado que se apila encima.
@@ -36,13 +37,12 @@ pub struct ProfilesView {
     managing: bool,
     form: Option<Form>,
     confirm: Option<Profile>,
-    name: String,
+    name: Entity<TextField>,
     /// Error del formulario (nombre vacío, largo o repetido, o fallo al guardar).
     error: Option<String>,
     /// Fallo de la pantalla en sí: leer la lista o elegir un perfil.
     notice: Option<String>,
     retrying: bool,
-    field: FocusHandle,
     scroll: ScrollHandle,
 }
 
@@ -64,17 +64,30 @@ pub(crate) fn initial(name: &str) -> String {
 
 impl ProfilesView {
     pub fn new(service: Result<ManageProfiles, String>, cx: &mut Context<Self>) -> Self {
+        let name = cx.new(|cx| {
+            let mut field = TextField::new("profiles/field", "Nombre", cx);
+            field.initial = true;
+            field
+        });
+        cx.subscribe(&name, |view, _, _: &Submit, cx| view.submit(cx))
+            .detach();
+        // Escribir borra el error del intento anterior.
+        cx.observe(&name, |view, _, cx| {
+            if view.error.take().is_some() {
+                cx.notify();
+            }
+        })
+        .detach();
         let mut view = Self {
             service,
             profiles: Vec::new(),
             managing: false,
             form: None,
             confirm: None,
-            name: String::new(),
+            name,
             error: None,
             notice: None,
             retrying: false,
-            field: cx.focus_handle(),
             scroll: ScrollHandle::new(),
         };
         view.reload();
@@ -86,7 +99,7 @@ impl ProfilesView {
         self.managing = false;
         self.form = None;
         self.confirm = None;
-        self.name.clear();
+        self.set_name("", cx);
         self.error = None;
         self.reload();
         cx.notify();
@@ -131,10 +144,11 @@ impl ProfilesView {
     }
 
     fn open_form(&mut self, form: Form, cx: &mut Context<Self>) {
-        self.name = match &form {
+        let name = match &form {
             Form::Edit(profile) => profile.name.clone(),
             Form::Create => String::new(),
         };
+        self.set_name(&name, cx);
         self.error = None;
         self.form = Some(form);
         input::open_dialog(DIALOG, cx);
@@ -143,7 +157,7 @@ impl ProfilesView {
 
     fn close_form(&mut self, cx: &mut Context<Self>) {
         self.form = None;
-        self.name.clear();
+        self.set_name("", cx);
         self.error = None;
         input::close_dialog(DIALOG, cx);
         cx.notify();
@@ -166,15 +180,16 @@ impl ProfilesView {
 
     fn submit(&mut self, cx: &mut Context<Self>) {
         let Ok(service) = &self.service else { return };
+        let name = self.name.read(cx).text().to_owned();
         let saved = match &self.form {
-            Some(Form::Edit(profile)) => service.rename(profile.id, &self.name),
-            _ => service.create(&self.name),
+            Some(Form::Edit(profile)) => service.rename(profile.id, &name),
+            _ => service.create(&name),
         };
         let first = self.inline();
         match saved {
             Ok(profile) if first => {
                 self.form = None;
-                self.name.clear();
+                self.set_name("", cx);
                 self.reload();
                 cx.emit(Chosen(profile));
             }
@@ -194,7 +209,7 @@ impl ProfilesView {
         match service.delete(profile.id) {
             Ok(()) => {
                 self.form = None;
-                self.name.clear();
+                self.set_name("", cx);
                 self.reload();
                 if self.inline() {
                     // Era el último: vuelve a pedir el primero, con el foco en su campo (CA-23.9).
@@ -233,14 +248,8 @@ impl ProfilesView {
         }
     }
 
-    fn on_key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
-        if event.keystroke.key == "enter" {
-            self.submit(cx);
-        } else {
-            edit_text(&mut self.name, event, cx);
-            self.error = None;
-            cx.notify();
-        }
+    fn set_name(&mut self, name: &str, cx: &mut Context<Self>) {
+        self.name.update(cx, |field, cx| field.set_text(name, cx));
     }
 
     fn avatar(profile: &Profile, size: f32, text: f32) -> Div {
@@ -331,32 +340,12 @@ impl ProfilesView {
             _ if self.inline() => ("Crea tu perfil", "Crear y entrar"),
             _ => ("Nuevo perfil", "Crear"),
         };
-        let field_text = if self.name.is_empty() {
-            div().text_color(theme::text_disabled()).child("Nombre")
-        } else {
-            div().child(self.name.clone())
-        };
-        let field = div()
-            .id("profile-name")
-            .on_key_down(cx.listener(Self::on_key))
-            .px_2()
-            .py_1()
-            .rounded_md()
-            .border_1()
-            .border_color(if self.error.is_some() {
-                theme::error()
-            } else {
-                theme::accent()
-            })
-            .bg(theme::bg())
-            .truncate()
-            .child(field_text);
-        let field = input::field(
-            field,
-            self.spot("profiles/field").initial(),
-            &self.field,
-            cx,
-        );
+        let (invalid, dialog) = (self.error.is_some(), (!self.inline()).then_some(DIALOG));
+        self.name.update(cx, |field, _| {
+            field.invalid = invalid;
+            field.dialog = dialog;
+        });
+        let field = self.name.clone();
         let save = input::clickable(
             button("save", save, theme::selection_fill()),
             self.spot("profiles/save"),

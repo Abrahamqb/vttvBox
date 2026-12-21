@@ -1,9 +1,9 @@
 //! Diálogo de fuentes de una película o un episodio (HU-17).
 
-use crate::addons_panel::button;
 use crate::input::{self, Spot};
 use crate::movie_view::MovieView;
 use crate::theme;
+use crate::widgets::button::button;
 use application::{Connection, StreamError, StreamsReport};
 use domain::{Stream, StreamSource};
 use gpui::{Context, Div, FontWeight, ScrollHandle, div, prelude::*, px, relative};

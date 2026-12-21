@@ -2,13 +2,15 @@
 //! La sección vive en `CatalogView`, que dura toda la sesión, así que se conserva al volver
 //! desde otro destino (CA-27.7). Sin lógica de negocio: cada sección aloja un panel existente.
 
+pub mod addons;
 pub mod general;
 
-use crate::addons_panel::{AddonsPanel, button};
 use crate::input::{self, Spot};
 use crate::theme;
 use crate::torrent_panel::TorrentPanel;
+use crate::widgets::button::button;
 use crate::widgets::selectable::selectable;
+use addons::AddonsPanel;
 use gpui::{ClickEvent, Context, Div, Entity, FontWeight, Window, div, prelude::*, px};
 
 /// Aviso que piden los términos de TMDB (AD-19).
@@ -118,7 +120,7 @@ pub fn screen<V: 'static>(
                 move |this, _: &ClickEvent, _, cx| switch_profile(this, cx),
             ))
             .w_full(),
-        Section::Addons => div().child(addons.clone()),
+        Section::Addons => div().size_full().child(addons.clone()),
         Section::Privacy => div()
             .flex()
             .flex_col()
