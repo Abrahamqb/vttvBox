@@ -25,9 +25,10 @@ use std::time::{Duration, Instant};
 pub const LIBRARY_VAR: &str = "VTTVBOX_LIBMPV";
 /// Tamaño del fotograma dibujado; mpv escala el video dentro de él y deja bandas negras.
 // shortcut: tamaño fijo con render por software; la vía por GPU y el tamaño según la
-// ventana quedan para después (AD-11).
-const FRAME_WIDTH: u32 = 960;
-const FRAME_HEIGHT: u32 = 540;
+// ventana quedan para después, o si una pantalla mayor que 1080p o un video a 60 fps lo
+// piden (AD-11, AD-72).
+const FRAME_WIDTH: u32 = 1920;
+const FRAME_HEIGHT: u32 = 1080;
 /// Cada cuánto se leen la posición y el audio, y cuánto espera el hilo sin avisos.
 const POLL: Duration = Duration::from_millis(200);
 const START_TIMEOUT: Duration = Duration::from_secs(10);
@@ -56,7 +57,9 @@ const OPTIONS: &[(&str, &str)] = &[
     ("sid", "no"),
     ("sub-auto", "no"),
     ("vo", "libmpv"),
-    ("hwdec", "no"),
+    // La GPU decodifica y copia el fotograma a memoria, que es lo que necesita el render
+    // por software; si no puede, mpv decodifica en la CPU (AD-72).
+    ("hwdec", "auto-copy-safe"),
     // mpv solo guarda por adelantado lo que viene de la red; un torrent leído por `vttvbox://`
     // no cuenta como red y se quedaba con 1 s de margen (AD-72).
     ("cache", "yes"),

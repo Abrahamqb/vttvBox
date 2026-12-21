@@ -235,7 +235,7 @@ fn lists_and_switches_audio_and_subtitle_tracks() {
 }
 
 /// Archivo local leído por partes, como lo entrega el motor de torrents (AD-34).
-struct FileSource(std::fs::File);
+struct FileSource(std::fs::File, Option<String>);
 
 impl application::MediaSource for FileSource {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
@@ -250,6 +250,9 @@ impl application::MediaSource for FileSource {
     fn canceller(&self) -> Box<dyn Fn() + Send + Sync> {
         Box::new(|| {})
     }
+    fn warning(&self) -> Option<String> {
+        self.1.clone()
+    }
 }
 
 /// `load_source` contra la libmpv real: mpv lee el medio por el protocolo `vttvbox://`, sin
@@ -260,7 +263,9 @@ fn plays_a_source_read_inside_the_process() {
     let path = std::env::var("VTTVBOX_TEST_MEDIA_FILE").unwrap();
     let player = MpvPlayer::open_default().unwrap();
     let file = std::fs::File::open(path).unwrap();
-    player.load_source(Box::new(FileSource(file))).unwrap();
+    player
+        .load_source(Box::new(FileSource(file, None)))
+        .unwrap();
     let first = wait_for(&player, "reproducción con audio", |i| {
         i.state == PlaybackState::Playing
             && i.audio.is_some()
@@ -281,5 +286,31 @@ fn plays_a_source_read_inside_the_process() {
         frame.bgra.chunks(4).any(|p| p[..3] != [0, 0, 0]),
         "fotograma negro"
     );
+    player.stop();
+}
+
+/// Una fuente con aviso espera al usuario, y la pausa no pasa a la carga siguiente. Requiere
+/// `VTTVBOX_TEST_MEDIA_FILE`.
+#[test]
+#[ignore = "necesita libmpv y VTTVBOX_TEST_STREAM_URLS"]
+fn a_source_with_a_warning_starts_paused_and_the_next_one_does_not() {
+    let path = std::env::var("VTTVBOX_TEST_MEDIA_FILE").unwrap();
+    let player = MpvPlayer::open_default().unwrap();
+    let source = |warning| {
+        let file = std::fs::File::open(&path).unwrap();
+        Box::new(FileSource(file, warning))
+    };
+    player.load_source(source(Some("aviso".into()))).unwrap();
+    wait_for(&player, "pausa por el aviso", |i| {
+        i.state == PlaybackState::Paused && i.warning.as_deref() == Some("aviso")
+    });
+    std::thread::sleep(Duration::from_secs(1));
+    assert!(player.info().position_secs.unwrap_or(0.0) < 0.5);
+    player.load_source(source(None)).unwrap();
+    wait_for(&player, "segunda carga sin aviso", |i| {
+        i.state == PlaybackState::Playing
+            && i.warning.is_none()
+            && i.position_secs.is_some_and(|position| position > 0.5)
+    });
     player.stop();
 }
