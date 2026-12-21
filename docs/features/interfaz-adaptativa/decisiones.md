@@ -227,6 +227,8 @@ Inicio reutiliza las dos listas de populares de AD-16. El destacado es la primer
 
 Cada lista se lee en orden de alta de su fila. Repetir el alta conserva la fila original y quitar y volver a añadir coloca el título al final. La tarjeta guarda el nombre y la referencia opcional al póster, de modo que se puede listar localmente sin pedir de nuevo los metadatos del título.
 
+La raíz de la ventana asocia el servicio de B7 al perfil elegido y lo retira al volver al selector. El panel «Agregar a» presenta una lista de destinos con su pertenencia y actualiza el marcado tras guardar. Así, HU-26 puede incorporar sus destinos al mismo panel. Mi biblioteca lee la lista al abrir la pestaña y la actualiza al quitar un título o volver de su ficha. Las bajas se aplican al pulsar «Quitar» o desmarcar. Un título puede volver a añadirse desde su ficha.
+
 **Estado** Implementada en B7. Revisión ponytail aplicada por Claude (2026-12-21).
 
 ## AD-56: Progreso e historial por perfil
