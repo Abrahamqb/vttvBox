@@ -253,7 +253,7 @@ Fuente: necesidad de navegar con teclado y mando; umbrales del asistente.
 
 Característica ISO/IEC 25010: capacidad de interacción (compromiso del usuario).
 
-Los fondos generales son colores sólidos neutros. Se permiten paneles de cristal translúcido localizados y controles superpuestos al video, además de un velo local de color y opacidad uniformes sobre imágenes reales cuando haga falta para legibilidad. No se usan degradados decorativos genéricos, brillos, halos ni manchas ambientales. El desenfoque local detrás del cristal queda pendiente de verificación; si no es viable, no rinde o no alcanza contraste, se aumenta la opacidad o se usa una superficie sólida.
+Los fondos generales son colores sólidos neutros. Se permiten paneles de cristal translúcido localizados y controles superpuestos al video, además de un velo local de color y opacidad uniformes sobre imágenes reales cuando haga falta para legibilidad. No se usan degradados decorativos genéricos, brillos, halos ni manchas ambientales. El desenfoque local detrás del cristal queda pendiente de verificación; si no es viable, no rinde o no alcanza contraste, se aumenta la opacidad o se usa una superficie sólida. Se permiten degradados sobrios con una función clara (leer texto sobre una foto, fundir una imagen con el fondo, separar planos), en tonos del fondo o sacados de la propia imagen. Siguen fuera los decorativos genéricos: manchas de color, morado-azul, texto con degradado, halos, brillos y botones o tarjetas con degradado. No hay comprobación automática: se juzga mirando la pantalla.
 Fuente: declaración del usuario del 2026-12-20.
 
 ### RNF-09: Capacidad de respuesta

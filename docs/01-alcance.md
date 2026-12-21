@@ -32,7 +32,7 @@ Corte `interfaz-adaptativa` (el usuario aprobó la dirección de diseño el 2026
 
 - Las 12 pantallas aprobadas: 01 Inicio, 02 ficha de película, 03 elegir fuente, 04 reproductor, 05 audio y subtítulos, 06 serie con episodios, 07 catálogo, 08 búsqueda para televisión, 09 biblioteca y colecciones, 10 perfiles locales, 11 configuración y 12 addons con aviso previo.
 - Navegación adaptativa: lateral en escritorio y superior en televisión, con teclado, ratón y mando igual de importantes (RF-13, RF-14).
-- Aspecto sin degradados genéricos, brillos, halos ni manchas decorativas: fondos generales sólidos y neutros; se conservan paneles de cristal translúcido y controles superpuestos al video, con velo uniforme local para legibilidad. El blur local queda pendiente de verificar (RNF-08).
+- Aspecto sin degradados genéricos, brillos, halos ni manchas decorativas (los degradados sobrios y con función se permiten, AD-38): fondos generales sólidos y neutros; se conservan paneles de cristal translúcido y controles superpuestos al video, con velo uniforme local para legibilidad. El blur local queda pendiente de verificar (RNF-08).
 - Las imágenes de diseño son referencias y no una especificación literal. Cada elemento que no declaró el usuario queda marcado como `derivado` o `propuesta` en los requisitos, y las propuestas no se implementan sin aprobación. Se aprobó C-2 (atribución discreta a TMDB en Inicio); C-1 (sinopsis al enfocar o pasar el ratón) se aprobó y el usuario la revirtió el 2026-12-21; “Acerca de” sigue como propuesta.
 - "Mi biblioteca" es la biblioteca del perfil (favoritos, pendientes, historial y colecciones). No es la biblioteca de archivos locales de las ideas no elegidas.
 

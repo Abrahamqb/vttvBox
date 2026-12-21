@@ -18,7 +18,7 @@ Corte que rediseña la interfaz con las 12 pantallas cuya dirección aprobó el 
 - Dirección de diseño de las pantallas 01 Inicio, 02 ficha de película, 03 fuentes, 04 reproductor, 05 audio y subtítulos, 06 serie con episodios, 07 catálogo, 08 búsqueda para televisión, 09 biblioteca y colecciones, 10 perfiles locales, 11 configuración y 12 addons con aviso previo.
 - Navegación adaptativa: lateral en escritorio y superior en televisión.
 - Teclado, ratón y mando igual de importantes.
-- Fondos generales sólidos y neutros, sin degradados decorativos genéricos, brillos, halos ni manchas ambientales. Se conservan paneles de cristal translúcido localizados y controles superpuestos al video. Las imágenes reales pueden llevar velo local uniforme por legibilidad. El blur local está pendiente de verificación y tiene alternativa de mayor opacidad o superficie sólida.
+- Fondos generales sólidos y neutros, sin degradados decorativos genéricos, brillos, halos ni manchas ambientales. Se conservan paneles de cristal translúcido localizados y controles superpuestos al video. Las imágenes reales pueden llevar velo local uniforme por legibilidad. El blur local está pendiente de verificación y tiene alternativa de mayor opacidad o superficie sólida. Se permiten degradados sobrios con una función clara (leer texto sobre una foto, fundir una imagen con el fondo, separar planos), en tonos del fondo o sacados de la propia imagen. Siguen fuera los decorativos genéricos: manchas de color, morado-azul, texto con degradado, halos, brillos y botones o tarjetas con degradado. No hay comprobación automática: se juzga mirando la pantalla.
 
 ## Funcionales
 
@@ -158,7 +158,7 @@ Indicador de foco con contraste mínimo 3:1 y texto con contraste mínimo 4.5:1,
 ### RNF-08.1: Superficies y legibilidad
 
 Refines: RNF-08
-Los fondos generales son colores neutros sólidos. Se permiten paneles de cristal translúcido localizados y controles superpuestos al video, sin degradados decorativos genéricos, halos ni manchas ambientales. Cuando un texto o control sobre una imagen necesite más contraste, se puede aplicar un velo de color y opacidad uniformes limitado al área que lo rodea. El estado seleccionado se marca con borde sólido. El desenfoque local detrás del cristal queda pendiente de verificación. Si falla la viabilidad, el rendimiento o el contraste, se aumenta la opacidad o se usa una superficie sólida. No se usan sombras difusas para destacar elementos.
+Los fondos generales son colores neutros sólidos. Se permiten paneles de cristal translúcido localizados y controles superpuestos al video, sin degradados decorativos genéricos, halos ni manchas ambientales. Cuando un texto o control sobre una imagen necesite más contraste, se puede aplicar un velo de color y opacidad uniformes limitado al área que lo rodea. El estado seleccionado se marca con borde sólido. El desenfoque local detrás del cristal queda pendiente de verificación. Si falla la viabilidad, el rendimiento o el contraste, se aumenta la opacidad o se usa una superficie sólida. No se usan sombras difusas para destacar elementos. Se permiten degradados sobrios con una función clara (leer texto sobre una foto, fundir una imagen con el fondo, separar planos), en tonos del fondo o sacados de la propia imagen. Siguen fuera los decorativos genéricos: manchas de color, morado-azul, texto con degradado, halos, brillos y botones o tarjetas con degradado. No hay comprobación automática: se juzga mirando la pantalla.
 
 ### RNF-09.1: Respuesta con la red pendiente
 

@@ -8,7 +8,7 @@
 
 **Decisión aprobada por el usuario.** Los [doce mockups originales](diseno.md) son la referencia para la composición, jerarquía y recorrido de cada pantalla. El modo Escritorio usa navegación lateral. El modo Televisión usa navegación superior. La interfaz admite ratón, teclado y mando, con foco visible al navegar por teclado o mando. Ambos modos presentan las mismas funciones y conservan el contexto de navegación al cambiar de presentación.
 
-Los fondos generales de la interfaz serán sólidos y neutros, sin degradados decorativos genéricos ni halos sintéticos. Esta regla prevalece sobre los fondos de los PNG. Se conserva el cristal translúcido aprobado para paneles y controles superpuestos, incluidos los controles del reproductor sobre el video; es un tratamiento localizado y no un fondo ambiental. Las imágenes del contenido se usan en sus áreas correspondientes. Cuando haya texto o controles sobre una imagen o un fotograma, se puede poner un velo local de color y opacidad uniformes para darles contraste. El desenfoque local detrás de paneles translúcidos queda pendiente de verificación en GPUI; si no es viable, afecta al rendimiento o no da contraste suficiente, se eleva la opacidad o se usa una superficie sólida.
+Los fondos generales de la interfaz serán sólidos y neutros, sin degradados decorativos genéricos ni halos sintéticos. **Corrección del 2026-12-21, del usuario** ("Yo no tengo problemas con los degradados, pero hay unos que se ven muy forzados y genéricos de IA"): Se permiten degradados sobrios con una función clara (leer texto sobre una foto, fundir una imagen con el fondo, separar planos), en tonos del fondo o sacados de la propia imagen. Siguen fuera los decorativos genéricos: manchas de color, morado-azul, texto con degradado, halos, brillos y botones o tarjetas con degradado. No hay comprobación automática: se juzga mirando la pantalla. Esta regla prevalece sobre los fondos de los PNG. Se conserva el cristal translúcido aprobado para paneles y controles superpuestos, incluidos los controles del reproductor sobre el video; es un tratamiento localizado y no un fondo ambiental. Las imágenes del contenido se usan en sus áreas correspondientes. Cuando haya texto o controles sobre una imagen o un fotograma, se puede poner un velo local de color y opacidad uniformes para darles contraste. El desenfoque local detrás de paneles translúcidos queda pendiente de verificación en GPUI; si no es viable, afecta al rendimiento o no da contraste suficiente, se eleva la opacidad o se usa una superficie sólida.
 
 **Consecuencias.** El tratamiento visual se mantiene en `ui-gpui`. Los servicios de datos, reproducción y persistencia se consumen mediante los puertos y casos de uso de `application`. Los mockups orientan el diseño de las vistas. Los datos de muestra, las políticas de cambio automático de modo y los controles que requieren capacidades nuevas deberán concretarse en sus historias. La [evaluación técnica](viabilidad.md) identifica las capacidades disponibles y las pruebas pendientes.
 
@@ -449,6 +449,8 @@ El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal co
 - Las flechas ‹ › de las filas van superpuestas a los extremos, visibles mientras se pueda mover en su sentido (CA-12.2), y no desplazan los pósteres respecto al título.
 - En Inicio la barra lateral se centra en la portada y bajo la marca, no en la ventana (AD-61); en ventanas bajas puede pasar de su borde.
 
+**2026-12-21, después.** El velo uniforme de la portada pasa a ser el oscurecido funcional de AD-70 (`theme::photo_shade`); lo que sigue sobre el velo queda superado.
+
 **Contradicciones con lo registrado.** El velo (`theme::photo_veil`, el de AD-70) cubre toda la foto, cuando CA-14.3 y `diseno.md` (pantalla 1) piden limitarlo al área del texto; manda la petición del usuario y AD-38 se cumple (un solo color y opacidad, sin degradados). Sin degradado, la portada termina en un borde recto, a diferencia del mockup.
 
 **Diferencias con el mockup 01.** Título en la familia del sistema, sin logotipo de la marca ni foto de perfil, y tarjetas de «Continuar viendo» con nombre y «Quitar» debajo.
@@ -485,6 +487,13 @@ Capturas con TMDB real y el arte pixelado: [portada a 1920](evidencia/hu15-03-in
 **Contradicciones con lo registrado.** El velo cubre toda la foto, cuando CA-14.3 pide limitarlo al área que rodea el texto, y sustituye los tres paneles de AD-67, que además decía «sin retratos» y hasta 8 personas. Manda la petición del usuario (regla de AGENTS.md); queda pendiente de su aprobación.
 
 **Diferencias con el mockup 02.** Sin «Ver tráiler» ni 4K/HDR (C-5). El título usa la familia del sistema (diseno.md), sin serifa ni espaciado. «Más como esta» usa la tarjeta de póster compartida (AD-65), no tarjetas apaisadas.
+
+**2026-12-21, oscurecido funcional (petición del usuario; corrige AD-38 y resuelve lo pendiente de este registro).**
+
+- `theme::photo_shade` es el único constructor, usado por Inicio, película y serie: una capa densa a la izquierda, plana hasta donde acaba la columna de texto y que se aclara después, y otra abajo que funde la foto con la página. Arriba a la derecha la foto queda limpia. Sustituye a `theme::photo_veil`, el velo uniforme.
+- La opacidad bajo el texto es del 72 %: con una foto blanca el texto pasa de 4,5:1. La columna de texto acaba a 48 rem del margen y nunca pasa del 60 % del ancho. Hay pruebas del color y de la geometría a 1920 por 1080, 1100 por 760 y en televisión.
+- La foto ya no es un fondo fijo de la ventana: es la banda superior de la página y sube con ella, igual que en Inicio. Así las filas van sobre el color de fondo y el texto nunca pasa por la parte limpia. La cabecera sube con la página, así que el contenido ya no se corta bajo ella.
+- Pósteres y miniaturas se alinean con el título de su fila y tienen las esquinas redondeadas.
 
 ## AD-71: Ficha de serie: tarjetas de episodio, foco de partida y «Continuar»
 

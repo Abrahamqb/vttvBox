@@ -119,9 +119,9 @@ Cubre: RNF-08.1, RNF-07.1. Mockups: todos (corrige 01, 03, 05, 07 a 11).
 
 **Criterios de aceptación.**
 
-1. CA-14.1: Una búsqueda de degradados decorativos genéricos en `crates/ui-gpui` no encuentra ninguno.
+1. CA-14.1: En `crates/ui-gpui` no hay degradados decorativos genéricos; los que hay cumplen la regla de AD-38, comprobado mirando la pantalla.
 2. CA-14.2: El fondo general de cada pantalla es un color neutro sólido, sin manchas decorativas.
-3. CA-14.3: Si el texto o los controles sobre una imagen necesitan más contraste, se aplica un único velo de color y opacidad uniformes, limitado al área que los rodea. En tres capturas (Inicio, ficha de película y ficha de serie), el texto sobre la imagen alcanza un contraste mínimo de 4.5:1.
+3. CA-14.3: El texto sobre una imagen se lee gracias a un velo o a un oscurecido funcional (AD-38), sin halos ni brillos. En tres capturas (Inicio, ficha de película y ficha de serie), el texto sobre la imagen alcanza un contraste mínimo de 4.5:1.
 4. CA-14.4: El perfil o elemento seleccionado se marca con un borde sólido, sin halo ni resplandor.
 5. CA-14.5: Los diálogos y paneles (HU-17, HU-19) conservan el cristal translúcido aprobado cuando flotan sobre contenido. En fondos generales son superficies neutras sólidas. El blur local no se exige hasta verificar su viabilidad; opacidad mayor o superficie sólida deben mantener el contraste mínimo de 4.5:1.
 6. CA-14.6: Ninguna sombra difusa se usa para destacar un elemento.
