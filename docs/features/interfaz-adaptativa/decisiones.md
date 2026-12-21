@@ -420,3 +420,14 @@ El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal co
 **Límite conocido.** La ficha se desplaza en vertical solo con la rueda: el foco por teclado no baja la página hasta las tarjetas de «Más como esta» si no caben en la ventana (`Spot` admite una sola lista). Con modo televisión (escala 1,5) es un riesgo real; se registra en `shortcut:` de `movie.rs`.
 
 **Diferencias con el mockup 02.** Sin «Ver tráiler» (fuera de alcance), sin 4K/HDR (C-5), reparto sin retratos y de hasta 8 personas, y los datos van en paneles con velo local en lugar de sobre la foto a pantalla completa. Capturas con TMDB real: [ficha](evidencia/hu16-01-ficha-pelicula.png) y [reparto y «Más como esta»](evidencia/hu16-02-reparto-mas-como-esta.png). La foto de fondo del backdrop se descarga con `poster()` aceptando también el tamaño `w780` (prueba de regresión en `tmdb_contract.rs`).
+
+## AD-68: Inicio de HU-15
+
+- **Dónde vive.** `screens/home.rs`, módulo hijo de `catalog.rs` (toca los campos privados de `CatalogView`, como `browse.rs`). Sustituye las dos columnas de Inicio, que se eliminan.
+- **Destacados.** `BrowseCatalog::load_home` devuelve ahora hasta cinco películas con año (`Home.featured: Vec<Title>`), para tener indicadores (CA-15.3). Se cambian con clic, flechas o mando sobre los indicadores y Enter; no hay rotación automática.
+- **Reproducir** abre la ficha con el diálogo de fuentes (`open_from_library`, de modo que cerrarlo vuelve a Inicio). «Más información» abre la ficha.
+- **Continuar viendo** reutiliza `widgets::continue_row` con su propia lista y desplazamiento en `Library`, que se recarga al entrar en Inicio y al cerrar una ficha. Es local: también se ve sin conexión.
+- **Sin conexión** muestra el mensaje y «Reintentar» (vuelve a pedir `load_home`); la barra y el resto siguen funcionando.
+- **Crédito de TMDB.** Se conserva el pie común de la ventana (texto y aviso de TMDB); el logotipo aprobado en AD-39 sigue pendiente.
+- **Pendiente.** Sin foto de fondo en el destacado: el velo uniforme es local y la foto de la ficha no se descarga para Inicio. El desplazamiento vertical de Inicio es con la rueda; el foco por teclado no desplaza la página.
+

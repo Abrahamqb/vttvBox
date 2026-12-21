@@ -145,7 +145,7 @@ Cubre: RF-02.2, RF-10.1. Mockup: 01.
 7. CA-15.7: La atribución a TMDB aparece de forma discreta y legible en el pie de Inicio (C-2, aprobado).
 8. CA-15.8: Sin conexión, el Inicio muestra un mensaje de error y la aplicación sigue funcionando.
 
-**Estado.** pendiente. Reemplaza la lista inicial de HU-01 en la interfaz; CA-01.1 a CA-01.4 siguen vigentes.
+**Estado.** implementada (pendiente de revisión). Reemplaza la lista inicial de HU-01 en la interfaz; CA-01.1 a CA-01.4 siguen vigentes.
 
 ## HU-16: Ficha de película
 
