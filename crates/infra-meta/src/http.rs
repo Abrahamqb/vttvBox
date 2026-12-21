@@ -97,7 +97,8 @@ fn send(request: RequestBuilder) -> Result<Vec<u8>, (RequestError, bool)> {
         } else {
             RequestError::Metadata(MetadataError::Unavailable(reason))
         };
-        (error, true)
+        // Solo se reintenta lo recuperable; un error de construcción o redirección no cambia.
+        (error, offline)
     })?;
     let status = response.status();
     if status == StatusCode::UNAUTHORIZED {

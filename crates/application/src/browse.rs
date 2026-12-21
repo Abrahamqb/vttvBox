@@ -171,15 +171,6 @@ mod tests {
             self.details.clone()
         }
 
-        fn seasons(&self, _: u64) -> Result<Vec<Season>, MetadataError> {
-            Ok(vec![
-                season(0, 3),
-                season(2, 8),
-                season(1, 10),
-                season(3, 0),
-            ])
-        }
-
         fn episodes(&self, _: u64, _: u16) -> Result<Vec<Episode>, MetadataError> {
             Ok(vec![episode(2, " Segundo "), episode(1, "  ")])
         }
@@ -233,21 +224,6 @@ mod tests {
             .load()
             .unwrap_err();
         assert_eq!(err, MetadataError::Unauthorized);
-    }
-
-    #[test]
-    fn seasons_without_episodes_are_hidden_and_specials_go_last() {
-        let series = Title {
-            kind: TitleKind::Series,
-            ..title("S", "s", Some("p"))
-        };
-        let numbers: Vec<_> = service(Ok(vec![]))
-            .seasons(&series)
-            .unwrap()
-            .iter()
-            .map(|s| s.number)
-            .collect();
-        assert_eq!(numbers, [1, 2, 0]);
     }
 
     #[test]

@@ -10,7 +10,7 @@ mod images;
 mod search;
 
 use application::{MetadataError, MetadataProvider};
-use domain::{Episode, Season, Title, TitleDetails, TitleKind};
+use domain::{Episode, Title, TitleDetails, TitleKind};
 use reqwest::blocking::Client;
 use std::time::Duration;
 
@@ -105,10 +105,6 @@ impl MetadataProvider for TmdbClient {
 
     fn details(&self, kind: TitleKind, id: u64) -> Result<TitleDetails, MetadataError> {
         self.title_details(kind, id)
-    }
-
-    fn seasons(&self, series_id: u64) -> Result<Vec<Season>, MetadataError> {
-        self.series_seasons(series_id)
     }
 
     fn episodes(&self, series_id: u64, season: u16) -> Result<Vec<Episode>, MetadataError> {

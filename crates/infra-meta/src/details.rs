@@ -98,12 +98,6 @@ impl TmdbClient {
         }
     }
 
-    /// `tv/{id}` de TMDB, que lista las temporadas (AD-32).
-    pub(super) fn series_seasons(&self, series_id: u64) -> Result<Vec<Season>, MetadataError> {
-        let show: SeasonList = self.api_get(&format!("tv/{series_id}"), &[])?;
-        Ok(show.into_seasons())
-    }
-
     /// `tv/{id}/season/{n}` de TMDB (AD-32).
     pub(super) fn season_episodes(
         &self,

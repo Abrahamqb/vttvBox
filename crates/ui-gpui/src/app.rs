@@ -98,7 +98,7 @@ mod tests {
             connect_for_test,
         };
         use application::{BrowseCatalog, MetadataError, MetadataProvider};
-        use domain::{Episode, Season, Title, TitleDetails, TitleKind};
+        use domain::{Episode, Title, TitleDetails, TitleKind};
         use gpui::VisualTestContext;
 
         struct Metadata;
@@ -125,10 +125,6 @@ mod tests {
 
             fn details(&self, _: TitleKind, _: u64) -> Result<TitleDetails, MetadataError> {
                 Err(MetadataError::Unauthorized)
-            }
-
-            fn seasons(&self, _: u64) -> Result<Vec<Season>, MetadataError> {
-                Ok(Vec::new())
             }
 
             fn episodes(&self, _: u64, _: u16) -> Result<Vec<Episode>, MetadataError> {

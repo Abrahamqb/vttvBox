@@ -43,21 +43,23 @@ impl CatalogProvider for TmdbClient {
 impl TmdbClient {
     /// Listas de populares de TMDB, primera página (AD-16).
     pub(super) fn popular(&self, kind: TitleKind) -> Result<Vec<Title>, MetadataError> {
-        let items: Vec<Item> = match kind {
-            TitleKind::Movie => self
-                .api_get::<Results<MovieItem>>("movie/popular", &[])?
-                .results
-                .into_iter()
-                .map(Into::into)
-                .collect(),
-            TitleKind::Series => self
-                .api_get::<Results<ShowItem>>("tv/popular", &[])?
-                .results
-                .into_iter()
-                .map(Into::into)
-                .collect(),
-        };
-        Ok(items.into_iter().map(|i| self.title(kind, i)).collect())
+        match kind {
+            TitleKind::Movie => self.popular_of::<MovieItem>(kind, "movie/popular"),
+            TitleKind::Series => self.popular_of::<ShowItem>(kind, "tv/popular"),
+        }
+    }
+
+    fn popular_of<T: DeserializeOwned + Into<Item>>(
+        &self,
+        kind: TitleKind,
+        path: &str,
+    ) -> Result<Vec<Title>, MetadataError> {
+        let list: Results<T> = self.api_get(path, &[])?;
+        Ok(list
+            .results
+            .into_iter()
+            .map(|i| self.title(kind, i.into()))
+            .collect())
     }
 
     fn discover_page<T: DeserializeOwned + Into<Item>>(

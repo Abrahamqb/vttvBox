@@ -23,8 +23,6 @@ pub trait MetadataProvider: Send + Sync {
     fn imdb_id(&self, kind: TitleKind, tmdb_id: u64) -> Result<Option<String>, MetadataError>;
     /// Ficha del título. Las secciones que faltan se devuelven vacías.
     fn details(&self, kind: TitleKind, id: u64) -> Result<TitleDetails, MetadataError>;
-    /// Temporadas de la serie `series_id`, en el orden del proveedor (AD-32).
-    fn seasons(&self, series_id: u64) -> Result<Vec<Season>, MetadataError>;
     /// Episodios de la temporada `season` de la serie `series_id` (AD-32).
     fn episodes(&self, series_id: u64, season: u16) -> Result<Vec<Episode>, MetadataError>;
 }
@@ -36,13 +34,6 @@ impl BrowseCatalog {
         prepare_seasons(&mut details.seasons);
         details.recommendations.retain(has_card_metadata);
         Ok(details)
-    }
-
-    /// Temporadas con episodios, en orden y con los especiales al final (AD-32).
-    pub fn seasons(&self, series: &Title) -> Result<Vec<Season>, MetadataError> {
-        let mut seasons = self.provider.seasons(series.id)?;
-        prepare_seasons(&mut seasons);
-        Ok(seasons)
     }
 
     /// Episodios de una temporada, por número. Un episodio sin nombre se llama

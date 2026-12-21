@@ -226,7 +226,7 @@ impl ListStreams {
 mod tests {
     use super::*;
     use crate::{LinkProbe, SAMPLE_BYTES, SpeedSample};
-    use domain::{Season, TitleDetails, TitleKind};
+    use domain::{TitleDetails, TitleKind};
     use std::collections::HashMap;
     use std::sync::Mutex;
     use std::time::Instant;
@@ -249,9 +249,6 @@ mod tests {
         }
         fn details(&self, _: TitleKind, _: u64) -> Result<TitleDetails, MetadataError> {
             Err(MetadataError::Unauthorized)
-        }
-        fn seasons(&self, _: u64) -> Result<Vec<Season>, MetadataError> {
-            Ok(vec![])
         }
         fn episodes(&self, _: u64, _: u16) -> Result<Vec<Episode>, MetadataError> {
             Ok(vec![])

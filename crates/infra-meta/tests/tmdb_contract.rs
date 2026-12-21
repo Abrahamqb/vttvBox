@@ -421,36 +421,6 @@ async fn the_imdb_id_of_a_series_comes_from_tv_external_ids() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn seasons_come_from_tv_details() {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path("/tv/7"))
-        .and(query_param("language", "es-ES"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "id": 7, "name": "Serie",
-            "seasons": [
-                {"season_number": 0, "name": "Especiales", "episode_count": 2},
-                {"season_number": 1, "name": " Temporada 1 ", "episode_count": 7},
-                {"season_number": 2, "name": null, "episode_count": null}
-            ]
-        })))
-        .expect(1)
-        .mount(&server)
-        .await;
-    let seasons = blocking(server.uri(), image_base(&server), V3_KEY, |c| c.seasons(7))
-        .await
-        .unwrap();
-    let got: Vec<_> = seasons
-        .iter()
-        .map(|s| (s.number, s.name.as_str(), s.episode_count))
-        .collect();
-    assert_eq!(
-        got,
-        [(0, "Especiales", 2), (1, "Temporada 1", 7), (2, "", 0)]
-    );
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn movie_details_include_credits_and_recommendations_in_one_request() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))

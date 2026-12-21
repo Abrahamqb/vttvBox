@@ -58,7 +58,11 @@ impl SeriesView {
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
-                .spawn(async move { service.seasons(&wanted) })
+                .spawn(async move {
+                    service
+                        .details(wanted.kind, wanted.id)
+                        .map(|details| details.seasons)
+                })
                 .await;
             this.update(cx, |view, cx| view.seasons_loaded(result, cx))
                 .ok();
@@ -341,11 +345,25 @@ mod tests {
         fn imdb_id(&self, _: TitleKind, _: u64) -> Result<Option<String>, MetadataError> {
             Ok(None)
         }
-        fn details(&self, _: domain::TitleKind, _: u64) -> Result<TitleDetails, MetadataError> {
-            Err(MetadataError::Unauthorized)
-        }
-        fn seasons(&self, _: u64) -> Result<Vec<Season>, MetadataError> {
-            self.0.clone()
+        fn details(&self, kind: TitleKind, id: u64) -> Result<TitleDetails, MetadataError> {
+            Ok(TitleDetails {
+                title: Title {
+                    id,
+                    kind,
+                    name: String::new(),
+                    year: None,
+                    synopsis: String::new(),
+                    poster: None,
+                },
+                backdrop: None,
+                genres: vec![],
+                runtime_minutes: None,
+                directors: vec![],
+                cast: vec![],
+                recommendations: vec![],
+                season_count: None,
+                seasons: self.0.clone()?,
+            })
         }
         fn episodes(&self, _: u64, season: u16) -> Result<Vec<Episode>, MetadataError> {
             Ok((1..=40)
