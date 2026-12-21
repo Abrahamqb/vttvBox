@@ -60,6 +60,9 @@ const MIGRATIONS: &[&str] = &[
         UNIQUE (collection_id, title_kind, title_id)
     );
     CREATE INDEX collection_titles_order ON collection_titles (collection_id, id);",
+    // Marca pegajosa de visto (AD-56). El 0,9 repite el umbral de `ProgressEntry::is_watched`.
+    "ALTER TABLE playback_progress ADD COLUMN watched INTEGER NOT NULL DEFAULT 0;
+    UPDATE playback_progress SET watched = coalesce(position_secs >= duration_secs * 0.9, 0);",
 ];
 
 pub(super) fn migrate(conn: &mut Connection) -> Result<(), AddonError> {
@@ -99,7 +102,8 @@ mod tests {
             "SELECT * FROM profiles ORDER BY id",
             "SELECT * FROM settings ORDER BY key",
             "SELECT * FROM library_entries ORDER BY id",
-            "SELECT rowid, * FROM playback_progress ORDER BY rowid",
+            "SELECT rowid, profile_id, title_kind, title_id, name, poster, season, episode,
+                    position_secs, duration_secs, updated_at_ms FROM playback_progress ORDER BY rowid",
         ];
         for version in [3, 4, 5] {
             with_temp_db("progress-upgrade", |path| {
@@ -139,16 +143,54 @@ mod tests {
 
                 let store = SqliteStore::open(path).unwrap();
                 let conn = store.conn().unwrap();
-                assert_eq!(schema_version(&conn), 6);
+                assert_eq!(schema_version(&conn), 7);
                 let after: Vec<_> = queries.iter().map(|sql| rows(&conn, sql)).collect();
                 assert_eq!(after, before);
                 if version < 5 {
                     assert!(rows(&conn, "SELECT * FROM playback_progress").is_empty());
+                } else {
+                    // 91,5/100 queda visto; 20,5 sin duración, no.
+                    let flags = rows(
+                        &conn,
+                        "SELECT watched FROM playback_progress ORDER BY rowid",
+                    );
+                    assert_eq!(flags, [[Value::Integer(1)], [Value::Integer(0)]]);
                 }
                 assert!(rows(&conn, "SELECT * FROM collections").is_empty());
                 assert!(rows(&conn, "SELECT * FROM collection_titles").is_empty());
             });
         }
+    }
+
+    #[test]
+    fn failed_migration_rolls_back_every_pending_step() {
+        with_temp_db("migration-rollback", |path| {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let legacy = Connection::open(path).unwrap();
+            register_name_collation(&legacy).unwrap();
+            for sql in &MIGRATIONS[..3] {
+                legacy.execute_batch(sql).unwrap();
+            }
+            legacy.pragma_update(None, "user_version", 3).unwrap();
+            // Choca con la migración 6, después de que 4 y 5 hayan creado sus tablas.
+            legacy
+                .execute_batch("CREATE VIEW collections AS SELECT 1")
+                .unwrap();
+            drop(legacy);
+
+            assert!(SqliteStore::open(path).is_err());
+            let conn = Connection::open(path).unwrap();
+            assert_eq!(schema_version(&conn), 3);
+            let tables: i64 = conn
+                .query_row(
+                    "SELECT count(*) FROM sqlite_master
+                     WHERE name IN ('library_entries', 'playback_progress')",
+                    [],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(tables, 0);
+        });
     }
 
     fn rows(conn: &Connection, sql: &str) -> Vec<Vec<Value>> {

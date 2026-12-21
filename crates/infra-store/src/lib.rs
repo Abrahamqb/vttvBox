@@ -229,14 +229,14 @@ mod tests {
             store
                 .conn()
                 .unwrap()
-                .pragma_update(None, "user_version", 7)
+                .pragma_update(None, "user_version", 8)
                 .unwrap();
             drop(store);
 
             assert!(
-                matches!(SqliteStore::open(path), Err(AddonError::Storage(message)) if message.contains("no compatible: 7"))
+                matches!(SqliteStore::open(path), Err(AddonError::Storage(message)) if message.contains("no compatible: 8"))
             );
-            assert_eq!(schema_version(&Connection::open(path).unwrap()), 7);
+            assert_eq!(schema_version(&Connection::open(path).unwrap()), 8);
         });
     }
 

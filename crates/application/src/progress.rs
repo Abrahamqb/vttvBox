@@ -13,6 +13,8 @@ pub struct ProgressEntry {
     pub duration_secs: Option<f64>,
     /// Fecha de la posición guardada, en milisegundos desde el epoch Unix.
     pub updated_at_ms: i64,
+    /// Se llegó alguna vez al 90 %. Pegajosa: volver a ver y parar pronto no la quita (AD-56).
+    pub watched: bool,
 }
 
 impl ProgressEntry {
@@ -66,7 +68,14 @@ impl ManageProgress {
         {
             return Err(ProgressError::InvalidTiming);
         }
-        self.0.save(profile, entry)
+        let watched = entry.watched || entry.is_watched();
+        self.0.save(
+            profile,
+            &ProgressEntry {
+                watched,
+                ..entry.clone()
+            },
+        )
     }
 
     pub fn continue_watching(
@@ -80,7 +89,7 @@ impl ManageProgress {
 
     pub fn history(&self, profile: ProfileId) -> Result<Vec<ProgressEntry>, ProgressError> {
         let mut entries = self.0.list(profile)?;
-        entries.retain(ProgressEntry::is_watched);
+        entries.retain(|entry| entry.watched);
         Ok(entries)
     }
 
@@ -170,6 +179,7 @@ mod tests {
             position_secs: 90.0_f64.next_down(),
             duration_secs: Some(100.0),
             updated_at_ms: 1,
+            watched: false,
         }
     }
 
@@ -195,6 +205,7 @@ mod tests {
             first.position_secs = position;
             first.updated_at_ms = time;
             progress.save(profile, &first).unwrap();
+            first.watched = true;
             assert_eq!(progress.history(profile).unwrap(), [first.clone()]);
             assert_eq!(
                 progress.continue_watching(profile).unwrap().as_slice(),

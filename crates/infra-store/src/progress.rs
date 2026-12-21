@@ -14,12 +14,13 @@ impl ProgressStore for SqliteStore {
             .execute(
                 "INSERT INTO playback_progress (
                      profile_id, title_kind, title_id, name, poster, season, episode,
-                     position_secs, duration_secs, updated_at_ms
-                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                     position_secs, duration_secs, updated_at_ms, watched
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
                  ON CONFLICT DO UPDATE SET
                      name = excluded.name, poster = excluded.poster,
                      position_secs = excluded.position_secs, duration_secs = excluded.duration_secs,
-                     updated_at_ms = excluded.updated_at_ms
+                     updated_at_ms = excluded.updated_at_ms,
+                     watched = watched OR excluded.watched
                  WHERE excluded.updated_at_ms >= playback_progress.updated_at_ms",
                 (
                     profile.0,
@@ -32,6 +33,7 @@ impl ProgressStore for SqliteStore {
                     entry.position_secs,
                     entry.duration_secs,
                     entry.updated_at_ms,
+                    entry.watched,
                 ),
             )
             .map_err(storage)?;
@@ -43,7 +45,7 @@ impl ProgressStore for SqliteStore {
         let mut stmt = conn
             .prepare(
                 "SELECT title_kind, title_id, name, poster, season, episode,
-                        position_secs, duration_secs, updated_at_ms
+                        position_secs, duration_secs, updated_at_ms, watched
                  FROM playback_progress WHERE profile_id = ?1
                  ORDER BY updated_at_ms DESC, rowid DESC",
             )
@@ -57,6 +59,7 @@ impl ProgressStore for SqliteStore {
                     position_secs: row.get(6)?,
                     duration_secs: row.get(7)?,
                     updated_at_ms: row.get(8)?,
+                    watched: row.get(9)?,
                 })
             })
             .map_err(storage)?;
@@ -114,6 +117,7 @@ mod tests {
                 position_secs: 30.0,
                 duration_secs: Some(100.0),
                 updated_at_ms: 300,
+                watched: false,
             };
             let first = ProgressEntry {
                 title: SavedTitle {
@@ -131,12 +135,14 @@ mod tests {
                 episode: Some(2),
                 position_secs: 90.0,
                 updated_at_ms: 250,
+                watched: true,
                 ..first.clone()
             };
             let third = ProgressEntry {
                 season: Some(1),
                 position_secs: 95.0,
                 updated_at_ms: 350,
+                watched: true,
                 ..first.clone()
             };
             let updated_movie = ProgressEntry {
@@ -164,6 +170,7 @@ mod tests {
                     "position_secs",
                     "duration_secs",
                     "updated_at_ms",
+                    "watched",
                 ]
             );
             drop(stmt);
@@ -189,6 +196,42 @@ mod tests {
     }
 
     #[test]
+    fn rewatching_and_stopping_early_keeps_the_title_in_history() {
+        with_temp_db("progress-rewatch", |path| {
+            let store = Arc::new(SqliteStore::open(path).unwrap());
+            let profile = store.insert("Ana").unwrap().id;
+            let progress = ManageProgress::new(store);
+            let seen = ProgressEntry {
+                title: SavedTitle {
+                    kind: TitleKind::Movie,
+                    id: 1,
+                    name: "Película".into(),
+                    poster: None,
+                },
+                season: None,
+                episode: None,
+                position_secs: 95.0,
+                duration_secs: Some(100.0),
+                updated_at_ms: 1,
+                watched: false,
+            };
+            let rewatch = ProgressEntry {
+                position_secs: 10.0,
+                updated_at_ms: 2,
+                ..seen.clone()
+            };
+            progress.save(profile, &seen).unwrap();
+            progress.save(profile, &rewatch).unwrap();
+            let expected = ProgressEntry {
+                watched: true,
+                ..rewatch
+            };
+            assert_eq!(progress.history(profile).unwrap(), [expected.clone()]);
+            assert_eq!(progress.continue_watching(profile).unwrap(), [expected]);
+        });
+    }
+
+    #[test]
     fn isolates_progress_by_profile_and_cascades_only_the_deleted_profile() {
         with_temp_db("progress-profiles", |path| {
             let store = SqliteStore::open(path).unwrap();
@@ -206,6 +249,7 @@ mod tests {
                 position_secs: 50.0,
                 duration_secs: None,
                 updated_at_ms: 100,
+                watched: false,
             };
             store.save(ana, &entry).unwrap();
             assert!(ProgressStore::list(&store, luis).unwrap().is_empty());
