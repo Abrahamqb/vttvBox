@@ -139,9 +139,17 @@ impl PlayerView {
         if self.waiting_for_source {
             return;
         }
-        let info = self.player.info();
-        if self.info.state != PlaybackState::Ended && info.state == PlaybackState::Ended {
-            self.activity(cx);
+        let mut info = self.player.info();
+        if info.state == PlaybackState::Ended {
+            // El backend libera el medio; la barra conserva la duración del que terminó.
+            info.duration_secs = info.duration_secs.or(self.info.duration_secs);
+            info.position_secs = info
+                .duration_secs
+                .or(info.position_secs)
+                .or(self.info.position_secs);
+            if self.info.state != PlaybackState::Ended {
+                self.activity(cx);
+            }
         }
         if self.info != info {
             self.info = info;

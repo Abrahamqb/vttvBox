@@ -206,3 +206,19 @@ fn progress_accepts_clicks_and_drags_past_the_track(cx: &mut TestAppContext) {
         [Call::Seek(30.), Call::Seek(60.)]
     );
 }
+
+#[gpui::test]
+fn completed_video_keeps_its_duration_when_the_player_discards_it(cx: &mut TestAppContext) {
+    let (view, player, cx) = open(cx);
+    *player.info.lock().unwrap() = PlaybackInfo {
+        state: PlaybackState::Ended,
+        ..PlaybackInfo::default()
+    };
+    cx.executor().advance_clock(REFRESH_INFO);
+
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.duration(), Some(60.));
+        assert_eq!(view.info.position_secs, Some(60.));
+        assert!(!view.can_seek());
+    });
+}
