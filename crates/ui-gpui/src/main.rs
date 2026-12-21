@@ -1,7 +1,6 @@
 //! Interfaz GPUI y raíz de composición. Sin lógica de negocio: solo pide datos a
 //! `application` y los dibuja.
 
-mod addons_panel;
 mod app;
 mod compose;
 mod input;

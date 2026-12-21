@@ -1,8 +1,8 @@
 use super::controls::{Command, TRACKS_DIALOG as TRACKS};
 use super::view::PlayerView;
-use crate::addons_panel::button;
 use crate::input::{self, Spot};
 use crate::theme;
+use crate::widgets::button::button;
 use crate::widgets::selectable::selectable;
 use application::Track;
 use gpui::{

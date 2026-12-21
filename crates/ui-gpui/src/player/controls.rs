@@ -1,7 +1,7 @@
 use super::view::PlayerView;
-use crate::addons_panel::{button, plain_button};
 use crate::input::actions::Activate;
 use crate::theme;
+use crate::widgets::button::{button, plain_button};
 use application::PlaybackState;
 use gpui::{
     ClickEvent, Context, Div, FontWeight, KeyBinding, MouseButton, SharedString, Stateful, Window,
@@ -193,13 +193,11 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
                         .items_center()
                         .gap_2()
                         .when(view.has_tracks(), |row| {
-                            row.child(control(
-                                "player-tracks",
-                                "Pistas",
-                                Command::Tracks,
-                                false,
-                                cx,
-                            ))
+                            row.child(
+                                control("player-tracks", "Pistas", Command::Tracks, false, cx)
+                                    .track_focus(&view.tracks_focus)
+                                    .focus(crate::input::ring),
+                            )
                         })
                         .child(control(
                             "player-fullscreen",

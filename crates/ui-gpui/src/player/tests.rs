@@ -447,3 +447,56 @@ fn track_panel_lists_marks_switches_and_closes_without_pausing(cx: &mut TestAppC
         Some(&Call::Pause(true))
     );
 }
+
+fn one_audio_track(player: &FakePlayer) {
+    let track = Track {
+        id: 1,
+        lang: None,
+        title: None,
+        selected: true,
+        external: false,
+    };
+    player.info.lock().unwrap().audio_tracks = vec![track];
+}
+
+fn button_focused(view: &gpui::Entity<PlayerView>, cx: &mut VisualTestContext) -> bool {
+    cx.update(|window, cx| view.read(cx).tracks_focus.is_focused(window))
+}
+
+#[gpui::test]
+fn a_lone_audio_track_still_offers_the_panel_and_the_button_gets_focus_back(
+    cx: &mut TestAppContext,
+) {
+    let (view, player, cx) = open(cx);
+    one_audio_track(&player);
+    cx.executor().advance_clock(REFRESH_INFO);
+    let button = cx.debug_bounds("player-tracks").expect("el botón Pistas");
+
+    cx.simulate_click(button.center(), Modifiers::default());
+    assert!(cx.debug_bounds("player-tracks-panel").is_some());
+    cx.simulate_keystrokes("escape");
+    assert!(!view.read_with(cx, |v, _| v.tracks.open));
+    assert!(button_focused(&view, cx), "cerrar vuelve al botón");
+
+    // Enter pulsa el botón enfocado en lugar de pausar.
+    cx.simulate_keystrokes("enter");
+    assert!(view.read_with(cx, |v, _| v.tracks.open));
+    assert!(player.calls.lock().unwrap().is_empty());
+}
+
+#[gpui::test]
+fn the_gamepad_opens_the_track_panel(cx: &mut TestAppContext) {
+    use crate::input::gamepad::{Command as Pad, connect_for_test};
+    let (view, player, cx) = open(cx);
+    one_audio_track(&player);
+    cx.executor().advance_clock(REFRESH_INFO);
+    let mut send = connect_for_test(cx);
+    send(Pad::Tracks, cx);
+    assert!(view.read_with(cx, |v, _| v.tracks.open));
+    send(Pad::Back, cx);
+    assert!(!view.read_with(cx, |v, _| v.tracks.open));
+    assert!(
+        !button_focused(&view, cx),
+        "el mando lo abrió: vuelve al reproductor"
+    );
+}

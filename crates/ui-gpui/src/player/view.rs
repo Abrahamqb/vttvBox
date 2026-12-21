@@ -54,6 +54,10 @@ pub(crate) struct PlayerView {
     waiting_for_source: bool,
     message: Option<String>,
     focus: FocusHandle,
+    /// Botón «Pistas»: recibe el foco al cerrar el panel que abrió.
+    pub(super) tracks_focus: FocusHandle,
+    /// El panel de pistas se abrió desde el botón y no con el atajo o el mando.
+    tracks_from_button: bool,
     was_fullscreen: bool,
     visible: bool,
     last_input: Instant,
@@ -105,6 +109,8 @@ impl PlayerView {
             frame: None,
             message: None,
             focus,
+            tracks_focus: cx.focus_handle(),
+            tracks_from_button: false,
             was_fullscreen: window.is_fullscreen(),
             visible: true,
             last_input: cx.background_executor().now(),
@@ -289,6 +295,7 @@ impl PlayerView {
             }
             Command::Fullscreen => window.toggle_fullscreen(),
             Command::Tracks if self.has_tracks() => {
+                self.tracks_from_button = self.tracks_focus.is_focused(window);
                 self.tracks.open = true;
                 input::open_dialog(controls::TRACKS_DIALOG, cx);
             }
@@ -333,7 +340,15 @@ impl PlayerView {
         if self.tracks.open {
             self.tracks.open = false;
             input::close_dialog(controls::TRACKS_DIALOG, cx);
-            window.focus(&self.focus, cx);
+            // Vuelve a quien lo abrió: el botón si fue él, el reproductor si fue el atajo o el mando.
+            window.focus(
+                if self.tracks_from_button {
+                    &self.tracks_focus
+                } else {
+                    &self.focus
+                },
+                cx,
+            );
             cx.notify();
         }
     }
@@ -351,7 +366,8 @@ impl PlayerView {
     }
 
     pub(super) fn has_tracks(&self) -> bool {
-        self.info.audio_tracks.len() > 1 || !self.info.subtitle_tracks.is_empty()
+        // Una sola pista de audio y sin subtítulos también abre el panel: dice que no hay más.
+        !self.info.audio_tracks.is_empty() || !self.info.subtitle_tracks.is_empty()
     }
 
     pub(super) fn duration(&self) -> Option<f64> {
@@ -468,6 +484,10 @@ impl Render for PlayerView {
         .absolute()
         .size_0();
 
+        // Si la banda se oculta con el botón enfocado, el foco vuelve al reproductor.
+        if !self.visible && self.tracks_focus.is_focused(window) {
+            window.focus(&self.focus, cx);
+        }
         let mut player = div()
             .size_full()
             .relative()
@@ -476,7 +496,15 @@ impl Render for PlayerView {
             .track_focus(&self.focus)
             .key_context(controls::CONTEXT)
             .on_key_down(cx.listener(|this, _: &gpui::KeyDownEvent, _, cx| this.activity(cx)))
-            .on_action(cx.listener(|this, _: &Activate, w, cx| this.perform(Command::Pause, w, cx)))
+            .on_action(cx.listener(|this, _: &Activate, w, cx| {
+                // Con el botón «Pistas» enfocado, Activar lo pulsa en lugar de pausar.
+                let command = if this.tracks_focus.is_focused(w) {
+                    Command::Tracks
+                } else {
+                    Command::Pause
+                };
+                this.perform(command, w, cx)
+            }))
             .on_action(cx.listener(|this, _: &MoveLeft, w, cx| this.key_seek(-10., w, cx)))
             .on_action(cx.listener(|this, _: &MoveRight, w, cx| this.key_seek(10., w, cx)))
             .on_action(

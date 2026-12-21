@@ -261,7 +261,7 @@ impl Spot {
 /// Anillo sólido de 3 px por dentro del elemento: no mueve el diseño ni lo recorta el
 /// contenedor con desplazamiento. Usa el color del texto principal, distinto del acento de la
 /// selección; `theme` ya prueba que `text()` supera 4,5:1 sobre las cuatro superficies.
-fn ring(mut style: StyleRefinement) -> StyleRefinement {
+pub(crate) fn ring(mut style: StyleRefinement) -> StyleRefinement {
     style.box_shadow = Some(vec![BoxShadow {
         color: crate::theme::text().into(),
         offset: point(px(0.), px(0.)),
