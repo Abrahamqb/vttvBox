@@ -522,3 +522,71 @@ fn the_damaged_source_warning_hides_itself(cx: &mut TestAppContext) {
     cx.update(|window, cx| view.update(cx, |view, cx| view.restart(window, cx)));
     assert!(!shown(cx));
 }
+
+fn status(view: &gpui::Entity<PlayerView>, cx: &mut VisualTestContext) -> Option<String> {
+    let now = cx.executor().now();
+    view.read_with(cx, |view, _| view.status(now))
+}
+
+/// Regresión: sin datos la imagen se congelaba, la banda se ocultaba y nada decía por qué.
+#[gpui::test]
+fn waiting_for_data_is_said_and_brings_the_band_back(cx: &mut TestAppContext) {
+    let (view, player, cx) = open(cx);
+    cx.executor().advance_clock(HIDE_AFTER * 2);
+    assert!(!visible(&view, cx));
+
+    player.info.lock().unwrap().buffering = Some(40);
+    cx.executor().advance_clock(REFRESH_INFO);
+    assert!(visible(&view, cx), "la espera devuelve la banda");
+    assert_eq!(status(&view, cx).as_deref(), Some("Cargando… 40 %"));
+    cx.executor().advance_clock(HIDE_AFTER * 3);
+    assert!(visible(&view, cx), "la banda no se oculta mientras espera");
+
+    player.info.lock().unwrap().buffering = None;
+    cx.executor().advance_clock(REFRESH_INFO);
+    assert_eq!(status(&view, cx), None);
+    cx.executor().advance_clock(HIDE_AFTER * 2);
+    assert!(!visible(&view, cx));
+}
+
+#[gpui::test]
+fn a_slow_start_counts_the_seconds(cx: &mut TestAppContext) {
+    let (view, player, cx) = open(cx);
+    view.update(cx, |view, cx| view.wait_for_source(cx));
+    cx.executor().advance_clock(Duration::from_secs(12));
+    assert_eq!(
+        status(&view, cx).as_deref(),
+        Some("Buscando el torrent en la red… 12 s")
+    );
+
+    player.info.lock().unwrap().state = PlaybackState::Loading;
+    view.update(cx, |view, cx| view.source_ready(Ok(()), cx));
+    assert_eq!(status(&view, cx).as_deref(), Some("Cargando…"));
+    cx.executor().advance_clock(Duration::from_secs(5));
+    assert_eq!(status(&view, cx).as_deref(), Some("Cargando… 5 s"));
+}
+
+#[gpui::test]
+fn a_suspicious_source_is_announced_until_the_user_plays_it(cx: &mut TestAppContext) {
+    let (view, player, cx) = open(cx);
+    {
+        let mut info = player.info.lock().unwrap();
+        info.state = PlaybackState::Paused;
+        info.warning = Some("Fuente sospechosa.".into());
+    }
+    cx.executor().advance_clock(REFRESH_INFO);
+    cx.executor().advance_clock(HIDE_AFTER * 3);
+    assert!(
+        visible(&view, cx),
+        "el aviso no se oculta antes de reproducir"
+    );
+    assert!(
+        status(&view, cx)
+            .unwrap()
+            .starts_with("Fuente sospechosa. Pulsa «Reanudar»")
+    );
+
+    cx.simulate_keystrokes("space");
+    assert_eq!(*player.calls.lock().unwrap(), [Call::Pause(false)]);
+    assert_eq!(status(&view, cx), None);
+}

@@ -62,6 +62,8 @@ Status: active
 
 Al apagar el motor se avisa a todas las aperturas, lecturas y saltos pendientes, aunque mpv aún no haya pedido cancelar. El apagado y el borrado de la sesión siguen en segundo plano.
 
+**Actualización (2026-12-21).** Antes de añadir el torrent se listan sus archivos; solo se abre un video y los programas se avisan (AD-72, en interfaz adaptativa).
+
 ## AD-37: `librqbit-utp` fijado temporalmente a un commit corregido de upstream
 
 Date: 2026-12-20
@@ -75,7 +77,7 @@ Consequences: la compilación depende de un origen git de terceros, por lo que `
 Retirada: cuando `ikatson/librqbit-utp` publique en crates.io una versión compatible con `librqbit` 9.1 que dependa de `ringbuf` 0.5.2 o posterior (se espera 0.7.1), se elimina el bloque `[patch.crates-io]` de `Cargo.toml`, se quita la línea de `allow-git` en `deny.toml`, se ejecuta `cargo update -p librqbit-utp` y se marca esta decisión como `superseded`. Si `librqbit` publica una versión que ya lo incluya, se retira igual.
 Status: active
 
-## AD-69: Filtro por extensión y almacenamiento propio para que solo los videos lleguen al disco
+## AD-73: Filtro por extensión y almacenamiento propio para que solo los videos lleguen al disco
 
 Date: 2026-12-21
 Context: el usuario pidió descartar los archivos `.exe`, `.bin` u otros que no sean multimedia, también cuando van en el mismo torrent que un `.mkv`. Hasta ahora se aceptaba cualquier `fileIdx` del addon y, sin él, el archivo más grande de cualquier tipo. Además, `librqbit` 9.1 crea en disco todos los archivos del torrent aunque se elija uno solo, y escribe en ellos los bytes de las piezas que comparten con el elegido.
@@ -89,10 +91,11 @@ Decision: A (pedido del usuario; la forma la propuso el asistente).
 - Los bytes descartados tienen un tope de 128 MiB en memoria por torrent; si se supera, el torrent falla.
 - `anyhow` pasa a ser dependencia directa de `infra-streaming`: es el tipo de error que exige el trait de `librqbit`. Ya estaba en `Cargo.lock`. Es una excepción a "`anyhow` solo en binarios" (`AGENTS.md` §3), limitada a `storage.rs`; el puerto sigue devolviendo `TorrentError`.
 Consequences: cambia de AD-36 la elección "sin `fileIdx`, el archivo más grande". El filtro mira el nombre, no el contenido: un programa renombrado a `.mkv` pasa, pero solo lo lee libmpv como video y nunca se ejecuta. Los subtítulos dentro de un torrent se descartan; la aplicación tampoco los usaba. En un paquete de varios episodios con un `fileIdx` equivocado, el video más grande puede no ser el episodio elegido.
-Historial: se retiró (`0d4f2a3`) y se restauró el mismo 2026-12-21, al aclarar el usuario que el filtro se mantiene: "que solo acepte archivos de video", y en raro caso subtítulos. Los subtítulos de los addons y del respaldo (AD-70) no pasan por este filtro.
+Historial: se retiró (`0d4f2a3`) y se restauró el mismo 2026-12-21, al aclarar el usuario que el filtro se mantiene: "que solo acepte archivos de video", y en raro caso subtítulos. Los subtítulos de los addons y del respaldo (AD-74) no pasan por este filtro.
+Integración con AD-72 (2026-12-21): las dos se hicieron a la vez y se contradecían. AD-72 daba un error si el addon pedía un archivo que no es video; aquí se abre el video más grande, y es lo que queda, porque el usuario pidió descartar el programa y reproducir el video. De AD-72 se conserva el aviso de programas con la reproducción en pausa. Los commits `aedc55e` a `209842d` citan AD-73, AD-74 y AD-75 con sus números previos: AD-69, AD-70 y AD-71.
 Status: active
 
-## AD-71: Saltar con ceros los trozos dañados que no llegan bien a tiempo
+## AD-75: Saltar con ceros los trozos dañados que no llegan bien a tiempo
 
 Date: 2026-12-21
 Context: `librqbit` rechaza las piezas cuyo hash no coincide y las vuelve a pedir, pero mientras tanto la lectura espera sin límite y nada lo indica fuera del registro. El usuario pidió omitir esa parte sin aceptarla y avisar en pantalla.
@@ -101,7 +104,7 @@ Alternatives considered:
 - B) Saltarla en cuanto falla. Cortaría escenas que suelen llegar bien enseguida.
 - C) Entregar los datos rechazados. El usuario lo descartó.
 Decision: A (pedido del usuario; la espera y la forma las propuso el asistente).
-- `librqbit` 9.1 no informa de las piezas rechazadas. Se deduce en el almacenamiento propio (AD-69): una pieza leída para comprobarla que se vuelve a escribir, o que sigue faltando tras la espera, se rechazó.
+- `librqbit` 9.1 no informa de las piezas rechazadas. Se deduce en el almacenamiento propio (AD-73): una pieza leída para comprobarla que se vuelve a escribir, o que sigue faltando tras la espera, se rechazó.
 - No se saltan los primeros ni los últimos 16 MiB del archivo: suelen llevar el índice, y sin él el video no abre. Ahí se sigue esperando.
 - El aviso sale con la primera pieza rechazada, aunque luego llegue bien. `MediaSource::damage_probe` lo expone sin que la interfaz conozca el motor.
 Consequences: una pieza saltada se ve como un corte o imagen rota; con piezas de 2 MiB son unos segundos. No ayuda si la fuente es lenta y no manda datos dañados. El hash prueba que los datos son los del torrent, no que el torrent sea legítimo. Si el mismo torrent ya estaba abierto, la segunda apertura no detecta piezas dañadas.

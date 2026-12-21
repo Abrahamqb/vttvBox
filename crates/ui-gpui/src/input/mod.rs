@@ -20,39 +20,95 @@ use std::rc::Rc;
 type Listener = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 /// Lo que hace falta para enfocar un elemento sin seguir prestando `Nav`.
-type Target = (FocusHandle, Option<(ScrollHandle, usize)>);
+struct Target {
+    handle: FocusHandle,
+    list: Option<(ScrollHandle, usize)>,
+    page: Option<(ScrollHandle, Rect)>,
+}
+
+/// Parte visible que avanza la página cuando no hay a dónde mover el foco.
+const STEP: f32 = 0.8;
 
 /// Elemento enfocable registrado en el último fotograma.
 struct Item {
     spot: Spot,
     handle: FocusHandle,
     rect: Rect,
+    /// Página vertical que lo contiene (`page`), además de su lista.
+    page: Option<ScrollHandle>,
     activate: Option<Listener>,
 }
 
 impl Item {
     fn target(&self) -> Target {
-        (self.handle.clone(), self.spot.list.clone())
+        let mut rect = self.rect;
+        // En una lista vertical es la lista la que lo trae a la vista: la página apunta a ella.
+        if let Some((list, _)) = &self.spot.list {
+            let view = list.bounds();
+            let top = f32::from(view.origin.y);
+            let bottom = top + f32::from(view.size.height) - rect.h;
+            rect.y = rect.y.clamp(top, bottom.max(top));
+        }
+        Target {
+            handle: self.handle.clone(),
+            list: self.spot.list.clone(),
+            page: self.page.clone().map(|page| (page, rect)),
+        }
     }
 
-    /// Fila de una lista con desplazamiento cuyo centro quedó fuera del área visible.
+    /// Elemento de una lista o de una página cuyo centro quedó fuera del área visible.
     fn hidden(&self) -> bool {
-        self.spot.list.as_ref().is_some_and(|(scroll, _)| {
-            let centre = point(
-                px(self.rect.x + self.rect.w / 2.),
-                px(self.rect.y + self.rect.h / 2.),
-            );
-            !scroll.bounds().contains(&centre)
-        })
+        let centre = point(
+            px(self.rect.x + self.rect.w / 2.),
+            px(self.rect.y + self.rect.h / 2.),
+        );
+        let list = self.spot.list.as_ref().map(|(list, _)| list);
+        list.into_iter()
+            .chain(&self.page)
+            .any(|scroll| !scroll.bounds().contains(&centre))
     }
 }
 
-/// Enfoca el elemento y, si es de una lista, lo hace visible.
-fn focus((handle, list): Target, window: &mut Window, cx: &mut App) {
-    window.focus(&handle, cx);
-    if let Some((scroll, ix)) = list {
-        scroll.scroll_to_item(ix);
+/// Enfoca el elemento y lo hace visible en su lista y en su página.
+fn focus(target: Target, window: &mut Window, cx: &mut App) {
+    window.focus(&target.handle, cx);
+    if let Some((list, ix)) = target.list {
+        list.scroll_to_item(ix);
     }
+    if let Some((page, rect)) = target.page
+        && reveal(&page, rect, f32::from(window.rem_size()) * 3.)
+    {
+        // Puede llamarse mientras se pinta, cuando `refresh` no hace nada.
+        window.defer(cx, |window, _| window.refresh());
+    }
+}
+
+/// Desplaza la página lo justo para que `rect` se vea con `air` de margen (el título de su
+/// sección). Lo que cabe sin desplazar deja la página arriba del todo.
+fn reveal(page: &ScrollHandle, rect: Rect, air: f32) -> bool {
+    let view = page.bounds();
+    let height = f32::from(view.size.height);
+    let scrolled = -f32::from(page.offset().y);
+    let top = rect.y - f32::from(view.origin.y) + scrolled;
+    let bottom = top + rect.h;
+    let wanted = if bottom + air <= height {
+        0.
+    } else {
+        // Si no cabe entero manda el borde de arriba.
+        scrolled.clamp((bottom + air - height).min(top - air), top - air)
+    };
+    scroll_page(page, wanted)
+}
+
+/// Deja la página `wanted` píxeles por debajo de su inicio; `false` si ya estaba ahí.
+fn scroll_page(page: &ScrollHandle, wanted: f32) -> bool {
+    let wanted = wanted.clamp(0., f32::from(page.max_offset().y));
+    let at = page.offset();
+    if (wanted + f32::from(at.y)).abs() < 0.5 {
+        return false;
+    }
+    page.set_offset(point(at.x, px(-wanted)));
+    true
 }
 
 /// Foco que la próxima pasada debe asignar.
@@ -69,6 +125,8 @@ enum Pending {
 
 struct Nav {
     items: Vec<Item>,
+    /// Páginas abiertas mientras se pinta; ver `page`.
+    pages: Vec<ScrollHandle>,
     handles: HashMap<SharedString, FocusHandle>,
     /// Pila de diálogos abiertos, cada uno con el elemento que lo abrió.
     dialogs: Vec<nav::Dialog<SharedString>>,
@@ -78,6 +136,8 @@ struct Nav {
     /// Elemento con foco en el último fotograma: el origen de la próxima pantalla o diálogo.
     focus_key: Option<SharedString>,
     origins: Vec<Option<SharedString>>,
+    /// Posición en `pool` donde esperar mientras no se pinta el foco de partida.
+    meanwhile: usize,
 }
 
 impl Default for Nav {
@@ -86,12 +146,14 @@ impl Default for Nav {
     fn default() -> Self {
         Self {
             items: Vec::new(),
+            pages: Vec::new(),
             handles: HashMap::new(),
             dialogs: Vec::new(),
             prev_keys: Vec::new(),
             pending: Some(Pending::Initial { landed: None }),
             focus_key: None,
             origins: Vec::new(),
+            meanwhile: 0,
         }
     }
 }
@@ -135,27 +197,39 @@ impl Nav {
             .position(|&i| self.items[i].handle.is_focused(window))
     }
 
-    /// Vecino de `pool[at]` en `dir`. Dentro de una lista con desplazamiento se prefiere un
-    /// vecino de la misma lista: con tarjetas altas, uno de fuera (los géneros sobre la
-    /// rejilla) queda geométricamente más cerca que la fila oculta y atraparía las flechas.
+    /// Vecino de `pool[at]` en `dir`. Primero en su lista con desplazamiento: con tarjetas
+    /// altas, uno de fuera (los géneros sobre la rejilla) queda geométricamente más cerca que
+    /// la fila oculta y atraparía las flechas. En vertical, después en su página.
     fn neighbour(&self, pool: &[usize], at: usize, dir: Dir) -> Option<usize> {
         let item = |p: usize| &self.items[pool[p]];
-        if let Some((list, _)) = &item(at).spot.list {
-            // shortcut: dos listas son la misma si miden igual; `ScrollHandle` no se compara
+        let within = |scope: fn(&Item) -> Option<&ScrollHandle>| {
+            let area = scope(item(at))?.bounds();
+            // shortcut: dos áreas son la misma si miden igual; `ScrollHandle` no se compara
             // por identidad. Cambiar si GPUI la expone.
-            let same = |p: &usize| {
-                let other = item(*p).spot.list.as_ref();
-                other.is_some_and(|(other, _)| other.bounds() == list.bounds())
-            };
-            let members: Vec<usize> = (0..pool.len()).filter(same).collect();
+            let members: Vec<usize> = (0..pool.len())
+                .filter(|&p| scope(item(p)).is_some_and(|other| other.bounds() == area))
+                .collect();
             let rects: Vec<Rect> = members.iter().map(|&p| item(p).rect).collect();
             let from = members.iter().position(|&p| p == at)?;
-            if let Some(to) = nav::next(&rects, from, dir) {
-                return Some(members[to]);
+            nav::next(&rects, from, dir).map(|to| members[to])
+        };
+        if let Some(to) = within(|item| item.spot.list.as_ref().map(|(list, _)| list)) {
+            return Some(to);
+        }
+        if let (Dir::Up | Dir::Down, Some(page)) = (dir, &item(at).page) {
+            let found = within(|item| item.page.as_ref());
+            // De la página no se sale por abajo, y por arriba solo estando arriba del todo.
+            if found.is_some() || dir == Dir::Down || page.offset().y < px(-0.5) {
+                return found;
             }
         }
-        let rects: Vec<Rect> = pool.iter().map(|&i| self.items[i].rect).collect();
-        nav::next(&rects, at, dir)
+        // A los lados no se salta a algo que no se ve, como una tarjeta oculta de otra fila.
+        let reach: Vec<usize> = (0..pool.len())
+            .filter(|&p| p == at || matches!(dir, Dir::Up | Dir::Down) || !item(p).hidden())
+            .collect();
+        let rects: Vec<Rect> = reach.iter().map(|&p| item(p).rect).collect();
+        let from = reach.iter().position(|&p| p == at)?;
+        nav::next(&rects, from, dir).map(|to| reach[to])
     }
 
     /// Posición en `pool` del foco de partida.
@@ -174,6 +248,10 @@ impl Nav {
         let pool = self.pool();
         let focused = self.focused(&pool, window);
         let preferred = self.preferred(&pool);
+        self.meanwhile = pool
+            .iter()
+            .position(|&i| self.items[i].spot.meanwhile)
+            .unwrap_or(0);
         let keys: Vec<SharedString> = pool
             .iter()
             .map(|&i| self.items[i].spot.key.clone())
@@ -216,10 +294,11 @@ impl Nav {
                             None
                         }
                         nav::Start::First => {
+                            let at = self.meanwhile;
                             self.pending = Some(Pending::Initial {
-                                landed: Some(keys[0].clone()),
+                                landed: Some(keys[at].clone()),
                             });
-                            Some(0)
+                            Some(at)
                         }
                     }
                 }
@@ -249,6 +328,7 @@ pub struct Spot {
     list: Option<(ScrollHandle, usize)>,
     dialog: Option<&'static str>,
     initial: bool,
+    meanwhile: bool,
 }
 
 impl Spot {
@@ -259,6 +339,7 @@ impl Spot {
             list: None,
             dialog: None,
             initial: false,
+            meanwhile: false,
         }
     }
 
@@ -277,6 +358,12 @@ impl Spot {
     /// Foco de partida de su pantalla o diálogo.
     pub fn initial(mut self) -> Self {
         self.initial = true;
+        self
+    }
+
+    /// Donde espera el foco mientras el de partida aún no se pinta; pasa a él si nadie lo movió.
+    pub fn meanwhile(mut self) -> Self {
+        self.meanwhile = true;
         self
     }
 }
@@ -304,7 +391,10 @@ fn register(
     let tracked = handle.clone();
     let probe = canvas(
         move |bounds, _, cx| {
-            cx.default_global::<Nav>().items.push(Item {
+            let nav = cx.default_global::<Nav>();
+            let page = nav.pages.last().cloned();
+            nav.items.push(Item {
+                page,
                 spot,
                 handle: tracked,
                 rect: Rect {
@@ -396,11 +486,33 @@ pub fn field(el: Stateful<Div>, spot: Spot, handle: &FocusHandle, cx: &mut App) 
     )
 }
 
+/// Página con desplazamiento vertical (`el` ya lleva `overflow_y_scroll`): el foco la mueve
+/// hasta mostrar cualquier elemento que `fill` pinte dentro, suelto o en una fila.
+pub fn page(
+    el: Stateful<Div>,
+    scroll: &ScrollHandle,
+    fill: impl FnOnce(Stateful<Div>) -> Stateful<Div>,
+) -> Stateful<Div> {
+    let handle = scroll.clone();
+    let enter = canvas(
+        move |_, _, cx| cx.default_global::<Nav>().pages.push(handle),
+        |_, _, _, _| {},
+    );
+    let leave = canvas(
+        |_, _, cx| {
+            cx.default_global::<Nav>().pages.pop();
+        },
+        |_, _, _, _| {},
+    );
+    fill(el.track_scroll(scroll).child(enter.absolute().size_0())).child(leave.absolute().size_0())
+}
+
 /// Raíz de la ventana: contexto de teclas, acciones de movimiento y activación, y la pasada
 /// que asigna el foco tras pintar. Se llama una vez, en la vista raíz.
 pub fn root(el: Div, cx: &mut App) -> Div {
     let nav = cx.default_global::<Nav>();
     nav.items.clear();
+    nav.pages.clear();
     // Capa transparente que absorbe los clics; los diálogos se pintan encima (`dialog`).
     let backdrop = nav
         .modal()
@@ -457,7 +569,19 @@ fn move_focus(dir: Dir, window: &mut Window, cx: &mut App) {
         }
         nav.pending = None;
         let to = match nav.focused(&pool, window) {
-            Some(at) => nav.neighbour(&pool, at, dir),
+            Some(at) => {
+                let to = nav.neighbour(&pool, at, dir);
+                // Sin vecino, la página avanza sola: así se llega a lo que no toma el foco.
+                let page = nav.items[pool[at]].page.as_ref();
+                if let (None, Some(page), Dir::Up | Dir::Down) = (to, page, dir) {
+                    let step = f32::from(page.bounds().size.height) * STEP;
+                    let step = if dir == Dir::Up { -step } else { step };
+                    if scroll_page(page, step - f32::from(page.offset().y)) {
+                        window.refresh();
+                    }
+                }
+                to
+            }
             // Sin foco en la pantalla: la flecha lo devuelve al elemento de partida.
             None => nav.preferred(&pool).or(Some(0)),
         };
@@ -664,6 +788,138 @@ mod tests {
 
         assert!(has("second", cx));
         assert!(!has("first", cx));
+    }
+
+    /// Barra fuera de la página y, dentro, un botón, un bloque sin foco, dos filas y un pie.
+    struct Page {
+        page: ScrollHandle,
+        rows: [ScrollHandle; 2],
+    }
+
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let button = |key: String, spot: Spot, cx: &mut Context<Self>| {
+                let el = div()
+                    .id(SharedString::from(key))
+                    .w(px(200.))
+                    .h(px(100.))
+                    .flex_shrink_0();
+                clickable(el, spot, cx, |_, _, _, _| {})
+            };
+            let block = || div().h(px(500.)).flex_shrink_0();
+            let rows: Vec<_> = (0..2)
+                .map(|row| {
+                    let cards: Vec<_> = (0..6)
+                        .map(|i| {
+                            let key = format!("row{row}/{i}");
+                            let spot = Spot::new(key.clone()).in_list(&self.rows[row], i);
+                            button(key, spot, cx)
+                        })
+                        .collect();
+                    div()
+                        .id(("row", row))
+                        .flex()
+                        .flex_shrink_0()
+                        .w(px(500.))
+                        .overflow_x_scroll()
+                        .track_scroll(&self.rows[row])
+                        .children(cards)
+                })
+                .collect();
+            let bar = button("bar".into(), Spot::new("bar"), cx);
+            let top = button("top".into(), Spot::new("top").initial(), cx);
+            // Más a la derecha que el borde de las filas.
+            let far = button("far".into(), Spot::new("far"), cx);
+            let top = div()
+                .flex()
+                .flex_shrink_0()
+                .child(top)
+                .child(div().w(px(700.)))
+                .child(far);
+            let list = div()
+                .id("page")
+                .h(px(300.))
+                .flex()
+                .flex_col()
+                .items_start()
+                .overflow_y_scroll();
+            let list = page(list, &self.page, |el| {
+                el.child(block())
+                    .child(top)
+                    .child(block())
+                    .children(rows)
+                    .child(block())
+            });
+            root(div().size_full().child(bar).child(list), cx)
+        }
+    }
+
+    #[gpui::test]
+    fn arrows_scroll_the_page_down_to_its_end_and_back_to_the_top(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(actions::bindings()));
+        let (view, cx) = cx.add_window_view(|_, _| Page {
+            page: ScrollHandle::new(),
+            rows: [ScrollHandle::new(), ScrollHandle::new()],
+        });
+        cx.run_until_parked();
+        let (scroll, rows) = view.read_with(cx, |v, _| (v.page.clone(), v.rows.clone()));
+        let press = |key: &str, cx: &mut gpui::VisualTestContext| {
+            cx.simulate_keystrokes(key);
+            cx.run_until_parked();
+        };
+        let visible = |key: &str, cx: &mut gpui::VisualTestContext| {
+            cx.update(|window, cx| {
+                assert!(is_focused(key, window, cx), "{key} sin foco");
+                let nav = cx.default_global::<Nav>();
+                let item = nav.items.iter().find(|i| i.spot.key == key).unwrap();
+                assert!(!item.hidden(), "{key} fuera de la vista");
+            });
+        };
+
+        // El foco de partida, bajo el primer bloque, ya desplaza la página.
+        visible("top", cx);
+        // A la derecha de «far» solo hay tarjetas ocultas: el foco no salta a ellas.
+        press("right", cx);
+        visible("far", cx);
+        press("right", cx);
+        visible("far", cx);
+        press("left", cx);
+        visible("top", cx);
+        press("down", cx);
+        visible("row0/0", cx);
+        for _ in 0..3 {
+            press("right", cx);
+        }
+        visible("row0/3", cx);
+        assert!(
+            rows[0].offset().x < px(0.),
+            "la fila horizontal se desplaza"
+        );
+        press("down", cx);
+        cx.update(|window, cx| {
+            let nav = cx.default_global::<Nav>();
+            let at = focused_key(&nav.handles, window).unwrap();
+            assert!(at.starts_with("row1/"), "{at}");
+        });
+        // Sin más elementos, las flechas siguen bajando hasta el final, sin salir a la barra.
+        for _ in 0..3 {
+            press("down", cx);
+        }
+        assert_eq!(scroll.offset().y, -scroll.max_offset().y);
+
+        for _ in 0..2 {
+            press("up", cx);
+        }
+        visible("top", cx);
+        for _ in 0..3 {
+            press("up", cx);
+        }
+        assert_eq!(scroll.offset().y, px(0.));
+        visible_bar(cx);
+    }
+
+    fn visible_bar(cx: &mut gpui::VisualTestContext) {
+        cx.update(|window, cx| assert!(is_focused("bar", window, cx)));
     }
 
     #[test]

@@ -3,7 +3,10 @@
 
 use super::Destination;
 use crate::theme;
+use crate::widgets::button::RING_ROOM;
 use gpui::{Context, Div, Window, div, prelude::*, px, svg};
+
+const GROUP: &str = "rail";
 
 /// Nombre accesible al pasar el ratón o enfocar con el puntero (CA-09.1).
 struct Hint(&'static str);
@@ -66,34 +69,46 @@ pub fn sidebar<V: 'static>(
     let items = Destination::ALL.map(|destination| {
         let on = destination == active;
         let name = destination.label();
-        let item = div()
-            .id(destination.key())
-            .size(px(44.))
+        // El activo es un círculo marfil; el aire a su alrededor es el del anillo de foco.
+        let face = div()
+            .size(px(46.))
             .rounded_full()
             .flex()
             .items_center()
             .justify_center()
-            .tooltip(move |_, cx| cx.new(|_| Hint(name)).into())
-            .when(on, |el| el.bg(theme::accent()))
+            .map(|face| {
+                if on {
+                    face.bg(theme::ivory())
+                } else {
+                    face.group_hover(GROUP, |style| style.bg(theme::hover()))
+                }
+            })
             .child(
                 svg()
                     .data(icon(destination))
-                    .size(px(22.))
-                    .text_color(if on { theme::bg() } else { theme::text() }),
+                    .size(px(26.))
+                    .text_color(if on { theme::on_ivory() } else { theme::text() }),
             );
-        // El activo conserva su relleno al pasar el ratón.
-        let item = if on { item } else { theme::pointer(item) };
+        let item = div()
+            .id(destination.key())
+            .p(px(RING_ROOM))
+            .rounded_full()
+            .group(GROUP)
+            .when(!on, |item| item.cursor_pointer())
+            .tooltip(move |_, cx| cx.new(|_| Hint(name)).into())
+            .child(face);
         super::nav_item(destination, name, item, cx, select.clone())
     });
     div()
         .flex()
         .flex_col()
         .items_center()
-        .gap_2()
-        .p_2()
+        .gap_4()
+        .px_2()
+        .py_3()
         .rounded_full()
-        .bg(theme::surface_color())
+        .bg(theme::video_glass())
         .border_1()
-        .border_color(theme::border())
+        .border_color(theme::glass_border())
         .children(items)
 }

@@ -401,6 +401,7 @@ Decision: A (propuesta del asistente, aprobada por el usuario el 2026-12-19).
 - Dependencias, licencia leída con `cargo metadata` el 2026-12-19. Las tres ya estaban en `Cargo.lock` por `gpui`, con la misma versión, y `cargo deny check` pasa sin excepciones nuevas: `libloading` 0.8.9 (ISC, en `infra-player`), `image` 0.25.10 (MIT OR Apache-2.0, sin opciones por defecto, en `ui-gpui` para `Frame` y `RgbaImage`) y `smallvec` 1.16.6 (MIT OR Apache-2.0, en `ui-gpui` para `RenderImage::new`). `futures` pasa también a `ui-gpui` para el canal de avisos.
 Consequences:
 - Dibujo por software a 960x540: el rendimiento y la calidad en videos grandes no se midieron. Sí se observaron unos 30 fotogramas por segundo con los medios de prueba de 854x480 en un i5-10300H (894 de unos 900 fotogramas en una reproducción completa de 30 s). El uso de CPU no se midió.
+- **Actualización (2026-12-21).** `hwdec=no` y el búfer de 960x540 se sustituyen por `hwdec=auto-copy-safe` y 1920x1080 (AD-72).
 - La interfaz usa un temporizador de 400 ms solo para refrescar el texto de estado (posición, audio), no para dibujar.
 - Sin verificar: la vía por GPU, libmpv en Linux y macOS (los nombres de archivo `libmpv.so.2` y `libmpv.2.dylib` son una suposición), y la licencia de `libuavs3d` dentro de la DLL (AD-11).
 - El sonido se comprobó por propiedades de mpv, no por oído (ver `docs/04-calidad.md`).

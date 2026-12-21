@@ -173,30 +173,72 @@ fn magnet(file: &TorrentFile) -> String {
     magnet
 }
 
-/// Archivo que se reproduce: el que pide el addon si es un video y, si no, el video más grande.
-/// Lo que no es video se descarta siempre (HU-40).
-fn pick_video(
-    files: impl IntoIterator<Item = (PathBuf, u64)>,
+/// Lo que Windows u otro sistema ejecuta. Un torrent de video no necesita traer nada de esto.
+const PROGRAMS: &[&str] = &[
+    "apk", "bat", "cmd", "com", "cpl", "exe", "hta", "jar", "js", "jse", "lnk", "msi", "msp",
+    "pif", "ps1", "reg", "scr", "vbe", "vbs", "wsf", "wsh",
+];
+
+fn has_extension(path: &Path, list: &[&str]) -> bool {
+    // Windows descarta los puntos y espacios finales: «a.exe. » abre `a.exe`.
+    let name = path.to_string_lossy();
+    name.trim_end_matches(['.', ' '])
+        .rsplit_once('.')
+        .is_some_and(|(_, ext)| list.iter().any(|known| ext.eq_ignore_ascii_case(known)))
+}
+
+/// Nombre de un archivo del torrent apto para un mensaje: lo elige quien publica el torrent.
+fn shown(path: &Path) -> String {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    name.chars()
+        // Sin controles ni marcas de dirección, que disfrazan la extensión.
+        .filter(|c| {
+            !c.is_control() && !matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        })
+        .take(80)
+        .collect()
+}
+
+/// Archivo a abrir (el que pide el addon si es un video y, si no, el video más grande) y, si el
+/// torrent trae programas, el aviso. Lo que no es un video no se abre nunca (HU-40).
+fn choose(
+    files: &[(PathBuf, u64)],
     wanted: Option<u32>,
-) -> Option<usize> {
+) -> Result<(usize, Option<String>), TorrentError> {
     let wanted = wanted.and_then(|index| usize::try_from(index).ok());
-    files
-        .into_iter()
+    let index = files
+        .iter()
         .enumerate()
         .filter(|(_, (path, _))| is_video_path(path))
-        .max_by_key(|&(i, (_, len))| (Some(i) == wanted, len, std::cmp::Reverse(i)))
+        .max_by_key(|&(i, (_, len))| (Some(i) == wanted, *len, std::cmp::Reverse(i)))
         .map(|(i, _)| i)
+        .ok_or_else(|| TorrentError::Open("el torrent no tiene ningún archivo de video".into()))?;
+    let mut programs = files
+        .iter()
+        .filter(|(path, _)| has_extension(path, PROGRAMS));
+    let warning = programs.next().map(|(first, _)| {
+        let others = match programs.count() {
+            0 => String::new(),
+            n => format!(" y {n} más"),
+        };
+        format!(
+            "Fuente sospechosa: el torrent incluye programas ({}{others}).",
+            shown(first)
+        )
+    });
+    Ok((index, warning))
 }
 
 trait ReadSeek: AsyncRead + AsyncSeek + Unpin + Send {}
 impl<T: AsyncRead + AsyncSeek + Unpin + Send> ReadSeek for T {}
 
-/// Archivo abierto, su tamaño y si algún dato ha llegado dañado.
-type Opened = (Box<dyn ReadSeek>, u64, Arc<AtomicBool>);
+/// Flujo de un archivo, su tamaño, si algún dato ha llegado dañado y el aviso sobre el torrent,
+/// si lo hay.
+type Opened = (Box<dyn ReadSeek>, u64, Arc<AtomicBool>, Option<String>);
 
 async fn open_file(session: &Arc<Session>, file: &TorrentFile) -> Result<Opened, TorrentError> {
     let open = |e: &dyn std::fmt::Display| TorrentError::Open(e.to_string());
-    // Primero solo la lista de archivos: nada se descarga sin saber que es un video.
+    // Primero solo los metadatos: se decide por los nombres antes de descargar o crear nada.
     let listed = session
         .add_torrent(
             AddTorrent::from_url(magnet(file)),
@@ -221,18 +263,18 @@ async fn open_listed(
     keep_edges: u64,
 ) -> Result<Opened, TorrentError> {
     let open = |e: &dyn std::fmt::Display| TorrentError::Open(e.to_string());
-    let files = listed
+    let files: Vec<_> = listed
         .info
         .iter_file_details()
-        .map(|details| (details.filename.to_pathbuf(), details.len));
-    let index = pick_video(files, file.file_index)
-        .ok_or_else(|| open(&"no contiene ningún archivo de video"))?;
+        .map(|details| (details.filename.to_pathbuf(), details.len))
+        .collect();
+    let (index, warning) = choose(&files, file.file_index)?;
     let file_start = listed.info.iter_file_lengths().take(index).sum();
     let piece_len = listed.info.lengths().default_piece_length();
     let pieces = Arc::new(Pieces::new(piece_len.into()));
     let added = session
         .add_torrent(
-            // Con los metadatos ya recibidos no hay que buscarlos otra vez.
+            // Con los metadatos y los pares ya conocidos no hay que volver a buscarlos.
             AddTorrent::from_bytes(listed.torrent_bytes),
             Some(AddTorrentOptions {
                 only_files: Some(vec![index]),
@@ -265,7 +307,7 @@ async fn open_listed(
         skip_to: 0,
         timer: None,
     };
-    Ok((Box::new(stream), size, damaged))
+    Ok((Box::new(stream), size, damaged, warning))
 }
 
 #[derive(Default)]
@@ -352,6 +394,7 @@ struct TorrentSource {
     stream: Box<dyn ReadSeek>,
     size: u64,
     damaged: Arc<AtomicBool>,
+    warning: Option<String>,
     stopped: watch::Receiver<()>,
     cancel: Arc<Cancel>,
     // Se suelta después de cerrar el archivo.
@@ -372,7 +415,7 @@ impl TorrentSource {
     ) -> Result<Self, TorrentError> {
         // La reserva vive fuera de block_on. Si falla la apertura, su destructor
         // puede entrar en el runtime para quitar el torrent sin anidar block_on.
-        let (stream, size, damaged) = runtime.block_on(async {
+        let (stream, size, damaged, warning) = runtime.block_on(async {
             tokio::select! {
                 biased;
                 _ = stopped.changed() => Err(TorrentError::Off),
@@ -385,6 +428,7 @@ impl TorrentSource {
             stream,
             size,
             damaged,
+            warning,
             stopped,
             cancel: Arc::default(),
             _lease: lease,
@@ -435,6 +479,10 @@ impl MediaSource for TorrentSource {
     fn damage_probe(&self) -> Box<dyn Fn() -> bool + Send + Sync> {
         let damaged = self.damaged.clone();
         Box::new(move || damaged.load(Ordering::Relaxed))
+    }
+
+    fn warning(&self) -> Option<String> {
+        self.warning.clone()
     }
 
     fn canceller(&self) -> Box<dyn Fn() + Send + Sync> {
@@ -512,6 +560,7 @@ mod tests {
                     Box::new(Waiting(started)) as Box<dyn ReadSeek>,
                     1,
                     Arc::default(),
+                    None,
                 ))
             },
         )
@@ -590,6 +639,7 @@ mod tests {
                         Box::new(io::Cursor::new([42u8])) as Box<dyn ReadSeek>,
                         1,
                         Arc::default(),
+                        None,
                     ))
                 },
             )
@@ -624,26 +674,56 @@ mod tests {
         );
     }
 
+    fn files(names: &[(&str, u64)]) -> Vec<(PathBuf, u64)> {
+        names
+            .iter()
+            .map(|(n, len)| (PathBuf::from(n), *len))
+            .collect()
+    }
+
     #[test]
-    fn only_videos_are_picked_and_the_wanted_one_wins() {
-        let pick = |files: &[(&str, u64)], wanted| {
-            pick_video(files.iter().map(|&(n, l)| (PathBuf::from(n), l)), wanted)
-        };
-        let files = [
-            ("setup.exe", 900),
-            ("a/e1.mkv", 10),
-            ("a/e2.MP4", 30),
-            ("a/e3.mkv", 30),
+    fn without_an_index_the_largest_video_is_chosen_and_ties_go_to_the_first() {
+        let list = files(&[
+            ("a.MKV", 10),
+            ("b.mp4", 300),
+            ("setup.zip", 900),
+            ("c.mp4", 300),
+        ]);
+        assert_eq!(choose(&list, None), Ok((1, None)));
+        assert!(choose(&files(&[("leeme.txt", 5)]), None).is_err());
+        assert!(choose(&[], None).is_err());
+    }
+
+    #[test]
+    fn the_wanted_video_wins_and_anything_else_falls_back_to_the_largest_video() {
+        let list = files(&[
+            ("extra.mkv", 3),
+            ("peli.mkv", 9),
+            ("peli.mkv.exe", 900),
+            ("x.mp4.lnk", 1),
             ("datos.bin", 800),
-        ];
-        assert_eq!(pick(&files, None), Some(2));
-        assert_eq!(pick(&files, Some(1)), Some(1));
-        // El addon pide el programa, un `.bin` o un índice que no existe.
-        for wanted in [0, 4, 99] {
-            assert_eq!(pick(&files, Some(wanted)), Some(2));
+        ]);
+        let opened = |wanted| choose(&list, Some(wanted)).unwrap().0;
+        assert_eq!(opened(0), 0);
+        for wanted in [2, 3, 4, 7] {
+            assert_eq!(opened(wanted), 1, "{wanted}");
         }
-        assert_eq!(pick(&[("a.mkv.exe", 5), ("b.rar", 9)], Some(0)), None);
-        assert_eq!(pick(&[], None), None);
+        assert!(choose(&files(&[("a.mkv.exe", 5)]), Some(0)).is_err());
+    }
+
+    #[test]
+    fn programs_in_the_torrent_raise_a_warning_with_a_safe_name() {
+        let list = files(&[
+            ("peli.mkv", 9),
+            ("d/Codec\u{202e}4pm.EXE. ", 1),
+            ("leeme.scr", 1),
+        ]);
+        let (index, warning) = choose(&list, Some(0)).unwrap();
+        assert_eq!(index, 0);
+        assert_eq!(
+            warning.as_deref(),
+            Some("Fuente sospechosa: el torrent incluye programas (Codec4pm.EXE.  y 1 más).")
+        );
     }
 
     fn files_in(dir: &Path) -> Vec<String> {
@@ -773,19 +853,20 @@ mod tests {
             ("b-video.mkv", &video),
             ("c-leeme.txt", &bytes(20_000, 13)),
         ];
-        let ((read, damaged), found) = download(
+        let ((read, damaged, warning), found) = download(
             "solo-video",
             &files,
             |_| (),
-            async |(mut stream, size, damaged)| {
+            async |(mut stream, size, damaged, warning)| {
                 assert_eq!(size, 200_000);
                 let mut read = Vec::new();
                 stream.read_to_end(&mut read).await.unwrap();
-                (read, damaged.load(Ordering::Relaxed))
+                (read, damaged.load(Ordering::Relaxed), warning)
             },
         );
         assert!(read == video, "el video llega entero");
         assert!(!damaged);
+        assert!(warning.unwrap().contains("a-instalador.exe"));
         assert_eq!(found, ["b-video.mkv"]);
     }
 
@@ -806,7 +887,7 @@ mod tests {
                 file.seek(io::SeekFrom::Start(PIECE.into())).unwrap();
                 file.write_all(&[0xAA; 1000]).unwrap();
             },
-            async |(mut stream, _, damaged)| {
+            async |(mut stream, _, damaged, _)| {
                 let mut read = vec![1; piece * 2];
                 stream.read_exact(&mut read).await.unwrap();
                 (read, damaged.load(Ordering::Relaxed))

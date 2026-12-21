@@ -163,7 +163,7 @@ fn checked(label: String, selected: bool) -> String {
 }
 
 /// Texto de una pista: título e idioma si los hay. Los subtítulos de un addon llegan sin título;
-/// los del respaldo llevan su origen (AD-70).
+/// los del respaldo llevan su origen (AD-74).
 fn track_label(track: &Track) -> String {
     let base = match (&track.title, &track.lang) {
         (Some(title), Some(lang)) => format!("{title} ({lang})"),

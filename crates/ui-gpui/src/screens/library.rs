@@ -161,15 +161,29 @@ impl Library {
             .unwrap_or_default();
     }
 
+    #[cfg(test)]
+    pub fn poster_requested(&self, url: &str) -> bool {
+        self.posters.contains_key(url)
+    }
+
+    /// Entradas de «Continuar viendo» de Inicio.
+    pub fn home_entries(&self) -> &[ProgressEntry] {
+        &self.home
+    }
+
     /// Fila «Continuar viendo» de Inicio y, si hay una baja pendiente, su confirmación. Sin
     /// progreso no hay fila ni título (CA-15.6).
     pub fn home_row(
         &self,
+        art: continue_row::ArtOf,
+        width: gpui::Rems,
         cx: &mut Context<CatalogView>,
     ) -> (Option<Div>, Option<gpui::AnyElement>) {
         let row = continue_row::row(
             &self.home,
             &self.home_scroll,
+            art,
+            width,
             cx,
             CatalogView::resume,
             Self::request_remove,
@@ -270,6 +284,15 @@ impl Library {
                 )
             });
         let tabs: Vec<_> = tabs.collect();
+        if self.tab == Tab::Summary
+            && let Ok(entries) = &self.entries
+        {
+            let urls: Vec<_> = entries
+                .iter()
+                .filter_map(|e| e.title.poster.clone())
+                .collect();
+            self.load_posters(urls, cx);
+        }
         let body = match (self.tab, &self.entries) {
             (Tab::Collections, _) => self.render_collections(cx),
             (Tab::Saved(list), _) => self.saved_list(list, open, cx),
@@ -277,6 +300,12 @@ impl Library {
             (Tab::Summary, Ok(entries)) => continue_row::row(
                 entries,
                 &self.scroll,
+                // Aquí no se piden fichas: el póster, recortado, hace de imagen apaisada.
+                &|entry| {
+                    let url = entry.title.poster.as_ref()?;
+                    self.posters.get(url)?.clone()
+                },
+                rems(18.),
                 cx,
                 CatalogView::resume,
                 Self::request_remove,

@@ -35,7 +35,7 @@
 
 **Estado** Propuesta.
 
-## AD-70: OpenSubtitles v3 como servicio de subtítulos de respaldo
+## AD-74: OpenSubtitles v3 como servicio de subtítulos de respaldo
 
 **Fecha** 2026-12-21
 

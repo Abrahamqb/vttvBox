@@ -8,7 +8,9 @@
 
 **Decisión aprobada por el usuario.** Los [doce mockups originales](diseno.md) son la referencia para la composición, jerarquía y recorrido de cada pantalla. El modo Escritorio usa navegación lateral. El modo Televisión usa navegación superior. La interfaz admite ratón, teclado y mando, con foco visible al navegar por teclado o mando. Ambos modos presentan las mismas funciones y conservan el contexto de navegación al cambiar de presentación.
 
-Los fondos generales de la interfaz serán sólidos y neutros, sin degradados decorativos genéricos ni halos sintéticos. Esta regla prevalece sobre los fondos de los PNG. Se conserva el cristal translúcido aprobado para paneles y controles superpuestos, incluidos los controles del reproductor sobre el video; es un tratamiento localizado y no un fondo ambiental. Las imágenes del contenido se usan en sus áreas correspondientes. Cuando haya texto o controles sobre una imagen o un fotograma, se puede poner un velo local de color y opacidad uniformes para darles contraste. El desenfoque local detrás de paneles translúcidos queda pendiente de verificación en GPUI; si no es viable, afecta al rendimiento o no da contraste suficiente, se eleva la opacidad o se usa una superficie sólida.
+Los fondos generales de la interfaz serán sólidos y neutros, sin degradados decorativos genéricos ni halos sintéticos. **Corrección del 2026-12-21, del usuario** ("Yo no tengo problemas con los degradados, pero hay unos que se ven muy forzados y genéricos de IA"): Se permiten degradados sobrios con una función clara (leer texto sobre una foto, fundir una imagen con el fondo, separar planos), en tonos del fondo o sacados de la propia imagen. Siguen fuera los decorativos genéricos: manchas de color, morado-azul, texto con degradado, halos, brillos y botones o tarjetas con degradado. No hay comprobación automática: se juzga mirando la pantalla. Esta regla prevalece sobre los fondos de los PNG. Se conserva el cristal translúcido aprobado para paneles y controles superpuestos, incluidos los controles del reproductor sobre el video; es un tratamiento localizado y no un fondo ambiental. Las imágenes del contenido se usan en sus áreas correspondientes. Cuando haya texto o controles sobre una imagen o un fotograma, se puede poner un velo local de color y opacidad uniformes para darles contraste. El desenfoque local detrás de paneles translúcidos queda pendiente de verificación en GPUI; si no es viable, afecta al rendimiento o no da contraste suficiente, se eleva la opacidad o se usa una superficie sólida.
+
+**Tono sacado de la foto (2026-12-21, usuario: «si la foto de una película es verde, el degradado se puede adaptar»).** En Inicio, película y serie, el oscurecido y el fondo de la página donde acaba la foto usan un tono muy oscuro sacado de la propia foto (`theme::photo_tint`): un solo matiz, el que más pesa a la izquierda y abajo, sin contar casi negros, casi blancos ni grises; saturación limitada al 45 % y luminosidad fija al 10 %. Sin un matiz claro se usa el fondo neutro. Se calcula una vez por foto, sobre una copia de 48 px y fuera del hilo de la interfaz, y se guarda junto a la imagen en memoria. El cambio de tono dura 250 ms; mientras la foto siguiente carga se mantiene el color anterior, sin pasar por el neutro. El botón principal, la barra lateral, los textos y el anillo de foco no se tiñen, y las demás pantallas no cambian. Para leer el JPEG se activa la característica `jpeg` de `image`, que ya era dependencia; no entra ninguna nueva.
 
 **Consecuencias.** El tratamiento visual se mantiene en `ui-gpui`. Los servicios de datos, reproducción y persistencia se consumen mediante los puertos y casos de uso de `application`. Los mockups orientan el diseño de las vistas. Los datos de muestra, las políticas de cambio automático de modo y los controles que requieren capacidades nuevas deberán concretarse en sus historias. La [evaluación técnica](viabilidad.md) identifica las capacidades disponibles y las pruebas pendientes.
 
@@ -22,14 +24,18 @@ Los fondos generales de la interfaz serán sólidos y neutros, sin degradados de
 
 | Referencia | Diferencia | Resolución | Estado |
 | --- | --- | --- | --- |
-| C-1 | RF-02 y CA-01.2 requieren póster, nombre y sinopsis por título. Las tarjetas de Inicio y Catálogo de los mockups 01 y 07 no muestran la sinopsis. | Mantener el póster y el nombre en la tarjeta y mostrar la sinopsis del título al enfocarlo con teclado o mando, o al pasar el ratón. | Aprobada. |
+| C-1 | RF-02 y CA-01.2 requieren póster, nombre y sinopsis por título. Las tarjetas de Inicio y Catálogo de los mockups 01 y 07 no muestran la sinopsis. | Mantener el póster y el nombre en la tarjeta y mostrar la sinopsis del título al enfocarlo con teclado o mando, o al pasar el ratón. | Revertida por el usuario (2026-12-21). |
 | C-2 | Las referencias omiten la atribución que piden RF-10 y CA-01.4. AD-19 la sitúa en el pie de la interfaz principal. | Mostrar el crédito de TMDB de forma discreta y legible en el pie de Inicio. Repetirlo en Configuración → Acerca de sigue como propuesta. | Crédito en Inicio aprobado. |
-| C-3 | Las referencias no ubican el control de torrents de RF-11 ni la marca de las fuentes que lo requieren (HU-07 y HU-08). | Ubicar el encendido y apagado en Configuración → Privacidad y marcar qué fuentes necesitan el motor. Mantener el motor apagado al iniciar y pedir consentimiento explícito antes de encenderlo desde Configuración o desde una fuente. | Propuesta. |
+| C-3 | Las referencias no ubican el control de torrents de RF-11 ni la marca de las fuentes que lo requieren (HU-07 y HU-08). | Ubicar el encendido y apagado en Configuración → Privacidad y marcar qué fuentes necesitan el motor. Mantener el motor apagado al iniciar y pedir consentimiento explícito antes de encenderlo desde Configuración o desde una fuente. | Aprobada (2026-12-21). |
 | C-4 | La barra superior del modo Televisión carece de un acceso a Configuración. | Abrir Configuración desde el menú del avatar, accesible con ratón, teclado y mando. | Propuesta. |
 | C-5 | La ficha del mockup 02 muestra 4K y HDR como atributos del título. Esos datos corresponden a una fuente concreta. | Mostrar 4K y HDR en la fila de la fuente únicamente cuando el addon o el stream los declaren para esa fuente. | Propuesta. |
 | C-6 | El mockup 11 presenta el cambio automático de modo activado y RF-23 deja pendiente la regla de detección. | Ofrecer la elección manual de Escritorio o Televisión. Dejar el cambio automático para cuando se apruebe un criterio de detección. | Propuesta. |
 
 **Estado** C-1 y el crédito en Inicio de C-2 aprobados. Las demás medidas siguen pendientes de respuesta del usuario.
+
+**2026-12-21, C-1 revertida por decisión del usuario.** Tras probar la aplicación, el usuario rechaza la sinopsis superpuesta en la tarjeta de póster. La tarjeta muestra póster, nombre y «año · género», y al enfocarla o pasar el ratón solo cambia el realce. La sinopsis que piden RF-02 y CA-01.2 se lee en la ficha del título (y en el destacado de Inicio), ya no por cada elemento de las listas: esa contradicción queda registrada y aceptada por el usuario. CA-15.5 y CA-21.5 se ajustan.
+
+**2026-12-21, C-3 aprobada.** El usuario pidió quitar de la cabecera «Motor de torrents: … / Activar / Apagar». El control queda solo en Configuración → Privacidad. El aviso de consentimiento se desacopla del control: se superpone a la ventana desde cualquier pantalla que pida encender el motor (una fuente torrent), y nunca se enciende sin aceptarlo (AD-34).
 
 **Aprobado el 2026-12-21, pendiente de interfaz.** HU-27 (Configuración → Acerca de) y HU-15 (crédito de Inicio) mostrarán el logotipo aprobado y la atribución de TMDB. [Requisitos de atribución de TMDB](https://developer.themoviedb.org/docs/faq#what-are-the-attribution-requirements)
 
@@ -80,6 +86,8 @@ Los fondos generales de la interfaz serán sólidos y neutros, sin degradados de
 **Estado** Activa. Evidencia: `experiments/spikes/fullscreen-video/README.md`.
 
 **Integración de HU-18 (2026-12-21).** Una sola ventana mantiene la ficha en memoria y dedica todo el área de contenido a `PlayerView` mientras reproduce. Pantalla completa alterna el modo nativo de GPUI y Volver restaura el modo previo. La película vuelve a sus fuentes y el episodio a la temporada que lo abrió. El título y la banda se pintan con `deferred` y `occlude`. Las teclas y las acciones del mando comparten saltos de 10 s y pasos de volumen de 5 puntos porcentuales. El arrastre previsualiza la posición y ejecuta un salto al soltar. «Ver de nuevo» vuelve a abrir la misma fuente, incluidos los subtítulos externos, porque el puerto ignora los saltos en `Ended` (AD-51).
+
+**Actualización (2026-12-21).** El búfer pasa a 1920 × 1080 con decodificación por GPU (AD-72), pendiente de la confirmación del usuario. La banda sin desenfoque no cambia.
 
 La selección de pistas que ofrecía la vista anterior se conserva en un diálogo de la banda para medios con varias pistas de audio o con subtítulos. Las flechas recorren sus opciones mientras está abierto (AD-44, AD-50). La banda también admite M para silenciar y T para abrir o cerrar Pistas. HU-19 completará la pantalla de pistas.
 
@@ -164,12 +172,16 @@ Elegir un perfil solo comprueba que su identificador existe en la lista. El perf
 **Decisión.**
 - Todo elemento activable se resalta al pasar el ratón con un solo fondo, `theme::hover()` (`#32373C`, con el contraste del texto probado en `theme`), y puntero de mano. Filas y botones lo toman de `theme::pointer`, que usa ese único token; la fila elegida de una lista conserva su relleno de selección.
 - `widgets::row::scroll_row` es la fila horizontal desplazable: la rueda la mueve de lado y los botones «‹» y «›» avanzan o retroceden el 80 % del ancho visible sin pasar de los extremos. Una flecha cuyo sentido no puede mover (una sola temporada, extremo alcanzado, ventana ensanchada) se muestra deshabilitada: sin resaltado, sin mano y sin efecto al pulsarla. Cada elemento de la fila no pasa del ancho visible y su texto se parte en líneas, para que un nombre largo no quede siempre «oculto». Los botones son solo para el ratón y no entran en el recorrido de flechas ni del mando, que ya recorren los elementos de la fila con `Spot::in_list` y la desplazan hasta mostrarlos. La usa por ahora la fila de temporadas, que antes se partía en varias líneas; las filas de pósters de HU-15 y HU-21 la reutilizarán.
+
+**2026-12-21 (AD-68).** Las flechas van superpuestas a los extremos para no desplazar los elementos; la que no puede mover ya no se pinta, en lugar de mostrarse deshabilitada.
 - Los avisos (addons y torrents) se cierran con su botón de rechazo «No acepto»; no se añade un «Cerrar» redundante. Los diálogos nuevos de HU-17, HU-19 y HU-24 llevan su propio botón de cierre visible, y el botón de cierre reutilizable se extrae cuando haya un segundo diálogo que lo comparta. Los paneles integrados en la pantalla (addons, pistas) no son superpuestos y no se cierran. CA-12.4 pertenece al reproductor de HU-18.
 - Corrección de HU-11 hallada al probar los clics: la sonda de cada elemento enfocable se fija a la esquina superior izquierda. Sin los bordes, en un botón de bloque quedaba debajo del texto y su rectángulo (usado por las flechas y por `Item::hidden`) no coincidía con lo pintado.
 
 **Consecuencias.** El aspecto del resaltado se observa al final de la fase B. Cambiar el color es tocar un token. Si las flechas de la fila deben ser alcanzables con teclado o mando, hay que registrarlas como elementos enfocables y aceptar que entren en el recorrido.
 
 **Estado** Implementada en HU-12; revisión cruzada aplicada (repintado al revelar un elemento oculto, ancho máximo por elemento, flechas deshabilitadas).
+
+**2026-12-21, botones en píldora (petición del usuario).** El botón principal (`widgets::button::primary_button`, marfil con texto oscuro e icono de reproducir) y el secundario de cristal (`glass_button`) no usan `theme::pointer`: bajo el puntero el marfil se oscurece a `theme::ivory_hover()` (contraste probado en `theme`) y el cristal toma `theme::hover()`. Cada uno lleva 5 px de aire transparente para que el anillo de foco, que se pinta por dentro y en color de texto, caiga sobre el fondo y no sobre el marfil.
 
 ## AD-51: Saltos precisos y controles de audio en el puerto del reproductor
 
@@ -253,7 +265,7 @@ Continuar reconstruye la identidad del título o el episodio, consulta HU-17 y p
 
 **Decisión.** La ficha pide los créditos y las recomendaciones junto con el detalle de TMDB mediante `append_to_response`. Las secciones omitidas o nulas se convierten en `None` o listas vacías. La dirección de película se toma de los créditos de dirección de CA-16.2. Para una serie se conserva el número de temporadas informado por TMDB y, si hay duraciones de referencia, se toma la primera positiva. El selector y los episodios mantienen el orden y los nombres alternativos de AD-32. Las recomendaciones usan las tarjetas de AD-17. [Detalle con recursos anexos](https://developer.themoviedb.org/docs/append-to-response).
 
-El fondo, los retratos del reparto y las miniaturas de episodios usan rutas de imagen validadas y los tamaños `w780`, `w185` y `w300`, respectivamente. Las consultas reutilizan el tiempo de espera, el límite de tamaño y los reintentos del cliente de B5. [Rutas de imágenes en TMDB](https://developer.themoviedb.org/docs/image-basics), [detalle de temporada](https://developer.themoviedb.org/reference/tv-season-details).
+El fondo, los retratos del reparto y las miniaturas de episodios usan rutas de imagen validadas y los tamaños `w1280` (antes `w780`, AD-70), `w185` y `w300`, respectivamente. Las consultas reutilizan el tiempo de espera, el límite de tamaño y los reintentos del cliente de B5. [Rutas de imágenes en TMDB](https://developer.themoviedb.org/docs/image-basics), [detalle de temporada](https://developer.themoviedb.org/reference/tv-season-details).
 
 **Estado** Implementada en B6. Revisión ponytail aplicada por Claude (2026-12-21).
 
@@ -300,6 +312,8 @@ El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal co
 
 **Estado.** Implementada en HU-09, pendiente de revisión cruzada.
 
+**2026-12-21, petición del usuario (mockup 01).** El destino activo pasa de relleno de acento a relleno marfil con icono oscuro. La objeción anterior (un relleno claro taparía el anillo de foco) se resuelve con el aire de 5 px alrededor del círculo: el anillo se pinta fuera de él. La barra crece (círculos de 46 px, iconos de 26 px) y es de cristal (`video_glass`), porque en Inicio flota sobre la foto del destacado.
+
 ## AD-62: Configuración por secciones de HU-27
 
 **Fecha** 2026-12-21.
@@ -310,6 +324,7 @@ El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal co
 - **C-2 en Acerca de aplicada por defecto, pendiente de aprobación del usuario** (aprobada el 2026-12-21 en AD-39 «pendiente de interfaz»). Acerca de muestra «Metadatos e imágenes: TMDB» y el aviso obligatorio, y tres apartados (Términos de uso, Retiro de contenido, Contacto) con texto provisional marcado «Pendiente» (AGENTS.md §6: antes de cualquier distribución pública).
 - **Sin logotipo de TMDB.** La FAQ de TMDB exige uno de sus logotipos aprobados, pero la página de recursos (`themoviedb.org/about/logos-attribution`) respondió 403 y no se pudo leer su licencia. Hasta confirmarla no se descarga ni se incluye ningún recurso; queda el texto. Pendiente: el usuario aprueba la licencia o aporta el recurso.
 - **Contradicciones, registradas y seguidas sin esperar:** CA-27.2 prohíbe una sección sin control, pero CA-27.1 y la petición piden General; General muestra «Aún no hay ajustes en esta sección.» hasta que HU-10 añada el selector de modo. CA-27.6 dice que Acerca de no se implementa sin aprobación; la aprobación de TMDB de AD-39 y la petición del usuario la cubren, y los apartados legales son provisionales.
+- **2026-12-21, C-3 aprobada por el usuario; reemplaza el primer punto sobre la cabecera.** La cabecera ya no pinta el control en ninguna pantalla. `TorrentPanel::control` (estado, Activar y Apagar) solo lo llama Privacidad, y el `render` del panel es únicamente el aviso, superpuesto con velo y montado una vez en la raíz de `CatalogView`, que observa el panel. Así el consentimiento aparece sobre una ficha o una fuente sin el control pintado.
 - Perfiles lleva a la gestión de HU-23 con «Cambiar de perfil» (el mismo cierre ordenado del motor que el avatar). Addons reutiliza el panel actual hasta HU-28.
 
 - **Excepción explícita a CA-27.2 (revisión cruzada, 2026-12-21).** «Acerca de» no tiene controles: es la página informativa que aloja la atribución de TMDB y los apartados legales provisionales. Se conserva, porque AD-39 aprobó la atribución en la aplicación y AGENTS.md §6 exige los términos antes de distribuir. Es la única sección exenta; Perfiles, Addons, Privacidad y General conservan al menos un control. Si el usuario retira la aprobación, se quita la sección, no se le inventa un control.
@@ -364,13 +379,12 @@ El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal co
 - **Límites de memoria y red.** Como máximo 6 descargas de póster a la vez y 120 pósters decodificados; al pasar de 120 se libera el más antiguo (`Arc<Image>::remove_asset`). Un póster que falla no se vuelve a pedir mientras siga cargado el título. Se piden solo los pósters de la ventana. Se cargan 2 filas antes del final (`PREFETCH`) y nunca dos veces la misma página (`generation` descarta respuestas de otro género).
 - **Orientación del foco.** `nav::next` prefiere lo que está enfrente (vecino que solapa en el eje cruzado) sobre uno en diagonal, y `Nav::neighbour` prefiere un vecino de la misma lista con desplazamiento. Sin eso, Abajo desde una tarjeta saltaba a la barra lateral y Arriba desde la primera fila visible saltaba a los chips. La misma lista se detecta comparando `ScrollHandle::bounds()`; es un atajo marcado con `shortcut:` en el código.
 - **Repintado.** `window.refresh()` se ignora mientras se pinta; la sonda de la rejilla usa `request_animation_frame()` cuando cambia la ventana.
-- **Sinopsis (C-1, aprobada).** Velo uniforme `#000000E6` (`theme::poster_veil`) con texto claro, unos 15:1 sobre un póster blanco (prueba `synopsis_text_reaches_4_5_over_a_white_poster`). Aparece al enfocar o al pasar el ratón. Sin degradados ni luz ambiente (AD-38).
+- **Sinopsis (C-1, revertida el 2026-12-21 por decisión del usuario, ver AD-39).** La tarjeta ya no superpone la sinopsis: se quitaron el velo, `theme::poster_veil` y su prueba. Con el foco o el puntero encima solo cambia el realce (anillo y fondo `theme::hover`). Los dos primeros «límites conocidos» y las capturas de abajo describen el diseño anterior.
 - **Chips.** El género activo lleva «✓» además del relleno (no solo color). «Todo» quita el filtro.
 - **Estados.** Cargando, vacío (con «Ver todo»), error con «Reintentar» y sin conexión («Sin conexión con TMDB. Revisa tu red e inténtalo de nuevo.», para `MetadataError::Unavailable`). La aplicación sigue operativa en todos. El registro anota solo el tipo y el número de títulos, sin direcciones ni datos personales.
 - **No se muestran** «Filtros» ni otros órdenes (CA-21.3). Inicio conserva sus dos listas hasta HU-15; se quitó `Destination::has_screen`, que ya no se usa.
 
 **Límites conocidos (aceptados).**
-- La sinopsis se corta sin puntos suspensivos: `line_clamp` de esta versión de GPUI no los dibuja y `text_ellipsis` no tiene efecto con él. La sinopsis completa está en la ficha. Marcado con `shortcut:` en `poster_card.rs`.
 - Un póster liberado de la rejilla se vuelve a descargar al volver a verlo. Los de Inicio no se liberan (se cargan fuera de la rejilla, como antes).
 - En televisión, el contenedor lateral vacío que dejó HU-10 sigue en `catalog.rs`, anotado para la revisión de la fase Z.
 
@@ -417,9 +431,7 @@ El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal co
 - Elegir un título de «Más como esta» apila la ficha actual en `CatalogView::trail`; Volver o Esc desapila y `input::close_screen` devuelve el foco a la tarjeta elegida.
 - Se conserva `from_library` (y `Watch::from_progress`): las pruebas de HU-25 exigen que cerrar fuentes o reproductor tras reanudar vuelva directo a Mi biblioteca. Simplificarlos cambiaría ese comportamiento; queda como deuda de HU-25 hasta decidirlo.
 
-**Límite conocido.** La ficha se desplaza en vertical solo con la rueda: el foco por teclado no baja la página hasta las tarjetas de «Más como esta» si no caben en la ventana (`Spot` admite una sola lista). Con modo televisión (escala 1,5) es un riesgo real; se registra en `shortcut:` de `movie.rs`.
-
-**Diferencias con el mockup 02.** Sin «Ver tráiler» (fuera de alcance), sin 4K/HDR (C-5), reparto sin retratos y de hasta 8 personas, y los datos van en paneles con velo local en lugar de sobre la foto a pantalla completa. Capturas con TMDB real: [ficha](evidencia/hu16-01-ficha-pelicula.png) y [reparto y «Más como esta»](evidencia/hu16-02-reparto-mas-como-esta.png). La foto de fondo del backdrop se descarga con `poster()` aceptando también el tamaño `w780` (prueba de regresión en `tmdb_contract.rs`).
+**Sustituido en parte por AD-70** (presentación, retratos y capturas).
 
 ## AD-68: Inicio de HU-15
 
@@ -429,5 +441,113 @@ El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal co
 - **Continuar viendo** reutiliza `widgets::continue_row` con su propia lista y desplazamiento en `Library`, que se recarga al entrar en Inicio y al cerrar una ficha. Es local: también se ve sin conexión.
 - **Sin conexión** muestra el mensaje y «Reintentar» (vuelve a pedir `load_home`); la barra y el resto siguen funcionando.
 - **Crédito de TMDB.** Se conserva el pie común de la ventana (texto y aviso de TMDB); el logotipo aprobado en AD-39 sigue pendiente.
-- **Pendiente.** Sin foto de fondo en el destacado: el velo uniforme es local y la foto de la ficha no se descarga para Inicio. El desplazamiento vertical de Inicio es con la rueda; el foco por teclado no desplaza la página.
+- **Teclado y mando** desplazan la página (AD-69).
 
+**2026-12-21, portada a sangre completa (petición del usuario, mockup 01).**
+
+- La foto de fondo del destacado (`w1280`, mismo límite de tamaño, espera y reintentos) ocupa todo el ancho de la ventana, detrás de la barra lateral y de la cabecera, sin caja alrededor del texto. Encima: título grande, «año · duración · género» con lo que haya, sinopsis de hasta tres líneas, Reproducir y «Más información» (la píldora de cristal en lugar del «+» del mockup).
+- Los indicadores son puntos abajo a la derecha, con el activo alargado en marfil. El inactivo llega a 3:1 sobre la portada velada (prueba en `theme`).
+- «Continuar viendo» usa tarjetas apaisadas con la foto del título y la barra de progreso encima. La foto se pide para las 8 primeras entradas; el resto muestra su nombre.
+- La cabecera (marca y avatar; en televisión, además, la barra superior) flota sobre la foto y sube con la página. Las demás pantallas conservan su disposición.
+- El crédito de TMDB va al final del contenido de Inicio, no como pie fijo. Sustituye al punto «Crédito de TMDB» de arriba; el logotipo sigue pendiente.
+- Las flechas ‹ › de las filas van superpuestas a los extremos, visibles mientras se pueda mover en su sentido (CA-12.2), y no desplazan los pósteres respecto al título.
+- En Inicio la barra lateral se centra en la portada y bajo la marca, no en la ventana (AD-61); en ventanas bajas puede pasar de su borde.
+
+**2026-12-21, después.** El velo uniforme de la portada pasa a ser el oscurecido funcional de AD-70 (`theme::photo_shade`); lo que sigue sobre el velo queda superado.
+
+**Contradicciones con lo registrado.** El velo (`theme::photo_veil`, el de AD-70) cubre toda la foto, cuando CA-14.3 y `diseno.md` (pantalla 1) piden limitarlo al área del texto; manda la petición del usuario y AD-38 se cumple (un solo color y opacidad, sin degradados). Sin degradado, la portada termina en un borde recto, a diferencia del mockup.
+
+**Diferencias con el mockup 01.** Título en la familia del sistema, sin logotipo de la marca ni foto de perfil, y tarjetas de «Continuar viendo» con nombre y «Quitar» debajo.
+
+Capturas con TMDB real y el arte pixelado: [portada a 1920](evidencia/hu15-03-inicio-portada-1920.png), [filas](evidencia/hu15-04-filas-1920.png) y [ventana de 1100 por 760](evidencia/hu15-05-inicio-1100.png).
+
+## AD-69: El foco por teclado y mando desplaza la página
+
+**Fecha** 2026-12-21
+
+**Contexto.** En la ficha y en Inicio el foco podía quedar fuera de la ventana: `Spot` solo admite una lista y la página vertical lleva dentro filas horizontales (CA-11.2). Era el límite conocido de AD-67 y el pendiente de AD-68.
+
+**Decisión.**
+- El contenedor vertical se marca con `input::page`; todo lo que se pinta dentro lo desplaza al recibir el foco, sin que filas ni tarjetas cambien.
+- El desplazamiento se calcula con el rectángulo del elemento, no con el índice de la sección: lo mínimo para verlo con 3 rem de margen (el título de su sección) y, si cabe sin desplazar, la página vuelve arriba.
+- En vertical se busca vecino primero en la lista, luego en la página. Sin vecino, la página avanza el 80 % (así se llega a lo que no toma el foco, como el reparto). Por abajo no se sale de la página; por arriba, solo estando arriba del todo.
+- En horizontal, fuera de la propia fila no se salta a algo que no se ve.
+
+**Consecuencias.** `home.rs` y `catalog.rs` reciben el cambio mínimo (un `ScrollHandle` y `input::page`).
+
+## AD-70: Fichas con la foto a sangre completa
+
+**Fecha** 2026-12-21
+
+**Contexto.** El usuario probó la app y pidió fichas a la altura de los mockups 02 y 06: foto a sangre completa y texto directamente sobre ella, sin cajas grises.
+
+**Decisión.**
+- La foto de fondo cubre toda la ventana, bajo la cabecera y la barra lateral (`CatalogView` la pinta detrás de todo), con un único velo negro uniforme (`theme::photo_veil`, `#000000` al 56 %). Es la opacidad mínima con la que `text()` llega a 4,5:1 si la foto es blanca; la prueba falla con un paso menos. Sin degradados ni halos (AD-38).
+- Sobre la foto solo va `text()`: el texto secundario exigiría un velo del 70 %. La jerarquía la dan el tamaño y el peso. Las tarjetas de «Más como esta» usan `poster_card_over_photo`: en el resto de pantallas su año sigue en texto secundario.
+- Reparto con retratos circulares de TMDB (`w185`) o la inicial, hasta 6 personas. La foto de fondo pasa a `w1280`. `poster()` acepta ahora `w185` y `w300`: antes rechazaba las miniaturas de episodio y por eso nunca se veían.
+- Reproducir es el botón principal compartido y «+» el circular de cristal; «← Volver» va sin caja.
+- Las fichas no repiten la atribución a TMDB al pie (CA-16.7); sigue en el resto de pantallas.
+
+**Contradicciones con lo registrado.** El velo cubre toda la foto, cuando CA-14.3 pide limitarlo al área que rodea el texto, y sustituye los tres paneles de AD-67, que además decía «sin retratos» y hasta 8 personas. Manda la petición del usuario (regla de AGENTS.md); queda pendiente de su aprobación.
+
+**Diferencias con el mockup 02.** Sin «Ver tráiler» ni 4K/HDR (C-5). El título usa la familia del sistema (diseno.md), sin serifa ni espaciado. «Más como esta» usa la tarjeta de póster compartida (AD-65), no tarjetas apaisadas.
+
+**2026-12-21, oscurecido funcional (petición del usuario; corrige AD-38 y resuelve lo pendiente de este registro).**
+
+- `theme::photo_shade` es el único constructor, usado por Inicio, película y serie: una capa densa a la izquierda, plana hasta donde acaba la columna de texto y que se aclara después, y otra abajo que funde la foto con la página. Arriba a la derecha la foto queda limpia. Sustituye a `theme::photo_veil`, el velo uniforme.
+- La opacidad bajo el texto es del 72 %: con una foto blanca el texto pasa de 4,5:1. La columna de texto acaba a 48 rem del margen y nunca pasa del 60 % del ancho. Hay pruebas del color y de la geometría a 1920 por 1080, 1100 por 760 y en televisión.
+- La foto ya no es un fondo fijo de la ventana: es la banda superior de la página y sube con ella, igual que en Inicio. Así las filas van sobre el color de fondo y el texto nunca pasa por la parte limpia. La cabecera sube con la página, así que el contenido ya no se corta bajo ella.
+- Pósteres y miniaturas se alinean con el título de su fila y tienen las esquinas redondeadas.
+- El color de las capas y de la página ya no es fijo: sale de la foto (AD-38).
+
+## AD-71: Ficha de serie: tarjetas de episodio, foco de partida y «Continuar»
+
+**Fecha** 2026-12-21
+
+**Decisión.**
+- Los episodios son una fila de tarjetas apaisadas (miniatura de TMDB, ✓, avance, número, nombre y duración), en lugar de la lista con desplazamiento propio.
+- Las pestañas son texto subrayado y la temporada se elige con un botón «Temporada N» que abre la lista en un diálogo (mockup 06). Con píldoras, una serie de 28 temporadas ocultaba los episodios.
+- El foco de partida es el botón principal. Mientras no está, espera en «Volver» (`Spot::meanwhile`) y pasa a él al aparecer si la persona no lo movió. Sin episodio posible se queda en «Volver».
+- «Continuar» parte del último episodio visto: a medias, ese; terminado, el siguiente, pasando a la temporada siguiente (nunca a los especiales). Con la serie terminada vuelve a «Reproducir». La ficha se abre en la temporada por la que se va. Antes, los terminados se ignoraban (amplía CA-20.6).
+
+**Límite conocido.** Si la temporada siguiente no está cargada se supone que empieza en el episodio 1 (`shortcut:` en `series.rs`).
+
+**Diferencias con el mockup 06.** Sin «Ver tráiler»; el desplegable es un diálogo centrado y la fila conserva sus flechas de ratón (CA-12.2).
+
+## AD-72: Reproducción que espera datos: lectura por adelantado, aviso de carga, GPU y 1080p
+
+**Fecha** 2026-12-21
+
+**Contexto.** El usuario vio torrents reales quedarse en un fotograma con el botón en «Pausar», y la imagen borrosa a pantalla completa. Se probó con medios sintéticos de `ffmpeg`, un sembrador local y Sintel (Creative Commons).
+
+- **Observado.** Un torrent se lee por `vttvbox://`, que mpv no trata como red: leía 1,1 s por adelantado, así que cualquier pausa de datos dejaba la imagen quieta con el estado en «reproduciendo». Volvía sola al llegar datos.
+- **Observado con dos sembradores.** Si el par que tiene la pieza en el punto de lectura deja de responder, la lectura se bloquea unos 10 u 11 s hasta que librqbit lo descarta. A mitad de reproducción, con la descarga muy por delante, no se notó.
+- **No reproducido.** Un bloqueo permanente, ni la causa de que el enjambre del usuario dejara de entregar. El guardado de progreso cada 5 s (HU-18, HU-25) no se ejercitó en estas pruebas.
+
+**Decisión.**
+
+- `cache=yes`: mpv lee por adelantado también los torrents (hasta 150 MiB). Con un corte de 12 s a 33 Mbps y el búfer lleno no se perdió imagen.
+- El puerto entrega `PlaybackInfo.buffering`; la vista dice «Cargando… N %» (o los segundos transcurridos al arrancar) y la banda no se oculta.
+- Del torrent solo se abre un archivo con extensión de video; la lista de archivos se mira antes de descargar o crear nada. Si trae programas, `PlaybackInfo.warning` lo avisa y la reproducción espera en pausa.
+- `hwdec=auto-copy-safe`: la GPU decodifica y copia el fotograma a memoria (compatible con el render por software); si no puede, mpv usa la CPU. Sustituye a `hwdec=no` de AD-24.
+- El búfer sube de 960 × 540 a 1920 × 1080. **Contradice AD-42, que el usuario aprobó; queda pendiente de su confirmación.** Se aplica porque el usuario ve la película borrosa y 1080p con GPU mantiene la entrega. Para revertirlo basta cambiar `FRAME_WIDTH` y `FRAME_HEIGHT`.
+
+**Evidencia.** i5-10300H y GTX 1650 Ti, medios sintéticos servidos por HTTP, ejecuciones de unos 30 s en la ventana real. CPU en % de un núcleo, rango de una a cuatro ejecuciones por celda. La dispersión es grande (el equipo no estaba aislado), así que valen el orden de magnitud y no la cifra. Los fps cuentan fotogramas entregados a la vista, no presentados.
+
+| Medio | 960 × 540, CPU (antes) | 960 × 540, GPU | 1920 × 1080, CPU | 1920 × 1080, GPU (ahora) |
+| ----- | ---------------------- | -------------- | ---------------- | ------------------------ |
+| H.264 480p, 30 fps | 26 a 28 | 28 a 33 | sin medir | 62 a 67 |
+| H.264 1080p, 8 Mbps, 24 fps | 22 a 63 | 12 a 45 | 34 a 41 | 16 a 46 |
+| HEVC 10 bits 2160p, 20 Mbps, 24 fps | 130 a 165 | 80 a 115 | 170 a 225 | 170 a 172 |
+| HEVC 10 bits 2160p, 60 Mbps, 24 fps | 232 | 83 | 376 | 173 |
+
+La entrega media fue la del medio en las ejecuciones contadas (24 o 30 fps), salvo dos de 480p con GPU en la primera tanda (26 y 27) que en la segunda dieron 30. En el reproductor sin ventana los fotogramas perdidos fueron de 0 a 6 por ejecución, salvo el 4K de 60 Mbps a 1080p sin GPU (17).
+
+**Consecuencias.**
+
+- El tamaño tiene dos costes: un medio de 480p usa más del doble de CPU sin ganar nitidez (es la razón que dio AD-42) y el 4K de 20 Mbps usa algo más que antes. Dibujar al tamaño del video, con 1080p como tope, evitaría el primero; no se hace aquí.
+- Sin medir: 60 fps, presentación en el monitor y una pantalla mayor que 1080p.
+- Para la ventana de caché acotada que sigue: mpv va hasta 150 MiB por delante de lo que se ve (y guarda 50 MiB detrás), librqbit prioriza 32 MiB más allá de la lectura, el índice de MKV o MP4 puede estar al final del archivo, y librqbit crea en disco un archivo vacío por cada entrada no elegida.
+- La medición de conexión de la aplicación (33 a 41 Mbps) queda muy por debajo de la descarga real del registro del usuario (unos 360 Mbps). No se cambia aquí.
+
+**Estado** Activa. El tamaño del búfer, pendiente de la confirmación del usuario.

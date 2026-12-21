@@ -3,7 +3,7 @@
 //! elementos de la fila (`Spot::in_list`), que la desplaza hasta mostrarlos.
 
 use crate::theme;
-use crate::widgets::button::{button, plain_button};
+use crate::widgets::button::button;
 use gpui::{AnyElement, Div, ScrollHandle, SharedString, canvas, div, point, prelude::*, px};
 
 /// Fracción del ancho visible que avanza cada pulsación; deja a la vista parte del último.
@@ -16,20 +16,39 @@ pub fn scroll_row(
     items: impl IntoIterator<Item = AnyElement>,
 ) -> Div {
     let shown = reach(scroll);
+    // Las flechas se superponen a los extremos para no desplazar los elementos. La que no puede
+    // mover no se pinta.
     let arrow = |label: &'static str, name: &str, towards: f32, enabled: bool| {
-        let arrow_id = SharedString::from(format!("{id}-{name}"));
-        if !enabled {
-            return plain_button(arrow_id, label, theme::surface_2())
-                .text_color(theme::text_disabled())
-                .into_any_element();
-        }
-        let scroll = scroll.clone();
-        button(arrow_id, label, theme::surface_2())
-            .on_click(move |_, window, _| {
-                page(&scroll, towards);
-                window.refresh();
-            })
-            .into_any_element()
+        enabled.then(|| {
+            let scroll = scroll.clone();
+            div()
+                .absolute()
+                .top_0()
+                .h_full()
+                .flex()
+                .items_center()
+                .map(|side| {
+                    if towards < 0. {
+                        side.left_0()
+                    } else {
+                        side.right_0()
+                    }
+                })
+                .child(
+                    button(
+                        SharedString::from(format!("{id}-{name}")),
+                        label,
+                        theme::surface_2(),
+                    )
+                    .py_3()
+                    .text_xl()
+                    .occlude()
+                    .on_click(move |_, window, _| {
+                        page(&scroll, towards);
+                        window.refresh();
+                    }),
+                )
+        })
     };
     // El estado de las flechas sale del fotograma anterior; si el diseño o la rueda lo
     // cambian, esta capa pide otro fotograma y se corrige (también en el primero, sin medidas).
@@ -47,10 +66,9 @@ pub fn scroll_row(
         .size_0()
     };
     div()
+        .relative()
         .flex()
         .items_center()
-        .gap_2()
-        .child(arrow("‹", "prev", -1., shown.0))
         .child(
             div()
                 .id(id)
@@ -62,7 +80,8 @@ pub fn scroll_row(
                 .gap_2()
                 .children(items),
         )
-        .child(arrow("›", "next", 1., shown.1))
+        .children(arrow("‹", "prev", -1., shown.0))
+        .children(arrow("›", "next", 1., shown.1))
         .child(watch)
 }
 

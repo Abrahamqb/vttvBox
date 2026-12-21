@@ -24,8 +24,8 @@ use application::{
 };
 use domain::{Profile, Title, TitleKind};
 use gpui::{
-    Context, Entity, EventEmitter, FontWeight, Image, ImageFormat, ScrollHandle, Window, div,
-    prelude::*, px,
+    Context, Div, Entity, EventEmitter, FontWeight, Image, ImageFormat, ScrollHandle, Window, div,
+    prelude::*, px, rems,
 };
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
@@ -58,6 +58,13 @@ pub struct CatalogView {
     series: Browse,
     discover: Result<DiscoverCatalog, String>,
     addons: Entity<AddonsPanel>,
+    home_scroll: ScrollHandle,
+    /// Fichas de los títulos de Inicio; se piden después de medir la conexión (`art_ready`).
+    art: home::Art,
+    art_ready: bool,
+    /// Tono sacado de cada foto de Inicio, por su dirección.
+    pub(super) tints: HashMap<String, gpui::Rgba>,
+    fade: theme::Fade,
     movies_scroll: ScrollHandle,
     series_scroll: ScrollHandle,
     streams: Result<ListStreams, String>,
@@ -115,6 +122,8 @@ impl CatalogView {
             .unwrap_or_default();
         let addons = cx.new(|cx| AddonsPanel::new(addons, cx));
         let torrents = cx.new(|_| TorrentPanel::new(torrents));
+        // El aviso y el control se pintan desde aquí: un cambio del motor repinta la ventana.
+        cx.observe(&torrents, |_, _, cx| cx.notify()).detach();
         let (service, state) = match service {
             Ok(service) => (Some(service), State::Loading),
             Err(message) => (None, State::Failed(message)),
@@ -142,6 +151,11 @@ impl CatalogView {
             series: Browse::new(),
             discover,
             addons,
+            home_scroll: ScrollHandle::new(),
+            art: home::Art::new(),
+            art_ready: false,
+            tints: HashMap::new(),
+            fade: Default::default(),
             movies_scroll: ScrollHandle::new(),
             series_scroll: ScrollHandle::new(),
             streams,
@@ -164,6 +178,8 @@ impl CatalogView {
             return;
         };
         self.state = State::Loading;
+        // Al reintentar se vuelven a pedir las fichas que fallaron.
+        self.art.retain(|_, details| details.is_some());
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
@@ -349,8 +365,12 @@ impl CatalogView {
                     })
                     .await;
             }
-            this.update(cx, |view, cx| view.load_posters(&catalog, cx))
-                .ok();
+            this.update(cx, |view, cx| {
+                view.art_ready = true;
+                view.load_posters(&catalog, cx);
+                cx.notify();
+            })
+            .ok();
         })
         .detach();
     }
@@ -401,6 +421,40 @@ impl CatalogView {
 }
 
 impl CatalogView {
+    /// Marca y, según el modo, barra de televisión o avatar. En Inicio flota sobre la portada.
+    fn header(&mut self, cx: &mut Context<Self>) -> Div {
+        let tv = self.mode == DisplayMode::Television;
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_4()
+            .child(
+                div()
+                    .when(!tv, |title| title.flex_1())
+                    .text_2xl()
+                    .font_weight(FontWeight::BOLD)
+                    .flex()
+                    .child(div().debug_selector(|| "brand".into()).child("vttvBox")),
+            )
+            .child(if tv {
+                // Sin Configuración en la barra: el avatar la abre (C-4).
+                // En televisión la barra cabe a la derecha o baja a una fila propia.
+                shell::topbar(
+                    self.destination,
+                    &self.profile,
+                    cx,
+                    |this, to, _, cx| this.go(to, cx),
+                    |this, _, _, cx| this.go(Destination::Settings, cx),
+                )
+                .ml_auto()
+            } else {
+                div().child(shell::avatar(&self.profile, cx, |this, _, _, cx| {
+                    this.switch_profile(cx)
+                }))
+            })
+    }
+
     #[cfg(test)]
     pub(crate) fn profile_name(&self) -> &str {
         &self.profile.name
@@ -443,9 +497,6 @@ impl Render for CatalogView {
         }
 
         let fill = || div().flex_1().min_w_0().min_h_0();
-        let in_privacy = self.opened.is_none()
-            && self.destination == Destination::Settings
-            && self.section == Section::Privacy;
         let screen = match (&self.opened, self.destination) {
             (Some(Opened::Movie(movie)), _) => vec![fill().child(movie.clone())],
             (Some(Opened::Series(series)), _) => vec![fill().child(series.clone())],
@@ -471,55 +522,25 @@ impl Render for CatalogView {
                 vec![fill().child(self.browse(TitleKind::Series, window, cx))]
             }
             (None, Destination::Search) => vec![fill().child(self.search_screen(window, cx))],
-            (None, Destination::Home) => vec![fill().child(self.home(window, cx))],
+            (None, Destination::Home) => Vec::new(),
         };
-        let page = div()
-            .flex_1()
-            .min_w_0()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .p_4()
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap_4()
-                    .child(
-                        div()
-                            .when(!tv, |title| title.flex_1())
-                            .text_2xl()
-                            .font_weight(FontWeight::BOLD)
-                            .child("vttvBox"),
-                    )
-                    // Privacidad aloja el control; la cabecera lo cede mientras esté a la vista.
-                    .children((!in_privacy).then(|| self.torrents.clone()))
-                    .child(if tv {
-                        // Sin Configuración en la barra: el avatar la abre (C-4).
-                        // En televisión la barra cabe a la derecha o baja a una fila propia.
-                        shell::topbar(
-                            self.destination,
-                            &self.profile,
-                            cx,
-                            |this, to, _, cx| this.go(to, cx),
-                            |this, _, _, cx| this.go(Destination::Settings, cx),
-                        )
-                        .ml_auto()
-                    } else {
-                        div().child(shell::avatar(&self.profile, cx, |this, _, _, cx| {
-                            this.switch_profile(cx)
-                        }))
-                    }),
-            )
-            .child(div().flex_1().min_h_0().flex().gap_4().children(screen))
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(theme::text_secondary())
-                    .child("Metadatos e imágenes: TMDB (The Movie Database).")
-                    .child(TMDB_NOTICE),
-            );
+        // La ficha lleva su foto dentro de la página: aquí solo se sube la cabecera con ella.
+        let sheet = match &self.opened {
+            Some(Opened::Movie(movie)) => Some(movie.read(cx).scroll_y()),
+            Some(Opened::Series(series)) => Some(series.read(cx).scroll_y(cx)),
+            None => None,
+        };
+        let at_home = self.opened.is_none() && self.destination == Destination::Home;
+        // La página de Inicio y de las fichas toma el tono de su foto; el resto, el fondo neutro.
+        let tint = match &self.opened {
+            Some(Opened::Movie(movie)) => movie.read(cx).tint(),
+            Some(Opened::Series(series)) => series.read(cx).tint(cx),
+            None if at_home => self.featured_tint(),
+            None => Some(theme::bg()),
+        };
+        let color = self.fade.toward(tint, window);
+        cx.set_global(theme::PageColor(color));
+        let header = self.header(cx);
         let rail =
             div()
                 .flex_none()
@@ -530,20 +551,75 @@ impl Render for CatalogView {
                 .children((!tv).then(|| {
                     shell::sidebar(self.destination, cx, |this, to, _, cx| this.go(to, cx))
                 }));
-        input::root(
-            div()
-                .size_full()
-                .on_action(cx.listener(|this, _: &GoBack, window, cx| this.back(window, cx)))
-                .flex()
-                .bg(theme::bg())
-                .text_color(theme::text())
-                .child(rail)
-                .child(page),
-            cx,
-        )
+        let root = div()
+            .size_full()
+            .on_action(cx.listener(|this, _: &GoBack, window, cx| this.back(window, cx)))
+            .relative()
+            .flex()
+            .bg(if at_home || sheet.is_some() {
+                color
+            } else {
+                theme::bg()
+            })
+            .text_color(theme::text());
+        let root = if at_home || sheet.is_some() {
+            // La foto ocupa la ventana a lo ancho y la barra flota encima de ella.
+            let page = match sheet {
+                None => vec![
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .child(self.home(header, window, cx)),
+                ],
+                Some(scrolled) => vec![
+                    div().absolute().inset_0().flex().children(screen),
+                    div()
+                        .absolute()
+                        .top(scrolled)
+                        .left_0()
+                        .w_full()
+                        .px_6()
+                        .pt_4()
+                        .child(header),
+                ],
+            };
+            // Centrada en la foto y bajo la marca; en ventanas bajas puede pasar de su borde.
+            root.children(page).child(
+                rail.absolute()
+                    .top_0()
+                    .left_0()
+                    .h(gpui::relative(theme::HERO_HEIGHT))
+                    .min_h(rems(32.))
+                    .pt(rems(3.)),
+            )
+        } else {
+            root.child(rail).child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap_3()
+                    .p_4()
+                    .child(header)
+                    .child(div().flex_1().min_h_0().flex().gap_4().children(screen))
+                    .child(credit()),
+            )
+        };
+        // Aviso de consentimiento de torrents (AD-34): superpuesto, desde cualquier pantalla.
+        input::root(root.child(self.torrents.clone()), cx)
     }
 }
 
+/// Crédito de TMDB (CA-01.4, C-2): discreto, al final del contenido.
+fn credit() -> Div {
+    div()
+        .debug_selector(|| "tmdb-credit".into())
+        .text_xs()
+        .text_color(theme::text_secondary())
+        .child("Metadatos e imágenes: TMDB (The Movie Database).")
+        .child(TMDB_NOTICE)
+}
 #[cfg(test)]
 #[path = "catalog/history_tests.rs"]
 mod history_tests;
@@ -1018,32 +1094,237 @@ mod tests {
     }
 
     #[gpui::test]
-    fn the_torrent_control_lives_in_privacy_and_keeps_its_consent(cx: &mut TestAppContext) {
+    fn the_torrent_control_lives_only_in_privacy_and_keeps_its_consent(cx: &mut TestAppContext) {
         cx.update(|cx| cx.bind_keys(input::actions::bindings()));
-        let (catalog, cx) = cx.add_window_view(catalog(1));
+        let database =
+            Arc::new(infra_store::SqliteStore::open(std::path::Path::new(":memory:")).unwrap());
+        let settings = ManageSettings::new(database);
+        let (catalog, cx) = cx.add_window_view(catalog_with(&settings));
         let torrents = catalog.read_with(cx, |view, _| view.torrents.clone());
+        // Con servicio, para que el control tenga botón.
+        torrents.update(cx, |panel, cx| {
+            *panel = TorrentPanel::new(Ok(application::Torrents::new(Arc::new(NoEngine))));
+            cx.notify();
+        });
+        cx.run_until_parked();
         let engine =
             |cx: &mut gpui::VisualTestContext| torrents.read_with(cx, |p, _| p.engine().clone());
-        // Apagado al abrir (CA-07.5) y sin duplicar el control fuera de Privacidad.
+
+        // Apagado al abrir (CA-07.5) y sin control fuera de Privacidad.
         assert_eq!(engine(cx), Engine::Off);
-        click("shell/settings", cx);
+        for key in [
+            "shell/home",
+            "shell/movies",
+            "shell/library",
+            "shell/settings",
+        ] {
+            click(key, cx);
+            assert!(!painted("torrents/on", cx), "control de torrents en {key}");
+        }
         click("settings/privacy", cx);
-        assert_eq!(engine(cx), Engine::Off);
+        assert!(painted("torrents/on", cx));
 
-        torrents.update(cx, TorrentPanel::ask);
-        cx.run_until_parked();
-        cx.update(|_, cx| assert_eq!(input::top_dialog(cx), Some("torrents")));
-        cx.update(|_, cx| assert!(input::is_painted_for_test("torrents/accept", cx)));
-        assert_eq!(engine(cx), Engine::Asking);
-
-        // Rechazar deja el motor apagado (CA-07.1).
+        click("torrents/on", cx);
+        focused("torrents/reject", cx);
         click("torrents/reject", cx);
         assert_eq!(engine(cx), Engine::Off);
+    }
 
-        // Si el aviso se abre con otra sección a la vista, la cabecera sigue alojándolo.
-        click("settings/about", cx);
+    #[gpui::test]
+    fn the_consent_shows_over_a_sheet_without_the_control_painted(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let (catalog, cx) = cx.add_window_view(catalog(1));
+        cx.simulate_keystrokes("enter");
+        click(sources::TRIGGER, cx);
+        let torrents = catalog.read_with(cx, |view, _| view.torrents.clone());
+
+        // Lo que hace una fuente torrent con el motor apagado (CA-08.2).
         torrents.update(cx, TorrentPanel::ask);
         cx.run_until_parked();
-        cx.update(|_, cx| assert!(input::is_painted_for_test("torrents/reject", cx)));
+
+        cx.update(|_, cx| assert_eq!(input::top_dialog(cx), Some("torrents")));
+        assert!(painted("torrents/accept", cx));
+        assert!(!painted("torrents/on", cx));
+        focused("torrents/reject", cx);
+        cx.simulate_keystrokes("escape");
+        cx.update(|_, cx| assert_eq!(input::top_dialog(cx), Some(sources::DIALOG)));
+        assert_eq!(
+            torrents.read_with(cx, |p, _| p.engine().clone()),
+            Engine::Off
+        );
+    }
+
+    struct Covers(std::sync::atomic::AtomicUsize);
+
+    impl application::MetadataProvider for Covers {
+        fn list(&self, _: TitleKind) -> Result<Vec<Title>, MetadataError> {
+            Ok((1..3)
+                .map(|id| Title {
+                    year: Some(2026),
+                    synopsis: "Sinopsis".into(),
+                    poster: Some(format!("poster-{id}")),
+                    ..title(id)
+                })
+                .collect())
+        }
+        fn poster(&self, url: &str) -> Result<Vec<u8>, MetadataError> {
+            Ok(url.as_bytes().to_vec())
+        }
+        fn imdb_id(&self, _: TitleKind, _: u64) -> Result<Option<String>, MetadataError> {
+            Ok(None)
+        }
+        fn details(&self, _: TitleKind, id: u64) -> Result<domain::TitleDetails, MetadataError> {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok(domain::TitleDetails {
+                title: title(id),
+                backdrop: Some(format!("foto-{id}")),
+                genres: vec!["Aventura".into()],
+                runtime_minutes: Some(108),
+                directors: Vec::new(),
+                cast: Vec::new(),
+                recommendations: Vec::new(),
+                season_count: None,
+                seasons: Vec::new(),
+            })
+        }
+        fn episodes(&self, _: u64, _: u16) -> Result<Vec<domain::Episode>, MetadataError> {
+            Ok(Vec::new())
+        }
+    }
+
+    #[gpui::test]
+    fn the_home_cover_fills_the_window_behind_the_bar_and_header(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let covers = Arc::new(Covers(Default::default()));
+        let (view, cx) = cx.add_window_view(catalog(0));
+        view.update(cx, |view, cx| {
+            view.service = Some(BrowseCatalog::new(covers.clone()));
+            view.start_load(cx);
+        });
+        cx.run_until_parked();
+
+        let window = cx.update(|window, _| window.viewport_size());
+        let hero = cx.debug_bounds("home-hero").expect("portada");
+        assert_eq!(hero.origin, point(px(0.), px(0.)));
+        assert_eq!(hero.size.width, window.width);
+        for key in ["shell/home", "shell/avatar", "home/play", "home/info"] {
+            let at = cx.update(|_, cx| input::center_for_test(key, cx));
+            assert!(hero.contains(&at), "{key} fuera de la portada");
+        }
+        let credit = cx.debug_bounds("tmdb-credit").expect("crédito");
+        assert!(credit.origin.y > hero.bottom(), "el crédito va al final");
+
+        // La foto y la ficha se piden una sola vez por título, aunque se repinte.
+        view.update(cx, |_, cx| cx.notify());
+        cx.run_until_parked();
+        assert_eq!(covers.0.load(std::sync::atomic::Ordering::SeqCst), 2);
+        view.read_with(cx, |view, _| {
+            assert!(view.posters.contains_key("foto-1") && view.posters.contains_key("foto-2"));
+        });
+
+        // Los indicadores se recorren con las flechas y se eligen con Enter.
+        cx.update(|window, cx| input::focus_for_test("home/dot/0", window, cx));
+        cx.simulate_keystrokes("right enter");
+        focused("home/dot/1", cx);
+        assert_eq!(view.read_with(cx, |view, _| view.featured_at), 1);
+    }
+
+    #[gpui::test]
+    fn text_over_a_photo_stays_inside_the_dense_shade(cx: &mut TestAppContext) {
+        let covers = Arc::new(Covers(Default::default()));
+        let (view, cx) = cx.add_window_view(catalog(0));
+        view.update(cx, |view, cx| {
+            view.service = Some(BrowseCatalog::new(covers.clone()));
+            view.start_load(cx);
+        });
+        cx.run_until_parked();
+
+        let screens = [
+            (DisplayMode::Desktop, 1920., 1080.),
+            (DisplayMode::Desktop, 1100., 760.),
+            (DisplayMode::Television, 1920., 1080.),
+        ];
+        let fits = |cx: &mut gpui::VisualTestContext, width: f32, selectors: &[&'static str]| {
+            let edge = cx.update(|window, _| theme::text_edge(window));
+            for &selector in selectors {
+                let bounds = cx.debug_bounds(selector).expect(selector);
+                assert!(
+                    bounds.right() <= px(width * edge + 1.),
+                    "{selector} a {width}: {:?} pasa de la zona densa ({edge})",
+                    bounds.right()
+                );
+            }
+        };
+        for (mode, width, height) in screens {
+            view.update(cx, |view, cx| {
+                view.mode = mode;
+                cx.notify();
+            });
+            cx.simulate_resize(gpui::size(px(width), px(height)));
+            cx.run_until_parked();
+            fits(cx, width, &["home-title", "home-synopsis", "brand"]);
+        }
+
+        cx.update(|window, cx| view.update(cx, |view, cx| view.open(title(1), window, cx)));
+        // La ficha que pide al abrirse llega antes que la de la prueba, que la sustituye.
+        cx.run_until_parked();
+        view.update(cx, |view, cx| {
+            let Some(Opened::Movie(movie)) = &view.opened else {
+                panic!("no se abrió la ficha");
+            };
+            movie.update(cx, |movie, cx| {
+                movie.set_details_for_test(domain::TitleDetails {
+                    title: Title {
+                        name: "Un título bastante largo que tiene que partirse en líneas".into(),
+                        synopsis: "Una sinopsis larga que ocupa varias líneas. ".repeat(8),
+                        ..title(1)
+                    },
+                    backdrop: None,
+                    genres: Vec::new(),
+                    runtime_minutes: None,
+                    directors: Vec::new(),
+                    cast: vec![domain::CastMember {
+                        name: "Intérprete".into(),
+                        character: None,
+                        portrait: None,
+                    }],
+                    recommendations: Vec::new(),
+                    season_count: None,
+                    seasons: Vec::new(),
+                });
+                cx.notify();
+            });
+        });
+        for (mode, width, height) in screens {
+            view.update(cx, |view, cx| {
+                view.mode = mode;
+                cx.notify();
+            });
+            cx.simulate_resize(gpui::size(px(width), px(height)));
+            cx.run_until_parked();
+            fits(cx, width, &["sheet-title", "sheet-synopsis", "brand"]);
+            let hero = cx.debug_bounds("sheet-hero").expect("banda");
+            assert_eq!((hero.left(), hero.size.width), (px(0.), px(width)));
+            let cast = cx.debug_bounds("movie-cast").expect("reparto");
+            assert!(cast.top() >= hero.bottom(), "las filas van sobre el fondo");
+        }
+    }
+
+    struct NoEngine;
+
+    impl application::TorrentEngine for NoEngine {
+        fn is_on(&self) -> bool {
+            false
+        }
+        fn turn_on(&self) -> Result<(), application::TorrentError> {
+            Ok(())
+        }
+        fn turn_off(&self) {}
+        fn open(
+            &self,
+            _: &domain::TorrentFile,
+        ) -> Result<Box<dyn application::MediaSource>, application::TorrentError> {
+            Err(application::TorrentError::Off)
+        }
     }
 }

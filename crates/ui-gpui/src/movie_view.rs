@@ -3,18 +3,18 @@
 use crate::input::{self, Spot};
 use crate::player::progress::PlaybackProgress;
 use crate::player::view::{PlayerAction, PlayerView};
-use crate::screens::movie::{Controls, Detail, Show};
+use crate::screens::movie::{Controls, Detail, Show, back_link};
 use crate::screens::sources::{self, StreamsState, describe_error};
-use crate::theme;
 use crate::torrent_panel::{Engine, TorrentPanel};
-use crate::widgets::{add_to_panel::AddToPanel, button::button};
+use crate::widgets::{add_to_panel::AddToPanel, button::primary_button};
 use application::{
     BrowseCatalog, Connection, ExternalSubtitle, ListStreams, ManageProgress, PlaybackState,
     Player, ProgressEntry, StreamError, Torrents,
 };
 use domain::{Episode, ProfileId, Stream, StreamSource, Subtitle, Title, TitleKind, TorrentFile};
 use gpui::{
-    ClickEvent, Context, Entity, EventEmitter, ScrollHandle, Task, Window, div, prelude::*,
+    ClickEvent, Context, Entity, EventEmitter, Pixels, Rgba, ScrollHandle, Task, Window, div,
+    prelude::*,
 };
 use std::sync::Arc;
 use std::time::Duration;
@@ -193,6 +193,18 @@ impl MovieView {
             self.detail
                 .load(catalog, key, cx, |view| &mut view.detail, |_, _, _| {});
         }
+    }
+
+    pub(crate) fn scroll_y(&self) -> Pixels {
+        self.detail.scroll_y()
+    }
+
+    pub(crate) fn tint(&self) -> Option<Rgba> {
+        self.detail.tint()
+    }
+
+    pub(crate) fn borrow_backdrop(&mut self, series: &Detail) {
+        self.detail.borrow_backdrop(series);
     }
 
     #[cfg(test)]
@@ -459,7 +471,7 @@ impl MovieView {
         .detach();
     }
 
-    /// Avisa una vez por reproducción si la fuente manda datos dañados (HU-42, AD-71).
+    /// Avisa una vez por reproducción si la fuente manda datos dañados (HU-42, AD-75).
     fn watch_damage(&self, damaged: Box<dyn Fn() -> bool + Send + Sync>, cx: &mut Context<Self>) {
         let play_id = self.play_id;
         cx.spawn(async move |this, cx| {
@@ -512,7 +524,7 @@ impl MovieView {
     }
 
     /// Si el addon no dio subtítulos y el medio, ya cargado, tampoco los trae, los pide al
-    /// servicio de respaldo (HU-41, AD-70). Un fallo solo se registra: el usuario no los pidió.
+    /// servicio de respaldo (HU-41, AD-74). Un fallo solo se registra: el usuario no los pidió.
     fn fetch_fallback_subtitles(
         &self,
         service: ListStreams,
@@ -691,14 +703,14 @@ impl Render for MovieView {
         });
         let controls = Controls {
             back: input::clickable(
-                button("back", "Volver", theme::surface_2()),
+                back_link(),
                 Spot::new("movie/back"),
                 cx,
                 |view, _: &ClickEvent, window, cx| view.back(window, cx),
             )
             .into_any_element(),
             play: input::clickable(
-                button("movie-play", "Reproducir", theme::selection_fill()),
+                primary_button("movie-play", "Reproducir"),
                 Spot::new(sources::TRIGGER).initial(),
                 cx,
                 |view, _, _, cx| view.open_sources(cx),

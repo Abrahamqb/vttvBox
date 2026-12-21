@@ -1,7 +1,9 @@
 use super::*;
 use crate::input::actions::GoBack;
 use crate::player::view::tests::{Call, FakePlayer};
+use crate::theme;
 use crate::torrent_panel;
+use crate::widgets::button::button;
 use application::{
     AddonStreams, Connection, MediaSource, PlaybackState, StreamsReport, TorrentEngine,
     TorrentError,
@@ -459,9 +461,12 @@ fn play_opens_the_sources_dialog_and_a_recommendation_asks_for_its_own_page(
     });
     cx.run_until_parked();
 
-    click("movie/more/1", cx);
+    // Las filas van bajo la foto: con las flechas la página baja hasta ellas y vuelve.
+    cx.simulate_keystrokes("down right enter");
     assert_eq!(*asked.lock().unwrap(), vec![11]);
 
+    cx.simulate_keystrokes("up");
+    cx.run_until_parked();
     click(sources::TRIGGER, cx);
     assert!(movie.read_with(cx, |movie, _| movie.sources_open));
 }

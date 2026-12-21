@@ -1,4 +1,4 @@
-//! Piezas que llegan dañadas (HU-42, AD-71). `librqbit` las rechaza y las vuelve a pedir, pero no
+//! Piezas que llegan dañadas (HU-42, AD-75). `librqbit` las rechaza y las vuelve a pedir, pero no
 //! avisa; aquí se deduce de cómo usa el almacenamiento y se evita que la lectura espere sin fin.
 
 use crate::{ReadSeek, lock};

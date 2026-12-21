@@ -18,7 +18,7 @@ Corte que rediseña la interfaz con las 12 pantallas cuya dirección aprobó el 
 - Dirección de diseño de las pantallas 01 Inicio, 02 ficha de película, 03 fuentes, 04 reproductor, 05 audio y subtítulos, 06 serie con episodios, 07 catálogo, 08 búsqueda para televisión, 09 biblioteca y colecciones, 10 perfiles locales, 11 configuración y 12 addons con aviso previo.
 - Navegación adaptativa: lateral en escritorio y superior en televisión.
 - Teclado, ratón y mando igual de importantes.
-- Fondos generales sólidos y neutros, sin degradados decorativos genéricos, brillos, halos ni manchas ambientales. Se conservan paneles de cristal translúcido localizados y controles superpuestos al video. Las imágenes reales pueden llevar velo local uniforme por legibilidad. El blur local está pendiente de verificación y tiene alternativa de mayor opacidad o superficie sólida.
+- Fondos generales sólidos y neutros, sin degradados decorativos genéricos, brillos, halos ni manchas ambientales. Se conservan paneles de cristal translúcido localizados y controles superpuestos al video. Las imágenes reales pueden llevar velo local uniforme por legibilidad. El blur local está pendiente de verificación y tiene alternativa de mayor opacidad o superficie sólida. Se permiten degradados sobrios con una función clara (leer texto sobre una foto, fundir una imagen con el fondo, separar planos), en tonos del fondo o sacados de la propia imagen. Siguen fuera los decorativos genéricos: manchas de color, morado-azul, texto con degradado, halos, brillos y botones o tarjetas con degradado. No hay comprobación automática: se juzga mirando la pantalla.
 
 ## Funcionales
 
@@ -75,7 +75,7 @@ El sistema debe permitir crear, renombrar y eliminar colecciones, agregar y quit
 ### RF-19.1: Secciones de Configuración
 
 Refines: RF-19. Estado: derivado.
-El sistema debe mostrar un menú de secciones y solo las que tengan al menos un control: General (modo de navegación), Perfiles y Addons. Privacidad como ubicación del control del motor de torrents de RF-11 es una propuesta (C-3). «Acerca de», Reproducción y Audio y subtítulos del mockup son propuestas hasta que se apruebe su contenido. La atribución a TMDB aparece discretamente en el pie de Inicio (C-2, aprobado). [inferido: ocultar secciones vacías para no inventar contenido]
+El sistema debe mostrar un menú de secciones y solo las que tengan al menos un control: General (modo de navegación), Perfiles y Addons. Privacidad como ubicación del control del motor de torrents de RF-11 es una propuesta (C-3). «Acerca de», Reproducción y Audio y subtítulos del mockup son propuestas hasta que se apruebe su contenido. La atribución a TMDB aparece discretamente al final del contenido de Inicio (C-2, aprobado). [inferido: ocultar secciones vacías para no inventar contenido]
 
 ### RF-19.2: Preferencias de reproducción
 
@@ -90,7 +90,7 @@ La ficha debe mostrar nombre, año y sinopsis y, si TMDB los entrega, duración,
 ### RF-02.2: Inicio y catálogos
 
 Refines: RF-02. Estado: derivado.
-El Inicio debe mostrar un título destacado y filas de películas populares y de series populares, y los destinos Películas y Series un catálogo en rejilla con póster, nombre, año y género principal, filtro por género y orden por defecto "Más populares". Cada elemento debe permitir ver su sinopsis al enfocarlo o pasar el ratón (C-1, aprobado). Los órdenes distintos de "Más populares" y el botón "Filtros" son propuesta.
+El Inicio debe mostrar un título destacado y filas de películas populares y de series populares, y los destinos Películas y Series un catálogo en rejilla con póster, nombre, año y género principal, filtro por género y orden por defecto "Más populares". La tarjeta no superpone la sinopsis: se lee en la ficha (C-1 revertida por el usuario el 2026-12-21). Los órdenes distintos de "Más populares" y el botón "Filtros" son propuesta.
 
 ### RF-04.2: Diálogo de fuentes
 
@@ -158,7 +158,7 @@ Indicador de foco con contraste mínimo 3:1 y texto con contraste mínimo 4.5:1,
 ### RNF-08.1: Superficies y legibilidad
 
 Refines: RNF-08
-Los fondos generales son colores neutros sólidos. Se permiten paneles de cristal translúcido localizados y controles superpuestos al video, sin degradados decorativos genéricos, halos ni manchas ambientales. Cuando un texto o control sobre una imagen necesite más contraste, se puede aplicar un velo de color y opacidad uniformes limitado al área que lo rodea. El estado seleccionado se marca con borde sólido. El desenfoque local detrás del cristal queda pendiente de verificación. Si falla la viabilidad, el rendimiento o el contraste, se aumenta la opacidad o se usa una superficie sólida. No se usan sombras difusas para destacar elementos.
+Los fondos generales son colores neutros sólidos. Se permiten paneles de cristal translúcido localizados y controles superpuestos al video, sin degradados decorativos genéricos, halos ni manchas ambientales. Cuando un texto o control sobre una imagen necesite más contraste, se puede aplicar un velo de color y opacidad uniformes limitado al área que lo rodea. El estado seleccionado se marca con borde sólido. El desenfoque local detrás del cristal queda pendiente de verificación. Si falla la viabilidad, el rendimiento o el contraste, se aumenta la opacidad o se usa una superficie sólida. No se usan sombras difusas para destacar elementos. Se permiten degradados sobrios con una función clara (leer texto sobre una foto, fundir una imagen con el fondo, separar planos), en tonos del fondo o sacados de la propia imagen. Siguen fuera los decorativos genéricos: manchas de color, morado-azul, texto con degradado, halos, brillos y botones o tarjetas con degradado. No hay comprobación automática: se juzga mirando la pantalla.
 
 ### RNF-09.1: Respuesta con la red pendiente
 
@@ -240,7 +240,7 @@ Los PNG de referencia se conservan en `mockups/`, numerados por LastWriteTime as
 
 Según `AGENTS.md`, una contradicción se pregunta y se sigue; debe registrarse en `decisiones.md` (lo hace otro agente). Se siguió con la opción indicada.
 
-- C-1 (resuelta y aprobada): RF-02 y CA-01.2 exigen póster, nombre y sinopsis en las listas, mientras los mockups 01 y 07 muestran póster, año y género sin sinopsis. Se aprobó mostrar la sinopsis al enfocar o pasar el ratón.
+- C-1 (resuelta y aprobada): RF-02 y CA-01.2 exigen póster, nombre y sinopsis en las listas, mientras los mockups 01 y 07 muestran póster, año y género sin sinopsis. Se aprobó mostrar la sinopsis al enfocar o pasar el ratón; el usuario lo revirtió el 2026-12-21 y la sinopsis se lee en la ficha (AD-39).
 - C-2 (resuelta y aprobada): RF-10 y CA-01.4 exigen atribución a TMDB y ningún mockup la muestra. Se aprobó una atribución discreta en Inicio; “Acerca de” permanece propuesta, no es requisito.
 - C-3 (propuesta): el motor de torrents (RF-11, HU-07, HU-08) no tiene ubicación en los mockups. Se propone Configuración → Privacidad para su control y conservar la marca existente «necesita el motor» en la fila de fuente.
 - C-4 (propuesta): la barra de televisión no incluye Configuración. Se propone llegar desde el avatar.

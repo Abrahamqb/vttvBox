@@ -57,6 +57,8 @@ pub(crate) struct PlayerView {
     pub(super) info: PlaybackInfo,
     progress: Option<PlaybackProgress>,
     waiting_for_source: bool,
+    /// Cuándo empezó la carga en curso, para contar lo que lleva.
+    since: Instant,
     message: Option<String>,
     /// Aviso de fuente dañada: visible mientras corre su tiempo.
     warning: Option<Task<()>>,
@@ -113,6 +115,7 @@ impl PlayerView {
             info: player.info(),
             progress: None,
             waiting_for_source: false,
+            since: cx.background_executor().now(),
             player,
             frame: None,
             message: None,
@@ -156,7 +159,38 @@ impl PlayerView {
         }
     }
 
+    /// Lo que se dice bajo el título: una espera, un mensaje, un error o el aviso de la fuente.
+    pub(super) fn status(&self, now: Instant) -> Option<String> {
+        let playing = matches!(
+            self.info.state,
+            PlaybackState::Playing | PlaybackState::Paused
+        );
+        // Sin esto la imagen quieta parece un bloqueo.
+        if let Some(percent) = self.info.buffering.filter(|_| playing) {
+            return Some(format!("Cargando… {percent} %"));
+        }
+        // El contador distingue una carga lenta de una pantalla muerta.
+        let elapsed = |text: &str| match now.saturating_duration_since(self.since).as_secs() {
+            0..3 => text.to_owned(),
+            secs => format!("{text} {secs} s"),
+        };
+        match (&self.message, &self.info.state) {
+            (Some(message), PlaybackState::Loading) => Some(elapsed(message)),
+            (Some(message), _) => Some(message.clone()),
+            (None, PlaybackState::Idle | PlaybackState::Loading) => Some(elapsed("Cargando…")),
+            (None, PlaybackState::Failed(error)) => Some(error.clone()),
+            (None, PlaybackState::Paused) => self.info.warning.as_ref().map(|warning| {
+                format!("{warning} Pulsa «Reanudar» para ver el video o «Volver» para salir.")
+            }),
+            (None, _) => None,
+        }
+    }
+
     fn refresh_info(&mut self, cx: &mut Context<Self>) {
+        // El contador de la carga avanza aunque el reproductor no diga nada nuevo.
+        if self.visible && self.info.state == PlaybackState::Loading {
+            cx.notify();
+        }
         if self.waiting_for_source {
             return;
         }
@@ -172,12 +206,13 @@ impl PlayerView {
         if let Some(progress) = &mut self.progress {
             progress.update(&*self.player, &info, cx.background_executor().now());
         }
-        // Terminar o fallar devuelve la banda: un error o el final no pueden quedar ocultos.
+        // Terminar, fallar o quedarse sin datos devuelve la banda: nada de eso puede quedar oculto.
         let ends = |state: &PlaybackState| {
             matches!(state, PlaybackState::Ended | PlaybackState::Failed(_))
         };
-        if ends(&info.state)
-            && std::mem::discriminant(&info.state) != std::mem::discriminant(&self.info.state)
+        if (ends(&info.state)
+            && std::mem::discriminant(&info.state) != std::mem::discriminant(&self.info.state))
+            || (info.buffering.is_some() && self.info.buffering.is_none())
         {
             self.activity(cx);
         }
@@ -197,6 +232,7 @@ impl PlayerView {
         }
         self.message = None;
         self.warning = None;
+        self.since = cx.background_executor().now();
         self.tracks.reset();
         self.drag = None;
         self.activity(cx);
@@ -205,6 +241,7 @@ impl PlayerView {
 
     pub(crate) fn wait_for_source(&mut self, cx: &mut Context<Self>) {
         self.waiting_for_source = true;
+        self.since = cx.background_executor().now();
         self.info.state = PlaybackState::Loading;
         self.info.position_secs = None;
         self.info.duration_secs = None;
@@ -215,6 +252,7 @@ impl PlayerView {
         match result {
             Ok(()) => {
                 self.waiting_for_source = false;
+                self.since = cx.background_executor().now();
                 self.refresh_info(cx);
                 self.set_message(None, cx);
             }
@@ -293,11 +331,14 @@ impl PlayerView {
     }
 
     fn hide_if_idle(&mut self, cx: &mut Context<Self>) -> Option<Duration> {
-        // Una espera o un error siguen visibles: solo se oculta mientras se reproduce o termina.
-        let settled = matches!(
-            self.info.state,
-            PlaybackState::Playing | PlaybackState::Paused | PlaybackState::Ended
-        );
+        // Una espera, un error o el aviso de la fuente siguen visibles: solo se oculta mientras se
+        // reproduce, en pausa o al terminar.
+        let settled = match self.info.state {
+            PlaybackState::Playing => self.info.buffering.is_none(),
+            PlaybackState::Paused => self.info.buffering.is_none() && self.info.warning.is_none(),
+            PlaybackState::Ended => true,
+            _ => false,
+        };
         if self.tracks.open || self.drag.is_some() || !settled {
             return Some(HIDE_AFTER);
         }
@@ -579,14 +620,10 @@ impl Render for PlayerView {
             .child(pointer);
 
         if self.visible {
-            let message = self.message.as_deref().or(match &self.info.state {
-                PlaybackState::Idle | PlaybackState::Loading => Some("Cargando…"),
-                PlaybackState::Failed(error) => Some(error),
-                _ => None,
-            });
+            let message = self.status(cx.background_executor().now());
             player = player
                 .child(deferred(
-                    controls::header(self.title.clone(), message, cx).occlude(),
+                    controls::header(self.title.clone(), message.as_deref(), cx).occlude(),
                 ))
                 .child(controls::band(self, window, cx));
         }

@@ -1,4 +1,4 @@
-//! Qué archivos de un tercero se tratan como video, según su extensión (HU-40, AD-69).
+//! Qué archivos de un tercero se tratan como video, según su extensión (HU-40, AD-73).
 
 /// Contenedores de video que se aceptan de un torrent.
 const VIDEO: &[&str] = &[

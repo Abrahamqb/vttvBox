@@ -15,7 +15,7 @@ Fuente: declaración del usuario (usar TMDB para los metadatos).
 
 ### RF-02: Listas de películas y series
 
-El sistema debe mostrar en la interfaz una lista de películas y una lista de series, cada elemento con su póster, nombre y sinopsis.
+El sistema debe mostrar en la interfaz una lista de películas y una lista de series, cada elemento con su póster y nombre; la sinopsis se lee en la ficha de cada título (decisión del usuario del 2026-12-21, AD-39, que revierte C-1).
 Fuente: declaración del usuario (primera prueba: interfaz básica con películas y series).
 
 ### RF-03: Gestión de addons
@@ -122,7 +122,7 @@ Fuente: declaración del usuario del 2026-12-20 (biblioteca y colecciones aproba
 
 Estado: derivado (pantallas 11 y 12).
 
-El sistema debe agrupar los ajustes disponibles en secciones de Configuración como General, Perfiles y Addons. General contiene el selector de modo y Addons mantiene el aviso previo de RF-12. La ubicación del control del motor de torrents (RF-11) en Privacidad queda como propuesta (C-3 de AD-39). «Acerca de» sigue como propuesta. La atribución a TMDB se muestra de forma discreta en el pie de Inicio (RF-10). [inferido: organización de secciones]
+El sistema debe agrupar los ajustes disponibles en secciones de Configuración como General, Perfiles y Addons. General contiene el selector de modo y Addons mantiene el aviso previo de RF-12. El control del motor de torrents (RF-11) está solo en Privacidad (C-3 de AD-39, aprobada el 2026-12-21); el consentimiento se pide desde cualquier pantalla que intente encenderlo. «Acerca de» sigue como propuesta. La atribución a TMDB se muestra de forma discreta al final del contenido de Inicio (RF-10). [inferido: organización de secciones]
 Fuente: declaración del usuario del 2026-12-20 (configuración y addons aprobados); ubicación de atribución resuelta en C-2.
 
 ### RF-20: Tráiler
@@ -207,7 +207,7 @@ Fuente: declaración del usuario (compatible con cualquier sistema operativo, ha
 
 Característica ISO/IEC 25010: adecuación funcional (corrección). Es una restricción legal sin característica directa en la norma; se clasifica por el comportamiento observable de una instalación nueva (aprobado por el usuario el 2026-12-18).
 
-Una instalación nueva debe tener 0 addons instalados, 0 direcciones de addons preconfiguradas en el código y en la configuración por defecto, y el motor de torrents apagado: sin conexiones a redes de torrents ni datos de torrents en disco. Excepción pedida por el usuario el 2026-12-21: la dirección del servicio de subtítulos de respaldo (AD-70), que no es un addon instalado.
+Una instalación nueva debe tener 0 addons instalados, 0 direcciones de addons preconfiguradas en el código y en la configuración por defecto, y el motor de torrents apagado: sin conexiones a redes de torrents ni datos de torrents en disco. Excepción pedida por el usuario el 2026-12-21: la dirección del servicio de subtítulos de respaldo (AD-74), que no es un addon instalado.
 Fuente: declaración del usuario (agregador neutral, contenido solo por extensiones externas) y regla legal de `AGENTS.md`.
 
 ### RNF-03: Mantenibilidad verificable
@@ -253,7 +253,7 @@ Fuente: necesidad de navegar con teclado y mando; umbrales del asistente.
 
 Característica ISO/IEC 25010: capacidad de interacción (compromiso del usuario).
 
-Los fondos generales son colores sólidos neutros. Se permiten paneles de cristal translúcido localizados y controles superpuestos al video, además de un velo local de color y opacidad uniformes sobre imágenes reales cuando haga falta para legibilidad. No se usan degradados decorativos genéricos, brillos, halos ni manchas ambientales. El desenfoque local detrás del cristal queda pendiente de verificación; si no es viable, no rinde o no alcanza contraste, se aumenta la opacidad o se usa una superficie sólida.
+Los fondos generales son colores sólidos neutros. Se permiten paneles de cristal translúcido localizados y controles superpuestos al video, además de un velo local de color y opacidad uniformes sobre imágenes reales cuando haga falta para legibilidad. No se usan degradados decorativos genéricos, brillos, halos ni manchas ambientales. El desenfoque local detrás del cristal queda pendiente de verificación; si no es viable, no rinde o no alcanza contraste, se aumenta la opacidad o se usa una superficie sólida. Se permiten degradados sobrios con una función clara (leer texto sobre una foto, fundir una imagen con el fondo, separar planos), en tonos del fondo o sacados de la propia imagen. Siguen fuera los decorativos genéricos: manchas de color, morado-azul, texto con degradado, halos, brillos y botones o tarjetas con degradado. No hay comprobación automática: se juzga mirando la pantalla.
 Fuente: declaración del usuario del 2026-12-20.
 
 ### RNF-09: Capacidad de respuesta

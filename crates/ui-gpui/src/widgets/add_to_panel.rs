@@ -3,7 +3,11 @@
 use crate::input::{self, Spot, actions::GoBack};
 use crate::screens::library::{ActiveLibrary, SavedList};
 use crate::theme;
-use crate::widgets::{button::button, collection_name::CollectionName, selectable::selectable};
+use crate::widgets::{
+    button::{button, glass_button},
+    collection_name::CollectionName,
+    selectable::selectable,
+};
 use application::Collection;
 use domain::Title;
 use gpui::{
@@ -89,11 +93,10 @@ impl AddToPanel {
     ) -> (Stateful<Div>, Option<AnyElement>) {
         let opened = title.clone();
         let trigger = input::clickable(
-            button("add-to", "+", theme::surface_2())
+            glass_button("add-to", "+")
                 .role(Role::Button)
                 .aria_label("Agregar a")
-                .aria_expanded(self.panel.is_some())
-                .min_w(rems(2.75)),
+                .aria_expanded(self.panel.is_some()),
             Spot::new(TRIGGER),
             cx,
             move |view, _, _, cx| {

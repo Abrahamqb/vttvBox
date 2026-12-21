@@ -3,8 +3,11 @@ use application::{LinkProbe, MetadataError, SAMPLE_BYTES, SpeedSample};
 use std::io::Read;
 use std::time::Instant;
 
-/// Tamaño de la foto de fondo de una ficha.
-pub(super) const BACKDROP_SIZE: &str = "w780";
+/// Tamaños de las imágenes de una ficha: foto de fondo, retrato del reparto y miniatura de
+/// episodio.
+pub(super) const BACKDROP_SIZE: &str = "w1280";
+pub(super) const PORTRAIT_SIZE: &str = "w185";
+pub(super) const STILL_SIZE: &str = "w300";
 
 impl TmdbClient {
     pub(super) fn sized_image_url(&self, path: Option<String>, size: &str) -> Option<String> {
@@ -14,11 +17,12 @@ impl TmdbClient {
 
     pub(super) fn poster_bytes(&self, poster: &str) -> Result<Vec<u8>, MetadataError> {
         // Solo se descargan imágenes del servidor de TMDB, y sin enviarle la clave.
-        // Los pósters usan `image_base`; la foto de fondo de la ficha, el tamaño `w780` (AD-57).
-        let backdrop_base = format!("{}/{BACKDROP_SIZE}", self.image_root);
-        let path = [self.image_base.as_str(), backdrop_base.as_str()]
-            .into_iter()
-            .find_map(|base| poster.strip_prefix(base))
+        // Los pósters usan `image_base`; las imágenes de la ficha, sus tamaños (AD-70).
+        let sizes = [BACKDROP_SIZE, PORTRAIT_SIZE, STILL_SIZE]
+            .map(|size| format!("{}/{size}", self.image_root));
+        let path = std::iter::once(&self.image_base)
+            .chain(&sizes)
+            .find_map(|base| poster.strip_prefix(base.as_str()))
             .filter(|p| is_image_path(p))
             .ok_or_else(|| {
                 MetadataError::InvalidResponse("dirección de póster no reconocida".into())

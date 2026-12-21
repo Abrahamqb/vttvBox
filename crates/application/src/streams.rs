@@ -75,7 +75,7 @@ pub struct FoundSubtitle {
     pub subtitle: Subtitle,
 }
 
-/// Puerto del servicio de subtítulos de respaldo (HU-41, AD-70).
+/// Puerto del servicio de subtítulos de respaldo (HU-41, AD-74).
 pub trait SubtitleFinder: Send + Sync {
     /// Subtítulos que conoce para `target`. Espera como máximo `wait`.
     fn find(
@@ -85,7 +85,7 @@ pub trait SubtitleFinder: Send + Sync {
     ) -> Result<Vec<FoundSubtitle>, StreamError>;
 }
 
-/// Idiomas del respaldo, por orden, y cómo se muestran (AD-70).
+/// Idiomas del respaldo, por orden, y cómo se muestran (AD-74).
 const FALLBACK_LANGS: [(&str, &str); 2] = [("spa", "es"), ("eng", "en")];
 /// Subtítulos del respaldo por idioma: el servicio puede tener decenas y se descargan todos.
 const FALLBACK_PER_LANG: usize = 3;
@@ -212,7 +212,7 @@ impl ListStreams {
         }
     }
 
-    /// Añade el servicio de subtítulos de respaldo (AD-70).
+    /// Añade el servicio de subtítulos de respaldo (AD-74).
     #[must_use]
     pub fn with_fallback_subtitles(mut self, finder: Arc<dyn SubtitleFinder>) -> Self {
         self.subtitles = Some(finder);

@@ -124,7 +124,7 @@ impl StreamProvider for StremioAddons {
     }
 }
 
-/// Servicio público de subtítulos que se usa de respaldo (HU-41, AD-70). Habla el protocolo de
+/// Servicio público de subtítulos que se usa de respaldo (HU-41, AD-74). Habla el protocolo de
 /// addons, pero no es un addon instalado: no aparece en Configuración ni ofrece streams.
 const OPENSUBTITLES_V3: &str = "https://opensubtitles-v3.strem.io/manifest.json";
 

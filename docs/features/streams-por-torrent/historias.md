@@ -33,8 +33,9 @@ Cubre: RF-11.2
 1. CA-08.1: Con el motor activo y el addon de prueba que ofrece un torrent de contenido de licencia libre, ese stream aparece en la lista y, al elegirlo, se reproducen imagen y sonido sin intervención adicional.
 2. CA-08.2: Con el motor apagado, los streams de torrent aparecen en la lista marcados como que necesitan el motor de torrents, en lugar de desaparecer.
 3. CA-08.3: Al elegir un stream de torrent con el motor apagado, se ofrece activarlo con el aviso de CA-07.1. Si el usuario lo rechaza, el motor sigue apagado y la lista sigue igual.
+4. CA-08.4: Del torrent solo se abre un archivo de video; si el pedido no lo es, se abre el video más grande (CA-40.2). Si el torrent trae programas, se avisa de que la fuente es sospechosa y la reproducción espera en pausa a que el usuario la reanude.
 
-**Estado.** en progreso (2026-12-20): implementada según AD-34 y AD-36. CA-08.2 y CA-08.3 en `pass`; CA-08.1 en `blocked` hasta que el usuario confirme el sonido de oído (ver `docs/04-calidad.md`).
+**Estado.** en progreso (2026-12-20): implementada según AD-34 y AD-36. CA-08.2 y CA-08.3 en `pass`; CA-08.1 en `blocked` hasta que el usuario confirme el sonido de oído (ver `docs/04-calidad.md`). CA-08.4 se añadió el 2026-12-21 (AD-72), en `blocked`.
 
 ## HU-40: Descartar los archivos que no son multimedia
 
@@ -49,7 +50,7 @@ Cubre: RF-11.3
 3. CA-40.3: Si el torrent no contiene ningún video, no se descarga ningún archivo y se muestra un error que lo indica.
 4. CA-40.4: Un stream HTTP cuya dirección o nombre de archivo declarado termina en una extensión conocida que no es multimedia no aparece en la lista.
 
-**Estado.** en progreso (2026-12-21): implementada según AD-69, con pruebas automáticas. Falta la observación en la aplicación (ver `docs/04-calidad.md`).
+**Estado.** en progreso (2026-12-21): implementada según AD-73, con pruebas automáticas. Falta la observación en la aplicación (ver `docs/04-calidad.md`).
 
 ## HU-42: Avisar de una fuente dañada y no quedarse esperando
 
@@ -63,4 +64,4 @@ Cubre: RF-11.4. Pedida por el usuario el 2026-12-21.
 2. CA-42.2: Los datos dañados no llegan nunca al reproductor.
 3. CA-42.3: Si un trozo dañado no llega bien en 5 segundos, la reproducción lo salta y sigue, salvo en los primeros y últimos 16 MiB del archivo.
 
-**Estado.** en progreso (2026-12-21): implementada según AD-71, con pruebas automáticas. Falta la observación en la aplicación (ver `docs/04-calidad.md`).
+**Estado.** en progreso (2026-12-21): implementada según AD-75, con pruebas automáticas. Falta la observación en la aplicación (ver `docs/04-calidad.md`).

@@ -1,11 +1,11 @@
-//! Motor de torrents (HU-07, AD-34): su estado, el aviso antes de activarlo y el botón para
-//! apagarlo. Sin lógica de negocio: llama al caso de uso `Torrents`.
+//! Motor de torrents (HU-07, AD-34): el control de su estado (Privacidad) y, aparte, el aviso
+//! antes de activarlo. Sin lógica de negocio: llama al caso de uso `Torrents`.
 
 use crate::input::{self, Spot};
 use crate::theme;
 use crate::widgets::button::button;
 use application::{TORRENT_WARNING, Torrents};
-use gpui::{ClickEvent, Context, FontWeight, SharedString, Window, div, prelude::*, px};
+use gpui::{ClickEvent, Context, Div, FontWeight, SharedString, Window, div, prelude::*, px};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Engine {
@@ -124,8 +124,9 @@ fn status(engine: &Engine) -> String {
     }
 }
 
-impl Render for TorrentPanel {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+impl TorrentPanel {
+    /// Estado y encendido o apagado del motor. Solo Configuración → Privacidad lo pinta.
+    pub fn control(&self, cx: &mut Context<Self>) -> Div {
         let line = div()
             .flex()
             .items_center()
@@ -151,14 +152,26 @@ impl Render for TorrentPanel {
             )),
             _ => line,
         };
+        line.text_sm()
+    }
+}
+
+/// El aviso de consentimiento (CA-07.1, AD-34), superpuesto a la ventana. Se monta aparte del
+/// control para que se vea desde cualquier pantalla que pida encender el motor, como una fuente.
+impl Render for TorrentPanel {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let warning = (self.engine == Engine::Asking).then(|| {
             div()
+                .w_full()
+                .max_w(px(560.))
                 .flex()
                 .flex_col()
-                .gap_2()
-                .p_3()
-                .rounded_md()
-                .bg(theme::surface_2())
+                .gap_3()
+                .p_6()
+                .rounded(px(12.))
+                .bg(theme::glass_panel())
+                .text_color(theme::text())
+                .text_sm()
                 .border_1()
                 .border_color(theme::warning())
                 .child(div().font_weight(FontWeight::BOLD).child("Aviso"))
@@ -188,14 +201,20 @@ impl Render for TorrentPanel {
                         ),
                 )
         });
-        div()
-            .max_w(px(560.))
+        // Sin envoltorio: el velo se posiciona respecto a la ventana, no a un hueco sin tamaño.
+        let Some(warning) = warning else {
+            return div().into_any_element();
+        };
+        let overlay = div()
+            .absolute()
+            .inset_0()
+            .p_4()
             .flex()
-            .flex_col()
-            .gap_2()
-            .text_sm()
-            .child(line)
-            .children(warning.map(|warning| input::dialog(DIALOG, warning, cx)))
+            .items_center()
+            .justify_center()
+            .bg(theme::scrim())
+            .child(warning);
+        input::dialog(DIALOG, overlay, cx)
     }
 }
 

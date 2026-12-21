@@ -1,4 +1,4 @@
-//! Almacenamiento de un torrent que solo escribe en disco los videos (HU-40, AD-69).
+//! Almacenamiento de un torrent que solo escribe en disco los videos (HU-40, AD-73).
 //!
 //! Por defecto `librqbit` crea todos los archivos del torrent, también los que no se eligieron,
 //! y una pieza puede contener bytes de varios. Los bytes de los archivos descartados se guardan

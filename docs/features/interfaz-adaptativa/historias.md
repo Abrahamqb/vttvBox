@@ -77,7 +77,7 @@ Cubre: RF-14.1, RNF-06.1, RNF-07.1. Mockups: todos.
 4. CA-11.4: En un diálogo o panel abierto, el foco queda dentro; al cerrarlo, vuelve al elemento que lo abrió.
 5. CA-11.5: Al abrir la aplicación, cada pantalla tiene un elemento enfocado de partida.
 
-**Estado.** pendiente.
+**Estado.** Cerrada (2026-12-21): la puerta de la fase A se cumplió (registro en `158b670`, `docs/04-calidad.md`). CA-11.3 sigue `blocked` hasta recorrer las 12 pantallas. El desplazamiento de página con el foco está en [AD-69](decisiones.md#ad-69-el-foco-por-teclado-y-mando-desplaza-la-página).
 
 ## HU-12: Ratón
 
@@ -119,14 +119,14 @@ Cubre: RNF-08.1, RNF-07.1. Mockups: todos (corrige 01, 03, 05, 07 a 11).
 
 **Criterios de aceptación.**
 
-1. CA-14.1: Una búsqueda de degradados decorativos genéricos en `crates/ui-gpui` no encuentra ninguno.
+1. CA-14.1: En `crates/ui-gpui` no hay degradados decorativos genéricos; los que hay cumplen la regla de AD-38, comprobado mirando la pantalla.
 2. CA-14.2: El fondo general de cada pantalla es un color neutro sólido, sin manchas decorativas.
-3. CA-14.3: Si el texto o los controles sobre una imagen necesitan más contraste, se aplica un único velo de color y opacidad uniformes, limitado al área que los rodea. En tres capturas (Inicio, ficha de película y ficha de serie), el texto sobre la imagen alcanza un contraste mínimo de 4.5:1.
+3. CA-14.3: El texto sobre una imagen se lee gracias a un velo o a un oscurecido funcional (AD-38), sin halos ni brillos. En tres capturas (Inicio, ficha de película y ficha de serie), el texto sobre la imagen alcanza un contraste mínimo de 4.5:1.
 4. CA-14.4: El perfil o elemento seleccionado se marca con un borde sólido, sin halo ni resplandor.
 5. CA-14.5: Los diálogos y paneles (HU-17, HU-19) conservan el cristal translúcido aprobado cuando flotan sobre contenido. En fondos generales son superficies neutras sólidas. El blur local no se exige hasta verificar su viabilidad; opacidad mayor o superficie sólida deben mantener el contraste mínimo de 4.5:1.
 6. CA-14.6: Ninguna sombra difusa se usa para destacar un elemento.
 
-**Estado.** pendiente.
+**Estado.** Cerrada (2026-12-21): la puerta de la fase A se cumplió (registro en `158b670`, `docs/04-calidad.md`). CA-14.3, CA-14.5 y CA-14.6 siguen `blocked` en ese registro. En las fichas, CA-14.3 queda sustituido en parte por [AD-70](decisiones.md#ad-70-fichas-con-la-foto-a-sangre-completa).
 
 ## HU-15: Inicio
 
@@ -140,9 +140,9 @@ Cubre: RF-02.2, RF-10.1. Mockup: 01.
 2. CA-15.2: Reproducir abre el diálogo de fuentes de HU-17; si ningún addon ofrece streams, muestra el mensaje de CA-03.1.
 3. CA-15.3: Si hay más de un destacado, se muestran indicadores y se cambia de uno a otro con flechas, clic o mando; no hay rotación automática.
 4. CA-15.4: Hay una fila de películas populares y otra de series populares, con póster y nombre, y ninguna está vacía.
-5. CA-15.5: Al enfocar o pasar el ratón sobre un póster, se muestra su sinopsis (C-1, aprobado).
+5. CA-15.5: Al enfocar o pasar el ratón sobre un póster solo cambia su realce; no se superpone texto (C-1 revertida el 2026-12-21, AD-39).
 6. CA-15.6: La fila "Continuar viendo" aparece solo si el perfil tiene progreso (HU-25). Sin progreso no hay fila ni título de fila.
-7. CA-15.7: La atribución a TMDB aparece de forma discreta y legible en el pie de Inicio (C-2, aprobado).
+7. CA-15.7: La atribución a TMDB aparece de forma discreta y legible al final del contenido de Inicio (C-2, aprobado).
 8. CA-15.8: Sin conexión, el Inicio muestra un mensaje de error y la aplicación sigue funcionando.
 
 **Estado.** implementada (pendiente de revisión). Reemplaza la lista inicial de HU-01 en la interfaz; CA-01.1 a CA-01.4 siguen vigentes.
@@ -164,7 +164,7 @@ Cubre: RF-01.2, RF-10.1. Mockup: 02.
 7. CA-16.7: La atribución discreta a TMDB se muestra en Inicio (CA-15.7); no se requiere repetirla en cada ficha.
 8. CA-16.8: La foto de fondo cumple CA-14.3.
 
-**Estado.** implementada (2026-12-21), pendiente de revisión ([AD-67](decisiones.md#ad-67-ficha-de-película-de-hu-16)). C-5 aplicada por defecto, pendiente de aprobación.
+**Estado.** implementada (2026-12-21), pendiente de revisión ([AD-67](decisiones.md#ad-67-ficha-de-película-de-hu-16), sustituido en parte por [AD-70](decisiones.md#ad-70-fichas-con-la-foto-a-sangre-completa): foto a sangre completa). C-5 aplicada por defecto, pendiente de aprobación. Captura con TMDB real y arte pixelado: `evidencia/hu16-03-ficha-a-sangre.png`.
 
 ## HU-17: Elegir fuente
 
@@ -204,8 +204,9 @@ Cubre: RF-05.2. Mockup: 04.
 8. CA-18.8: Atajos de teclado: Espacio pausa, flechas izquierda y derecha saltan 10 segundos, flechas arriba y abajo cambian el volumen, F alterna pantalla completa y Esc vuelve.
 9. CA-18.9: Volver detiene la reproducción y regresa a la ficha; desde un episodio, a la lista de episodios de la misma temporada (CA-06.6).
 10. CA-18.10: El engranaje del mockup no se muestra hasta definir su contenido.
+11. CA-18.11: Mientras el reproductor espera datos (al empezar, al saltar o a mitad), lo dice con «Cargando…» y el porcentaje o los segundos transcurridos, y los controles no se ocultan.
 
-**Estado.** Implementada (2026-12-21), revisión cruzada aplicada, cerrada; pendiente del hito M2 con confirmación de oído y mando físico. Reutiliza CA-03.2 a CA-03.4.
+**Estado.** Implementada (2026-12-21), revisión cruzada aplicada, cerrada; pendiente del hito M2 con confirmación de oído y mando físico. Reutiliza CA-03.2 a CA-03.4. CA-18.11 se añadió el 2026-12-21 (AD-72).
 
 ## HU-19: Menú de audio y subtítulos
 
@@ -243,7 +244,7 @@ Cubre: RF-08.2. Mockup: 06.
 6. CA-20.6: El botón principal dice "Reproducir" y lleva al primer episodio; con progreso dice "Continuar" con temporada y episodio.
 7. CA-20.7: Elegir un episodio abre el diálogo de fuentes de HU-17 (CA-06.3); al volver, se muestra la misma temporada (CA-06.6).
 
-**Estado.** Implementada (2026-12-21), pendiente de revisión cruzada. Capturas con TMDB real: `evidencia/hu20-01-ficha-de-serie.png` y `hu20-02-episodios.png` (esa serie no trae miniaturas, así que no se pintan). `screens/series.rs` reemplaza `series_view.rs` y reutiliza `screens/movie.rs` (fondo, velo, reparto y recomendaciones). Reutiliza CA-06.1 a CA-06.6.
+**Estado.** Implementada (2026-12-21), pendiente de revisión cruzada ([AD-70](decisiones.md#ad-70-fichas-con-la-foto-a-sangre-completa) y [AD-71](decisiones.md#ad-71-ficha-de-serie-tarjetas-de-episodio-foco-de-partida-y-continuar)). Capturas con TMDB real y arte pixelado: `evidencia/hu20-03-ficha-de-serie-a-sangre.png` y `hu20-04-ficha-de-serie-televisor.png`, con progreso de prueba sembrado. `screens/series.rs` reutiliza `screens/movie.rs` (fondo, oscurecido, reparto y recomendaciones). Reutiliza CA-06.1 a CA-06.6.
 
 ## HU-21: Catálogo de películas y de series
 
@@ -257,7 +258,7 @@ Cubre: RF-02.2. Mockup: 07.
 2. CA-21.2: Los chips de género filtran la rejilla; "Todo" quita el filtro. Los géneros son los que entrega TMDB.
 3. CA-21.3: El orden por defecto es "Más populares". Otros órdenes y el botón "Filtros" no aparecen hasta aprobarse.
 4. CA-21.4: Al llegar al final de la rejilla se cargan más títulos sin congelar la interfaz.
-5. CA-21.5: Enfocar o pasar el ratón sobre un póster muestra su sinopsis (C-1, aprobado). Elegirlo abre su ficha.
+5. CA-21.5: Enfocar o pasar el ratón sobre un póster solo cambia su realce, sin superponer texto (C-1 revertida el 2026-12-21, AD-39). Elegirlo abre su ficha.
 6. CA-21.6: Al volver desde una ficha se conservan el género elegido y la posición.
 7. CA-21.7: Sin conexión, se muestra un mensaje de error y la aplicación sigue funcionando.
 
@@ -370,7 +371,7 @@ Cubre: RF-19.1, RNF-06.1. Mockup: 11.
 2. CA-27.2: No se muestra ninguna sección sin al menos un control.
 3. CA-27.3: General contiene el selector de modo de HU-10.
 4. CA-27.4: Perfiles lleva a la gestión de HU-23.
-5. CA-27.5: [propuesta C-3] Privacidad contiene el control del motor de torrents de HU-07. CA-07.1 a CA-07.5 siguen vigentes con independencia de la ubicación del control.
+5. CA-27.5: (C-3, aprobada el 2026-12-21) Privacidad contiene el control del motor de torrents de HU-07, y ninguna otra pantalla lo muestra. El aviso de consentimiento aparece en cualquier pantalla que pida encenderlo. CA-07.1 a CA-07.5 siguen vigentes con independencia de la ubicación del control.
 6. CA-27.6: La sección “Acerca de” no se implementa hasta aprobarse como propuesta. La atribución a TMDB se muestra discretamente en Inicio (CA-15.7).
 7. CA-27.7: La sección elegida se conserva al volver desde otra pantalla dentro de la misma sesión.
 
