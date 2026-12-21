@@ -9,7 +9,7 @@ use gpui::{KeyBinding, actions};
 actions!(nav, [Activate, Back, MoveUp, MoveDown, MoveLeft, MoveRight]);
 
 /// Contexto de toda la interfaz. Los campos de texto añaden `TextField` y conservan para sí
-/// Enter, Escape y las flechas horizontales, que son edición.
+/// Enter y las flechas horizontales, que son edición.
 pub const CONTEXT: &str = "Nav";
 pub const TEXT_FIELD: &str = "Nav TextField";
 
@@ -21,7 +21,7 @@ pub fn bindings() -> Vec<KeyBinding> {
         KeyBinding::new("left", MoveLeft, outside_fields),
         KeyBinding::new("right", MoveRight, outside_fields),
         KeyBinding::new("enter", Activate, outside_fields),
-        KeyBinding::new("escape", Back, outside_fields),
+        KeyBinding::new("escape", Back, Some(CONTEXT)),
         // Volver a la vista anterior (diseno.md); no choca con la edición de texto.
         KeyBinding::new("alt-left", Back, Some(CONTEXT)),
     ]

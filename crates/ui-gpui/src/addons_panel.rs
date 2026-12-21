@@ -1,7 +1,7 @@
 //! Panel de addons (HU-02): agregar por dirección de manifiesto, ver la lista y quitar.
 //! Sin lógica de negocio: el aviso, la validación y el guardado viven en `application`.
 
-use crate::input::{self, Spot, actions::Back};
+use crate::input::{self, Spot};
 use crate::theme;
 use application::{ADDON_WARNING, AddonError, ManageAddons};
 use domain::Addon;
@@ -118,11 +118,13 @@ impl AddonsPanel {
     // shortcut: campo de texto mínimo (teclas, retroceso y pegar), sin cursor ni IME;
     // pasar a un `EntityInputHandler` como `examples/input.rs` de gpui si hace falta editar.
     fn on_key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if input::top_dialog(cx).is_some() {
+            return;
+        }
         let keystroke = &event.keystroke;
         let mods = &keystroke.modifiers;
         match keystroke.key.as_str() {
             "enter" => self.request_add(cx),
-            "escape" => self.decline(cx),
             _ if self.pending.is_some() || self.busy => {}
             "backspace" => {
                 self.input.pop();
@@ -230,10 +232,11 @@ impl Render for AddonsPanel {
             .bg(theme::bg())
             .truncate()
             .child(field_text);
-        let field = input::field(field, Spot::new("addons/field"), &self.focus);
+        let field = input::field(field, Spot::new("addons/field"), &self.focus, cx);
 
         let action = match &self.pending {
             Some(_) => input::dialog(
+                DIALOG,
                 div()
                     .flex()
                     .flex_col()
@@ -263,6 +266,7 @@ impl Render for AddonsPanel {
                                 |panel, _: &ClickEvent, _, cx| panel.decline(cx),
                             )),
                     ),
+                cx,
             ),
             None => input::clickable(
                 button("add", "Agregar addon", theme::selection_fill()),
@@ -298,13 +302,6 @@ impl Render for AddonsPanel {
 
         div()
             .w(px(360.))
-            .on_action(cx.listener(|panel, _: &Back, _, cx| {
-                if panel.pending.is_some() {
-                    panel.decline(cx);
-                } else {
-                    cx.propagate();
-                }
-            }))
             .flex_shrink_0()
             .min_h_0()
             .flex()

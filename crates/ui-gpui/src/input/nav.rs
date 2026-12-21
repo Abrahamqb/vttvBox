@@ -51,14 +51,17 @@ pub fn next(rects: &[Rect], from: usize, dir: Dir) -> Option<usize> {
     best.map(|(i, _)| i)
 }
 
-/// Diálogo que contiene el foco: el más reciente de la pila que tiene algún elemento pintado
-/// en el fotograma. Un diálogo cuya vista ya no se pinta (p. ej. una ficha que lo desmontó)
-/// no atrapa el teclado.
-pub fn active_dialog(
-    stack: &[&'static str],
+/// Diálogo que contiene el foco: el más reciente que espera su primer fotograma o tiene
+/// elementos pintados. Un diálogo cuya vista ya no se pinta no atrapa el teclado.
+pub fn active_dialog<K>(
+    stack: &[Dialog<K>],
     painted: impl Fn(&str) -> bool,
 ) -> Option<&'static str> {
-    stack.iter().rev().copied().find(|name| painted(name))
+    stack
+        .iter()
+        .rev()
+        .find(|dialog| !dialog.claimed || painted(dialog.name))
+        .map(|dialog| dialog.name)
 }
 
 /// Diálogo abierto con el elemento que lo abrió. El origen se fija una sola vez, con el foco
@@ -66,14 +69,16 @@ pub fn active_dialog(
 pub struct Dialog<K> {
     pub name: &'static str,
     pub origin: Option<K>,
+    pub previous: Vec<K>,
     claimed: bool,
 }
 
 impl<K> Dialog<K> {
-    pub fn new(name: &'static str) -> Self {
+    pub fn new(name: &'static str, previous: Vec<K>) -> Self {
         Self {
             name,
             origin: None,
+            previous,
             claimed: false,
         }
     }
@@ -124,9 +129,9 @@ mod tests {
 
     #[test]
     fn a_dialog_origin_is_fixed_when_opened_and_clicks_do_not_change_it() {
-        let mut stack = vec![Dialog::new("addons")];
+        let mut stack = vec![Dialog::new("addons", vec!["film", "field", "add"])];
         claim(&mut stack, Some(&"add"));
-        stack.push(Dialog::new("torrents"));
+        stack.push(Dialog::new("torrents", vec!["accept", "decline"]));
         claim(&mut stack, Some(&"decline"));
         assert_eq!(stack[0].origin, Some("add"));
         assert_eq!(stack[1].origin, Some("decline"));
@@ -152,11 +157,26 @@ mod tests {
 
     #[test]
     fn an_unpainted_dialog_does_not_trap_the_keyboard() {
-        let stack = ["addons", "torrents"];
+        let mut stack = [
+            Dialog::<&str>::new("addons", vec![]),
+            Dialog::new("torrents", vec![]),
+        ];
+        claim(&mut stack, None);
         assert_eq!(active_dialog(&stack, |n| n == "addons"), Some("addons"));
         assert_eq!(active_dialog(&stack, |_| true), Some("torrents"));
         assert_eq!(active_dialog(&stack, |_| false), None);
-        assert_eq!(active_dialog(&[], |_| true), None);
+        assert_eq!(active_dialog::<&str>(&[], |_| true), None);
+    }
+
+    #[test]
+    fn a_new_dialog_blocks_the_previous_scope_before_its_first_frame() {
+        let mut stack = vec![Dialog::new("addons", vec!["add"])];
+        claim(&mut stack, Some(&"add"));
+        stack.push(Dialog::new("torrents", vec!["decline"]));
+        assert_eq!(
+            active_dialog(&stack, |name| name == "addons"),
+            Some("torrents")
+        );
     }
 
     #[test]

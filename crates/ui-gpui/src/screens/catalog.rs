@@ -112,8 +112,8 @@ impl CatalogView {
         cx.notify();
     }
 
-    /// Escape con el foco fuera de la ficha: cierra el diálogo abierto o, si no hay, la ficha
-    /// por el mismo camino que su botón de volver (que detiene la reproducción).
+    /// Escape cierra el diálogo superior o vuelve en la ficha activa por el mismo camino
+    /// que su botón de volver, que detiene la reproducción.
     fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match input::top_dialog(cx) {
             Some("addons") => self.addons.update(cx, |panel, cx| panel.decline(cx)),
@@ -376,7 +376,6 @@ impl Render for CatalogView {
                     .child("Metadatos e imágenes: TMDB (The Movie Database).")
                     .child(TMDB_NOTICE),
             );
-        // Último, para que su pasada de foco corra después de registrar todos los elementos.
         input::root(page, cx)
     }
 }

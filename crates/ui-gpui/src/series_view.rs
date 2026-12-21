@@ -5,7 +5,7 @@
 //! (CA-06.6).
 
 use crate::addons_panel::button;
-use crate::input::{self, Spot, actions::Back as BackAction};
+use crate::input::{self, Spot};
 use crate::movie_view::{Back, MovieView, Watch, selectable};
 use crate::theme;
 use crate::torrent_panel::TorrentPanel;
@@ -235,7 +235,6 @@ impl Render for SeriesView {
         };
         div()
             .size_full()
-            .on_action(cx.listener(|_, _: &BackAction, _, cx| cx.emit(Back)))
             .flex()
             .flex_col()
             .gap_3()

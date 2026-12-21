@@ -2,7 +2,7 @@
 //! apagarlo. Sin lógica de negocio: llama al caso de uso `Torrents`.
 
 use crate::addons_panel::button;
-use crate::input::{self, Spot, actions::Back};
+use crate::input::{self, Spot};
 use crate::theme;
 use application::{TORRENT_WARNING, Torrents};
 use gpui::{ClickEvent, Context, FontWeight, SharedString, Window, div, prelude::*, px};
@@ -182,19 +182,12 @@ impl Render for TorrentPanel {
         });
         div()
             .max_w(px(560.))
-            .on_action(cx.listener(|panel, _: &Back, _, cx| {
-                if panel.engine == Engine::Asking {
-                    panel.reject(cx);
-                } else {
-                    cx.propagate();
-                }
-            }))
             .flex()
             .flex_col()
             .gap_2()
             .text_sm()
             .child(line)
-            .children(warning.map(input::dialog))
+            .children(warning.map(|warning| input::dialog(DIALOG, warning, cx)))
     }
 }
 

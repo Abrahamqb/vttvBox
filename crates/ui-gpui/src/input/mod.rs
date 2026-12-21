@@ -35,7 +35,10 @@ enum Pending {
     /// elemento preferido; si la persona mueve el foco, se deja de insistir.
     Initial { landed: Option<SharedString> },
     /// Volver a un elemento concreto (el que abrió la pantalla o el diálogo).
-    Key(SharedString),
+    Return {
+        key: SharedString,
+        previous: Vec<SharedString>,
+    },
 }
 
 struct Nav {
@@ -78,15 +81,16 @@ impl Nav {
     }
 
     fn active_dialog(&self) -> Option<&'static str> {
-        let names: Vec<_> = self.dialogs.iter().map(|d| d.name).collect();
-        nav::active_dialog(&names, |n| self.items.iter().any(|i| i.dialog == Some(n)))
+        nav::active_dialog(&self.dialogs, |n| {
+            self.items.iter().any(|i| i.dialog == Some(n))
+        })
     }
 
     /// Elementos alcanzables: dentro de un diálogo pintado, solo los suyos (CA-11.4).
     fn pool(&self) -> Vec<usize> {
         let dialog = self.active_dialog();
         (0..self.items.len())
-            .filter(|&i| dialog.is_none() || self.items[i].dialog == dialog)
+            .filter(|&i| self.items[i].dialog == dialog)
             .collect()
     }
 
@@ -102,16 +106,6 @@ impl Nav {
 
     /// Decide a qué elemento mover el foco tras pintar, si procede.
     fn resolve(&mut self, window: &Window) -> Option<(FocusHandle, Option<(ScrollHandle, usize)>)> {
-        let target = self.resolve_handle(window)?;
-        let list = self
-            .items
-            .iter()
-            .find(|i| i.handle == target)
-            .and_then(|i| i.list.clone());
-        Some((target, list))
-    }
-
-    fn resolve_handle(&mut self, window: &Window) -> Option<FocusHandle> {
         let live = self
             .handles
             .iter()
@@ -119,57 +113,72 @@ impl Nav {
             .map(|(k, _)| k.clone());
         nav::claim(&mut self.dialogs, live.as_ref());
         let pool = self.pool();
-        let focused = self.focused(&pool, window);
+        let focused = pool
+            .iter()
+            .position(|&i| self.items[i].handle.is_focused(window));
+        let preferred = pool.iter().position(|&i| self.items[i].initial);
         let keys: Vec<SharedString> = pool.iter().map(|&i| self.items[i].key.clone()).collect();
+        let target = self.resolve_target(keys, focused, preferred)?;
+        let item = &self.items[pool[target]];
+        Some((item.handle.clone(), item.list.clone()))
+    }
+
+    fn resolve_target(
+        &mut self,
+        keys: Vec<SharedString>,
+        focused: Option<usize>,
+        preferred: Option<usize>,
+    ) -> Option<usize> {
         let gone = self
             .focus_key
-            .clone()
+            .as_ref()
             .filter(|k| focused.is_none() && self.pending.is_none() && !keys.contains(k));
-        let heir = gone
-            .and_then(|k| nav::successor(&self.prev_keys, &k, &keys))
-            .map(|n| self.items[pool[n]].handle.clone());
-        self.focus_key = focused.map(|i| self.items[i].key.clone());
-        self.prev_keys = keys;
-        if heir.is_some() {
-            return heir;
-        }
-        // También con un diálogo abierto pero sin pintar: el foco quedó en un handle ausente.
-        if !self.dialogs.is_empty() && focused.is_none() && self.pending.is_none() {
-            self.pending = Some(Pending::Initial { landed: None });
-        }
-        match self.pending.take()? {
-            Pending::Key(key) => match pool.iter().copied().find(|&i| self.items[i].key == key) {
-                Some(i) => Some(self.items[i].handle.clone()),
-                None => {
-                    // El origen ya no existe: se cae al foco de partida.
-                    self.pending = (!pool.is_empty()).then_some(Pending::Initial { landed: None });
+        let heir = gone.and_then(|k| nav::successor(&self.prev_keys, k, &keys));
+        let target = match self.pending.take() {
+            Some(Pending::Return { key, previous }) => {
+                if keys.is_empty() {
+                    self.pending = Some(Pending::Return { key, previous });
                     None
+                } else {
+                    keys.iter().position(|k| k == &key).or_else(|| {
+                        if previous.is_empty() {
+                            Some(preferred.unwrap_or(0))
+                        } else {
+                            nav::successor(&previous, &key, &keys)
+                        }
+                    })
                 }
-            },
-            Pending::Initial { landed } => {
+            }
+            Some(Pending::Initial { landed }) => {
                 let moved = matches!((&landed, focused),
-                    (Some(l), Some(f)) if self.items[f].key != *l);
+                    (Some(l), Some(f)) if keys[f] != *l);
                 if moved {
-                    return None;
-                }
-                match nav::start(self.preferred(&pool), pool.len(), landed.is_some()) {
-                    nav::Start::Preferred(p) => {
-                        (focused != Some(p)).then(|| self.items[p].handle.clone())
-                    }
-                    nav::Start::Wait => {
-                        self.pending = Some(Pending::Initial { landed });
-                        None
-                    }
-                    nav::Start::First => {
-                        let first = pool[0];
-                        self.pending = Some(Pending::Initial {
-                            landed: Some(self.items[first].key.clone()),
-                        });
-                        Some(self.items[first].handle.clone())
+                    None
+                } else {
+                    match nav::start(preferred, keys.len(), landed.is_some()) {
+                        nav::Start::Preferred(p) => Some(p),
+                        nav::Start::Wait => {
+                            self.pending = Some(Pending::Initial { landed });
+                            None
+                        }
+                        nav::Start::First => {
+                            self.pending = Some(Pending::Initial {
+                                landed: Some(keys[0].clone()),
+                            });
+                            Some(0)
+                        }
                     }
                 }
             }
-        }
+            None => heir.or_else(|| {
+                // Si se perdió el foco en un diálogo, recupéralo dentro de su ámbito.
+                (self.modal() && focused.is_none() && !keys.is_empty())
+                    .then(|| preferred.unwrap_or(0))
+            }),
+        };
+        self.focus_key = target.or(focused).map(|i| keys[i].clone());
+        self.prev_keys = keys;
+        target.filter(|&i| focused != Some(i))
     }
 }
 
@@ -282,12 +291,18 @@ fn handle_for<V: 'static>(key: &SharedString, cx: &mut Context<V>) -> FocusHandl
 
 const BACKDROP: usize = 1;
 const DIALOG_LAYER: usize = 2;
+const SETTLE_FOCUS: usize = usize::MAX;
 
 /// Envuelve el contenido de un diálogo: se pinta sobre la capa que bloquea el resto y absorbe
 /// los clics que caen en él.
-pub fn dialog(el: Div) -> AnyElement {
+pub fn dialog(name: &'static str, el: Div, cx: &mut App) -> AnyElement {
+    let depth = cx
+        .default_global::<Nav>()
+        .dialogs
+        .iter()
+        .position(|d| d.name == name);
     deferred(el.occlude())
-        .with_priority(DIALOG_LAYER)
+        .with_priority(DIALOG_LAYER + depth.unwrap_or(0))
         .into_any_element()
 }
 
@@ -302,17 +317,25 @@ pub fn clickable<V: 'static>(
     let handle = handle_for(&spot.key, cx);
     let listener: Listener = Rc::new(cx.listener(f));
     let on_click = listener.clone();
+    let dialog = spot.dialog;
     register(
-        el.on_click(move |event, window, cx| on_click(event, window, cx)),
+        el.on_click(move |event, window, cx| {
+            if cx.default_global::<Nav>().active_dialog() == dialog {
+                on_click(event, window, cx);
+            }
+        }),
         spot,
         handle,
         Some(listener),
     )
 }
 
-/// Campo de texto con su propio `FocusHandle`: se alcanza con las flechas, pero Enter,
-/// Escape y las flechas horizontales siguen siendo suyos.
-pub fn field(el: Stateful<Div>, spot: Spot, handle: &FocusHandle) -> Stateful<Div> {
+/// Campo de texto con su propio `FocusHandle`: se alcanza con las flechas, pero Enter y
+/// las flechas horizontales siguen siendo suyos.
+pub fn field(el: Stateful<Div>, spot: Spot, handle: &FocusHandle, cx: &mut App) -> Stateful<Div> {
+    cx.default_global::<Nav>()
+        .handles
+        .insert(spot.key.clone(), handle.clone());
     register(
         el.key_context(actions::TEXT_FIELD),
         spot,
@@ -332,7 +355,7 @@ pub fn scroll(name: &'static str, cx: &mut App) -> ScrollHandle {
 
 /// Raíz de la ventana: contexto de teclas, acciones de movimiento y activación, y la pasada
 /// que asigna el foco tras pintar. Se llama una vez, en la vista raíz.
-pub fn root<V: 'static>(el: Div, cx: &mut Context<V>) -> Div {
+pub fn root(el: Div, cx: &mut App) -> Div {
     let nav = cx.default_global::<Nav>();
     nav.items.clear();
     // Capa transparente que absorbe los clics; los diálogos se pintan encima (`dialog`).
@@ -354,11 +377,12 @@ pub fn root<V: 'static>(el: Div, cx: &mut Context<V>) -> Div {
     .absolute()
     .size_0();
     el.key_context(actions::CONTEXT)
-        .on_action(cx.listener(|_, _: &MoveUp, w, cx| move_focus(Dir::Up, w, cx)))
-        .on_action(cx.listener(|_, _: &MoveDown, w, cx| move_focus(Dir::Down, w, cx)))
-        .on_action(cx.listener(|_, _: &MoveLeft, w, cx| move_focus(Dir::Left, w, cx)))
-        .on_action(cx.listener(|_, _: &MoveRight, w, cx| move_focus(Dir::Right, w, cx)))
-        .on_action(cx.listener(|_, _: &Activate, window, cx| {
+        .on_action(|_: &MoveUp, w, cx| move_focus(Dir::Up, w, cx))
+        .on_action(|_: &MoveDown, w, cx| move_focus(Dir::Down, w, cx))
+        .on_action(|_: &MoveLeft, w, cx| move_focus(Dir::Left, w, cx))
+        .on_action(|_: &MoveRight, w, cx| move_focus(Dir::Right, w, cx))
+        // El callback de la fila puede actualizar la propia entidad raíz.
+        .on_action(|_: &Activate, window, cx| {
             let listener = {
                 let nav = cx.default_global::<Nav>();
                 let pool = nav.pool();
@@ -369,16 +393,20 @@ pub fn root<V: 'static>(el: Div, cx: &mut Context<V>) -> Div {
                 Some(listener) => listener(&ClickEvent::default(), window, cx),
                 None => cx.propagate(),
             }
-        }))
-        .child(settle)
+        })
+        // Los botones de los diálogos se registran en la pasada diferida de GPUI.
+        .child(deferred(settle).with_priority(SETTLE_FOCUS))
         .children(backdrop)
 }
 
 fn move_focus(dir: Dir, window: &mut Window, cx: &mut App) {
     let target = {
         let nav = cx.default_global::<Nav>();
-        nav.pending = None;
         let pool = nav.pool();
+        if pool.is_empty() {
+            return;
+        }
+        nav.pending = None;
         let to = match nav.focused(&pool, window) {
             Some(from) => {
                 let rects: Vec<Rect> = pool.iter().map(|&i| nav.items[i].rect).collect();
@@ -409,7 +437,10 @@ pub fn open_screen(cx: &mut App) {
 pub fn close_screen(cx: &mut App) {
     let nav = cx.default_global::<Nav>();
     nav.pending = Some(match nav.origins.pop().flatten() {
-        Some(key) => Pending::Key(key),
+        Some(key) => Pending::Return {
+            key,
+            previous: Vec::new(),
+        },
         None => Pending::Initial { landed: None },
     });
 }
@@ -421,7 +452,12 @@ pub fn open_dialog(name: &'static str, cx: &mut App) {
     if nav.dialogs.iter().any(|d| d.name == name) {
         return;
     }
-    nav.dialogs.push(nav::Dialog::new(name));
+    let previous = nav
+        .pool()
+        .into_iter()
+        .map(|i| nav.items[i].key.clone())
+        .collect();
+    nav.dialogs.push(nav::Dialog::new(name, previous));
     nav.pending = Some(Pending::Initial { landed: None });
 }
 
@@ -431,17 +467,20 @@ pub fn close_dialog(name: &'static str, cx: &mut App) {
     let Some(at) = nav.dialogs.iter().rposition(|d| d.name == name) else {
         return;
     };
-    let was_top = at + 1 == nav.dialogs.len();
-    let origin = nav.dialogs.remove(at).origin;
+    let was_top = nav.active_dialog() == Some(name);
+    let dialog = nav.dialogs.remove(at);
     if was_top {
-        nav.pending = Some(match origin {
-            Some(key) => Pending::Key(key),
+        nav.pending = Some(match dialog.origin {
+            Some(key) => Pending::Return {
+                key,
+                previous: dialog.previous,
+            },
             None => Pending::Initial { landed: None },
         });
     }
 }
 
-/// Diálogo que tiene el foco ahora, si hay alguno pintado.
+/// Diálogo que recibe la navegación, si se está abriendo o está pintado.
 pub fn top_dialog(cx: &mut App) -> Option<&'static str> {
     cx.default_global::<Nav>().active_dialog()
 }
@@ -488,8 +527,53 @@ mod tests {
             Some(Pending::Initial { landed: None })
         ));
         assert!(!nav.modal());
-        nav.dialogs.push(nav::Dialog::new("addons"));
+        nav.dialogs.push(nav::Dialog::new("addons", Vec::new()));
         assert!(nav.modal());
+    }
+
+    #[test]
+    fn a_dialog_takes_initial_focus_when_its_opener_disappears() {
+        let mut nav = Nav {
+            focus_key: Some("add".into()),
+            prev_keys: vec!["first-movie".into(), "field".into(), "add".into()],
+            dialogs: vec![nav::Dialog::new("addons", Vec::new())],
+            ..Nav::default()
+        };
+        let dialog = vec!["accept".into(), "decline".into()];
+
+        assert_eq!(nav.resolve_target(dialog, None, Some(1)), Some(1));
+        assert_eq!(nav.focus_key.as_deref(), Some("decline"));
+
+        // Si desaparece el botón enfocado, solo se considera el ámbito del diálogo.
+        assert_eq!(
+            nav.resolve_target(vec!["accept".into()], None, None),
+            Some(0)
+        );
+        assert_eq!(nav.focus_key.as_deref(), Some("accept"));
+    }
+
+    #[test]
+    fn closing_a_dialog_restores_its_origin_or_the_surviving_neighbour() {
+        let mut nav = Nav::default();
+        let previous = vec![
+            "activate".into(),
+            "field".into(),
+            "add".into(),
+            "remove".into(),
+        ];
+        nav.pending = Some(Pending::Return {
+            key: "add".into(),
+            previous: previous.clone(),
+        });
+        assert_eq!(nav.resolve_target(previous.clone(), None, Some(0)), Some(2));
+
+        nav.pending = Some(Pending::Return {
+            key: "add".into(),
+            previous,
+        });
+        let remaining = vec!["activate".into(), "field".into(), "remove".into()];
+        assert_eq!(nav.resolve_target(remaining, None, Some(0)), Some(2));
+        assert_eq!(nav.focus_key.as_deref(), Some("remove"));
     }
 
     #[test]

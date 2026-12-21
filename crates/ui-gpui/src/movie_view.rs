@@ -3,7 +3,7 @@
 //! fotogramas que entrega el reproductor.
 
 use crate::addons_panel::button;
-use crate::input::{self, Spot, actions::Back as BackAction};
+use crate::input::{self, Spot};
 use crate::theme;
 use crate::torrent_panel::{Engine, TorrentPanel};
 use application::{
@@ -705,7 +705,6 @@ impl Render for MovieView {
         };
         div()
             .size_full()
-            .on_action(cx.listener(|view, _: &BackAction, window, cx| view.back(window, cx)))
             .flex()
             .flex_col()
             .gap_3()
