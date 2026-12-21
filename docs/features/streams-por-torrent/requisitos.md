@@ -1,5 +1,5 @@
 > Estado: aprobado
-> Última actualización: 2026-12-20
+> Última actualización: 2026-12-21
 > Modo: new-feature
 
 # Requisitos: streams por torrent
@@ -17,6 +17,12 @@ El sistema debe activar el motor de torrents solo tras un aviso que el usuario a
 
 Refines: RF-11
 El sistema debe mostrar los streams de torrent que ofrecen los addons y reproducirlos con el motor cuando está activo. Con el motor apagado, debe mostrar esos streams indicando que lo necesitan y ofrecer activarlo. [inferido: mostrarlos marcados en lugar de ocultarlos es propuesta del asistente, sin objeción del usuario]
+
+### RF-11.3: Descartar lo que no es multimedia
+
+Refines: RF-11
+El sistema debe descartar los archivos que no son multimedia de los streams que ofrecen los addons. De un torrent solo se guardan en disco archivos de video, aunque contenga otros.
+Fuente: declaración del usuario (2026-12-21): descartar `.exe`, `.bin` u otro archivo que no sea multimedia, también cuando acompaña a un `.mkv` en el mismo torrent.
 
 ## No funcionales
 

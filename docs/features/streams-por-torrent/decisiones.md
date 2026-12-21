@@ -1,5 +1,5 @@
 > Estado: aprobado
-> Última actualización: 2026-12-20
+> Última actualización: 2026-12-21
 > Modo: new-feature
 
 # Decisiones: streams por torrent
@@ -73,4 +73,20 @@ Alternatives considered:
 Decision: A (decisión del usuario, 2026-12-20).
 Consequences: la compilación depende de un origen git de terceros, por lo que `allow-git` incluye `https://github.com/ikatson/librqbit-utp` y nada más de ese propietario. Verificado el 2026-12-20: `cargo tree -i ringbuf` muestra `ringbuf` 0.5.3 solo bajo `librqbit-utp`; `cargo audit` termina con código 0 y sin RUSTSEC-2026-0293; `cargo deny check advisories bans sources` pasa; `cargo check -p infra-streaming` compila.
 Retirada: cuando `ikatson/librqbit-utp` publique en crates.io una versión compatible con `librqbit` 9.1 que dependa de `ringbuf` 0.5.2 o posterior (se espera 0.7.1), se elimina el bloque `[patch.crates-io]` de `Cargo.toml`, se quita la línea de `allow-git` en `deny.toml`, se ejecuta `cargo update -p librqbit-utp` y se marca esta decisión como `superseded`. Si `librqbit` publica una versión que ya lo incluya, se retira igual.
+Status: active
+
+## AD-69: Filtro por extensión y almacenamiento propio para que solo los videos lleguen al disco
+
+Date: 2026-12-21
+Context: el usuario pidió descartar los archivos `.exe`, `.bin` u otros que no sean multimedia, también cuando van en el mismo torrent que un `.mkv`. Hasta ahora se aceptaba cualquier `fileIdx` del addon y, sin él, el archivo más grande de cualquier tipo. Además, `librqbit` 9.1 crea en disco todos los archivos del torrent aunque se elija uno solo, y escribe en ellos los bytes de las piezas que comparten con el elegido.
+Alternatives considered:
+- A) Elegir solo entre archivos con extensión de video y envolver el almacenamiento de `librqbit` (`VideoOnlyStorage`): los videos van al disco y los bytes ajenos de las piezas compartidas se guardan en memoria, porque hacen falta para comprobar su hash.
+- B) Solo elegir bien el archivo (`only_files`). El `.exe` seguiría apareciendo en disco, vacío o con fragmentos.
+- C) Reconocer el formato por su contenido. Exige descargar antes de decidir y no evita que se cree el archivo.
+Decision: A (pedido del usuario; la forma la propuso el asistente).
+- Torrents: lista cerrada de extensiones de video (`domain::is_video_file`); lo desconocido se descarta. Si el addon señala otra cosa, se usa el video más grande; si no hay ninguno, se muestra un error. Antes de descargar se pide siempre la lista de archivos, y los metadatos recibidos se reutilizan al añadir el torrent.
+- Direcciones HTTP: lista de extensiones que seguro no son multimedia (`domain::is_known_non_media`), sobre la ruta y `behaviorHints.filename`. Lo desconocido se acepta, porque muchas direcciones válidas no llevan extensión. Estos streams los lee libmpv y la aplicación no los guarda en disco.
+- Los bytes descartados tienen un tope de 128 MiB en memoria por torrent; si se supera, el torrent falla.
+- `anyhow` pasa a ser dependencia directa de `infra-streaming`: es el tipo de error que exige el trait de `librqbit`. Ya estaba en `Cargo.lock`. Es una excepción a "`anyhow` solo en binarios" (`AGENTS.md` §3), limitada a `storage.rs`; el puerto sigue devolviendo `TorrentError`.
+Consequences: cambia de AD-36 la elección "sin `fileIdx`, el archivo más grande". El filtro mira el nombre, no el contenido: un programa renombrado a `.mkv` pasa, pero solo lo lee libmpv como video y nunca se ejecuta. Los subtítulos dentro de un torrent se descartan; la aplicación tampoco los usaba. En un paquete de varios episodios con un `fileIdx` equivocado, el video más grande puede no ser el episodio elegido.
 Status: active

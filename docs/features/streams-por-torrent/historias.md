@@ -1,5 +1,5 @@
 > Estado: aprobado
-> Última actualización: 2026-12-20
+> Última actualización: 2026-12-21
 > Modo: new-feature
 
 # Historias de usuario: streams por torrent
@@ -35,3 +35,18 @@ Cubre: RF-11.2
 3. CA-08.3: Al elegir un stream de torrent con el motor apagado, se ofrece activarlo con el aviso de CA-07.1. Si el usuario lo rechaza, el motor sigue apagado y la lista sigue igual.
 
 **Estado.** en progreso (2026-12-20): implementada según AD-34 y AD-36. CA-08.2 y CA-08.3 en `pass`; CA-08.1 en `blocked` hasta que el usuario confirme el sonido de oído (ver `docs/04-calidad.md`).
+
+## HU-40: Descartar los archivos que no son multimedia
+
+Cubre: RF-11.3
+
+**Historia.** Como espectador, quiero que la aplicación descarte los archivos que no son multimedia de lo que ofrecen los addons, para que ningún programa llegue a mi equipo junto a un video.
+
+**Criterios de aceptación.**
+
+1. CA-40.1: Al reproducir un torrent que contiene un video y otros archivos (por ejemplo `.exe`, `.bin` o `.txt`), solo se crean archivos de video en el directorio de datos.
+2. CA-40.2: Si el addon señala un archivo del torrent que no es un video, se reproduce el video más grande del mismo torrent.
+3. CA-40.3: Si el torrent no contiene ningún video, no se descarga ningún archivo y se muestra un error que lo indica.
+4. CA-40.4: Un stream HTTP cuya dirección o nombre de archivo declarado termina en una extensión conocida que no es multimedia no aparece en la lista.
+
+**Estado.** en progreso (2026-12-21): implementada según AD-69, con pruebas automáticas. Falta la observación en la aplicación (ver `docs/04-calidad.md`).
