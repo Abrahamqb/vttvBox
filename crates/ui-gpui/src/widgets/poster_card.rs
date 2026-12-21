@@ -72,6 +72,8 @@ pub fn poster_card<V: 'static>(
         .bg(theme::poster_veil())
         .text_xs()
         .text_color(theme::text())
+        // Termina en puntos suspensivos y no a mitad de una palabra (diseno.md).
+        .line_clamp(13)
         .child(SharedString::from(title.synopsis.clone()))
         .when(!focused, |veil| {
             veil.invisible().group_hover(GROUP, |style| style.visible())
