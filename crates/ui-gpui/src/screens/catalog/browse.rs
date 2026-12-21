@@ -221,7 +221,11 @@ impl CatalogView {
                 browse.entries.extend(page.entries);
                 browse.next = page.next_page;
                 browse.status = Status::Idle;
-                tracing::info!(?kind, titles = browse.entries.len(), "página del catálogo cargada");
+                tracing::info!(
+                    ?kind,
+                    titles = browse.entries.len(),
+                    "página del catálogo cargada"
+                );
             }
             Err(error) => {
                 tracing::warn!(%error, "no se pudo cargar una página del catálogo");
