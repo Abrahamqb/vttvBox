@@ -1,4 +1,5 @@
 use super::*;
+use crate::app::AppRoot;
 use crate::compose::StoreServices;
 use crate::player::{
     controls,
@@ -9,7 +10,7 @@ use application::{
     MetadataProvider, PlaybackInfo, PlaybackState, SavedTitle, SpeedSample, StreamError,
     StreamProvider, StreamTarget,
 };
-use domain::{Addon, Episode, ProfileId, Stream, StreamSource, Subtitle, TitleDetails};
+use domain::{Addon, Episode, Profile, ProfileId, Stream, StreamSource, Subtitle, TitleDetails};
 use gpui::{Modifiers, TestAppContext, VisualTestContext, size};
 use infra_store::SqliteStore;
 use std::{path::Path, time::Duration};
@@ -66,15 +67,12 @@ impl StreamProvider for Sources {
     }
 }
 
-fn open(
-    cx: &mut TestAppContext,
-) -> (
-    Entity<CatalogView>,
+fn services() -> (
+    Services,
     Arc<FakePlayer>,
     ManageProgress,
+    Profile,
     ProfileId,
-    ProfileId,
-    &mut VisualTestContext,
 ) {
     let store = Arc::new(SqliteStore::open(Path::new(":memory:")).unwrap());
     let profiles = ManageProfiles::new(store.clone());
@@ -111,6 +109,20 @@ fn open(
         player: Ok(player.clone()),
         torrents: Err("sin motor".into()),
     };
+    (services, player, progress, profile, other)
+}
+
+fn open(
+    cx: &mut TestAppContext,
+) -> (
+    Entity<CatalogView>,
+    Arc<FakePlayer>,
+    ManageProgress,
+    ProfileId,
+    ProfileId,
+    &mut VisualTestContext,
+) {
+    let (services, player, progress, profile, other) = services();
     cx.update(|cx| {
         cx.bind_keys(input::actions::bindings());
         cx.bind_keys(controls::bindings());
@@ -187,6 +199,12 @@ fn exit_saves_latest_position_and_resume_waits_for_a_fresh_source(cx: &mut TestA
     sample(&player, PlaybackState::Paused, 0.2, 600.);
     cx.executor().advance_clock(Duration::from_millis(200));
     assert!(player.calls.lock().unwrap().contains(&Call::Seek(303.)));
+    cx.executor().advance_clock(Duration::from_secs(5));
+    assert_eq!(
+        progress.continue_watching(profile).unwrap()[0].position_secs,
+        303.,
+        "el guardado periódico espera a que el salto se refleje"
+    );
     cx.simulate_keystrokes("escape");
     assert_eq!(
         progress.continue_watching(profile).unwrap()[0].position_secs,
@@ -217,6 +235,51 @@ fn exit_saves_latest_position_and_resume_waits_for_a_fresh_source(cx: &mut TestA
         progress.continue_watching(profile).unwrap()[0].position_secs,
         305.
     );
+}
+
+#[gpui::test]
+fn switching_profile_releases_playback_and_saves_for_the_original_profile(cx: &mut TestAppContext) {
+    let (services, player, progress, profile, other) = services();
+    cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+    let (app, cx) = cx.add_window_view(|_, cx| {
+        AppRoot::new(services, Arc::new(|| panic!("almacén abierto")), cx)
+    });
+    cx.simulate_resize(size(px(1100.), px(760.)));
+    click("profiles/tile/1", cx);
+
+    cx.update(|window, cx| {
+        let catalog = app.read(cx).catalog_for_test().unwrap().clone();
+        catalog.update(cx, |view, cx| view.open(movie(1), window, cx));
+    });
+    cx.run_until_parked();
+    click("movie/play", cx);
+    click("sources/row/0", cx);
+    sample(&player, PlaybackState::Playing, 123., 600.);
+    cx.executor().advance_clock(Duration::from_millis(200));
+    assert!(progress.continue_watching(profile.id).unwrap().is_empty());
+
+    // Durante la reproducción no se dibuja el avatar. Se usa la misma acción del catálogo.
+    cx.update(|_, cx| {
+        let catalog = app.read(cx).catalog_for_test().unwrap().clone();
+        catalog.update(cx, CatalogView::switch_profile);
+    });
+    cx.run_until_parked();
+    click("profiles/tile/2", cx);
+    app.read_with(cx, |app, cx| {
+        assert_eq!(
+            app.catalog_for_test().unwrap().read(cx).profile_name(),
+            "Luis"
+        );
+    });
+    assert_eq!(
+        progress
+            .continue_watching(profile.id)
+            .unwrap()
+            .first()
+            .map(|entry| entry.position_secs),
+        Some(123.)
+    );
+    assert!(progress.continue_watching(other).unwrap().is_empty());
 }
 
 #[gpui::test]

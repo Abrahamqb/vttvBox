@@ -5,14 +5,27 @@ use domain::ProfileId;
 use std::time::{Duration, Instant};
 
 const SAVE_EVERY: Duration = Duration::from_secs(5);
-const SEEK_SETTLE: Duration = Duration::from_millis(400);
+const SEEK_TIMEOUT: Duration = Duration::from_secs(10);
+const SEEK_TOLERANCE_SECS: f64 = 5.;
+
+struct PendingSeek {
+    target: f64,
+    deadline: Instant,
+}
+
+impl PendingSeek {
+    fn reached(&self, info: &PlaybackInfo) -> bool {
+        info.position_secs
+            .is_some_and(|position| (position - self.target).abs() <= SEEK_TOLERANCE_SECS)
+    }
+}
 
 pub(crate) struct PlaybackProgress {
     service: ManageProgress,
     profile: ProfileId,
     entry: ProgressEntry,
     resume: Option<f64>,
-    seek_settles_at: Option<Instant>,
+    pending_seek: Option<PendingSeek>,
     sample: Option<(f64, Option<f64>)>,
     saved: Option<(f64, Option<f64>)>,
     last_save: Instant,
@@ -39,7 +52,7 @@ impl PlaybackProgress {
                 watched: false,
             },
             resume: resume.filter(|position| *position > 0. && position.is_finite()),
-            seek_settles_at: None,
+            pending_seek: None,
             sample: None,
             saved: None,
             last_save: now,
@@ -51,14 +64,20 @@ impl PlaybackProgress {
             && let Some(position) = self.resume.take()
         {
             player.seek_to(position);
-            // El salto es asíncrono: deja que el reloj del medio alcance la posición nueva.
-            self.seek_settles_at = Some(now + SEEK_SETTLE);
+            self.pending_seek = Some(PendingSeek {
+                target: position,
+                deadline: now + SEEK_TIMEOUT,
+            });
             return;
         }
-        if self.seek_settles_at.is_some_and(|until| now < until) {
+        if self
+            .pending_seek
+            .as_ref()
+            .is_some_and(|seek| now < seek.deadline && !seek.reached(info))
+        {
             return;
         }
-        self.seek_settles_at = None;
+        self.pending_seek = None;
         let reached_threshold = self.capture(info);
         if reached_threshold || now.duration_since(self.last_save) >= SAVE_EVERY {
             self.last_save = now;
@@ -68,7 +87,10 @@ impl PlaybackProgress {
 
     pub fn finish(&mut self, info: Option<&PlaybackInfo>) {
         if let Some(info) = info
-            && self.seek_settles_at.is_none()
+            && self
+                .pending_seek
+                .as_ref()
+                .is_none_or(|seek| seek.reached(info))
         {
             self.capture(info);
         }
@@ -77,7 +99,7 @@ impl PlaybackProgress {
 
     pub fn restart(&mut self, now: Instant) {
         self.resume = None;
-        self.seek_settles_at = None;
+        self.pending_seek = None;
         self.sample = None;
         self.saved = None;
         self.last_save = now;

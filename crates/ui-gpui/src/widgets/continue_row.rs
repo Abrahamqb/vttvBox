@@ -1,4 +1,4 @@
-//! Fila de títulos con avance, para Inicio y Mi biblioteca.
+//! Fila de títulos con avance.
 
 use crate::input::{self, Spot};
 use crate::theme;

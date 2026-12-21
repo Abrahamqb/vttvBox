@@ -47,6 +47,11 @@ impl AppRoot {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn catalog_for_test(&self) -> Option<&Entity<CatalogView>> {
+        self.catalog.as_ref()
+    }
+
     fn enter(&mut self, profile: Profile, cx: &mut Context<Self>) {
         input::reset(cx);
         let catalog = cx.new(|cx| CatalogView::new(self.services.clone(), profile, cx));

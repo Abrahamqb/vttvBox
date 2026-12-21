@@ -241,9 +241,9 @@ Cada lista se lee en orden de alta de su fila. Repetir el alta conserva la fila 
 
 Mi biblioteca tiene Resumen e Historial. Resumen usa una fila reutilizable con tarjetas de texto sobre fondo sólido para permitir que Inicio la monte en HU-15. Favoritos, Pendientes y Colecciones se incorporan cuando tengan contenido funcional. Quitar requiere confirmación y borra el avance y visto de la entrada en las dos pestañas.
 
-Continuar reconstruye la identidad del título o el episodio, consulta HU-17 y pide elegir fuente. El reproductor envía un único salto cuando el medio llega a `Playing` o `Paused`. Da 400 ms al reloj del medio para actualizarse antes de capturar una muestra nueva. «Ver de nuevo» comienza desde el inicio cuando la última posición alcanzó el 90 %. El guardado y la reanudación funcionan también desde la ficha actual de episodios.
+Continuar reconstruye la identidad del título o el episodio, consulta HU-17 y pide elegir fuente. El reproductor envía un único salto cuando el medio llega a `Playing` o `Paused`. Espera hasta que el reloj del medio esté a 5 s o menos del destino, con un máximo de 10 s. Si se sale antes de que el salto se refleje, conserva el avance guardado mientras la espera siga activa. «Ver de nuevo» comienza desde el inicio cuando la última posición alcanzó el 90 %. El guardado y la reanudación funcionan también desde la ficha actual de episodios.
 
-**Estado de GPUI.** Implementada, pendiente de revisión cruzada.
+**Estado de GPUI.** Implementada, con revisión cruzada aplicada.
 
 ## AD-57: Fichas de películas y series desde TMDB
 
