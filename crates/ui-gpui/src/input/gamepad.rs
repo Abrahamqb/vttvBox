@@ -1,0 +1,530 @@
+//! Sondeo nativo del mando y traducción a las acciones de navegación (AD-41).
+#![cfg(target_os = "windows")]
+
+use super::actions::{Activate, GoBack, MoveDown, MoveLeft, MoveRight, MoveUp};
+use futures::{StreamExt, channel::mpsc};
+use gpui::{Action, App, Window};
+use std::mem::size_of;
+use std::thread;
+use std::time::{Duration, Instant};
+use windows_sys::Win32::Foundation::ERROR_SUCCESS;
+use windows_sys::Win32::Media::Multimedia::{
+    JOY_RETURNBUTTONS, JOY_RETURNPOV, JOY_RETURNPOVCTS, JOY_RETURNX, JOY_RETURNY, JOYCAPS_HASPOV,
+    JOYCAPS_POVCTS, JOYCAPSW, JOYINFOEX, joyGetDevCapsW, joyGetNumDevs, joyGetPosEx,
+};
+use windows_sys::Win32::UI::Input::XboxController::{
+    XINPUT_GAMEPAD, XINPUT_GAMEPAD_A, XINPUT_GAMEPAD_B, XINPUT_GAMEPAD_DPAD_DOWN,
+    XINPUT_GAMEPAD_DPAD_LEFT, XINPUT_GAMEPAD_DPAD_RIGHT, XINPUT_GAMEPAD_DPAD_UP,
+    XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE, XINPUT_STATE, XInputGetState, XUSER_MAX_COUNT,
+};
+
+const POLL: Duration = Duration::from_millis(8);
+const SEARCH: Duration = Duration::from_millis(250);
+const REPEAT_DELAY: Duration = Duration::from_millis(320);
+const REPEAT_INTERVAL: Duration = Duration::from_millis(120);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Command {
+    Up,
+    Down,
+    Left,
+    Right,
+    Activate,
+    Back,
+}
+
+impl Command {
+    fn action(self) -> Box<dyn Action> {
+        match self {
+            Self::Up => Box::new(MoveUp),
+            Self::Down => Box::new(MoveDown),
+            Self::Left => Box::new(MoveLeft),
+            Self::Right => Box::new(MoveRight),
+            Self::Activate => Box::new(Activate),
+            Self::Back => Box::new(GoBack),
+        }
+    }
+}
+
+type Commands = [Option<Command>; 3];
+
+pub(crate) fn start(window: &Window, cx: &App) {
+    // Un único emisor tiene una ranura reservada. Cada muestra viaja como un lote.
+    let (sender, receiver) = mpsc::channel(0);
+    match thread::Builder::new()
+        .name("gamepad".into())
+        .spawn(move || poll(sender))
+    {
+        Ok(_) => listen(window, cx, receiver),
+        Err(error) => tracing::warn!(%error, "no se pudo iniciar el hilo del mando"),
+    }
+}
+
+fn listen(window: &Window, cx: &App, mut receiver: mpsc::Receiver<Commands>) {
+    let mut task = Some(window.spawn(cx, async move |cx| {
+        while let Some(commands) = receiver.next().await {
+            for command in commands.into_iter().flatten() {
+                if cx
+                    .update(|window, cx| {
+                        if window.is_window_active() {
+                            window.dispatch_action(command.action(), cx);
+                        }
+                    })
+                    .is_err()
+                {
+                    return;
+                }
+            }
+        }
+    }));
+    let id = window.window_handle().window_id();
+    cx.on_window_closed(move |_, closed| {
+        if closed == id {
+            drop(task.take());
+        }
+    })
+    .detach();
+}
+
+fn poll(mut sender: mpsc::Sender<Commands>) {
+    let mut input = Input::default();
+    let mut winmm = WinMm::default();
+    while !sender.is_closed() {
+        let commands = input.sample(Instant::now(), winmm_slots, |slot| match slot {
+            Slot::XInput(id) => xinput(id),
+            Slot::WinMm(id) => winmm.read(id),
+        });
+        if commands.iter().any(Option::is_some) {
+            // Si GPUI aún tiene una muestra pendiente, se descarta la nueva.
+            let _ = sender.try_send(commands);
+        }
+        thread::sleep(if input.slot.is_some() { POLL } else { SEARCH });
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Slot {
+    XInput(u32),
+    WinMm(u32),
+}
+
+#[derive(Default)]
+struct Input {
+    slot: Option<Slot>,
+    held: Option<(Command, Instant)>,
+    buttons: u16,
+}
+
+impl Input {
+    fn sample(
+        &mut self,
+        now: Instant,
+        winmm_slots: impl FnOnce() -> u32,
+        mut read: impl FnMut(Slot) -> Option<XINPUT_GAMEPAD>,
+    ) -> Commands {
+        let pad = self.read(winmm_slots, &mut read).unwrap_or_default();
+        self.commands(pad, now)
+    }
+
+    fn read(
+        &mut self,
+        winmm_slots: impl FnOnce() -> u32,
+        mut read: impl FnMut(Slot) -> Option<XINPUT_GAMEPAD>,
+    ) -> Option<XINPUT_GAMEPAD> {
+        if let Some(slot) = self.slot {
+            let pad = read(slot);
+            if pad.is_none() {
+                tracing::debug!(?slot, "mando desconectado o sin lectura");
+                self.slot = None;
+            }
+            return pad;
+        }
+
+        // Con un solo mando activo, la misma pulsación solo puede llegar por una API.
+        // En la búsqueda, XInput conserva el mapa estándar si el mando lo expone.
+        let mut probe = |slot| read(slot).map(|pad| (slot, pad));
+        let (slot, pad) = (0..XUSER_MAX_COUNT)
+            .map(Slot::XInput)
+            .find_map(&mut probe)
+            .or_else(|| (0..winmm_slots()).map(Slot::WinMm).find_map(probe))?;
+        tracing::debug!(?slot, "mando conectado");
+        self.slot = Some(slot);
+        Some(pad)
+    }
+
+    fn commands(&mut self, pad: XINPUT_GAMEPAD, now: Instant) -> Commands {
+        let direction = dpad_direction(pad.wButtons).or_else(|| stick_direction(pad));
+        let movement = match (direction, self.held) {
+            (None, _) => {
+                self.held = None;
+                None
+            }
+            (Some(dir), Some((held, at))) if dir == held => (now >= at).then(|| {
+                self.held = Some((dir, now + REPEAT_INTERVAL));
+                dir
+            }),
+            (Some(dir), _) => {
+                self.held = Some((dir, now + REPEAT_DELAY));
+                Some(dir)
+            }
+        };
+
+        let pressed = pad.wButtons & !self.buttons;
+        self.buttons = pad.wButtons;
+        [
+            movement,
+            (pressed & XINPUT_GAMEPAD_A != 0).then_some(Command::Activate),
+            (pressed & XINPUT_GAMEPAD_B != 0).then_some(Command::Back),
+        ]
+    }
+}
+
+fn dpad_direction(buttons: u16) -> Option<Command> {
+    let pressed = |mask| i32::from(buttons & mask != 0);
+    let x = pressed(XINPUT_GAMEPAD_DPAD_RIGHT) - pressed(XINPUT_GAMEPAD_DPAD_LEFT);
+    let y = pressed(XINPUT_GAMEPAD_DPAD_UP) - pressed(XINPUT_GAMEPAD_DPAD_DOWN);
+    dominant_direction(x, y)
+}
+
+fn stick_direction(pad: XINPUT_GAMEPAD) -> Option<Command> {
+    let x = i32::from(pad.sThumbLX);
+    let y = i32::from(pad.sThumbLY);
+    let dead_zone = i64::from(XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE);
+    (i64::from(x).pow(2) + i64::from(y).pow(2) > dead_zone.pow(2))
+        .then(|| dominant_direction(x, y))
+        .flatten()
+}
+
+fn dominant_direction(x: i32, y: i32) -> Option<Command> {
+    if x == 0 && y == 0 {
+        None
+    } else if x.abs() >= y.abs() {
+        Some(if x > 0 { Command::Right } else { Command::Left })
+    } else {
+        Some(if y > 0 { Command::Up } else { Command::Down })
+    }
+}
+
+fn read_if_ok<T>(status: u32, value: T) -> Option<T> {
+    // XInput y WinMM devuelven cero en caso de éxito; cualquier error pierde la muestra.
+    (status == ERROR_SUCCESS).then_some(value)
+}
+
+fn xinput(slot: u32) -> Option<XINPUT_GAMEPAD> {
+    let mut state = XINPUT_STATE::default();
+    // SAFETY: slot está en 0..XUSER_MAX_COUNT y state es escribible y está alineado.
+    let status = unsafe { XInputGetState(slot, &mut state) };
+    read_if_ok(status, state.Gamepad)
+}
+
+fn winmm_slots() -> u32 {
+    // SAFETY: la consulta no recibe argumentos ni usa memoria del llamador.
+    unsafe { joyGetNumDevs() }
+}
+
+#[derive(Default)]
+struct WinMm {
+    caps: Option<(u32, JOYCAPSW)>,
+}
+
+impl WinMm {
+    fn read(&mut self, slot: u32) -> Option<XINPUT_GAMEPAD> {
+        // Si cualquier consulta falla, la próxima búsqueda volverá a pedir las capacidades.
+        let caps = match self.caps.take() {
+            Some((id, caps)) if id == slot => caps,
+            _ => {
+                let mut caps = JOYCAPSW::default();
+                // SAFETY: caps es escribible, está alineado y se pasa su tamaño real.
+                let status = unsafe {
+                    joyGetDevCapsW(slot as usize, &mut caps, size_of::<JOYCAPSW>() as u32)
+                };
+                read_if_ok(status, caps)?
+            }
+        };
+        let pov = if caps.wCaps & JOYCAPS_POVCTS != 0 {
+            JOY_RETURNPOVCTS
+        } else {
+            JOY_RETURNPOV
+        };
+        let mut state = JOYINFOEX {
+            dwSize: size_of::<JOYINFOEX>() as u32,
+            dwFlags: (JOY_RETURNX | JOY_RETURNY | pov | JOY_RETURNBUTTONS) as u32,
+            dwPOV: u32::MAX,
+            ..Default::default()
+        };
+        // SAFETY: state es escribible, está alineado y dwSize coincide con su tipo Win32.
+        let status = unsafe { joyGetPosEx(slot, &mut state) };
+        let state = read_if_ok(status, state)?;
+        self.caps = Some((slot, caps));
+        // Las posiciones 1 y 2 se observaron únicamente con el mando genérico de V1.
+        Some(winmm_pad(&caps, state, [1, 2]))
+    }
+}
+
+fn winmm_pad(caps: &JOYCAPSW, state: JOYINFOEX, [activate, back]: [u32; 2]) -> XINPUT_GAMEPAD {
+    let mut buttons = 0;
+    if state.dwButtons & activate != 0 {
+        buttons |= XINPUT_GAMEPAD_A;
+    }
+    if state.dwButtons & back != 0 {
+        buttons |= XINPUT_GAMEPAD_B;
+    }
+    if caps.wCaps & JOYCAPS_HASPOV != 0 {
+        // El empate exacto de los dos ejes favorece la horizontal, igual que en XInput.
+        buttons |= match state.dwPOV {
+            0..=4499 | 31_501..=35_999 => XINPUT_GAMEPAD_DPAD_UP,
+            4500..=13_500 => XINPUT_GAMEPAD_DPAD_RIGHT,
+            13_501..=22_499 => XINPUT_GAMEPAD_DPAD_DOWN,
+            22_500..=31_500 => XINPUT_GAMEPAD_DPAD_LEFT,
+            _ => 0,
+        };
+    }
+    XINPUT_GAMEPAD {
+        wButtons: buttons,
+        sThumbLX: axis(state.dwXpos, caps.wXmin, caps.wXmax),
+        sThumbLY: axis(state.dwYpos, caps.wYmin, caps.wYmax).saturating_neg(),
+        ..Default::default()
+    }
+}
+
+fn axis(raw: u32, min: u32, max: u32) -> i16 {
+    if min >= max {
+        return 0;
+    }
+    let range = i64::from(max - min);
+    let position = i64::from(raw.clamp(min, max) - min);
+    ((position * 65_535 + range / 2) / range - 32_768) as i16
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::input::{self, Spot, actions};
+    use gpui::{Context, IntoElement, Render, TestAppContext, div, prelude::*, px};
+    use windows_sys::Win32::Foundation::ERROR_DEVICE_NOT_CONNECTED;
+    use windows_sys::Win32::Media::Multimedia::{JOYERR_NOCANDO, JOYERR_UNPLUGGED};
+    use windows_sys::Win32::Media::{MMSYSERR_INVALPARAM, MMSYSERR_NODRIVER};
+
+    #[test]
+    fn stick_filters_the_circular_dead_zone_and_dpad_takes_priority() {
+        let mut pad = XINPUT_GAMEPAD {
+            sThumbLX: XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE as i16,
+            ..Default::default()
+        };
+        assert_eq!(stick_direction(pad), None);
+        pad.sThumbLX += 1;
+        assert_eq!(stick_direction(pad), Some(Command::Right));
+        pad.sThumbLX = i16::MIN;
+        pad.sThumbLY = i16::MIN;
+        assert_eq!(stick_direction(pad), Some(Command::Left));
+        pad.wButtons = XINPUT_GAMEPAD_DPAD_UP;
+        assert_eq!(
+            Input::default().commands(pad, Instant::now()),
+            [Some(Command::Up), None, None]
+        );
+    }
+
+    #[test]
+    fn both_dpad_apis_resolve_diagonals_symmetrically() {
+        let caps = JOYCAPSW {
+            wCaps: JOYCAPS_HASPOV,
+            ..Default::default()
+        };
+        for (angle, horizontal, vertical, expected) in [
+            (
+                4500,
+                XINPUT_GAMEPAD_DPAD_RIGHT,
+                XINPUT_GAMEPAD_DPAD_UP,
+                Command::Right,
+            ),
+            (
+                13_500,
+                XINPUT_GAMEPAD_DPAD_RIGHT,
+                XINPUT_GAMEPAD_DPAD_DOWN,
+                Command::Right,
+            ),
+            (
+                22_500,
+                XINPUT_GAMEPAD_DPAD_LEFT,
+                XINPUT_GAMEPAD_DPAD_DOWN,
+                Command::Left,
+            ),
+            (
+                31_500,
+                XINPUT_GAMEPAD_DPAD_LEFT,
+                XINPUT_GAMEPAD_DPAD_UP,
+                Command::Left,
+            ),
+        ] {
+            let state = JOYINFOEX {
+                dwPOV: angle,
+                ..Default::default()
+            };
+            assert_eq!(
+                dpad_direction(winmm_pad(&caps, state, [1, 2]).wButtons),
+                Some(expected)
+            );
+            assert_eq!(dpad_direction(horizontal | vertical), Some(expected));
+        }
+        let centered = JOYINFOEX {
+            dwPOV: 65_535,
+            ..Default::default()
+        };
+        assert_eq!(
+            dpad_direction(winmm_pad(&caps, centered, [1, 2]).wButtons),
+            None
+        );
+    }
+
+    #[test]
+    fn winmm_normalizes_axes_and_uses_the_supplied_button_positions() {
+        let caps = JOYCAPSW {
+            wXmin: 100,
+            wXmax: 200,
+            wYmin: 10,
+            wYmax: 30,
+            ..Default::default()
+        };
+        let state = JOYINFOEX {
+            dwXpos: 150,
+            dwYpos: 30,
+            dwButtons: 1,
+            ..Default::default()
+        };
+        let pad = winmm_pad(&caps, state, [1, 2]);
+        assert_eq!(pad.sThumbLX, 0);
+        assert_eq!(pad.sThumbLY, -32_767);
+        assert_eq!(pad.wButtons, XINPUT_GAMEPAD_A);
+        assert_eq!(winmm_pad(&caps, state, [2, 1]).wButtons, XINPUT_GAMEPAD_B);
+    }
+
+    #[test]
+    fn repeats_follow_the_clock_without_catching_up_and_buttons_use_edges() {
+        let mut input = Input::default();
+        let start = Instant::now();
+        let pad = XINPUT_GAMEPAD {
+            wButtons: XINPUT_GAMEPAD_DPAD_RIGHT | XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_B,
+            ..Default::default()
+        };
+        let right = [Some(Command::Right), None, None];
+        assert_eq!(
+            input.commands(pad, start),
+            [
+                Some(Command::Right),
+                Some(Command::Activate),
+                Some(Command::Back)
+            ]
+        );
+        assert_eq!(input.commands(pad, start + REPEAT_DELAY - POLL), [None; 3]);
+        assert_eq!(input.commands(pad, start + REPEAT_DELAY), right);
+        assert_eq!(
+            input.commands(pad, start + REPEAT_DELAY + REPEAT_INTERVAL - POLL),
+            [None; 3]
+        );
+        let late = start + REPEAT_DELAY + REPEAT_INTERVAL * 4;
+        assert_eq!(input.commands(pad, late), right);
+        assert_eq!(input.commands(pad, late + POLL), [None; 3]);
+        assert_eq!(input.commands(pad, late + REPEAT_INTERVAL), right);
+    }
+
+    #[test]
+    fn a_controller_visible_in_both_apis_has_one_source() {
+        let mut input = Input::default();
+        let start = Instant::now();
+        let pad = XINPUT_GAMEPAD {
+            wButtons: XINPUT_GAMEPAD_A,
+            ..Default::default()
+        };
+        let mut reads = Vec::new();
+        let mut read = |slot| {
+            reads.push(slot);
+            Some(pad)
+        };
+        assert_eq!(
+            input.sample(start, || 1, &mut read),
+            [None, Some(Command::Activate), None]
+        );
+        assert_eq!(input.sample(start + POLL, || 1, read), [None; 3]);
+        assert_eq!(reads, [Slot::XInput(0), Slot::XInput(0)]);
+    }
+
+    #[test]
+    fn read_errors_are_disconnections_and_the_next_search_can_reconnect() {
+        let pad = XINPUT_GAMEPAD {
+            wButtons: XINPUT_GAMEPAD_DPAD_DOWN | XINPUT_GAMEPAD_A,
+            ..Default::default()
+        };
+        for status in [
+            MMSYSERR_INVALPARAM,
+            JOYERR_NOCANDO,
+            JOYERR_UNPLUGGED,
+            MMSYSERR_NODRIVER,
+            ERROR_DEVICE_NOT_CONNECTED,
+            u32::MAX,
+        ] {
+            let mut input = Input::default();
+            let start = Instant::now();
+            let mut read = |slot| (slot == Slot::WinMm(0)).then_some(pad);
+            let actions = [Some(Command::Down), Some(Command::Activate), None];
+            assert_eq!(input.sample(start, || 1, &mut read), actions);
+            assert_eq!(input.slot, Some(Slot::WinMm(0)));
+            assert_eq!(
+                input.sample(start + POLL, || 1, |_| read_if_ok(status, pad)),
+                [None; 3]
+            );
+            assert_eq!(input.slot, None);
+            assert_eq!(input.sample(start + SEARCH, || 1, |_| None), [None; 3]);
+            assert_eq!(input.sample(start + SEARCH * 2, || 1, read), actions);
+            assert_eq!(
+                input.sample(start + SEARCH * 2 + POLL, || 1, read),
+                [None; 3]
+            );
+        }
+    }
+
+    struct Pair;
+
+    impl Render for Pair {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let first = input::clickable(
+                div().id("first").size(px(50.)),
+                Spot::new("first").initial(),
+                cx,
+                |_, _, _, _| {},
+            );
+            let second = input::clickable(
+                div().id("second").size(px(50.)),
+                Spot::new("second"),
+                cx,
+                |_, _, _, _| {},
+            );
+            input::root(div().size_full().flex().child(first).child(second), cx)
+        }
+    }
+
+    #[gpui::test]
+    fn gamepad_moves_focus_like_the_keyboard(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(actions::bindings()));
+        let (_, cx) = cx.add_window_view(|_, _| Pair);
+        let (mut sender, receiver) = mpsc::channel(0);
+        cx.update(|window, cx| {
+            window.activate_window();
+            listen(window, cx, receiver);
+            assert!(input::is_focused_for_test("first", window, cx));
+        });
+        cx.simulate_keystrokes("right");
+        cx.update(|window, cx| assert!(input::is_focused_for_test("second", window, cx)));
+        cx.simulate_keystrokes("left");
+        cx.update(|window, cx| assert!(input::is_focused_for_test("first", window, cx)));
+
+        let pad = XINPUT_GAMEPAD {
+            wButtons: XINPUT_GAMEPAD_DPAD_RIGHT,
+            ..Default::default()
+        };
+        sender
+            .try_send(Input::default().commands(pad, Instant::now()))
+            .unwrap();
+        cx.run_until_parked();
+        cx.update(|window, cx| assert!(input::is_focused_for_test("second", window, cx)));
+    }
+}

@@ -132,6 +132,8 @@ Sin backend nuevo: HU-09, HU-11, HU-12, HU-14, HU-17, HU-19, HU-27 y HU-28. Si a
 
 **B1 implementada (2026-12-21), pendiente de revisión cruzada.** Decisión [AD-49](decisiones.md#ad-49-perfiles-locales-y-migraciones-sqlite).
 
+**B2 implementada (2026-12-21), pendiente de revisión cruzada.** El sondeo entrega las acciones de HU-11 a la ventana. Los CA-13.x siguen `blocked` hasta la observación con mando físico desde M1. Decisión [AD-41](decisiones.md#ad-41-vía-del-mando-para-hu-13-winmm-y-xinput-con-windows-sys).
+
 ## Pista de frontend
 
 Cada pantalla empieza solo cuando su backend está cerrado, de modo que llega completa. El orden de pantallas se mantiene salvo donde una historia no tiene backend y puede adelantarse sin dejarse a medias (HU-12 al inicio, HU-27 y HU-28 antes de HU-18 mientras corren B2 a B4). Quien implementa la pista de backend revisa la de frontend y al revés (Claude implementa la pista de frontend y Codex la de backend por defecto; si una herramienta no está disponible se registra el desvío como en AD-40).

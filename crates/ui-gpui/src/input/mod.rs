@@ -5,6 +5,7 @@
 //! `Move*` eligen el vecino con `nav::next`. Mando y teclado comparten estas acciones.
 
 pub mod actions;
+pub mod gamepad;
 pub mod nav;
 
 use actions::{Activate, MoveDown, MoveLeft, MoveRight, MoveUp};

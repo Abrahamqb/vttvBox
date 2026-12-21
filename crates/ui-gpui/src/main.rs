@@ -44,7 +44,11 @@ fn main() {
             }),
             ..Default::default()
         };
-        let window = cx.open_window(options, |_, cx| cx.new(|cx| CatalogView::new(services, cx)));
+        let window = cx.open_window(options, |_window, cx| {
+            #[cfg(target_os = "windows")]
+            input::gamepad::start(_window, cx);
+            cx.new(|cx| CatalogView::new(services, cx))
+        });
         cx.spawn(async move |cx| {
             if let Err(error) = window.await {
                 tracing::error!(%error, "no se pudo abrir la ventana");
