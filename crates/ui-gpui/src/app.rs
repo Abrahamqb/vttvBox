@@ -232,6 +232,8 @@ mod tests {
             assert_eq!(catalog_of(&app, cx).as_deref(), Some("Ana"));
             // Sin títulos, el foco de partida es el primer elemento pintado: la barra.
             focused("shell/home", cx);
+            click("shell/settings", cx);
+            click("settings/privacy", cx);
             cx.update(|window, cx| input::focus_for_test("torrents/on", window, cx));
             send(Activate, cx);
             focused("torrents/reject", cx);
@@ -360,6 +362,8 @@ mod tests {
         services.torrents = Ok(Torrents::new(engine.clone()));
         let (app, cx) = open(services, cx);
         cx.simulate_keystrokes("enter");
+        click("shell/settings", cx);
+        click("settings/privacy", cx);
         click("torrents/on", cx);
         click_before_tasks("torrents/accept", cx);
         click_before_tasks("shell/avatar", cx);

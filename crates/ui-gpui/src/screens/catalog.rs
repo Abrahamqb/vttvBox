@@ -116,6 +116,8 @@ impl CatalogView {
             .unwrap_or_default();
         let addons = cx.new(|cx| AddonsPanel::new(addons, cx));
         let torrents = cx.new(|_| TorrentPanel::new(torrents));
+        // El aviso y el control se pintan desde aquí: un cambio del motor repinta la ventana.
+        cx.observe(&torrents, |_, _, cx| cx.notify()).detach();
         let (service, state) = match service {
             Ok(service) => (Some(service), State::Loading),
             Err(message) => (None, State::Failed(message)),
@@ -445,9 +447,6 @@ impl Render for CatalogView {
         }
 
         let fill = || div().flex_1().min_w_0().min_h_0();
-        let in_privacy = self.opened.is_none()
-            && self.destination == Destination::Settings
-            && self.section == Section::Privacy;
         let screen = match (&self.opened, self.destination) {
             (Some(Opened::Movie(movie)), _) => vec![fill().child(movie.clone())],
             (Some(Opened::Series(series)), _) => vec![fill().child(series.clone())],
@@ -495,8 +494,6 @@ impl Render for CatalogView {
                             .font_weight(FontWeight::BOLD)
                             .child("vttvBox"),
                     )
-                    // Privacidad aloja el control; la cabecera lo cede mientras esté a la vista.
-                    .children((!in_privacy).then(|| self.torrents.clone()))
                     .child(if tv {
                         // Sin Configuración en la barra: el avatar la abre (C-4).
                         // En televisión la barra cabe a la derecha o baja a una fila propia.
@@ -540,7 +537,9 @@ impl Render for CatalogView {
                 .bg(theme::bg())
                 .text_color(theme::text())
                 .child(rail)
-                .child(page),
+                .child(page)
+                // Aviso de consentimiento de torrents (AD-34): superpuesto, desde cualquier pantalla.
+                .child(self.torrents.clone()),
             cx,
         )
     }
@@ -1020,32 +1019,81 @@ mod tests {
     }
 
     #[gpui::test]
-    fn the_torrent_control_lives_in_privacy_and_keeps_its_consent(cx: &mut TestAppContext) {
+    fn the_torrent_control_lives_only_in_privacy_and_keeps_its_consent(cx: &mut TestAppContext) {
         cx.update(|cx| cx.bind_keys(input::actions::bindings()));
-        let (catalog, cx) = cx.add_window_view(catalog(1));
+        let database =
+            Arc::new(infra_store::SqliteStore::open(std::path::Path::new(":memory:")).unwrap());
+        let settings = ManageSettings::new(database);
+        let (catalog, cx) = cx.add_window_view(catalog_with(&settings));
         let torrents = catalog.read_with(cx, |view, _| view.torrents.clone());
+        // Con servicio, para que el control tenga botón.
+        torrents.update(cx, |panel, cx| {
+            *panel = TorrentPanel::new(Ok(application::Torrents::new(Arc::new(NoEngine))));
+            cx.notify();
+        });
+        cx.run_until_parked();
         let engine =
             |cx: &mut gpui::VisualTestContext| torrents.read_with(cx, |p, _| p.engine().clone());
-        // Apagado al abrir (CA-07.5) y sin duplicar el control fuera de Privacidad.
+
+        // Apagado al abrir (CA-07.5) y sin control fuera de Privacidad.
         assert_eq!(engine(cx), Engine::Off);
-        click("shell/settings", cx);
+        for key in [
+            "shell/home",
+            "shell/movies",
+            "shell/library",
+            "shell/settings",
+        ] {
+            click(key, cx);
+            assert!(!painted("torrents/on", cx), "control de torrents en {key}");
+        }
         click("settings/privacy", cx);
-        assert_eq!(engine(cx), Engine::Off);
+        assert!(painted("torrents/on", cx));
 
-        torrents.update(cx, TorrentPanel::ask);
-        cx.run_until_parked();
-        cx.update(|_, cx| assert_eq!(input::top_dialog(cx), Some("torrents")));
-        cx.update(|_, cx| assert!(input::is_painted_for_test("torrents/accept", cx)));
-        assert_eq!(engine(cx), Engine::Asking);
-
-        // Rechazar deja el motor apagado (CA-07.1).
+        click("torrents/on", cx);
+        focused("torrents/reject", cx);
         click("torrents/reject", cx);
         assert_eq!(engine(cx), Engine::Off);
+    }
 
-        // Si el aviso se abre con otra sección a la vista, la cabecera sigue alojándolo.
-        click("settings/about", cx);
+    #[gpui::test]
+    fn the_consent_shows_over_a_sheet_without_the_control_painted(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let (catalog, cx) = cx.add_window_view(catalog(1));
+        cx.simulate_keystrokes("enter");
+        click(sources::TRIGGER, cx);
+        let torrents = catalog.read_with(cx, |view, _| view.torrents.clone());
+
+        // Lo que hace una fuente torrent con el motor apagado (CA-08.2).
         torrents.update(cx, TorrentPanel::ask);
         cx.run_until_parked();
-        cx.update(|_, cx| assert!(input::is_painted_for_test("torrents/reject", cx)));
+
+        cx.update(|_, cx| assert_eq!(input::top_dialog(cx), Some("torrents")));
+        assert!(painted("torrents/accept", cx));
+        assert!(!painted("torrents/on", cx));
+        focused("torrents/reject", cx);
+        cx.simulate_keystrokes("escape");
+        cx.update(|_, cx| assert_eq!(input::top_dialog(cx), Some(sources::DIALOG)));
+        assert_eq!(
+            torrents.read_with(cx, |p, _| p.engine().clone()),
+            Engine::Off
+        );
+    }
+
+    struct NoEngine;
+
+    impl application::TorrentEngine for NoEngine {
+        fn is_on(&self) -> bool {
+            false
+        }
+        fn turn_on(&self) -> Result<(), application::TorrentError> {
+            Ok(())
+        }
+        fn turn_off(&self) {}
+        fn open(
+            &self,
+            _: &domain::TorrentFile,
+        ) -> Result<Box<dyn application::MediaSource>, application::TorrentError> {
+            Err(application::TorrentError::Off)
+        }
     }
 }

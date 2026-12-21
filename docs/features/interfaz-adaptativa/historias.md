@@ -370,7 +370,7 @@ Cubre: RF-19.1, RNF-06.1. Mockup: 11.
 2. CA-27.2: No se muestra ninguna sección sin al menos un control.
 3. CA-27.3: General contiene el selector de modo de HU-10.
 4. CA-27.4: Perfiles lleva a la gestión de HU-23.
-5. CA-27.5: [propuesta C-3] Privacidad contiene el control del motor de torrents de HU-07. CA-07.1 a CA-07.5 siguen vigentes con independencia de la ubicación del control.
+5. CA-27.5: (C-3, aprobada el 2026-12-21) Privacidad contiene el control del motor de torrents de HU-07, y ninguna otra pantalla lo muestra. El aviso de consentimiento aparece en cualquier pantalla que pida encenderlo. CA-07.1 a CA-07.5 siguen vigentes con independencia de la ubicación del control.
 6. CA-27.6: La sección “Acerca de” no se implementa hasta aprobarse como propuesta. La atribución a TMDB se muestra discretamente en Inicio (CA-15.7).
 7. CA-27.7: La sección elegida se conserva al volver desde otra pantalla dentro de la misma sesión.
 

@@ -128,7 +128,7 @@ pub fn screen<V: 'static>(
             .child(note(
                 "El motor de torrents arranca apagado y solo se enciende con tu consentimiento.",
             ))
-            .child(torrents.clone()),
+            .child(torrents.update(cx, |panel, cx| panel.control(cx))),
         Section::About => div()
             .flex()
             .flex_col()
