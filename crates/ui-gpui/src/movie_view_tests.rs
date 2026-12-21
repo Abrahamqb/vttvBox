@@ -9,8 +9,11 @@ use application::{
     TorrentError,
 };
 use gpui::{Modifiers, TestAppContext, VisualTestContext, point, px};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
-struct TestEngine;
+/// Cuenta las veces que se arranca el motor: solo el consentimiento puede hacerlo (AD-34).
+#[derive(Default)]
+struct TestEngine(Arc<AtomicUsize>);
 
 impl TorrentEngine for TestEngine {
     fn is_on(&self) -> bool {
@@ -18,6 +21,7 @@ impl TorrentEngine for TestEngine {
     }
 
     fn turn_on(&self) -> Result<(), TorrentError> {
+        self.0.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }
 
@@ -71,6 +75,13 @@ impl Render for MoviePage {
 fn movie_page(
     cx: &mut TestAppContext,
 ) -> (Entity<MoviePage>, &mut VisualTestContext, Arc<FakePlayer>) {
+    movie_page_with(cx, TestEngine::default())
+}
+
+fn movie_page_with(
+    cx: &mut TestAppContext,
+    engine: TestEngine,
+) -> (Entity<MoviePage>, &mut VisualTestContext, Arc<FakePlayer>) {
     let player = Arc::new(FakePlayer::default());
     cx.update(|cx| {
         cx.bind_keys(input::actions::bindings());
@@ -85,7 +96,7 @@ fn movie_page(
             synopsis: String::new(),
             poster: None,
         });
-        let torrents = cx.new(|_| TorrentPanel::new(Ok(Torrents::new(Arc::new(TestEngine)))));
+        let torrents = cx.new(|_| TorrentPanel::new(Ok(Torrents::new(Arc::new(engine)))));
         let movie = cx.new(|cx| {
             MovieView::new(
                 watch,
@@ -246,7 +257,8 @@ fn arrows_enter_and_replay_use_the_player_and_escape_restores_the_trigger(cx: &m
 
 #[gpui::test]
 fn clicking_torrent_requests_consent_and_escape_restores_the_row(cx: &mut TestAppContext) {
-    let (page, cx, player) = movie_page(cx);
+    let turned_on = Arc::new(AtomicUsize::new(0));
+    let (page, cx, player) = movie_page_with(cx, TestEngine(turned_on.clone()));
     click(sources::TRIGGER, cx);
     update_sources(
         &page,
@@ -266,6 +278,8 @@ fn clicking_torrent_requests_consent_and_escape_restores_the_row(cx: &mut TestAp
     cx.update(|_, cx| assert_eq!(input::top_dialog(cx), Some(sources::DIALOG)));
     focus_is("sources/row/0", cx);
     assert!(cx.debug_bounds("sources-waiting").is_none());
+    cx.run_until_parked();
+    assert_eq!(turned_on.load(Ordering::SeqCst), 0, "rechazado");
     click("sources/close", cx);
     focus_is(sources::TRIGGER, cx);
 }
@@ -300,7 +314,8 @@ fn torrent_stream() -> Stream {
 
 #[gpui::test]
 fn accepting_the_consent_starts_the_chosen_torrent(cx: &mut TestAppContext) {
-    let (page, cx, _) = movie_page(cx);
+    let turned_on = Arc::new(AtomicUsize::new(0));
+    let (page, cx, _) = movie_page_with(cx, TestEngine(turned_on.clone()));
     click(sources::TRIGGER, cx);
     update_sources(&page, ready(vec![torrent_stream()]), cx);
     click("sources/row/0", cx);
@@ -309,8 +324,11 @@ fn accepting_the_consent_starts_the_chosen_torrent(cx: &mut TestAppContext) {
         assert!(page.movie.read(cx).playback().is_none())
     });
     // El doble del motor pasa a On al aceptar; abrir el archivo falla, pero la reproducción empieza.
+    cx.run_until_parked();
+    assert_eq!(turned_on.load(Ordering::SeqCst), 0, "antes de aceptar");
     click("torrents/accept", cx);
     cx.run_until_parked();
+    assert_eq!(turned_on.load(Ordering::SeqCst), 1, "al aceptar");
     page.read_with(cx, |page, cx| {
         let movie = page.movie.read(cx);
         assert_eq!(movie.torrents.read(cx).engine(), &Engine::On);
