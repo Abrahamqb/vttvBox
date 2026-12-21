@@ -21,6 +21,7 @@ El sistema debe mostrar los streams de torrent que ofrecen los addons y reproduc
 ### RF-11.3: Descartar lo que no es multimedia
 
 Refines: RF-11
+Estado: retirado por el usuario (2026-12-21, AD-69).
 El sistema debe descartar los archivos que no son multimedia de los streams que ofrecen los addons. De un torrent solo se guardan en disco archivos de video, aunque contenga otros.
 Fuente: declaración del usuario (2026-12-21): descartar `.exe`, `.bin` u otro archivo que no sea multimedia, también cuando acompaña a un `.mkv` en el mismo torrent.
 

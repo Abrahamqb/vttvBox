@@ -89,4 +89,5 @@ Decision: A (pedido del usuario; la forma la propuso el asistente).
 - Los bytes descartados tienen un tope de 128 MiB en memoria por torrent; si se supera, el torrent falla.
 - `anyhow` pasa a ser dependencia directa de `infra-streaming`: es el tipo de error que exige el trait de `librqbit`. Ya estaba en `Cargo.lock`. Es una excepción a "`anyhow` solo en binarios" (`AGENTS.md` §3), limitada a `storage.rs`; el puerto sigue devolviendo `TorrentError`.
 Consequences: cambia de AD-36 la elección "sin `fileIdx`, el archivo más grande". El filtro mira el nombre, no el contenido: un programa renombrado a `.mkv` pasa, pero solo lo lee libmpv como video y nunca se ejecuta. Los subtítulos dentro de un torrent se descartan; la aplicación tampoco los usaba. En un paquete de varios episodios con un `fileIdx` equivocado, el video más grande puede no ser el episodio elegido.
-Status: active
+Retirada: el 2026-12-21 el usuario pidió volver al comportamiento anterior, tras ver errores en el registro y lag al reproducir torrents. No se comprobó que el filtro fuera la causa. Vuelve a valer lo que dice AD-36: se acepta el `fileIdx` del addon y, sin él, se elige el archivo más grande. `librqbit` vuelve a crear en disco todos los archivos del torrent.
+Status: withdrawn
