@@ -23,7 +23,7 @@ use std::sync::Arc;
 pub(super) type Art = HashMap<(TitleKind, u64), Option<TitleDetails>>;
 
 /// Parte del alto de la ventana que ocupa la portada.
-const HERO_HEIGHT: f32 = 0.66;
+pub(super) const HERO_HEIGHT: f32 = 0.66;
 /// «Continuar viendo» con foto: los demás quedan con su nombre.
 // shortcut: cada foto de 1280 px decodificada pesa unos 3,6 MB; reducir el tamaño si hacen falta más.
 const RESUME_ART: usize = 8;

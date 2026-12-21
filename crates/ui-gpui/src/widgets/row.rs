@@ -16,8 +16,8 @@ pub fn scroll_row(
     items: impl IntoIterator<Item = AnyElement>,
 ) -> Div {
     let shown = reach(scroll);
-    // Las flechas se superponen a los extremos para no desplazar los elementos, y solo se ven
-    // con el puntero sobre la fila. La que no puede mover no se pinta.
+    // Las flechas se superponen a los extremos para no desplazar los elementos. La que no puede
+    // mover no se pinta.
     let arrow = |label: &'static str, name: &str, towards: f32, enabled: bool| {
         enabled.then(|| {
             let scroll = scroll.clone();
@@ -34,8 +34,6 @@ pub fn scroll_row(
                         side.right_0()
                     }
                 })
-                .opacity(0.)
-                .group_hover(id, |style| style.opacity(1.))
                 .child(
                     button(
                         SharedString::from(format!("{id}-{name}")),
@@ -71,7 +69,6 @@ pub fn scroll_row(
         .relative()
         .flex()
         .items_center()
-        .group(id)
         .child(
             div()
                 .id(id)

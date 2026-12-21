@@ -551,8 +551,15 @@ impl Render for CatalogView {
                     .inset_0()
                     .child(self.home(header, window, cx)),
             )
-            // Un poco por encima del centro, como en el mockup: no cruza el borde de la portada.
-            .child(rail.absolute().top_0().left_0().pb(rems(6.)))
+            // Centrada en la portada y bajo la marca; en ventanas bajas puede pasar de su borde.
+            .child(
+                rail.absolute()
+                    .top_0()
+                    .left_0()
+                    .h(gpui::relative(home::HERO_HEIGHT))
+                    .min_h(rems(32.))
+                    .pt(rems(3.)),
+            )
         } else {
             root.children(backdrop).child(rail).child(
                 div()
