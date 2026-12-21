@@ -136,6 +136,8 @@ struct Nav {
     /// Elemento con foco en el último fotograma: el origen de la próxima pantalla o diálogo.
     focus_key: Option<SharedString>,
     origins: Vec<Option<SharedString>>,
+    /// Posición en `pool` donde esperar mientras no se pinta el foco de partida.
+    meanwhile: usize,
 }
 
 impl Default for Nav {
@@ -151,6 +153,7 @@ impl Default for Nav {
             pending: Some(Pending::Initial { landed: None }),
             focus_key: None,
             origins: Vec::new(),
+            meanwhile: 0,
         }
     }
 }
@@ -220,8 +223,13 @@ impl Nav {
                 return found;
             }
         }
-        let rects: Vec<Rect> = pool.iter().map(|&i| self.items[i].rect).collect();
-        nav::next(&rects, at, dir)
+        // A los lados no se salta a algo que no se ve, como una tarjeta oculta de otra fila.
+        let reach: Vec<usize> = (0..pool.len())
+            .filter(|&p| p == at || matches!(dir, Dir::Up | Dir::Down) || !item(p).hidden())
+            .collect();
+        let rects: Vec<Rect> = reach.iter().map(|&p| item(p).rect).collect();
+        let from = reach.iter().position(|&p| p == at)?;
+        nav::next(&rects, from, dir).map(|to| reach[to])
     }
 
     /// Posición en `pool` del foco de partida.
@@ -240,6 +248,10 @@ impl Nav {
         let pool = self.pool();
         let focused = self.focused(&pool, window);
         let preferred = self.preferred(&pool);
+        self.meanwhile = pool
+            .iter()
+            .position(|&i| self.items[i].spot.meanwhile)
+            .unwrap_or(0);
         let keys: Vec<SharedString> = pool
             .iter()
             .map(|&i| self.items[i].spot.key.clone())
@@ -282,10 +294,11 @@ impl Nav {
                             None
                         }
                         nav::Start::First => {
+                            let at = self.meanwhile;
                             self.pending = Some(Pending::Initial {
-                                landed: Some(keys[0].clone()),
+                                landed: Some(keys[at].clone()),
                             });
-                            Some(0)
+                            Some(at)
                         }
                     }
                 }
@@ -315,6 +328,7 @@ pub struct Spot {
     list: Option<(ScrollHandle, usize)>,
     dialog: Option<&'static str>,
     initial: bool,
+    meanwhile: bool,
 }
 
 impl Spot {
@@ -325,6 +339,7 @@ impl Spot {
             list: None,
             dialog: None,
             initial: false,
+            meanwhile: false,
         }
     }
 
@@ -343,6 +358,12 @@ impl Spot {
     /// Foco de partida de su pantalla o diálogo.
     pub fn initial(mut self) -> Self {
         self.initial = true;
+        self
+    }
+
+    /// Donde espera el foco mientras el de partida aún no se pinta; pasa a él si nadie lo movió.
+    pub fn meanwhile(mut self) -> Self {
+        self.meanwhile = true;
         self
     }
 }
@@ -807,6 +828,14 @@ mod tests {
                 .collect();
             let bar = button("bar".into(), Spot::new("bar"), cx);
             let top = button("top".into(), Spot::new("top").initial(), cx);
+            // Más a la derecha que el borde de las filas.
+            let far = button("far".into(), Spot::new("far"), cx);
+            let top = div()
+                .flex()
+                .flex_shrink_0()
+                .child(top)
+                .child(div().w(px(700.)))
+                .child(far);
             let list = div()
                 .id("page")
                 .h(px(300.))
@@ -848,6 +877,13 @@ mod tests {
         };
 
         // El foco de partida, bajo el primer bloque, ya desplaza la página.
+        visible("top", cx);
+        // A la derecha de «far» solo hay tarjetas ocultas: el foco no salta a ellas.
+        press("right", cx);
+        visible("far", cx);
+        press("right", cx);
+        visible("far", cx);
+        press("left", cx);
         visible("top", cx);
         press("down", cx);
         visible("row0/0", cx);

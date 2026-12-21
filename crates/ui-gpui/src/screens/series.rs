@@ -1,10 +1,11 @@
-//! Ficha de serie (HU-20, AD-57): fondo y datos de TMDB, temporadas y episodios con duración y
-//! miniatura si las hay, progreso por episodio (AD-56) y pestañas de reparto y recomendaciones
-//! solo con datos. Reutiliza `screens::movie` para fondo, velo y secciones (AD-67).
+//! Ficha de serie (HU-20, AD-57): fondo y datos de TMDB, temporadas y episodios como tarjetas
+//! apaisadas con duración y miniatura si las hay, progreso por episodio (AD-56) y pestañas de
+//! reparto y «Más como esta» solo con datos. Reutiliza `screens::movie` (AD-67, AD-70).
 //!
 //! Al volver desde un episodio esta vista sigue viva, así que conserva la temporada elegida
 //! (CA-06.6).
 
+use crate::input::actions::GoBack;
 use crate::input::{self, Spot};
 use crate::movie_view::{Back, MovieView, OpenTitle, PlaybackChanged, Watch};
 use crate::player::view::PlayerView;
@@ -12,15 +13,15 @@ use crate::screens::movie::{Controls, Detail, Show, back_link, runtime};
 use crate::theme;
 use crate::torrent_panel::TorrentPanel;
 use crate::widgets::add_to_panel::AddToPanel;
-use crate::widgets::button::primary_button;
+use crate::widgets::button::{button, primary_button};
 use crate::widgets::continue_row;
 use crate::widgets::row::scroll_row;
 use crate::widgets::selectable::selectable;
 use application::{BrowseCatalog, ListStreams, ManageProgress, Player, ProgressEntry};
 use domain::{Episode, ProfileId, Season, Title};
 use gpui::{
-    App, ClickEvent, Context, Div, Entity, EventEmitter, Image, ImageFormat, ObjectFit,
-    ScrollHandle, SharedString, Window, div, img, prelude::*, rems,
+    App, ClickEvent, Context, Div, Entity, EventEmitter, FontWeight, Image, ImageFormat, ObjectFit,
+    ScrollHandle, SharedString, Window, div, img, prelude::*, px, rems,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -28,6 +29,9 @@ use std::sync::Arc;
 impl EventEmitter<Back> for SeriesView {}
 impl EventEmitter<PlaybackChanged> for SeriesView {}
 impl EventEmitter<OpenTitle> for SeriesView {}
+
+/// Diálogo de la lista de temporadas.
+const SEASONS: &str = "seasons";
 
 enum Load<T> {
     Loading,
@@ -53,11 +57,12 @@ pub struct SeriesView {
     seasons: Load<Vec<Season>>,
     /// Temporada elegida y sus episodios.
     season: Option<u16>,
+    seasons_open: bool,
+    seasons_scroll: ScrollHandle,
     episodes: Load<Vec<Episode>>,
     thumbnails: HashMap<String, Arc<Image>>,
     tab: Tab,
-    seasons_scroll: ScrollHandle,
-    /// Desplazamiento de los episodios; se renueva con cada temporada para empezar arriba.
+    /// Fila de episodios; se renueva con cada temporada para empezar por el primero.
     episodes_scroll: ScrollHandle,
     progress: Option<(ManageProgress, ProfileId)>,
     saved: Vec<ProgressEntry>,
@@ -92,10 +97,11 @@ impl SeriesView {
             detail,
             seasons: Load::Loading,
             season: None,
+            seasons_open: false,
+            seasons_scroll: ScrollHandle::new(),
             episodes: Load::Loading,
             thumbnails: HashMap::new(),
             tab: Tab::Episodes,
-            seasons_scroll: ScrollHandle::new(),
             episodes_scroll: ScrollHandle::new(),
             progress: None,
             saved: Vec::new(),
@@ -124,38 +130,98 @@ impl SeriesView {
         })
     }
 
-    /// Episodio al que lleva el botón principal: el último visto a medias (Continuar) o, sin
-    /// progreso, el primero de la temporada a la vista (Reproducir).
-    fn target(&self) -> Option<(Episode, bool)> {
-        let resume = self
-            .saved
+    /// Último episodio visto, terminado o no: temporada, número y si se terminó.
+    fn last_seen(&self) -> Option<(u16, u16, bool)> {
+        self.saved
             .iter()
-            .filter(|entry| !entry.is_watched())
-            .max_by_key(|entry| entry.updated_at_ms)
-            .and_then(|entry| {
-                let episode = Episode {
-                    season: entry.season?,
-                    number: entry.episode?,
-                    name: String::new(),
-                    runtime_minutes: None,
-                    thumbnail: None,
-                };
-                Some((episode, true))
-            });
-        resume.or_else(|| match &self.episodes {
-            Load::Ready(episodes) => episodes.first().cloned().map(|first| (first, false)),
-            _ => None,
+            .filter_map(|entry| Some((entry.season?, entry.episode?, entry)))
+            .max_by_key(|(.., entry)| entry.updated_at_ms)
+            .map(|(season, episode, entry)| (season, episode, entry.is_watched()))
+    }
+
+    /// Episodios cargados de `season`; vacío si no es la temporada a la vista o no han llegado.
+    fn listed(&self, season: u16) -> &[Episode] {
+        match &self.episodes {
+            Load::Ready(episodes) if self.season == Some(season) => episodes,
+            _ => &[],
+        }
+    }
+
+    /// El episodio de la lista cargada, o solo con su número si aún no está.
+    fn episode_at(&self, season: u16, number: u16) -> Episode {
+        let found = self.listed(season).iter().find(|e| e.number == number);
+        found.cloned().unwrap_or(Episode {
+            season,
+            number,
+            name: String::new(),
+            runtime_minutes: None,
+            thumbnail: None,
         })
     }
 
-    /// Con la ficha cargada se eligen las temporadas y la primera, para que haya episodios a la
-    /// vista.
+    /// El que sigue a ese episodio, pasando a la temporada siguiente si hace falta.
+    fn after(&self, season: u16, number: u16) -> Option<Episode> {
+        let Load::Ready(seasons) = &self.seasons else {
+            return None;
+        };
+        let at = seasons.iter().position(|s| s.number == season)?;
+        let listed = self.listed(season);
+        if listed.is_empty() {
+            if number < seasons[at].episode_count {
+                return Some(self.episode_at(season, number + 1));
+            }
+        } else if let Some(next) = listed.iter().find(|e| e.number > number) {
+            return Some(next.clone());
+        }
+        // Los especiales (temporada 0) no continúan la historia.
+        let next = seasons[at + 1..].iter().find(|s| s.number > 0)?;
+        // shortcut: sin su lista se supone que empieza en el 1; con numeración corrida de TMDB
+        // habría que cargarla antes.
+        let first = self.listed(next.number).first().cloned();
+        Some(first.unwrap_or_else(|| self.episode_at(next.number, 1)))
+    }
+
+    /// Episodio del botón principal y si es «Continuar»: el último visto a medias o, si se
+    /// terminó, el siguiente. Sin progreso o con la serie terminada, el primero a la vista.
+    fn target(&self) -> Option<(Episode, bool)> {
+        if let Some((season, number, watched)) = self.last_seen() {
+            if !watched {
+                return Some((self.episode_at(season, number), true));
+            }
+            if let Some(next) = self.after(season, number) {
+                return Some((next, true));
+            }
+        }
+        match &self.episodes {
+            Load::Ready(episodes) => episodes.first().cloned().map(|first| (first, false)),
+            _ => None,
+        }
+    }
+
+    /// La temporada con la que se abre la ficha: la del episodio por el que se va.
+    fn opening_season(&self, seasons: &[Season]) -> Option<u16> {
+        let first = seasons.first()?.number;
+        let Some((season, number, watched)) = self.last_seen() else {
+            return Some(first);
+        };
+        let Some(at) = seasons.iter().position(|s| s.number == season) else {
+            return Some(first);
+        };
+        let next = seasons[at + 1..].iter().find(|s| s.number > 0);
+        match next {
+            Some(next) if watched && number == seasons[at].episode_count => Some(next.number),
+            _ => Some(season),
+        }
+    }
+
+    /// Con la ficha cargada se eligen las temporadas y la del progreso o la primera, para que
+    /// haya episodios a la vista.
     fn details_loaded(&mut self, result: Result<(), String>, cx: &mut Context<Self>) {
         self.seasons = match (result, self.detail.details()) {
             (Ok(()), Some(details)) => {
                 let seasons = details.seasons.clone();
-                if let Some(first) = seasons.first() {
-                    self.pick_season(first.number, cx);
+                if let Some(number) = self.opening_season(&seasons) {
+                    self.pick_season(number, cx);
                 }
                 Load::Ready(seasons)
             }
@@ -266,7 +332,8 @@ impl SeriesView {
         self.episode.as_ref()?.read(cx).playback()
     }
 
-    fn seasons_row(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
+    /// Selector de temporada: el botón con la elegida abre la lista.
+    fn season_picker(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
         let seasons = match &self.seasons {
             Load::Loading => return div().child("Cargando temporadas…").into_any_element(),
             Load::Failed(message) => return error_box(message.clone()),
@@ -277,56 +344,181 @@ impl SeriesView {
             }
             Load::Ready(seasons) => seasons,
         };
-        let items = seasons.iter().enumerate().map(|(ix, season)| {
-            let number = season.number;
-            input::clickable(
-                selectable(
-                    ("season", usize::from(number)),
-                    season_label(season),
-                    self.season == Some(number),
-                ),
-                Spot::new(format!("series/season/{number}")).in_list(&self.seasons_scroll, ix),
-                cx,
-                move |view, _: &ClickEvent, _, cx| view.pick_season(number, cx),
-            )
-            .flex_shrink_0()
-            // Un nombre más ancho que la fila se parte en líneas: si no, su centro nunca
-            // llega a verse y Enter solo lo desplazaría sin activarlo.
+        let chosen = seasons.iter().find(|s| self.season == Some(s.number));
+        let trigger = theme::pointer(div().id("season-picker"))
             .max_w_full()
-            .into_any_element()
-        });
-        scroll_row("seasons", &self.seasons_scroll, items).into_any_element()
+            .px_4()
+            .py_1()
+            .rounded_full()
+            .border_1()
+            .border_color(theme::glass_border())
+            .bg(theme::video_glass())
+            .flex()
+            .gap_3()
+            .child(div().min_w_0().truncate().child(SharedString::from(
+                chosen.map_or_else(|| "Temporada".into(), season_label),
+            )))
+            .child("▾");
+        input::clickable(
+            trigger,
+            Spot::new("series/seasons"),
+            cx,
+            |view, _: &ClickEvent, _, cx| {
+                input::open_dialog(SEASONS, cx);
+                view.seasons_open = true;
+                cx.notify();
+            },
+        )
+        .into_any_element()
     }
 
-    /// Pestañas con datos: Episodios siempre, y Reparto y Recomendaciones si TMDB las entregó.
-    fn tabs(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
+    fn close_seasons(&mut self, cx: &mut Context<Self>) {
+        input::close_dialog(SEASONS, cx);
+        self.seasons_open = false;
+        cx.notify();
+    }
+
+    /// Lista de temporadas sobre la ficha; Esc la cierra sin cambiar.
+    fn seasons_dialog(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
+        let Load::Ready(seasons) = &self.seasons else {
+            return None;
+        };
+        if !self.seasons_open {
+            return None;
+        }
+        let items: Vec<_> = seasons
+            .iter()
+            .enumerate()
+            .map(|(ix, season)| {
+                let number = season.number;
+                let chosen = self.season == Some(number);
+                let spot = Spot::new(format!("series/season/{number}"))
+                    .in_dialog(SEASONS)
+                    .in_list(&self.seasons_scroll, ix);
+                input::clickable(
+                    selectable(
+                        ("season", usize::from(number)),
+                        season_label(season),
+                        chosen,
+                    )
+                    .flex_shrink_0()
+                    .px_4()
+                    .py_2(),
+                    if chosen { spot.initial() } else { spot },
+                    cx,
+                    move |view, _: &ClickEvent, _, cx| {
+                        view.pick_season(number, cx);
+                        view.close_seasons(cx);
+                    },
+                )
+            })
+            .collect();
+        let on_back = cx.listener(|view, _: &GoBack, _, cx| view.close_seasons(cx));
+        let close = input::clickable(
+            button("seasons-close", "Cerrar", theme::surface_2()),
+            Spot::new("series/seasons/close").in_dialog(SEASONS),
+            cx,
+            |view, _: &ClickEvent, _, cx| view.close_seasons(cx),
+        );
+        let header = div()
+            .flex()
+            .items_center()
+            .gap_3()
+            .child(
+                div()
+                    .flex_1()
+                    .text_xl()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child("Temporadas"),
+            )
+            .child(close);
+        let panel = div()
+            .w_full()
+            .max_w(rems(20.))
+            .max_h(gpui::relative(0.9))
+            .p_5()
+            .rounded_lg()
+            .bg(theme::glass_panel())
+            .border_1()
+            .border_color(theme::border())
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(header)
+            .child(
+                div()
+                    .id("seasons")
+                    .track_scroll(&self.seasons_scroll)
+                    .overflow_y_scroll()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .children(items),
+            );
+        Some(input::dialog(
+            SEASONS,
+            div()
+                .absolute()
+                .inset_0()
+                .px_4()
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(theme::scrim())
+                .on_action(on_back)
+                .child(panel),
+            cx,
+        ))
+    }
+
+    /// Pestañas con datos: Episodios siempre, y Reparto y «Más como esta» si TMDB los entregó.
+    /// Son texto subrayado, para no competir con las píldoras de temporada.
+    fn tabs(&self, cx: &mut Context<Self>) -> Vec<gpui::AnyElement> {
         let tabs = [
             (Tab::Episodes, "Episodios", true),
             (Tab::Cast, "Reparto", self.detail.has_cast()),
-            (Tab::More, "Recomendaciones", self.detail.has_more()),
+            (Tab::More, "Más como esta", self.detail.has_more()),
         ];
         if !tabs[1].2 && !tabs[2].2 {
-            return None;
+            return Vec::new();
         }
-        let chips =
-            tabs.into_iter()
-                .filter(|tab| tab.2)
-                .enumerate()
-                .map(|(ix, (tab, label, _))| {
-                    input::clickable(
-                        selectable(("tab", ix), label.into(), self.tab == tab),
-                        Spot::new(format!("series/tab/{ix}")),
-                        cx,
-                        move |view, _: &ClickEvent, _, cx| {
-                            view.tab = tab;
-                            cx.notify();
-                        },
-                    )
-                });
-        Some(div().flex().gap_2().children(chips).into_any_element())
+        tabs.into_iter()
+            .filter(|tab| tab.2)
+            .enumerate()
+            .map(|(ix, (tab, label, _))| {
+                let on = self.tab == tab;
+                let el = theme::pointer(div().id(("tab", ix)))
+                    .px_2()
+                    .py_1()
+                    .rounded_md()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .text_lg()
+                    .when(on, |el| el.font_weight(FontWeight::SEMIBOLD))
+                    .child(label)
+                    .child(
+                        div()
+                            .h(px(3.))
+                            .w_full()
+                            .when(on, |line| line.bg(theme::ivory())),
+                    );
+                input::clickable(
+                    el,
+                    Spot::new(format!("series/tab/{ix}")),
+                    cx,
+                    move |view, _: &ClickEvent, _, cx| {
+                        view.tab = tab;
+                        cx.notify();
+                    },
+                )
+                .into_any_element()
+            })
+            .collect()
     }
 
-    fn episodes_list(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
+    fn episodes_row(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
         if self.season.is_none() {
             return div().into_any_element();
         }
@@ -340,67 +532,97 @@ impl SeriesView {
             }
             Load::Ready(episodes) => episodes,
         };
-        let scroll = self.episodes_scroll.clone();
+        let cards: Vec<_> = episodes
+            .iter()
+            .enumerate()
+            .map(|(i, episode)| self.episode_card(i, episode, cx))
+            .collect();
         div()
-            .id("episodes")
-            .track_scroll(&scroll)
-            .max_h(rems(24.))
-            .overflow_y_scroll()
+            .w_full()
+            .child(scroll_row("episodes", &self.episodes_scroll, cards))
+            .into_any_element()
+    }
+
+    /// Miniatura apaisada con la marca de visto y el avance; debajo, número, nombre y duración.
+    fn episode_card(
+        &self,
+        i: usize,
+        episode: &Episode,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let saved = self.saved_episode(episode);
+        let opened = episode.clone();
+        let image = episode
+            .thumbnail
+            .as_ref()
+            .and_then(|url| self.thumbnails.get(url));
+        let thumbnail = div()
+            .relative()
+            .w_full()
+            .h(rems(11.25))
+            .rounded_md()
+            .overflow_hidden()
+            .bg(theme::surface_2())
+            .children(image.map(|image| {
+                img(image.clone())
+                    .size_full()
+                    .rounded_md()
+                    .object_fit(ObjectFit::Cover)
+            }))
+            .children(saved.filter(|entry| entry.watched).map(|_| {
+                div()
+                    .debug_selector(|| "episode-watched".into())
+                    .absolute()
+                    .top_2()
+                    .right_2()
+                    .size_8()
+                    .rounded_full()
+                    .bg(theme::video_glass())
+                    .border_1()
+                    .border_color(theme::text())
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child("✓")
+            }))
+            .children(
+                saved
+                    .and_then(continue_row::bar)
+                    .map(|bar| div().absolute().bottom_2().left_2().right_2().child(bar)),
+            );
+        let caption = div()
+            .flex()
+            .items_center()
+            .gap_3()
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(SharedString::from(episode_label(episode))),
+            )
+            .children(episode.runtime_minutes.map(|minutes| {
+                div()
+                    .flex_none()
+                    .text_sm()
+                    .child(SharedString::from(runtime(minutes)))
+            }));
+        let card = theme::pointer(div().id(("episode", i)))
+            .w(rems(20.5))
+            .flex_none()
+            .p_1()
+            .rounded_lg()
             .flex()
             .flex_col()
-            .gap_2()
-            .children(episodes.iter().enumerate().map(|(i, episode)| {
-                let saved = self.saved_episode(episode);
-                let opened = episode.clone();
-                let spot = Spot::new(format!("series/episode/{i}")).in_list(&scroll, i);
-                let thumbnail = episode
-                    .thumbnail
-                    .as_ref()
-                    .and_then(|url| self.thumbnails.get(url))
-                    .cloned()
-                    .map(|image| {
-                        img(image)
-                            .w(rems(8.))
-                            .h(rems(4.5))
-                            .flex_none()
-                            .rounded_md()
-                            .object_fit(ObjectFit::Cover)
-                    });
-                let facts = episode.runtime_minutes.map(runtime);
-                let text = div()
-                    .flex_1()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .child(SharedString::from(episode_label(episode)))
-                    .children(facts.map(|facts| {
-                        div()
-                            .text_sm()
-                            .text_color(theme::text_secondary())
-                            .child(SharedString::from(facts))
-                    }))
-                    .children(saved.filter(|entry| entry.watched).map(|_| {
-                        div()
-                            .debug_selector(|| "episode-watched".into())
-                            .text_sm()
-                            .text_color(theme::accent())
-                            .child("✓ Visto")
-                    }))
-                    .children(saved.and_then(continue_row::bar));
-                let row = theme::pointer(div().id(("episode", i)))
-                    .flex_shrink_0()
-                    .p_2()
-                    .rounded_md()
-                    .bg(theme::surface_color())
-                    .flex()
-                    .gap_3()
-                    .children(thumbnail)
-                    .child(text);
-                input::clickable(row, spot, cx, move |view, _: &ClickEvent, window, cx| {
-                    view.open_episode(opened.clone(), window, cx);
-                })
-            }))
-            .into_any_element()
+            .gap_1()
+            .child(thumbnail)
+            .child(caption);
+        let spot = Spot::new(format!("series/episode/{i}")).in_list(&self.episodes_scroll, i);
+        input::clickable(card, spot, cx, move |view, _: &ClickEvent, window, cx| {
+            view.open_episode(opened.clone(), window, cx);
+        })
+        .into_any_element()
     }
 }
 
@@ -413,12 +635,15 @@ impl Render for SeriesView {
             .add_to
             .render(&self.series, cx, |view| &mut view.add_to);
         let target = self.target();
-        // Sin episodio al que ir el foco de partida es «Volver», no el botón principal.
+        // El foco de partida es el botón principal. Mientras no esté, espera en «Volver», que
+        // solo se queda con él si ya se sabe que no habrá episodio.
+        let loading = matches!(self.seasons, Load::Loading)
+            || (self.season.is_some() && matches!(self.episodes, Load::Loading));
         let back = Spot::new("series/back");
-        let back = if target.is_some() {
-            back
-        } else {
-            back.initial()
+        let back = match (&target, loading) {
+            (Some(_), _) => back,
+            (None, true) => back.meanwhile(),
+            (None, false) => back.initial(),
         };
         let play = target.map(|(episode, resuming)| {
             let label = if resuming {
@@ -437,21 +662,29 @@ impl Render for SeriesView {
             .into_any_element()
         });
         let tab = self.tab;
-        let tabs = self.tabs(cx);
-        let episodes = (tab == Tab::Episodes).then(|| self.episodes_list(cx));
+        let on_episodes = tab == Tab::Episodes;
+        let bar = div()
+            .w_full()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_4()
+            .children(self.tabs(cx))
+            .children(on_episodes.then(|| {
+                div()
+                    .ml_auto()
+                    .max_w_full()
+                    .min_w_0()
+                    .child(self.season_picker(cx))
+            }));
         let body = div()
             .debug_selector(|| "series-body".into())
-            .w(rems(44.))
-            .max_w_full()
-            .p_5()
-            .rounded_lg()
-            .bg(theme::backdrop_veil())
+            .w_full()
             .flex()
             .flex_col()
             .gap_3()
-            .child(self.seasons_row(cx))
-            .children(tabs)
-            .children(episodes);
+            .child(bar)
+            .children(on_episodes.then(|| self.episodes_row(cx)));
         let controls = Controls {
             back: input::clickable(back_link(), back, cx, |_, _: &ClickEvent, _, cx| {
                 cx.emit(Back)
@@ -471,7 +704,12 @@ impl Render for SeriesView {
             .render(&self.series, controls, window, cx, |_, title, _, cx| {
                 cx.emit(OpenTitle(title))
             });
-        div().size_full().relative().child(page).children(add_panel)
+        div()
+            .size_full()
+            .relative()
+            .child(page)
+            .children(self.seasons_dialog(cx))
+            .children(add_panel)
     }
 }
 
@@ -657,11 +895,33 @@ mod tests {
         let (page, cx) = cx.add_window_view(series_page(Ok(vec![season(1), long])));
         cx.run_until_parked();
         let series = page.read_with(cx, |page, _| page.series.clone());
-        cx.update(|window, cx| input::focus_for_test("series/season/2", window, cx));
-
+        cx.update(|window, cx| input::focus_for_test("series/seasons", window, cx));
         cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        // La lista se abre en la elegida y las flechas llegan a la otra.
+        assert!(has_focus("series/season/1", cx));
+        cx.simulate_keystrokes("down enter");
+        cx.run_until_parked();
 
         assert_eq!(series.read_with(cx, |view, _| view.season), Some(2));
+        assert!(has_focus("series/seasons", cx));
+    }
+
+    #[gpui::test]
+    fn escape_closes_the_season_list_without_leaving_the_series(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let (page, cx) = cx.add_window_view(series_page(Ok(vec![season(1), season(2)])));
+        cx.run_until_parked();
+        cx.update(|window, cx| input::focus_for_test("series/seasons", window, cx));
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+
+        cx.update(|_, cx| assert_eq!(input::top_dialog(cx), None));
+        assert!(has_focus("series/seasons", cx));
+        page.read_with(cx, |page, _| assert!(!page.went_back));
     }
 
     #[gpui::test]
@@ -670,8 +930,8 @@ mod tests {
         cx.run_until_parked();
         let series = page.read_with(cx, |page, _| page.series.clone());
         let scroll = series.read_with(cx, |view, _| view.episodes_scroll.clone());
-        scroll.set_offset(point(px(0.), -scroll.max_offset().y));
-        assert!(scroll.offset().y < px(0.));
+        scroll.set_offset(point(-scroll.max_offset().x, px(0.)));
+        assert!(scroll.offset().x < px(0.));
 
         series.update(cx, |view, cx| view.pick_season(2, cx));
         cx.run_until_parked();
@@ -744,27 +1004,112 @@ mod tests {
     }
 
     #[gpui::test]
-    fn the_main_button_plays_the_first_episode_or_continues_the_latest_unwatched(
+    fn continue_offers_the_unfinished_episode_or_the_one_after_the_finished_one(
         cx: &mut TestAppContext,
     ) {
-        let (page, cx) = cx.add_window_view(series_page(Ok(vec![season(1), season(2)])));
+        let seasons = vec![season(1), season(2), season(0)];
+        let (page, cx) = cx.add_window_view(series_page(Ok(seasons)));
         cx.run_until_parked();
         let series = page.read_with(cx, |page, _| page.series.clone());
-        let target = |cx: &mut gpui::VisualTestContext| {
-            series.read_with(cx, |view, _| {
+        let mut target = |saved: Vec<ProgressEntry>| {
+            series.update(cx, |view, _| {
+                view.saved = saved;
                 view.target().map(|(e, r)| (e.season, e.number, r))
             })
         };
-        assert_eq!(target(cx), Some((1, 1, false)));
+        // Sin progreso, el primero.
+        assert_eq!(target(vec![]), Some((1, 1, false)));
+        // El último visto a medias, aunque haya otro a medias más antiguo.
+        let half = vec![saved(1, 1, 10., 1), saved(2, 3, 40., 5)];
+        assert_eq!(target(half), Some((2, 3, true)));
+        // Terminado (>= 90 %) el último visto: el siguiente.
+        let done = vec![saved(2, 3, 40., 5), saved(1, 2, 95., 9)];
+        assert_eq!(target(done), Some((1, 3, true)));
+        // Era el último de la temporada: el primero de la siguiente.
+        assert_eq!(target(vec![saved(1, 40, 95., 1)]), Some((2, 1, true)));
+        // Serie terminada: se vuelve a empezar, sin pasar a los especiales.
+        assert_eq!(target(vec![saved(2, 40, 95., 1)]), Some((1, 1, false)));
+    }
+
+    #[gpui::test]
+    fn the_sheet_opens_on_the_season_being_watched(cx: &mut TestAppContext) {
+        let (page, cx) = cx.add_window_view(series_page(Ok(vec![season(1), season(2)])));
+        cx.run_until_parked();
+        let series = page.read_with(cx, |page, _| page.series.clone());
         series.update(cx, |view, _| {
-            // T1 E2 terminado (>= 90 %) y más reciente: se ignora; T2 E3 a medias gana a T1 E1.
-            view.saved = vec![
-                saved(1, 1, 10., 1),
-                saved(2, 3, 40., 5),
-                saved(1, 2, 95., 9),
-            ];
+            let seasons = [season(1), season(2)];
+            for (entry, expected) in [
+                (saved(2, 3, 40., 1), 2),
+                (saved(1, 7, 95., 1), 1),
+                (saved(1, 40, 95., 1), 2),
+            ] {
+                view.saved = vec![entry];
+                assert_eq!(view.opening_season(&seasons), Some(expected));
+            }
         });
-        assert_eq!(target(cx), Some((2, 3, true)));
+    }
+
+    /// Deja la serie cargando episodios, como antes de que respondan, y con el foco de partida
+    /// pendiente.
+    fn still_loading(
+        cx: &mut TestAppContext,
+    ) -> (
+        Entity<SeriesView>,
+        Vec<Episode>,
+        &mut gpui::VisualTestContext,
+    ) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let (page, cx) = cx.add_window_view(series_page(Ok(vec![season(1)])));
+        cx.run_until_parked();
+        let series = page.read_with(cx, |page, _| page.series.clone());
+        let episodes = series.update(cx, |view, cx| {
+            let ready = std::mem::replace(&mut view.episodes, Load::Loading);
+            input::reset(cx);
+            cx.notify();
+            match ready {
+                Load::Ready(episodes) => episodes,
+                _ => panic!("sin episodios"),
+            }
+        });
+        cx.run_until_parked();
+        (series, episodes, cx)
+    }
+
+    fn arrive(
+        series: &Entity<SeriesView>,
+        episodes: Vec<Episode>,
+        cx: &mut gpui::VisualTestContext,
+    ) {
+        series.update(cx, |view, cx| {
+            view.episodes = Load::Ready(episodes);
+            cx.notify();
+        });
+        cx.run_until_parked();
+    }
+
+    fn has_focus(key: &str, cx: &mut gpui::VisualTestContext) -> bool {
+        cx.update(|window, cx| input::is_focused(key, window, cx))
+    }
+
+    #[gpui::test]
+    fn the_initial_focus_moves_to_the_main_button_when_it_is_ready(cx: &mut TestAppContext) {
+        let (series, episodes, cx) = still_loading(cx);
+        assert!(has_focus("series/back", cx));
+
+        arrive(&series, episodes, cx);
+
+        assert!(has_focus("series/play", cx));
+    }
+
+    #[gpui::test]
+    fn a_focus_the_user_moved_is_not_taken_by_the_main_button(cx: &mut TestAppContext) {
+        let (series, episodes, cx) = still_loading(cx);
+        cx.simulate_keystrokes("up");
+        assert!(has_focus("torrents/on", cx) || has_focus("activate", cx));
+
+        arrive(&series, episodes, cx);
+
+        assert!(!has_focus("series/play", cx));
     }
 
     #[gpui::test]

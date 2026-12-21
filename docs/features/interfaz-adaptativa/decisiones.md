@@ -447,7 +447,7 @@ El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal co
 - El contenedor vertical se marca con `input::page`; todo lo que se pinta dentro lo desplaza al recibir el foco, sin que filas ni tarjetas cambien.
 - El desplazamiento se calcula con el rectángulo del elemento, no con el índice de la sección: lo mínimo para verlo con 3 rem de margen (el título de su sección) y, si cabe sin desplazar, la página vuelve arriba.
 - En vertical se busca vecino primero en la lista, luego en la página. Sin vecino, la página avanza el 80 % (así se llega a lo que no toma el foco, como el reparto). Por abajo no se sale de la página; por arriba, solo estando arriba del todo.
-- En horizontal no cambia nada.
+- En horizontal, fuera de la propia fila no se salta a algo que no se ve.
 
 **Consecuencias.** `home.rs` y `catalog.rs` reciben el cambio mínimo (un `ScrollHandle` y `input::page`).
 
@@ -467,3 +467,17 @@ El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal co
 **Contradicciones con lo registrado.** El velo cubre toda la foto, cuando CA-14.3 pide limitarlo al área que rodea el texto, y sustituye los tres paneles de AD-67, que además decía «sin retratos» y hasta 8 personas. Manda la petición del usuario (regla de AGENTS.md); queda pendiente de su aprobación.
 
 **Diferencias con el mockup 02.** Sin «Ver tráiler» ni 4K/HDR (C-5). El título usa la familia del sistema (diseno.md), sin serifa ni espaciado. «Más como esta» usa la tarjeta de póster compartida (AD-65), no tarjetas apaisadas.
+
+## AD-71: Ficha de serie: tarjetas de episodio, foco de partida y «Continuar»
+
+**Fecha** 2026-12-21
+
+**Decisión.**
+- Los episodios son una fila de tarjetas apaisadas (miniatura de TMDB, ✓, avance, número, nombre y duración), en lugar de la lista con desplazamiento propio.
+- Las pestañas son texto subrayado y la temporada se elige con un botón «Temporada N» que abre la lista en un diálogo (mockup 06). Con píldoras, una serie de 28 temporadas ocultaba los episodios.
+- El foco de partida es el botón principal. Mientras no está, espera en «Volver» (`Spot::meanwhile`) y pasa a él al aparecer si la persona no lo movió. Sin episodio posible se queda en «Volver».
+- «Continuar» parte del último episodio visto: a medias, ese; terminado, el siguiente, pasando a la temporada siguiente (nunca a los especiales). Con la serie terminada vuelve a «Reproducir». La ficha se abre en la temporada por la que se va. Antes, los terminados se ignoraban (amplía CA-20.6).
+
+**Límite conocido.** Si la temporada siguiente no está cargada se supone que empieza en el episodio 1 (`shortcut:` en `series.rs`).
+
+**Diferencias con el mockup 06.** Sin «Ver tráiler»; el desplegable es un diálogo centrado y la fila conserva sus flechas de ratón (CA-12.2).

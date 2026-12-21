@@ -187,6 +187,8 @@ impl Detail {
         let details = self.details.as_ref();
         let (body, show) = (controls.body.take(), controls.show);
         let title = details.map_or(title, |details| &details.title);
+        // En una pestaña el título ya lo pone ella.
+        let headed = show == Show::All;
         let page = div()
             .id("movie-page")
             .size_full()
@@ -202,17 +204,17 @@ impl Detail {
                 .children(
                     details
                         .filter(|_| matches!(show, Show::All | Show::Cast))
-                        .and_then(|details| self.cast(details)),
+                        .and_then(|details| self.cast(details, headed)),
                 )
                 .children(
                     details
                         .filter(|_| matches!(show, Show::All | Show::More))
-                        .and_then(|details| self.more(details, window, cx, open)),
+                        .and_then(|details| self.more(details, headed, window, cx, open)),
                 )
         })
     }
 
-    fn cast(&self, details: &TitleDetails) -> Option<Div> {
+    fn cast(&self, details: &TitleDetails, headed: bool) -> Option<Div> {
         if details.cast.is_empty() {
             return None;
         }
@@ -260,7 +262,7 @@ impl Detail {
                 )
         });
         Some(
-            section("movie-cast", "Reparto")
+            section("movie-cast", headed.then_some("Reparto"))
                 .child(div().flex().flex_wrap().gap_4().children(people)),
         )
     }
@@ -268,6 +270,7 @@ impl Detail {
     fn more<V: 'static>(
         &self,
         details: &TitleDetails,
+        headed: bool,
         window: &Window,
         cx: &mut Context<V>,
         open: OpenTitle<V>,
@@ -301,11 +304,13 @@ impl Detail {
                 )
                 .into_any_element()
             });
-        Some(section("movie-more", "Más como esta").child(scroll_row(
-            "movie-more-row",
-            &self.more,
-            cards,
-        )))
+        Some(
+            section("movie-more", headed.then_some("Más como esta")).child(scroll_row(
+                "movie-more-row",
+                &self.more,
+                cards,
+            )),
+        )
     }
 }
 
@@ -335,7 +340,7 @@ fn header(title: &Title, details: Option<&TitleDetails>, controls: Controls) -> 
     );
     let directors = details.map_or_else(String::new, |d| d.directors.join(", "));
     div()
-        .w(rems(44.))
+        .w(rems(56.))
         .max_w_full()
         .flex()
         .flex_col()
@@ -384,20 +389,20 @@ fn header(title: &Title, details: Option<&TitleDetails>, controls: Controls) -> 
         )
 }
 
-/// Sección con título: solo existe si tiene contenido.
-fn section(selector: &'static str, heading: &'static str) -> Div {
+/// Sección de la ficha: solo existe si tiene contenido.
+fn section(selector: &'static str, heading: Option<&'static str>) -> Div {
     div()
         .debug_selector(|| selector.into())
         .w_full()
         .flex()
         .flex_col()
         .gap_3()
-        .child(
+        .children(heading.map(|heading| {
             div()
                 .text_xl()
                 .font_weight(FontWeight::SEMIBOLD)
-                .child(heading),
-        )
+                .child(heading)
+        }))
 }
 
 fn seasons_label(count: u16) -> String {
