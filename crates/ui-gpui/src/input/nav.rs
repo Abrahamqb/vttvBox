@@ -61,10 +61,94 @@ pub fn active_dialog(
     stack.iter().rev().copied().find(|name| painted(name))
 }
 
+/// Diálogo abierto con el elemento que lo abrió. El origen se fija una sola vez, con el foco
+/// real del primer fotograma tras abrirlo, y los clics posteriores no lo cambian.
+pub struct Dialog<K> {
+    pub name: &'static str,
+    pub origin: Option<K>,
+    claimed: bool,
+}
+
+impl<K> Dialog<K> {
+    pub fn new(name: &'static str) -> Self {
+        Self {
+            name,
+            origin: None,
+            claimed: false,
+        }
+    }
+}
+
+/// Fija el origen de los diálogos recién abiertos con el foco real `live`.
+pub fn claim<K: Clone>(stack: &mut [Dialog<K>], live: Option<&K>) {
+    for dialog in stack.iter_mut().filter(|d| !d.claimed) {
+        dialog.origin = live.cloned();
+        dialog.claimed = true;
+    }
+}
+
+/// Qué hacer con el foco de partida (AD-44): el elemento preferido si se pinta; si no, el
+/// primer elemento pintado, una sola vez, y a partir de ahí esperar.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Start {
+    Preferred(usize),
+    First,
+    Wait,
+}
+
+pub fn start(preferred: Option<usize>, pool_len: usize, landed: bool) -> Start {
+    match preferred {
+        Some(p) => Start::Preferred(p),
+        None if landed || pool_len == 0 => Start::Wait,
+        None => Start::First,
+    }
+}
+
+/// Heredero del foco cuando su elemento deja de pintarse: el siguiente de la lista anterior
+/// que sigue pintado, o el anterior si era el último, o el primero. Devuelve un índice de `now`.
+pub fn successor<K: PartialEq>(prev: &[K], gone: &K, now: &[K]) -> Option<usize> {
+    let at = prev.iter().position(|k| k == gone);
+    let after = at.map(|a| &prev[a + 1..]).unwrap_or_default();
+    let before = at.map(|a| &prev[..a]).unwrap_or_default();
+    after
+        .iter()
+        .chain(before.iter().rev())
+        .find_map(|k| now.iter().position(|n| n == k))
+        .or_else(|| (!now.is_empty()).then_some(0))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    #[test]
+    fn a_dialog_origin_is_fixed_when_opened_and_clicks_do_not_change_it() {
+        let mut stack = vec![Dialog::new("addons")];
+        claim(&mut stack, Some(&"add"));
+        stack.push(Dialog::new("torrents"));
+        claim(&mut stack, Some(&"decline"));
+        assert_eq!(stack[0].origin, Some("add"));
+        assert_eq!(stack[1].origin, Some("decline"));
+    }
+
+    #[test]
+    fn with_no_preferred_item_the_first_painted_one_takes_the_focus() {
+        assert_eq!(start(Some(2), 5, false), Start::Preferred(2));
+        assert_eq!(start(None, 3, false), Start::First);
+        assert_eq!(start(None, 3, true), Start::Wait);
+        assert_eq!(start(None, 0, false), Start::Wait);
+    }
+
+    #[test]
+    fn a_vanished_focus_goes_to_the_next_then_the_previous_then_the_first() {
+        let prev = ["field", "a", "b", "c"];
+        assert_eq!(successor(&prev, &"b", &["field", "a", "c"]), Some(2));
+        assert_eq!(successor(&prev, &"c", &["field", "a", "b"]), Some(2));
+        assert_eq!(successor(&prev, &"a", &["field", "c"]), Some(1));
+        assert_eq!(successor(&prev, &"x", &["field"]), Some(0));
+        assert_eq!(successor(&prev, &"a", &[]), None);
+    }
 
     #[test]
     fn an_unpainted_dialog_does_not_trap_the_keyboard() {

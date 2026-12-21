@@ -194,7 +194,7 @@ impl Render for TorrentPanel {
             .gap_2()
             .text_sm()
             .child(line)
-            .children(warning)
+            .children(warning.map(input::dialog))
     }
 }
 

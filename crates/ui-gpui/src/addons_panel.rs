@@ -233,36 +233,37 @@ impl Render for AddonsPanel {
         let field = input::field(field, Spot::new("addons/field"), &self.focus);
 
         let action = match &self.pending {
-            Some(_) => div()
-                .flex()
-                .flex_col()
-                .gap_2()
-                .p_3()
-                .rounded_md()
-                .bg(theme::surface_2())
-                .border_1()
-                .border_color(theme::warning())
-                .child(div().font_weight(FontWeight::BOLD).child("Aviso"))
-                .child(ADDON_WARNING)
-                .child(
-                    div()
-                        .flex()
-                        .gap_2()
-                        .child(input::clickable(
-                            button("accept", "Acepto, agregar", theme::selection_fill()),
-                            Spot::new("addons/accept").in_dialog(DIALOG),
-                            cx,
-                            Self::accept,
-                        ))
-                        // La acción segura es el foco de partida del diálogo.
-                        .child(input::clickable(
-                            button("decline", "No acepto", theme::surface_2()),
-                            Spot::new("addons/decline").in_dialog(DIALOG).initial(),
-                            cx,
-                            |panel, _: &ClickEvent, _, cx| panel.decline(cx),
-                        )),
-                )
-                .into_any_element(),
+            Some(_) => input::dialog(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .p_3()
+                    .rounded_md()
+                    .bg(theme::surface_2())
+                    .border_1()
+                    .border_color(theme::warning())
+                    .child(div().font_weight(FontWeight::BOLD).child("Aviso"))
+                    .child(ADDON_WARNING)
+                    .child(
+                        div()
+                            .flex()
+                            .gap_2()
+                            .child(input::clickable(
+                                button("accept", "Acepto, agregar", theme::selection_fill()),
+                                Spot::new("addons/accept").in_dialog(DIALOG),
+                                cx,
+                                Self::accept,
+                            ))
+                            // La acción segura es el foco de partida del diálogo.
+                            .child(input::clickable(
+                                button("decline", "No acepto", theme::surface_2()),
+                                Spot::new("addons/decline").in_dialog(DIALOG).initial(),
+                                cx,
+                                |panel, _: &ClickEvent, _, cx| panel.decline(cx),
+                            )),
+                    ),
+            ),
             None => input::clickable(
                 button("add", "Agregar addon", theme::selection_fill()),
                 Spot::new("addons/add"),

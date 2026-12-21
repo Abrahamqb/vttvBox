@@ -91,6 +91,7 @@ Los fondos generales de la interfaz serán sólidos y neutros, sin degradados de
 - Se supone una sola ventana: el estado de foco es un global único.
 - `AddonsPanel` ya no se enfoca solo al arrancar: el foco inicial es la primera película (CA-11.5).
 - Los diálogos viven en una pila con origen propio, y un diálogo sin elementos pintados no atrapa el teclado.
+- Ampliación (2026-12-21, tras la observación de la fase A): los diálogos son modales. Con un diálogo abierto, una capa transparente (`deferred` con `occlude`) absorbe los clics sobre todo lo demás y el diálogo se pinta encima, de modo que un clic fuera no activa elementos de detrás ni abre otro diálogo. El origen de cada diálogo se fija con el foco real del primer fotograma tras abrirlo y no cambia por clics posteriores. Si no hay catálogo, el foco de partida cae en el primer elemento pintado, y si el elemento enfocado deja de pintarse el foco pasa al siguiente (o al anterior si era el último).
 
 **Consecuencias.** Enlazar direcciones desde un archivo de teclas exigiría pasar a una acción con datos. Con varias ventanas habría que mover el estado de foco a la ventana. El anillo usa `.focus` y no `.focus_visible`, porque este último depende de una tecla física y ocultaría el anillo cuando el foco lo mueva el mando.
 
