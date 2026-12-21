@@ -418,3 +418,5 @@ El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal co
 - Se conserva `from_library` (y `Watch::from_progress`): las pruebas de HU-25 exigen que cerrar fuentes o reproductor tras reanudar vuelva directo a Mi biblioteca. Simplificarlos cambiaría ese comportamiento; queda como deuda de HU-25 hasta decidirlo.
 
 **Límite conocido.** La ficha se desplaza en vertical solo con la rueda: el foco por teclado no baja la página hasta las tarjetas de «Más como esta» si no caben en la ventana (`Spot` admite una sola lista). Con modo televisión (escala 1,5) es un riesgo real; se registra en `shortcut:` de `movie.rs`.
+
+**Diferencias con el mockup 02.** Sin «Ver tráiler» (fuera de alcance), sin 4K/HDR (C-5), reparto sin retratos y de hasta 8 personas, y los datos van en paneles con velo local en lugar de sobre la foto a pantalla completa. Capturas con TMDB real: [ficha](evidencia/hu16-01-ficha-pelicula.png) y [reparto y «Más como esta»](evidencia/hu16-02-reparto-mas-como-esta.png). La foto de fondo del backdrop se descarga con `poster()` aceptando también el tamaño `w780` (prueba de regresión en `tmdb_contract.rs`).

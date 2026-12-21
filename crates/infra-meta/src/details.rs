@@ -3,6 +3,7 @@ use super::{
     browse::{Item, MovieItem, ShowItem},
     kind_path,
 };
+use crate::images::BACKDROP_SIZE;
 use application::MetadataError;
 use domain::{CastMember, Episode, Season, TitleDetails, TitleKind};
 use serde::Deserialize;
@@ -41,7 +42,7 @@ impl TmdbClient {
         };
         Ok(TitleDetails {
             title: self.title(kind, details.item.into()),
-            backdrop: self.sized_image_url(details.backdrop_path, "w780"),
+            backdrop: self.sized_image_url(details.backdrop_path, BACKDROP_SIZE),
             genres: details
                 .genres
                 .unwrap_or_default()

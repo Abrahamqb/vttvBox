@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 /// Tarjetas de «Más como esta» y personas del reparto que se muestran.
 const MAX_MORE: usize = 12;
-const MAX_CAST: usize = 12;
+const MAX_CAST: usize = 8;
 
 /// Acción de abrir otro título de «Más como esta».
 pub(crate) type OpenTitle<V> = fn(&mut V, Title, &mut Window, &mut Context<V>);
@@ -256,7 +256,7 @@ fn cast(details: &TitleDetails) -> Option<Div> {
     }
     let people = details.cast.iter().take(MAX_CAST).map(|member| {
         div()
-            .w(rems(9.))
+            .w(rems(8.))
             .flex_none()
             .child(
                 div()
@@ -278,7 +278,7 @@ fn cast(details: &TitleDetails) -> Option<Div> {
                     }),
             )
     });
-    Some(section("movie-cast", "Reparto").child(div().flex().flex_wrap().gap_4().children(people)))
+    Some(section("movie-cast", "Reparto").child(div().flex().flex_wrap().gap_3().children(people)))
 }
 
 /// Sección con título y velo propio: solo existe si tiene contenido.
