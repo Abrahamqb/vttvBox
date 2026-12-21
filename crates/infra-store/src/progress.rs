@@ -226,7 +226,10 @@ mod tests {
                 watched: true,
                 ..rewatch
             };
-            assert_eq!(progress.history(profile).unwrap(), [expected.clone()]);
+            assert_eq!(
+                progress.history(profile).unwrap().as_slice(),
+                std::slice::from_ref(&expected)
+            );
             assert_eq!(progress.continue_watching(profile).unwrap(), [expected]);
         });
     }
