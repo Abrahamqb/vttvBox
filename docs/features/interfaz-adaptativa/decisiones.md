@@ -77,6 +77,8 @@ Los fondos generales de la interfaz serán sólidos y neutros, sin degradados de
 
 La selección de pistas que ofrecía la vista anterior se conserva en un diálogo de la banda para medios con varias pistas de audio o con subtítulos. Las flechas recorren sus opciones mientras está abierto (AD-44, AD-50). La banda también admite M para silenciar y T para abrir o cerrar Pistas. HU-19 completará la pantalla de pistas.
 
+**Revisión de HU-18, HU-17 y HU-13 (2026-12-21).** La corrigió Claude Sonnet porque Codex no tiene cuota hasta las 11:02 (mismo desvío que AD-40). La banda solo se oculta en `Playing`, `Paused` o `Ended`: una espera o un error la mantienen, y un fallo nuevo la devuelve. El panel de pistas se apila sobre la banda dentro del mismo contenedor y sigue su altura si se parte en dos filas. `selectable` pasó a `widgets/selectable.rs`, con lo que `player` ya no depende de `movie_view`. Mantener izquierda o derecha repetiría el salto de 10 s cada 120 ms (80 s por segundo); decisión: entre dos saltos de teclado o mando hay 500 ms de pausa (unos dos saltos por segundo al mantener), sin pausa en los botones ni en el diálogo de pistas. Si se quiere otro valor, es `SEEK_COOLDOWN` en `player/view.rs`.
+
 ## AD-43: Vistas existentes en la raíz de ui-gpui y revisores de HU-11 y HU-14
 
 **Fecha** 2026-12-20
