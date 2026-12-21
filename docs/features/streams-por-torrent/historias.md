@@ -49,4 +49,4 @@ Cubre: RF-11.3
 3. CA-40.3: Si el torrent no contiene ningún video, no se descarga ningún archivo y se muestra un error que lo indica.
 4. CA-40.4: Un stream HTTP cuya dirección o nombre de archivo declarado termina en una extensión conocida que no es multimedia no aparece en la lista.
 
-**Estado.** retirada (2026-12-21) a pedido del usuario, junto con AD-69.
+**Estado.** en progreso (2026-12-21): implementada según AD-69, con pruebas automáticas. Falta la observación en la aplicación (ver `docs/04-calidad.md`).

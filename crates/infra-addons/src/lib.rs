@@ -13,7 +13,7 @@ use application::{
     AddonError, AddonSource, FoundSubtitle, StreamError, StreamProvider, StreamTarget,
     SubtitleFinder,
 };
-use domain::{Addon, Stream, StreamSource, Subtitle, TorrentFile};
+use domain::{Addon, Stream, StreamSource, Subtitle, TorrentFile, is_known_non_media};
 use futures::future;
 use http::Request;
 use reqwest::blocking::Client;
@@ -281,6 +281,22 @@ struct RawSubtitle {
     lang: Option<String>,
 }
 
+/// Si la dirección o el nombre que declara el addon (`behaviorHints.filename`) son de un
+/// archivo que no es multimedia (HU-40). En un torrent decide el motor, que ve sus archivos.
+fn is_non_media_url(raw: &RawStream) -> bool {
+    let named = raw
+        .behavior_hints
+        .as_ref()
+        .and_then(|hints| hints.get("filename")?.as_str())
+        .is_some_and(|name| is_known_non_media(name.trim()));
+    let path = raw
+        .url
+        .as_deref()
+        .and_then(|url| Url::parse(url).ok())
+        .is_some_and(|url| is_known_non_media(url.path()));
+    named || path
+}
+
 fn is_http(url: &str) -> bool {
     Url::parse(url).is_ok_and(|u| matches!(u.scheme(), "http" | "https"))
 }
@@ -296,7 +312,7 @@ fn info_hash(hash: &str) -> Option<String> {
 fn source(raw: &RawStream) -> Option<StreamSource> {
     if let Some(url) = &raw.url {
         // La dirección llega de un tercero y mpv abre también `file://` o `edl://`.
-        return is_http(url).then(|| StreamSource::Url(url.clone()));
+        return (is_http(url) && !is_non_media_url(raw)).then(|| StreamSource::Url(url.clone()));
     }
     let info_hash = info_hash(raw.info_hash.as_deref()?)?;
     let trackers = raw
@@ -594,6 +610,30 @@ mod tests {
         assert_eq!(streams[0].size_bytes, Some(123456));
         assert_eq!(streams[1].size_bytes, None);
         assert_eq!(streams[1].addon, "Prueba");
+    }
+
+    #[test]
+    fn urls_of_programs_and_archives_are_discarded() {
+        let named = |name| serde_json::json!({"filename": name});
+        let body = serde_json::json!({"streams": [
+            {"url": "http://127.0.0.1:1/setup.exe"},
+            {"url": "http://127.0.0.1:1/Video.mkv.EXE?x=a.mkv"},
+            {"url": "http://127.0.0.1:1/datos.bin"},
+            {"url": "http://127.0.0.1:1/play/1", "behaviorHints": named("video.zip")},
+            {"url": "http://127.0.0.1:1/play/2", "behaviorHints": named("video.mkv")},
+            {"url": "http://127.0.0.1:1/play/3?name=a.exe"},
+            {"url": "http://127.0.0.1:1/Video.2024"}
+        ]});
+        let streams = parse_streams(body.to_string().as_bytes(), "A").unwrap();
+        let urls: Vec<_> = streams.iter().map(url_of).collect();
+        assert_eq!(
+            urls,
+            [
+                "http://127.0.0.1:1/play/2",
+                "http://127.0.0.1:1/play/3?name=a.exe",
+                "http://127.0.0.1:1/Video.2024"
+            ]
+        );
     }
 
     #[test]

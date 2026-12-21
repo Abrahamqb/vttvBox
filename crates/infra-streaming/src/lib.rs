@@ -7,8 +7,10 @@
 use application::{MediaSource, TorrentEngine, TorrentError};
 use domain::TorrentFile;
 use librqbit::api::TorrentIdOrHash;
+use librqbit::storage::StorageFactoryExt;
 use librqbit::{
-    AddTorrent, AddTorrentOptions, AddTorrentResponse, DhtSessionConfig, Session, SessionOptions,
+    AddTorrent, AddTorrentOptions, AddTorrentResponse, DhtSessionConfig, ListOnlyResponse, Session,
+    SessionOptions,
 };
 use std::collections::HashMap;
 use std::io;
@@ -19,6 +21,10 @@ use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncSeek, AsyncSeekExt};
 use tokio::runtime::{Handle, Runtime};
 use tokio::sync::{Notify, watch};
+
+mod storage;
+
+use storage::{VideoOnlyFactory, is_video_path};
 
 /// Espera máxima a conocer el contenido de un torrent (sus metadatos) por DHT y trackers.
 const OPEN_TIMEOUT: Duration = Duration::from_secs(60);
@@ -165,12 +171,18 @@ fn magnet(file: &TorrentFile) -> String {
     magnet
 }
 
-/// Índice del archivo más grande, que en un torrent de video suele ser el video.
-fn largest(lengths: impl IntoIterator<Item = u64>) -> Option<usize> {
-    lengths
+/// Archivo que se reproduce: el que pide el addon si es un video y, si no, el video más grande.
+/// Lo que no es video se descarta siempre (HU-40).
+fn pick_video(
+    files: impl IntoIterator<Item = (PathBuf, u64)>,
+    wanted: Option<u32>,
+) -> Option<usize> {
+    let wanted = wanted.and_then(|index| usize::try_from(index).ok());
+    files
         .into_iter()
         .enumerate()
-        .max_by_key(|&(i, len)| (len, std::cmp::Reverse(i)))
+        .filter(|(_, (path, _))| is_video_path(path))
+        .max_by_key(|&(i, (_, len))| (Some(i) == wanted, len, std::cmp::Reverse(i)))
         .map(|(i, _)| i)
 }
 
@@ -182,32 +194,45 @@ async fn open_file(
     file: &TorrentFile,
 ) -> Result<(Box<dyn ReadSeek>, u64), TorrentError> {
     let open = |e: &dyn std::fmt::Display| TorrentError::Open(e.to_string());
-    let index = match file.file_index {
-        Some(index) => usize::try_from(index).map_err(|e| open(&e))?,
-        None => {
-            let listed = session
-                .add_torrent(
-                    AddTorrent::from_url(magnet(file)),
-                    Some(AddTorrentOptions {
-                        list_only: true,
-                        ..AddTorrentOptions::default()
-                    }),
-                )
-                .await
-                .map_err(|e| open(&format!("{e:#}")))?;
-            let AddTorrentResponse::ListOnly(listed) = listed else {
-                return Err(open(&"respuesta inesperada al listar el torrent"));
-            };
-            largest(listed.info.iter_file_lengths())
-                .ok_or_else(|| open(&"el torrent no tiene archivos"))?
-        }
-    };
-    let added = session
+    // Primero solo la lista de archivos: nada se descarga sin saber que es un video.
+    let listed = session
         .add_torrent(
             AddTorrent::from_url(magnet(file)),
             Some(AddTorrentOptions {
+                list_only: true,
+                ..AddTorrentOptions::default()
+            }),
+        )
+        .await
+        .map_err(|e| open(&format!("{e:#}")))?;
+    let AddTorrentResponse::ListOnly(listed) = listed else {
+        return Err(open(&"respuesta inesperada al listar el torrent"));
+    };
+    open_listed(session, file, listed).await
+}
+
+async fn open_listed(
+    session: &Arc<Session>,
+    file: &TorrentFile,
+    listed: ListOnlyResponse,
+) -> Result<(Box<dyn ReadSeek>, u64), TorrentError> {
+    let open = |e: &dyn std::fmt::Display| TorrentError::Open(e.to_string());
+    let files = listed
+        .info
+        .iter_file_details()
+        .map(|details| (details.filename.to_pathbuf(), details.len));
+    let index = pick_video(files, file.file_index)
+        .ok_or_else(|| open(&"no contiene ningún archivo de video"))?;
+    let added = session
+        .add_torrent(
+            // Con los metadatos ya recibidos no hay que buscarlos otra vez.
+            AddTorrent::from_bytes(listed.torrent_bytes),
+            Some(AddTorrentOptions {
                 only_files: Some(vec![index]),
                 overwrite: true,
+                initial_peers: Some(listed.seen_peers),
+                trackers: Some(file.trackers.clone()),
+                storage_factory: Some(VideoOnlyFactory.boxed()),
                 ..AddTorrentOptions::default()
             }),
         )
@@ -562,10 +587,147 @@ mod tests {
     }
 
     #[test]
-    fn the_largest_file_is_chosen_and_ties_go_to_the_first() {
-        assert_eq!(largest([10, 300, 20]), Some(1));
-        assert_eq!(largest([5, 5]), Some(0));
-        assert_eq!(largest(std::iter::empty()), None);
+    fn only_videos_are_picked_and_the_wanted_one_wins() {
+        let pick = |files: &[(&str, u64)], wanted| {
+            pick_video(files.iter().map(|&(n, l)| (PathBuf::from(n), l)), wanted)
+        };
+        let files = [
+            ("setup.exe", 900),
+            ("a/e1.mkv", 10),
+            ("a/e2.MP4", 30),
+            ("a/e3.mkv", 30),
+            ("datos.bin", 800),
+        ];
+        assert_eq!(pick(&files, None), Some(2));
+        assert_eq!(pick(&files, Some(1)), Some(1));
+        // El addon pide el programa, un `.bin` o un índice que no existe.
+        for wanted in [0, 4, 99] {
+            assert_eq!(pick(&files, Some(wanted)), Some(2));
+        }
+        assert_eq!(pick(&[("a.mkv.exe", 5), ("b.rar", 9)], Some(0)), None);
+        assert_eq!(pick(&[], None), None);
+    }
+
+    fn files_in(dir: &Path) -> Vec<String> {
+        let mut found = Vec::new();
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let entry = entry.unwrap();
+            if entry.file_type().unwrap().is_dir() {
+                found.extend(files_in(&entry.path()));
+            } else {
+                found.push(entry.file_name().into_string().unwrap());
+            }
+        }
+        found
+    }
+
+    /// Descarga real entre dos sesiones en `127.0.0.1`: las piezas del video también llevan
+    /// bytes del programa y del texto, que no deben llegar al disco.
+    #[test]
+    fn a_program_next_to_the_video_never_reaches_the_disk() {
+        let root = std::env::temp_dir().join(format!("vttvbox-solo-video-{}", std::process::id()));
+        remove_dir(&root);
+        let (seed_dir, data_dir) = (root.join("origen"), root.join("datos"));
+        std::fs::create_dir_all(&seed_dir).unwrap();
+        std::fs::create_dir_all(&data_dir).unwrap();
+        let bytes = |len: u32, step: u32| -> Vec<u8> {
+            (0..len)
+                .map(|i| (i.wrapping_mul(step) >> 3) as u8)
+                .collect()
+        };
+        let video = bytes(200_000, 7);
+        std::fs::write(seed_dir.join("a-instalador.exe"), bytes(90_000, 11)).unwrap();
+        std::fs::write(seed_dir.join("b-video.mkv"), &video).unwrap();
+        std::fs::write(seed_dir.join("c-leeme.txt"), bytes(20_000, 13)).unwrap();
+
+        let runtime = Runtime::new().unwrap();
+        let read = runtime.block_on(async {
+            let options = librqbit::CreateTorrentOptions {
+                name: Some("prueba"),
+                piece_length: Some(65_536),
+                ..Default::default()
+            };
+            let torrent = librqbit::create_torrent(
+                &seed_dir,
+                options,
+                &librqbit::spawn_utils::BlockingSpawner::new(1),
+            )
+            .await
+            .unwrap()
+            .as_bytes()
+            .unwrap();
+            let offline = || SessionOptions {
+                dht: None,
+                ..session_options()
+            };
+            let seeder = Session::new_with_opts(
+                seed_dir.clone(),
+                SessionOptions {
+                    listen: Some(librqbit::ListenerOptions {
+                        listen_addr: ([127, 0, 0, 1], 0).into(),
+                        ipv4_only: true,
+                        ..Default::default()
+                    }),
+                    ..offline()
+                },
+            )
+            .await
+            .unwrap();
+            seeder
+                .add_torrent(
+                    AddTorrent::from_bytes(torrent.clone()),
+                    Some(AddTorrentOptions {
+                        output_folder: Some(seed_dir.to_str().unwrap().to_owned()),
+                        overwrite: true,
+                        ..Default::default()
+                    }),
+                )
+                .await
+                .unwrap()
+                .into_handle()
+                .unwrap()
+                .wait_until_initialized()
+                .await
+                .unwrap();
+
+            let session = Session::new_with_opts(data_dir.clone(), offline())
+                .await
+                .unwrap();
+            let listed = session
+                .add_torrent(
+                    AddTorrent::from_bytes(torrent),
+                    Some(AddTorrentOptions {
+                        list_only: true,
+                        ..Default::default()
+                    }),
+                )
+                .await
+                .unwrap();
+            let AddTorrentResponse::ListOnly(mut listed) = listed else {
+                panic!("se esperaba solo la lista");
+            };
+            let names: Vec<_> = listed
+                .info
+                .iter_file_details()
+                .map(|d| d.filename.to_pathbuf())
+                .collect();
+            let program = names.iter().position(|n| !is_video_path(n)).unwrap();
+            listed.seen_peers = vec![seeder.listen_addr().unwrap()];
+            // El addon señala un archivo que no es video.
+            let file = file(&[], Some(program as u32));
+            let (mut stream, size) = open_listed(&session, &file, listed).await.unwrap();
+            assert_eq!(size, 200_000);
+            let mut read = Vec::new();
+            tokio::time::timeout(Duration::from_secs(30), stream.read_to_end(&mut read))
+                .await
+                .unwrap()
+                .unwrap();
+            read
+        });
+        assert!(read == video, "el video llega entero");
+        assert_eq!(files_in(&data_dir), ["b-video.mkv"]);
+        runtime.shutdown_timeout(SHUTDOWN_WAIT);
+        remove_dir(&root);
     }
 
     #[test]

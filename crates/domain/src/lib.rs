@@ -1,8 +1,10 @@
 //! Entidades del producto, sin I/O.
 #![forbid(unsafe_code)]
 
+mod media;
 mod profiles;
 
+pub use media::{is_known_non_media, is_video_file};
 pub use profiles::{NAME_MAX_CHARS, Profile, ProfileId, ProfileNameError, validate_profile_name};
 
 /// Tipo de título del catálogo.
@@ -93,7 +95,8 @@ pub enum StreamSource {
 pub struct TorrentFile {
     /// Hash del torrent: 40 caracteres hexadecimales en minúscula.
     pub info_hash: String,
-    /// Índice del archivo dentro del torrent; sin él, se elige el más grande.
+    /// Índice del archivo dentro del torrent; sin él, o si no es un video, se elige el video
+    /// más grande (HU-40).
     pub file_index: Option<u32>,
     /// Trackers que sugiere el addon (`udp://`, `http://`…).
     pub trackers: Vec<String>,

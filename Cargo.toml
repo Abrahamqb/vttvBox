@@ -38,6 +38,8 @@ smallvec = "1"
 unicode-segmentation = "1"
 # Motor de torrents integrado en el proceso, sin puertos de escucha (AD-34).
 librqbit = "9.1"
+# Tipo de error que exige el trait de almacenamiento de librqbit (AD-69).
+anyhow = "1"
 # SQLite compilado dentro del binario, ver AD-21.
 rusqlite = { version = "0.44", features = ["bundled"] }
 unicase = "2.10.0"
