@@ -90,6 +90,126 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
 
+    #[cfg(target_os = "windows")]
+    mod gamepad {
+        use super::*;
+        use crate::input::gamepad::{
+            Command::{Activate, Back, Down, Left, Right},
+            connect_for_test,
+        };
+        use application::{BrowseCatalog, MetadataError, MetadataProvider};
+        use domain::{Episode, Season, Title, TitleKind};
+        use gpui::VisualTestContext;
+
+        struct Metadata;
+
+        impl MetadataProvider for Metadata {
+            fn list(&self, kind: TitleKind) -> Result<Vec<Title>, MetadataError> {
+                Ok(vec![Title {
+                    id: 1,
+                    kind,
+                    name: "Título de prueba".into(),
+                    year: Some(2026),
+                    synopsis: "Sinopsis de prueba".into(),
+                    poster: Some("poster".into()),
+                }])
+            }
+
+            fn poster(&self, _: &str) -> Result<Vec<u8>, MetadataError> {
+                Err(MetadataError::Unavailable("sin póster de prueba".into()))
+            }
+
+            fn imdb_id(&self, _: TitleKind, _: u64) -> Result<Option<String>, MetadataError> {
+                Ok(None)
+            }
+
+            fn seasons(&self, _: u64) -> Result<Vec<Season>, MetadataError> {
+                Ok(Vec::new())
+            }
+
+            fn episodes(&self, _: u64, _: u16) -> Result<Vec<Episode>, MetadataError> {
+                Ok(Vec::new())
+            }
+        }
+
+        fn focused(key: &str, cx: &mut VisualTestContext) {
+            cx.update(|window, cx| {
+                assert!(
+                    input::is_focused_for_test(key, window, cx),
+                    "foco esperado: {key}"
+                );
+            });
+        }
+
+        #[gpui::test]
+        fn gamepad_enters_from_the_startup_picker_and_opens_and_closes_details(
+            cx: &mut TestAppContext,
+        ) {
+            let mut services = services(&["Ana", "Luis"]);
+            services.catalog = Ok(BrowseCatalog::new(Arc::new(Metadata)));
+            let (app, cx) = open(services, cx);
+            let mut send = connect_for_test(cx);
+
+            focused("profiles/tile/1", cx);
+            send(Right, cx);
+            focused("profiles/tile/2", cx);
+            send(Activate, cx);
+            assert_eq!(catalog_of(&app, cx).as_deref(), Some("Luis"));
+            focused("catalog/movie/0", cx);
+
+            send(Activate, cx);
+            focused("movie/back", cx);
+            send(Back, cx);
+            focused("catalog/movie/0", cx);
+
+            send(Right, cx);
+            focused("catalog/series/0", cx);
+            send(Activate, cx);
+            focused("series/back", cx);
+            send(Back, cx);
+            focused("catalog/series/0", cx);
+        }
+
+        #[gpui::test]
+        fn gamepad_closes_dialogs_like_escape(cx: &mut TestAppContext) {
+            let engine = Arc::new(Engine::default());
+            let mut services = services(&["Ana"]);
+            services.torrents = Ok(Torrents::new(engine.clone()));
+            let (app, cx) = open(services, cx);
+            let mut send = connect_for_test(cx);
+
+            send(Right, cx);
+            focused("profiles/add", cx);
+            send(Activate, cx);
+            focused("profiles/field", cx);
+            send(Back, cx);
+            cx.update(|_, cx| assert_eq!(input::top_dialog(cx), None));
+            focused("profiles/add", cx);
+
+            send(Left, cx);
+            send(Activate, cx);
+            assert_eq!(catalog_of(&app, cx).as_deref(), Some("Ana"));
+            focused("torrents/on", cx);
+            send(Activate, cx);
+            focused("torrents/reject", cx);
+            send(Back, cx);
+            cx.update(|_, cx| assert_eq!(input::top_dialog(cx), None));
+            focused("torrents/on", cx);
+            assert!(!engine.is_on());
+
+            // El teclado en pantalla llega con HU-22. Preparar el texto con el teclado.
+            cx.update(|window, cx| input::focus_for_test("addons/field", window, cx));
+            cx.simulate_keystrokes("x");
+            send(Down, cx);
+            focused("addons/add", cx);
+            send(Activate, cx);
+            focused("addons/decline", cx);
+            send(Back, cx);
+            cx.update(|_, cx| assert_eq!(input::top_dialog(cx), None));
+            focused("addons/add", cx);
+        }
+    }
+
     /// Motor que solo recuerda si está encendido.
     #[derive(Default)]
     struct Engine(AtomicBool);

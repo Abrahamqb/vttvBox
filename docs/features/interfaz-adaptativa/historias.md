@@ -109,7 +109,7 @@ Cubre: RF-14.3, RNF-06.1. Mockups: todos, y 08 en especial.
 4. CA-13.4: Las acciones de las pantallas se pueden completar solo con mando. Al editar un campo de texto con mando, en cualquiera de los dos modos, se puede recorrer y activar el teclado en pantalla de HU-22.
 5. CA-13.5: Con un mando, las 12 pantallas completan su tarea principal (RNF-06.1).
 
-**Estado.** pendiente, y no se implementa hasta registrar la decisión sobre la dependencia de mando (GPUI no la ofrece).
+**Estado.** Implementada en las pantallas existentes (2026-12-21), pendiente de revisión cruzada y de M1 con mando físico. CA-13.2 se observa con HU-18, el teclado de CA-13.4 con HU-22 y CA-13.5 en la fase Z.
 
 ## HU-14: Superficies neutras, cristal localizado y legibilidad
 

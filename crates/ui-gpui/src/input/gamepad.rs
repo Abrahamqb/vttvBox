@@ -25,7 +25,7 @@ const REPEAT_INTERVAL: Duration = Duration::from_millis(120);
 const WINMM_BUTTONS: [u32; 2] = [1, 2];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Command {
+pub(crate) enum Command {
     Up,
     Down,
     Left,
@@ -85,6 +85,21 @@ fn listen(window: &Window, cx: &App, mut receiver: mpsc::Receiver<Commands>) {
         }
     })
     .detach();
+}
+
+#[cfg(test)]
+pub(crate) fn connect_for_test(
+    cx: &mut gpui::VisualTestContext,
+) -> impl FnMut(Command, &mut gpui::VisualTestContext) + use<> {
+    let (mut sender, receiver) = mpsc::channel(0);
+    cx.update(|window, cx| {
+        window.activate_window();
+        listen(window, cx, receiver);
+    });
+    move |command, cx| {
+        sender.try_send([Some(command), None, None]).unwrap();
+        cx.run_until_parked();
+    }
 }
 
 fn poll(mut sender: mpsc::Sender<Commands>) {

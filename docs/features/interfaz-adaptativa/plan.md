@@ -169,6 +169,16 @@ Las dependencias entre historias de la tabla "Orden y dependencias" se mantienen
 La observación en pantalla es una por fase, corta, con lista de pasos escrita antes, y la hace un agente o el usuario. Lo mecánico (foco, teclado, navegación, estados) lo cubren pruebas automáticas de GPUI en cada entrega.
 
 - **Fase B (base de navegación):** pantallas 1 a 5. Hito M1: el usuario elige perfil y recorre pantallas solo con el mando. Si falla, no se sigue con pantallas nuevas. Criterios: CA-09.1 a CA-09.6 (CA-09.4 tras HU-23), CA-12.1 a CA-12.3 y CA-12.5, CA-13.x con mando físico, CA-23.1 a CA-23.9, CA-27.x.
+
+  **Pasos del hito M1 con mando físico**
+
+  1. Cerrar Steam y DS4Windows si están abiertos (AD-41). Arrancar desde la raíz con `cargo run -p ui-gpui`, con la ventana activa y el mando desconectado. Para el recorrido, tener al menos un perfil creado y acceso al catálogo. Si es el primer arranque, crear el perfil con teclado y volver a abrir la app.
+  2. Conectar el mando en el selector. Comprobar el anillo en el primer perfil, mover el foco con la cruceta y el stick izquierdo, mantener una dirección para probar la repetición y elegir un perfil con el botón principal (A en XInput, botón 1 en el mapa WinMM de AD-41).
+  3. En el catálogo, abrir una ficha de película y una de serie con el botón principal. Volver con el secundario (B en XInput, botón 2 en el mapa WinMM) y comprobar que se restaura el foco de la fila que abrió cada ficha.
+  4. Abrir el aviso de torrents con «Activar», comprobar que el foco entra en «No acepto» y cerrarlo con el botón secundario. Volver al selector desde el avatar y repetir con «Añadir perfil», verificando que el foco pasa al campo y vuelve a «Añadir perfil» al cerrar.
+  5. Desconectar el mando con la app abierta y comprobar que sigue funcionando. Reconectarlo y repetir el movimiento y la selección sin reiniciar.
+  6. Anotar el modelo del mando, la conexión y cualquier paso que falle en `docs/04-calidad.md`. CA-13.2 se observa con HU-18 en M2, el teclado en pantalla con HU-22 y el recorrido de las 12 pantallas en la fase Z.
+
 - **Fase C (addons y reproductor):** pantallas 6 y 7. Hito M2: el usuario oye el audio a pantalla completa con controles (CA-18.2, CA-18.5); CA-12.4 y CA-13.2 se observan aquí. Neutralidad comprobada (`git grep` de direcciones y nombres de proveedores) y CA-28.x.
 - **Fase D (fuentes, pistas y modo TV):** pantallas 8 a 10. CA-17.x, CA-19.x (el cambio audible lo confirma el usuario) y CA-10.x; CA-10.3 queda `blocked` hasta HU-22.
 - **Fase E (catálogo y ficha de película):** pantallas 11 y 12. CA-16.x y CA-21.x; CA-16.6 queda `blocked` hasta HU-24.
@@ -180,7 +190,7 @@ La observación en pantalla es una por fase, corta, con lista de pasos escrita a
 
 - **HU-12 (S):** archivos `crates/ui-gpui/src/widgets/{hover,row}.rs`. Estilo de resaltado, fila desplazable con rueda y botones de avanzar y retroceder, foco de teclado en el elemento clicado, botón de cierre y Volver reutilizables. **Cerrada (2026-12-21).** Revisión cruzada aplicada en `6d50844` ([AD-50](decisiones.md#ad-50-convenciones-de-ratón-de-hu-12-resaltado-único-fila-con-botones-solo-para-el-ratón)): el botón de cierre reutilizable se extrae con el segundo diálogo (HU-17 o HU-19) y CA-12.4 llega con HU-18.
 - **HU-23 (M):** **Cerrada (2026-12-21)** tras aplicar la revisión cruzada y las pruebas de regresión de GPUI ([AD-53](decisiones.md#ad-53-selector-de-perfiles-de-hu-23-raíz-de-la-ventana-avatares-y-flujo)). Capturas en `evidencia/hu23-0N-*.png`. La observación en pantalla de CA-23.x queda para el cierre de la fase B y la hace quien no implementó.
-- **HU-13 (S):** cableado del mando a las pantallas existentes y observación con el mando del usuario sobre el selector de perfiles. Sin mando físico los CA-13.x quedan `blocked`.
+- **HU-13 (S):** **Implementada (2026-12-21), pendiente de revisión cruzada y de M1.** Las pruebas GPUI recorren el selector de arranque, el catálogo, las fichas y los diálogos con acciones inyectadas por el canal del mando. Sin mando físico los CA-13.x quedan `blocked`.
 - **HU-09 (M):** `shell/{mod,sidebar}.rs` y rutas en `main.rs`. Seis destinos, destino activo con relleno sólido, avatar que abre el cambio de perfil, barra oculta en perfiles y reproducción, pila de navegación que restaura el foco (CA-09.6).
 - **HU-27 (S):** `settings/mod.rs`. Menú General, Perfiles y Addons, con la sección elegida conservada en la sesión. Control y aviso de torrents mantienen CA-07.1 a CA-07.5. C-2 y C-3 esperan aprobación.
 - **HU-28 (M):** `settings/addons.rs`, `widgets/text_field.rs`; retira `addons_panel.rs`. Campo de texto con cursor, selección y pegado (IME donde GPUI lo permita), aviso con casilla "Entiendo los riesgos", error de instalación que conserva la dirección, ejemplo `.invalid`. Repetir CA-02.1 a CA-02.8.
