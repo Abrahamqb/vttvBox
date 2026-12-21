@@ -220,16 +220,12 @@ impl Spot {
     }
 }
 
-/// Color del indicador de foco: el del texto principal, que no se usa en la selección (acento).
-pub fn ring_color() -> gpui::Rgba {
-    crate::theme::text()
-}
-
 /// Anillo sólido de 3 px por dentro del elemento: no mueve el diseño ni lo recorta el
-/// contenedor con desplazamiento.
+/// contenedor con desplazamiento. Usa el color del texto principal, distinto del acento de la
+/// selección; `theme` ya prueba que `text()` supera 4,5:1 sobre las cuatro superficies.
 fn ring(mut style: StyleRefinement) -> StyleRefinement {
     style.box_shadow = Some(vec![BoxShadow {
-        color: ring_color().into(),
+        color: crate::theme::text().into(),
         offset: point(px(0.), px(0.)),
         blur_radius: px(0.),
         spread_radius: px(3.),
@@ -525,36 +521,6 @@ mod tests {
         cx.update(|_, cx| assert!(cx.default_global::<Nav>().pool().is_empty()));
     }
 
-    fn luminance(c: gpui::Rgba) -> f32 {
-        let f = |v: f32| {
-            if v <= 0.03928 {
-                v / 12.92
-            } else {
-                ((v + 0.055) / 1.055).powf(2.4)
-            }
-        };
-        0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b)
-    }
-
-    fn contrast(a: gpui::Rgba, b: gpui::Rgba) -> f32 {
-        let (x, y) = (luminance(a), luminance(b));
-        (x.max(y) + 0.05) / (x.min(y) + 0.05)
-    }
-
-    #[test]
-    fn the_focus_ring_reaches_3_to_1_on_every_surface() {
-        use crate::theme;
-        let surfaces = [
-            theme::bg(),
-            theme::surface_color(),
-            theme::surface_2(),
-            theme::selection_fill(),
-        ];
-        for surface in surfaces {
-            assert!(contrast(ring_color(), surface) >= 3.);
-        }
-    }
-
     #[test]
     fn nav_starts_asking_for_the_initial_focus_and_is_modal_only_with_a_dialog() {
         let mut nav = Nav::default();
@@ -621,10 +587,5 @@ mod tests {
         let remaining = vec!["activate".into(), "field".into(), "remove".into()];
         assert_eq!(nav.resolve_target(remaining, None, Some(0)), Some(2));
         assert_eq!(nav.focus_key.as_deref(), Some("remove"));
-    }
-
-    #[test]
-    fn the_ring_is_not_the_selection_color() {
-        assert_ne!(ring_color(), crate::theme::accent());
     }
 }

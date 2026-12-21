@@ -1,7 +1,8 @@
 //! Tokens visuales (diseno.md, AD-38 y AD-42). Fondos sólidos y neutros, sin degradados.
-//! Los tokens aún sin consumidor los usan las historias siguientes.
+//! Solo se declara lo que alguien usa; los valores aún sin consumidor (radios, escala de 4 px,
+//! cristal) viven en diseno.md y AD-42, y cada historia los añade cuando los necesite.
 
-use gpui::{Div, Pixels, Rgba, div, prelude::*, px, rgb, rgba};
+use gpui::{Rgba, rgb};
 
 // Superficies.
 pub fn bg() -> Rgba {
@@ -42,66 +43,9 @@ pub fn error() -> Rgba {
 pub fn warning() -> Rgba {
     rgb(0xF2C66D)
 }
-#[expect(dead_code)]
-pub fn success() -> Rgba {
-    rgb(0x8BD5A5)
-}
-/// Relleno de la selección; va con borde de acento (`selected`).
+/// Relleno de la selección; va con borde de acento.
 pub fn selection_fill() -> Rgba {
     rgb(0x293746)
-}
-
-// Radios.
-#[expect(dead_code)]
-pub const RADIUS_CONTROL: Pixels = px(6.);
-#[expect(dead_code)]
-pub const RADIUS_CARD: Pixels = px(10.);
-#[expect(dead_code)]
-pub const RADIUS_DIALOG: Pixels = px(12.);
-
-// Escala de 4 px.
-#[cfg_attr(not(test), expect(dead_code))]
-pub const SPACING: [f32; 8] = [4., 8., 12., 16., 24., 32., 48., 64.];
-
-/// Superficie opaca con borde de 1 px.
-#[expect(dead_code)]
-pub fn surface() -> Div {
-    div()
-        .bg(surface_color())
-        .border_1()
-        .border_color(border())
-        .rounded(RADIUS_CONTROL)
-}
-
-/// Velo negro uniforme al 58 % para texto sobre una imagen real. Local, nunca de pantalla entera.
-#[expect(dead_code)]
-pub fn veil() -> Div {
-    div().bg(rgba(0x0000_0094))
-}
-
-/// Cristal `#111315` al 72 %, sin desenfoque (AD-42). Solo para paneles flotantes y
-/// controles sobre vídeo.
-#[expect(dead_code)]
-pub fn glass() -> Div {
-    div()
-        .bg(rgba(0x1113_15B8))
-        .border_1()
-        .border_color(border())
-}
-
-/// Panel flotante `#171A1D` al 88 % (diseno.md), sin desenfoque.
-#[expect(dead_code)]
-pub fn glass_panel() -> Div {
-    div()
-        .bg(rgba(0x171A_1DE0))
-        .border_1()
-        .border_color(border())
-}
-
-/// Elemento seleccionado: relleno sólido y borde de acento, sin depender solo del color.
-#[expect(dead_code)]
-pub fn selected(el: Div) -> Div {
-    el.bg(selection_fill()).border_1().border_color(accent())
 }
 
 #[cfg(test)]
@@ -148,10 +92,5 @@ mod tests {
             check(n, fg, "surface_2", surface_2());
         }
         check("text_disabled", text_disabled(), "bg", bg());
-    }
-
-    #[test]
-    fn spacing_is_a_4px_scale() {
-        assert!(SPACING.iter().all(|s| s % 4. == 0.));
     }
 }

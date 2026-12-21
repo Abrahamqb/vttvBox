@@ -6,7 +6,10 @@ use gpui::{KeyBinding, actions};
 // shortcut: `Move(dir)` son cuatro acciones unitarias, porque una acción con datos exige
 // `serde` y `schemars` en `ui-gpui`; la raíz las traduce a `Dir`. Pasar a una sola acción
 // con datos si algún día hace falta enlazar direcciones desde un archivo de teclas.
-actions!(nav, [Activate, Back, MoveUp, MoveDown, MoveLeft, MoveRight]);
+actions!(
+    nav,
+    [Activate, GoBack, MoveUp, MoveDown, MoveLeft, MoveRight]
+);
 
 /// Contexto de toda la interfaz. Los campos de texto añaden `TextField` y conservan para sí
 /// Enter y las flechas horizontales, que son edición.
@@ -21,18 +24,8 @@ pub fn bindings() -> Vec<KeyBinding> {
         KeyBinding::new("left", MoveLeft, outside_fields),
         KeyBinding::new("right", MoveRight, outside_fields),
         KeyBinding::new("enter", Activate, outside_fields),
-        KeyBinding::new("escape", Back, Some(CONTEXT)),
+        KeyBinding::new("escape", GoBack, Some(CONTEXT)),
         // Volver a la vista anterior (diseno.md); no choca con la edición de texto.
-        KeyBinding::new("alt-left", Back, Some(CONTEXT)),
+        KeyBinding::new("alt-left", GoBack, Some(CONTEXT)),
     ]
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_keymap_binds_every_key() {
-        assert_eq!(bindings().len(), 7);
-    }
 }

@@ -63,7 +63,7 @@ Los fondos generales de la interfaz serán sólidos y neutros, sin degradados de
 
 **Decisión aprobada por el usuario.** Para el hito M2, los controles son una banda translúcida `#111315` al 72 % sin desenfoque, sobre un búfer de 960 × 540 presentado a pantalla completa. A 1080p también se sostuvo el umbral con medio de 480p, pero con 73 % de un núcleo frente a unos 30 %. El desenfoque local por CPU queda como mejora posterior: depende del render por software y desaparece si se pasa a render por GPU para 4K.
 
-**Consecuencias.** Sin medir: 4K real, decodificación de 1080p real y 60 fps. Los criterios CA-18.x de `docs/04-calidad.md` siguen `blocked`, porque son de la historia de producción. Esta decisión concreta la que AD-38 dejó abierta sobre el desenfoque.
+**Consecuencias.** Sin medir: 4K real, decodificación de 1080p real y 60 fps. Los criterios CA-18.x de `docs/04-calidad.md` siguen `blocked`, porque son de la historia de producción. Esta decisión concreta la que AD-38 dejó abierta sobre el desenfoque. Los constructores de cristal (banda, panel flotante y velo) y los radios se añaden con HU-17, HU-18 y HU-19, cuando haya quien los use: `theme.rs` conserva solo lo que se consume.
 
 **Estado** Activa. Evidencia: `experiments/spikes/fullscreen-video/README.md`.
 
@@ -123,3 +123,15 @@ Los fondos generales de la interfaz serán sólidos y neutros, sin degradados de
 **Decisión.** Activar `test-support` de GPUI 0.3.0 en las dependencias de desarrollo de `ui-gpui`. `TestAppContext` permite probar el despacho de teclas, el foco y los clics con la plataforma de prueba de GPUI.
 
 **Consecuencia.** `Cargo.lock` incorpora las dependencias transitivas de la característica. Las compilaciones de la aplicación sin pruebas conservan su configuración de GPUI.
+
+## AD-49: Perfiles locales y migraciones SQLite
+
+**Fecha** 2026-12-21.
+
+**Decisión.** Los nombres de perfil son únicos sin distinguir mayúsculas, como decidió el usuario. Al crear o renombrar se eliminan los espacios exteriores, se rechazan los caracteres de control y se admiten de 1 a 24 caracteres Unicode. SQLite aplica `UNIQUE` con una colación Unicode registrada en cada conexión, para cubrir también nombres como «Álvaro» y «álvaro». La colación usa `unicase` 2.10.0, ya presente en el lockfile como dependencia transitiva. Se declara directamente en `infra-store` y se habilita `collation` en `rusqlite`. `unicase` mantiene la comparación Unicode y tiene licencia MIT o Apache-2.0.
+
+Elegir un perfil solo comprueba que existe. El perfil activo vive en memoria de la UI. La base nueva empieza sin perfiles y los addons siguen siendo globales.
+
+**Persistencia.** `PRAGMA user_version` numera las migraciones. Una transacción inmediata lee la versión, aplica las migraciones pendientes y actualiza la versión con su cambio de esquema. La 001 conserva la tabla `addons` y la 002 crea `profiles` con identificadores que no se reutilizan. Se rechazan versiones futuras. Cada conexión activa `foreign_keys`. Las tablas futuras con datos del perfil usarán `profile_id REFERENCES profiles(id) ON DELETE CASCADE` para eliminar solo los datos del perfil borrado.
+
+**Estado** Implementada en B1, pendiente de revisión cruzada.

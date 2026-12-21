@@ -2,7 +2,7 @@
 
 use crate::addons_panel::AddonsPanel;
 use crate::compose::Services;
-use crate::input::{self, Spot, actions::Back as BackAction};
+use crate::input::{self, Spot, actions::GoBack};
 use crate::movie_view::{Back, MovieView, Watch};
 use crate::series_view::SeriesView;
 use crate::theme;
@@ -330,7 +330,7 @@ impl Render for CatalogView {
         };
         let page = div()
             .size_full()
-            .on_action(cx.listener(|this, _: &BackAction, window, cx| this.back(window, cx)))
+            .on_action(cx.listener(|this, _: &GoBack, window, cx| this.back(window, cx)))
             .flex()
             .flex_col()
             .gap_3()
