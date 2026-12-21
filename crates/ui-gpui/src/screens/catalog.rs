@@ -182,6 +182,9 @@ impl CatalogView {
         for _ in self.trail.drain(..) {
             input::forget_screen(cx);
         }
+        if self.destination == Destination::Library && to != Destination::Library {
+            self.library.leave_collections(cx);
+        }
         self.destination = to;
         match to {
             Destination::Library => self.library.reload(),
@@ -275,6 +278,7 @@ impl CatalogView {
     /// que su botón de volver, que detiene la reproducción.
     fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match input::top_dialog(cx) {
+            Some(library::COLLECTION_DIALOG) => self.library.dismiss_collection_dialog(cx),
             Some(library::REMOVE) => self.library.dismiss(cx),
             Some(addons::DIALOG) => self.addons.update(cx, |panel, cx| panel.dismiss(cx)),
             Some(torrent_panel::DIALOG) => self.torrents.update(cx, |panel, cx| panel.reject(cx)),
@@ -283,6 +287,8 @@ impl CatalogView {
                 Some(Opened::Series(series)) => {
                     series.update(cx, |view, cx| view.back(window, cx));
                 }
+                None if self.destination == Destination::Library
+                    && self.library.close_collection(cx) => {}
                 None => cx.propagate(),
             },
             Some(_) => cx.propagate(),
@@ -987,6 +993,7 @@ mod tests {
                     database.clone(),
                 ),
                 profiles: crate::screens::profiles::service(&[]),
+                collections: application::ManageCollections::new(database.clone()),
                 progress: application::ManageProgress::new(database),
                 settings,
                 streams: Err("sin fuentes".into()),

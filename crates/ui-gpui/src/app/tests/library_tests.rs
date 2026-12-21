@@ -1,4 +1,7 @@
 use super::*;
+
+#[path = "collection_tests.rs"]
+mod collection_tests;
 use application::{
     BrowseCatalog, LibraryError, LibraryList, LibraryStore, MetadataError, MetadataProvider,
     SavedTitle,
@@ -125,9 +128,22 @@ fn open(cx: &mut TestAppContext) -> &mut VisualTestContext {
 }
 
 fn open_with_lists(cx: &mut TestAppContext, lists: Arc<Lists>) -> &mut VisualTestContext {
+    open_with_collections(
+        cx,
+        lists,
+        Arc::new(collection_tests::Collections::default()),
+    )
+}
+
+fn open_with_collections(
+    cx: &mut TestAppContext,
+    lists: Arc<Lists>,
+    collections: Arc<collection_tests::Collections>,
+) -> &mut VisualTestContext {
     cx.update(|cx| cx.bind_keys(input::actions::bindings()));
     let mut services = services(&["Ana", "Luis"]);
     services.catalog = Ok(BrowseCatalog::new(Arc::new(Metadata)));
+    services.store.as_mut().unwrap().collections = application::ManageCollections::new(collections);
     let (_, cx) = cx.add_window_view(|_, cx| {
         AppRoot::new(
             services,
@@ -291,8 +307,9 @@ fn gamepad_stays_in_add_to_and_returns_to_the_trigger(cx: &mut TestAppContext) {
     send(Activate, cx);
     marked("add-to-favorites-✓", cx);
     send(Down, cx);
-    send(Down, cx);
     focused("add-to/watchlist", cx);
+    send(Down, cx);
+    focused("add-to/new-collection", cx);
     send(Back, cx);
     focused("add-to/open", cx);
 }

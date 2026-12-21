@@ -4,7 +4,7 @@ use application::{
     BrowseCatalog, ConnectionMonitor, DiscoverCatalog, ListStreams, ManageAddons, ManageProfiles,
     ManageSettings, Player, SearchProvider, Torrents,
 };
-use application::{ManageLibrary, ManageProgress};
+use application::{ManageCollections, ManageLibrary, ManageProgress};
 use infra_addons::StremioAddons;
 use infra_meta::TmdbClient;
 use infra_player::MpvPlayer;
@@ -54,6 +54,7 @@ pub fn compose() -> (Services, Result<ManageLibrary, String>, OpenStore) {
             addons: ManageAddons::new(Arc::new(StremioAddons), store.clone()),
             profiles: ManageProfiles::new(store.clone()),
             progress: ManageProgress::new(store.clone()),
+            collections: ManageCollections::new(store.clone()),
             settings: ManageSettings::new(store.clone()),
             streams: metadata.clone().map(|metadata| {
                 let monitor = Arc::new(ConnectionMonitor::new(metadata.clone()));
@@ -94,6 +95,7 @@ pub struct StoreServices {
     pub addons: ManageAddons,
     pub profiles: ManageProfiles,
     pub progress: ManageProgress,
+    pub collections: ManageCollections,
     pub settings: ManageSettings,
     pub streams: Result<ListStreams, String>,
 }

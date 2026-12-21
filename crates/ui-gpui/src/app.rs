@@ -69,6 +69,12 @@ impl AppRoot {
         cx.set_global(ActiveLibrary(Some(LibrarySession {
             profile: profile.id,
             service: self.library.clone(),
+            collections: self
+                .services
+                .store
+                .as_ref()
+                .map(|store| store.collections.clone())
+                .map_err(Clone::clone),
             catalog: self.services.catalog.as_ref().ok().cloned(),
         })));
         let catalog = cx.new(|cx| CatalogView::new(self.services.clone(), profile, cx));
@@ -267,6 +273,7 @@ mod tests {
             addons: ManageAddons::new(Arc::new(StremioAddons), database.clone()),
             profiles: service(names),
             progress: application::ManageProgress::new(database.clone()),
+            collections: application::ManageCollections::new(database.clone()),
             settings: ManageSettings::new(database),
             streams: Err("sin fuentes".into()),
         }
