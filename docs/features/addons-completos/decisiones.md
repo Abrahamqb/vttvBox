@@ -48,7 +48,9 @@
 
 **Decisión.** A (pedido del usuario; la forma la propuso el asistente).
 - Solo se consulta si el stream no trae subtítulos y el medio, ya cargado, no tiene pistas de subtítulos.
-- Se ofrecen hasta 3 por idioma, en este orden: español (`spa`), español latino (`spl`) e inglés (`eng`). El servicio puede devolver más de 200 y se descargan al ofrecerlos.
+- Se ofrecen hasta 3 en español (`spa`) y 3 en inglés (`eng`). El servicio puede devolver más de 200 y se descargan al ofrecerlos. En los cinco títulos consultados el 2026-12-21 no apareció un código propio para español latino.
+- Van primero los de nombre de archivo más parecido al texto de la fuente elegida, y al final los de copias grabadas en cine, cuyos tiempos no suelen servir. Es una aproximación: no garantiza la sincronía.
+- En el selector se ven solo como "OpenSubtitles (es)" u "OpenSubtitles (en)" (pedido del usuario, 2026-12-21). Los del mismo idioma se distinguen por su orden.
 - Los fallos se registran sin avisar en pantalla.
 
 **Consecuencias.** Excepción a RNF-02, limitada a esta dirección. Al usarse el respaldo, el servicio recibe el identificador de IMDb del título (con temporada y episodio) y la dirección IP del usuario; no hay ajuste para apagarlo. Es un servicio de terceros sin garantía de disponibilidad, y sus condiciones de uso no se han revisado: hay que hacerlo antes de distribuir la aplicación. HU-36 sigue como propuesta.

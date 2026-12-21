@@ -6,9 +6,9 @@ use crate::player::{
     view::tests::{Call, FakePlayer},
 };
 use application::{
-    AddonStore, ConnectionMonitor, LinkProbe, ManageAddons, ManageProfiles, ManageProgress,
-    MetadataProvider, PlaybackInfo, PlaybackState, SavedTitle, SpeedSample, StreamError,
-    StreamProvider, StreamTarget, SubtitleFinder, Track,
+    AddonStore, ConnectionMonitor, FoundSubtitle, LinkProbe, ManageAddons, ManageProfiles,
+    ManageProgress, MetadataProvider, PlaybackInfo, PlaybackState, SavedTitle, SpeedSample,
+    StreamError, StreamProvider, StreamTarget, SubtitleFinder, Track,
 };
 use domain::{Addon, Episode, Profile, ProfileId, Stream, StreamSource, Subtitle, TitleDetails};
 use gpui::{Modifiers, TestAppContext, VisualTestContext, size};
@@ -52,14 +52,19 @@ impl StreamProvider for Sources {
         _: &StreamTarget,
         _: Duration,
     ) -> Result<Vec<Stream>, StreamError> {
-        Ok(vec![Stream {
+        let plain = Stream {
             addon: "Addon de prueba".into(),
             name: "MP4".into(),
             description: String::new(),
             source: StreamSource::Url("https://example.invalid/fixture.mp4".into()),
             size_bytes: None,
             subtitles: Vec::new(),
-        }])
+        };
+        let subtitled = Stream {
+            subtitles: vec![spanish()],
+            ..plain.clone()
+        };
+        Ok(vec![plain, subtitled])
     }
 
     fn subtitle(&self, _: &Subtitle, _: Duration) -> Result<String, StreamError> {
@@ -67,11 +72,18 @@ impl StreamProvider for Sources {
     }
 }
 
+fn spanish() -> Subtitle {
+    Subtitle {
+        url: "https://example.invalid/1".into(),
+        lang: "spa".into(),
+    }
+}
+
 impl SubtitleFinder for Sources {
-    fn find(&self, _: &StreamTarget, _: Duration) -> Result<Vec<Subtitle>, StreamError> {
-        Ok(vec![Subtitle {
-            url: "https://example.invalid/1".into(),
-            lang: "spa".into(),
+    fn find(&self, _: &StreamTarget, _: Duration) -> Result<Vec<FoundSubtitle>, StreamError> {
+        Ok(vec![FoundSubtitle {
+            file_name: String::new(),
+            subtitle: spanish(),
         }])
     }
 }
@@ -182,7 +194,7 @@ fn fallback_subtitles_are_added_only_when_the_media_has_none(cx: &mut TestAppCon
     let title = movie(1);
     cx.update(|window, cx| catalog.update(cx, |view, cx| view.open(title, window, cx)));
     cx.run_until_parked();
-    let added = Call::AddSubtitle(Some("spa".into()), Some("OpenSubtitles".into()));
+    let added = Call::AddSubtitle(Some("es".into()), Some("OpenSubtitles".into()));
     let count = |player: &FakePlayer| {
         let calls = player.calls.lock().unwrap();
         calls.iter().filter(|call| **call == added).count()
@@ -214,6 +226,15 @@ fn fallback_subtitles_are_added_only_when_the_media_has_none(cx: &mut TestAppCon
     wait(cx);
     wait(cx);
     assert_eq!(count(&player), 1);
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    click("sources/row/1", cx);
+    sample(&player, PlaybackState::Playing, 1., 600.);
+    wait(cx);
+    wait(cx);
+    assert_eq!(count(&player), 1, "el addon ya traía subtítulos");
+    let from_addon = Call::AddSubtitle(Some("spa".into()), None);
+    assert!(player.calls.lock().unwrap().contains(&from_addon));
 }
 
 #[gpui::test]

@@ -462,7 +462,7 @@ impl MovieView {
         };
         let (play_id, connection) = (self.play_id, report.connection);
         if stream.subtitles.is_empty() {
-            self.fetch_fallback_subtitles(service.clone(), connection, cx);
+            self.fetch_fallback_subtitles(service.clone(), stream, connection, cx);
         }
         for subtitle in stream.subtitles.clone() {
             let service = service.clone();
@@ -486,6 +486,7 @@ impl MovieView {
     fn fetch_fallback_subtitles(
         &self,
         service: ListStreams,
+        stream: &Stream,
         connection: Connection,
         cx: &mut Context<Self>,
     ) {
@@ -493,6 +494,7 @@ impl MovieView {
             return;
         };
         let play_id = self.play_id;
+        let release = format!("{} {}", stream.name, stream.description);
         let (title, episode) = match &self.watch {
             Watch::Movie(title) => (title.clone(), None),
             Watch::Episode(title, episode) => (title.clone(), Some(episode.clone())),
@@ -527,9 +529,9 @@ impl MovieView {
             let finder = service.clone();
             let found = cx
                 .background_executor()
-                .spawn(
-                    async move { finder.fallback_subtitles(&title, episode.as_ref(), connection) },
-                )
+                .spawn(async move {
+                    finder.fallback_subtitles(&title, episode.as_ref(), &release, connection)
+                })
                 .await;
             let found = match found {
                 Ok(found) => found,
@@ -538,12 +540,19 @@ impl MovieView {
                     return;
                 }
             };
-            for subtitle in found {
-                let (service, wanted) = (service.clone(), subtitle.clone());
-                let text = cx
-                    .background_executor()
-                    .spawn(async move { service.subtitle(&wanted, connection) })
-                    .await;
+            // Se descargan a la vez, pero se añaden en orden: el más parecido va primero.
+            let downloads: Vec<_> = found
+                .into_iter()
+                .map(|subtitle| {
+                    let service = service.clone();
+                    cx.background_executor().spawn(async move {
+                        let text = service.subtitle(&subtitle, connection);
+                        (subtitle.lang, text)
+                    })
+                })
+                .collect();
+            for download in downloads {
+                let (lang, text) = download.await;
                 let added = this.read_with(cx, |view, _| {
                     if !current(view) {
                         return false;
@@ -551,7 +560,7 @@ impl MovieView {
                     match text {
                         Ok(text) => player.add_subtitle(ExternalSubtitle {
                             text,
-                            lang: Some(subtitle.lang),
+                            lang: Some(lang),
                             title: Some(FALLBACK_ORIGIN.into()),
                         }),
                         Err(error) => {

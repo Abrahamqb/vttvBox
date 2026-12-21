@@ -3,7 +3,8 @@
 #![allow(clippy::unwrap_used)] // archivo de pruebas: unwrap es la aserción.
 
 use application::{
-    AddonError, AddonSource, StreamError, StreamProvider, StreamTarget, SubtitleFinder,
+    AddonError, AddonSource, FoundSubtitle, StreamError, StreamProvider, StreamTarget,
+    SubtitleFinder,
 };
 use domain::Addon;
 use infra_addons::{FallbackSubtitles, StremioAddons};
@@ -479,7 +480,7 @@ async fn fallback_subtitles_are_requested_for_the_episode_and_validated() {
         .and(path("/subtitles/series/tt1:2:3.json"))
         .respond_with(
             ResponseTemplate::new(200).set_body_json(json!({"subtitles": [
-                {"id": "1", "url": "https://127.0.0.1:1/1", "lang": "spa", "season": 2},
+                {"id": "1", "url": "https://127.0.0.1:1/1", "lang": "spa", "subtitleFileName": "a.srt"},
                 {"id": "2", "url": "file:///C:/secreto.srt", "lang": "spa"},
                 {"id": "3", "lang": "eng"},
                 "no es un objeto"
@@ -505,9 +506,12 @@ async fn fallback_subtitles_are_requested_for_the_episode_and_validated() {
     .unwrap();
     assert_eq!(
         found.unwrap(),
-        [domain::Subtitle {
-            url: "https://127.0.0.1:1/1".into(),
-            lang: "spa".into(),
+        [FoundSubtitle {
+            file_name: "a.srt".into(),
+            subtitle: domain::Subtitle {
+                url: "https://127.0.0.1:1/1".into(),
+                lang: "spa".into(),
+            },
         }]
     );
     assert!(matches!(missing, Err(StreamError::Unavailable(_))));
@@ -522,8 +526,9 @@ async fn the_real_fallback_service_answers_and_its_files_are_readable() {
             imdb_id: "tt0111161".into(),
         };
         let found = FallbackSubtitles::default().find(&movie, wait).unwrap();
-        let spanish = found.iter().find(|s| s.lang == "spa").unwrap();
-        StremioAddons.subtitle(spanish, wait).unwrap()
+        let spanish = found.iter().find(|f| f.subtitle.lang == "spa").unwrap();
+        assert!(!spanish.file_name.is_empty());
+        StremioAddons.subtitle(&spanish.subtitle, wait).unwrap()
     })
     .await
     .unwrap();

@@ -162,14 +162,15 @@ fn checked(label: String, selected: bool) -> String {
     }
 }
 
-/// Texto de una pista: título e idioma si los hay, y si viene de un addon.
+/// Texto de una pista: título e idioma si los hay. Los subtítulos de un addon llegan sin título;
+/// los del respaldo llevan su origen (AD-70).
 fn track_label(track: &Track) -> String {
     let base = match (&track.title, &track.lang) {
         (Some(title), Some(lang)) => format!("{title} ({lang})"),
         (Some(name), None) | (None, Some(name)) => name.clone(),
         (None, None) => format!("Pista {}", track.id),
     };
-    if track.external {
+    if track.external && track.title.is_none() {
         format!("{base} · del addon")
     } else {
         base
@@ -208,6 +209,10 @@ mod tests {
         assert_eq!(
             track_label(&track(4, Some("fra"), None, true)),
             "fra · del addon"
+        );
+        assert_eq!(
+            track_label(&track(5, Some("en"), Some("OpenSubtitles"), true)),
+            "OpenSubtitles (en)"
         );
     }
 

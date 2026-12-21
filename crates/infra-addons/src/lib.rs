@@ -10,7 +10,8 @@
 //! dirección de Cinemeta en el binario (AD-22, AD-23).
 
 use application::{
-    AddonError, AddonSource, StreamError, StreamProvider, StreamTarget, SubtitleFinder,
+    AddonError, AddonSource, FoundSubtitle, StreamError, StreamProvider, StreamTarget,
+    SubtitleFinder,
 };
 use domain::{Addon, Stream, StreamSource, Subtitle, TorrentFile, is_known_non_media};
 use futures::future;
@@ -126,8 +127,6 @@ impl StreamProvider for StremioAddons {
 /// Servicio público de subtítulos que se usa de respaldo (HU-41, AD-70). Habla el protocolo de
 /// addons, pero no es un addon instalado: no aparece en Configuración ni ofrece streams.
 const OPENSUBTITLES_V3: &str = "https://opensubtitles-v3.strem.io/manifest.json";
-/// Subtítulos que se leen de su respuesta, antes de elegir por idioma.
-const MAX_FOUND: usize = 1000;
 
 pub struct FallbackSubtitles {
     manifest_url: String,
@@ -149,7 +148,11 @@ impl FallbackSubtitles {
 }
 
 impl SubtitleFinder for FallbackSubtitles {
-    fn find(&self, target: &StreamTarget, wait: Duration) -> Result<Vec<Subtitle>, StreamError> {
+    fn find(
+        &self,
+        target: &StreamTarget,
+        wait: Duration,
+    ) -> Result<Vec<FoundSubtitle>, StreamError> {
         let url = resource_url(&self.manifest_url, "subtitles", target)
             .map_err(|why| StreamError::InvalidResponse(why.into()))?;
         let request = Request::get(url.as_str())
@@ -159,7 +162,17 @@ impl SubtitleFinder for FallbackSubtitles {
         let body: SubtitlesBody = serde_json::from_slice(&body).map_err(|_| {
             StreamError::InvalidResponse("no es una respuesta de subtítulos".into())
         })?;
-        Ok(parse_subtitles(body.subtitles, MAX_FOUND))
+        Ok(body
+            .subtitles
+            .into_iter()
+            .filter_map(|raw| {
+                let file_name = raw.get("subtitleFileName").and_then(|name| name.as_str());
+                Some(FoundSubtitle {
+                    file_name: file_name.unwrap_or_default().to_owned(),
+                    subtitle: parse_subtitle(raw)?,
+                })
+            })
+            .collect())
     }
 }
 
@@ -168,17 +181,13 @@ struct SubtitlesBody {
     subtitles: Vec<serde_json::Value>,
 }
 
-/// Descarta uno a uno los mal formados y los que no son http(s): mpv abre también `file://`.
-fn parse_subtitles(raw: Vec<serde_json::Value>, max: usize) -> Vec<Subtitle> {
-    raw.into_iter()
-        .filter_map(|v| serde_json::from_value::<RawSubtitle>(v).ok())
-        .filter(|sub| is_http(&sub.url))
-        .map(|sub| Subtitle {
-            url: sub.url,
-            lang: sub.lang.unwrap_or_default().trim().to_owned(),
-        })
-        .take(max)
-        .collect()
+/// `None` si está mal formado o no es http(s): mpv abre también `file://` o `edl://`.
+fn parse_subtitle(raw: serde_json::Value) -> Option<Subtitle> {
+    let raw: RawSubtitle = serde_json::from_value(raw).ok()?;
+    is_http(&raw.url).then(|| Subtitle {
+        url: raw.url,
+        lang: raw.lang.unwrap_or_default().trim().to_owned(),
+    })
 }
 
 fn stream_error(error: EnvError) -> StreamError {
@@ -340,7 +349,12 @@ fn parse_streams(body: &[u8], addon: &str) -> Result<Vec<Stream>, StreamError> {
                 .and_then(|hints| hints.video_size)
                 .filter(|size| *size > 0),
             source,
-            subtitles: parse_subtitles(raw.subtitles, MAX_SUBTITLES),
+            subtitles: raw
+                .subtitles
+                .into_iter()
+                .filter_map(parse_subtitle)
+                .take(MAX_SUBTITLES)
+                .collect(),
         })
         .collect())
 }

@@ -2,6 +2,8 @@
 
 use crate::{AddonError, AddonStore, ConnectionMonitor, MetadataError, MetadataProvider};
 use domain::{Addon, Episode, Stream, Subtitle, Title};
+use std::cmp::Reverse;
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -66,27 +68,72 @@ pub trait StreamProvider: Send + Sync {
     fn subtitle(&self, subtitle: &Subtitle, wait: Duration) -> Result<String, StreamError>;
 }
 
+/// Subtítulo del servicio de respaldo, con el nombre de su archivo (puede venir vacío).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FoundSubtitle {
+    pub file_name: String,
+    pub subtitle: Subtitle,
+}
+
 /// Puerto del servicio de subtítulos de respaldo (HU-41, AD-70).
 pub trait SubtitleFinder: Send + Sync {
     /// Subtítulos que conoce para `target`. Espera como máximo `wait`.
-    fn find(&self, target: &StreamTarget, wait: Duration) -> Result<Vec<Subtitle>, StreamError>;
+    fn find(
+        &self,
+        target: &StreamTarget,
+        wait: Duration,
+    ) -> Result<Vec<FoundSubtitle>, StreamError>;
 }
 
-/// Idiomas del respaldo, por orden: español, español latino e inglés (AD-70).
-const FALLBACK_LANGS: [&str; 3] = ["spa", "spl", "eng"];
+/// Idiomas del respaldo, por orden, y cómo se muestran (AD-70).
+const FALLBACK_LANGS: [(&str, &str); 2] = [("spa", "es"), ("eng", "en")];
 /// Subtítulos del respaldo por idioma: el servicio puede tener decenas y se descargan todos.
 const FALLBACK_PER_LANG: usize = 3;
+/// Marcas de copias grabadas en cine: sus tiempos no suelen servir para otras versiones.
+const CINEMA_COPY: [&str; 7] = [
+    "cam", "camrip", "hdcam", "ts", "hdts", "telesync", "telecine",
+];
 
-fn pick_fallback(found: &[Subtitle]) -> Vec<Subtitle> {
+fn words(text: &str) -> HashSet<String> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_lowercase)
+        .collect()
+}
+
+/// Los de nombre más parecido a `release`, el texto de la fuente elegida, van primero. Los de
+/// una copia de cine van al final, salvo que la fuente también lo sea.
+fn pick_fallback(found: Vec<FoundSubtitle>, release: &str) -> Vec<Subtitle> {
+    let release = words(release);
+    let is_cinema = |words: &HashSet<String>| CINEMA_COPY.iter().any(|mark| words.contains(*mark));
+    let cinema_release = is_cinema(&release);
+    let mut found: Vec<_> = found
+        .into_iter()
+        .map(
+            |FoundSubtitle {
+                 file_name,
+                 subtitle,
+             }| {
+                let name = words(&file_name);
+                let common = name.intersection(&release).count();
+                let other_copy = is_cinema(&name) && !cinema_release;
+                ((other_copy, Reverse(common), name.len() - common), subtitle)
+            },
+        )
+        .collect();
+    found.sort_by_key(|(rank, _)| *rank);
     FALLBACK_LANGS
         .iter()
-        .flat_map(|lang| {
+        .flat_map(|(code, shown)| {
             found
                 .iter()
-                .filter(move |subtitle| subtitle.lang.eq_ignore_ascii_case(lang))
+                .filter(move |(_, subtitle)| subtitle.lang.eq_ignore_ascii_case(code))
                 .take(FALLBACK_PER_LANG)
+                .map(move |(_, subtitle)| Subtitle {
+                    url: subtitle.url.clone(),
+                    lang: (*shown).to_owned(),
+                })
         })
-        .cloned()
         .collect()
 }
 
@@ -173,11 +220,12 @@ impl ListStreams {
     }
 
     /// Subtítulos del servicio de respaldo para `title`, o para `episode` si es una serie
-    /// (HU-41). Vacío si no hay servicio o el título no tiene id de IMDb.
+    /// (HU-41), con los más parecidos a la fuente `release` primero. Vacío si no hay servicio o el título no tiene id de IMDb.
     pub fn fallback_subtitles(
         &self,
         title: &Title,
         episode: Option<&Episode>,
+        release: &str,
         connection: Connection,
     ) -> Result<Vec<Subtitle>, StreamsError> {
         let Some(finder) = &self.subtitles else {
@@ -195,7 +243,7 @@ impl ListStreams {
             },
         };
         let found = finder.find(&target, connection.addon_wait())?;
-        Ok(pick_fallback(&found))
+        Ok(pick_fallback(found, release))
     }
 
     /// Mide la conexión con `poster` (AD-25). Se llama al arrancar, con el primer póster
@@ -457,17 +505,48 @@ mod tests {
             &self,
             target: &StreamTarget,
             wait: Duration,
-        ) -> Result<Vec<Subtitle>, StreamError> {
+        ) -> Result<Vec<FoundSubtitle>, StreamError> {
             self.0.lock().unwrap().push((target.clone(), wait));
-            Ok(["ara", "eng", "spl", "spa", "spa", "SPA", "spa"]
+            Ok(["ara", "eng", "spa", "spa", "SPA", "spa"]
                 .iter()
                 .enumerate()
-                .map(|(i, lang)| Subtitle {
-                    url: i.to_string(),
-                    lang: (*lang).into(),
-                })
+                .map(|(i, lang)| found(&i.to_string(), lang, ""))
                 .collect())
         }
+    }
+
+    fn found(url: &str, lang: &str, file_name: &str) -> FoundSubtitle {
+        FoundSubtitle {
+            file_name: file_name.into(),
+            subtitle: Subtitle {
+                url: url.into(),
+                lang: lang.into(),
+            },
+        }
+    }
+
+    #[test]
+    fn fallback_subtitles_closest_to_the_release_go_first_and_cinema_copies_last() {
+        let all = || {
+            vec![
+                found("cam", "spa", "Peli 2010.CAM.XviD-A.srt"),
+                found("ts", "spa", "Peli.2010.1080p.TS.x264.srt"),
+                found("web", "spa", "Peli.2010.WEB.srt"),
+                found("bluray", "spa", "peli.2010.1080p.bluray.x264-B.srt"),
+                found("corto", "spa", "Peli.srt"),
+            ]
+        };
+        let urls = |release| -> Vec<String> {
+            let picked = pick_fallback(all(), release);
+            assert!(picked.iter().all(|s| s.lang == "es"));
+            picked.into_iter().map(|s| s.url).collect()
+        };
+        assert_eq!(
+            urls("Peli.2010.1080p.BluRay.x264-B.mkv"),
+            ["bluray", "web", "corto"]
+        );
+        assert_eq!(urls("Peli 2010 1080p TS x264")[0], "ts");
+        assert!(!urls("").contains(&"cam".to_owned()));
     }
 
     #[test]
@@ -483,12 +562,12 @@ mod tests {
             thumbnail: None,
         };
         let found = service
-            .fallback_subtitles(&movie(), None, Connection::Stable)
+            .fallback_subtitles(&movie(), None, "", Connection::Stable)
             .unwrap();
         let urls: Vec<_> = found.iter().map(|s| s.url.as_str()).collect();
-        assert_eq!(urls, ["3", "4", "5", "2", "1"]);
+        assert_eq!(urls, ["2", "3", "4", "1"]);
         service
-            .fallback_subtitles(&movie(), Some(&episode), Connection::Slow)
+            .fallback_subtitles(&movie(), Some(&episode), "", Connection::Slow)
             .unwrap();
         let imdb_id = || "tt1".to_owned();
         assert_eq!(
@@ -515,14 +594,14 @@ mod tests {
         let none = Ok(vec![]);
         let (plain, _) = service(Some("tt1"), &[], FakeProvider::default());
         assert_eq!(
-            plain.fallback_subtitles(&movie(), None, Connection::Stable),
+            plain.fallback_subtitles(&movie(), None, "", Connection::Stable),
             none
         );
         let finder = Arc::new(FakeFinder::default());
         let (unknown, _) = service(None, &[], FakeProvider::default());
         let unknown = unknown.with_fallback_subtitles(finder.clone());
         assert_eq!(
-            unknown.fallback_subtitles(&movie(), None, Connection::Stable),
+            unknown.fallback_subtitles(&movie(), None, "", Connection::Stable),
             none
         );
         assert!(finder.0.lock().unwrap().is_empty());
