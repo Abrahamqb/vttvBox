@@ -57,18 +57,6 @@ impl ProfileStore for SqliteStore {
         }
         Ok(())
     }
-
-    fn get(&self, id: ProfileId) -> Result<Option<Profile>, ProfileError> {
-        self.conn()
-            .map_err(storage)?
-            .query_row(
-                "SELECT id, name FROM profiles WHERE id = ?1",
-                [id.0],
-                read_profile,
-            )
-            .optional()
-            .map_err(sql_error)
-    }
 }
 
 fn read_profile(row: &Row<'_>) -> rusqlite::Result<Profile> {

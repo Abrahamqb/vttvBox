@@ -128,9 +128,11 @@ Los fondos generales de la interfaz serán sólidos y neutros, sin degradados de
 
 **Fecha** 2026-12-21.
 
-**Decisión.** Los nombres de perfil son únicos sin distinguir mayúsculas, como decidió el usuario. Al crear o renombrar se eliminan los espacios exteriores, se rechazan los caracteres de control y se admiten de 1 a 24 caracteres Unicode. SQLite aplica `UNIQUE` con una colación Unicode registrada en cada conexión, para cubrir también nombres como «Álvaro» y «álvaro». La colación usa `unicase` 2.10.0, ya presente en el lockfile como dependencia transitiva. Se declara directamente en `infra-store` y se habilita `collation` en `rusqlite`. `unicase` mantiene la comparación Unicode y tiene licencia MIT o Apache-2.0.
+**Decisión.** Los nombres de perfil son únicos sin distinguir mayúsculas, como decidió el usuario. Al crear o renombrar se eliminan los espacios exteriores, se rechazan los caracteres de control y se admiten de 1 a 24 caracteres Unicode. SQLite aplica `UNIQUE` con una colación Unicode registrada en cada conexión, para cubrir también nombres como «Álvaro» y «álvaro». La colación usa `unicase` 2.10.0, ya presente en el lockfile como dependencia transitiva. `infra-store` hereda `unicase` del workspace y habilita `collation` en `rusqlite`. `unicase` mantiene la comparación Unicode y tiene licencia MIT o Apache-2.0.
 
-Elegir un perfil solo comprueba que existe. El perfil activo vive en memoria de la UI. La base nueva empieza sin perfiles y los addons siguen siendo globales.
+La colación `PROFILE_NAME` solo existe en el proceso de la aplicación. Las operaciones sobre `profiles` que la requieren fallan en otras herramientas SQLite con «no such collation sequence». Al actualizar `unicase` hay que ejecutar `REINDEX profiles` desde una conexión que registre la colación actualizada.
+
+Elegir un perfil solo comprueba que su identificador existe en la lista. El perfil activo vive en memoria de la UI. La base nueva empieza sin perfiles y los addons siguen siendo globales.
 
 **Persistencia.** `PRAGMA user_version` numera las migraciones. Una transacción inmediata lee la versión, aplica las migraciones pendientes y actualiza la versión con su cambio de esquema. La 001 conserva la tabla `addons` y la 002 crea `profiles` con identificadores que no se reutilizan. Se rechazan versiones futuras. Cada conexión activa `foreign_keys`. Las tablas futuras con datos del perfil usarán `profile_id REFERENCES profiles(id) ON DELETE CASCADE` para eliminar solo los datos del perfil borrado.
 

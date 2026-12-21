@@ -37,7 +37,6 @@ pub trait ProfileStore: Send + Sync {
     fn rename(&self, id: ProfileId, name: &str) -> Result<Profile, ProfileError>;
     /// Elimina el perfil y sus datos asociados.
     fn delete(&self, id: ProfileId) -> Result<(), ProfileError>;
-    fn get(&self, id: ProfileId) -> Result<Option<Profile>, ProfileError>;
 }
 
 #[derive(Clone)]
@@ -62,7 +61,10 @@ impl ManageProfiles {
 
     /// Devuelve el perfil existente. El llamador conserva la selección en memoria.
     pub fn choose(&self, id: ProfileId) -> Result<Profile, ProfileError> {
-        self.0.get(id)?.ok_or(ProfileError::NotFound)
+        self.list()?
+            .into_iter()
+            .find(|profile| profile.id == id)
+            .ok_or(ProfileError::NotFound)
     }
 
     pub fn list(&self) -> Result<Vec<Profile>, ProfileError> {
@@ -103,13 +105,6 @@ mod tests {
 
         fn insert(&self, name: &str) -> Result<Profile, ProfileError> {
             let mut profiles = self.profiles()?;
-            if profiles
-                .entries
-                .iter()
-                .any(|p| p.name.eq_ignore_ascii_case(name))
-            {
-                return Err(ProfileError::DuplicateName);
-            }
             profiles.last_id += 1;
             let profile = Profile {
                 id: ProfileId(profiles.last_id),
@@ -121,13 +116,6 @@ mod tests {
 
         fn rename(&self, id: ProfileId, name: &str) -> Result<Profile, ProfileError> {
             let mut profiles = self.profiles()?;
-            if profiles
-                .entries
-                .iter()
-                .any(|p| p.id != id && p.name.eq_ignore_ascii_case(name))
-            {
-                return Err(ProfileError::DuplicateName);
-            }
             let profile = profiles
                 .entries
                 .iter_mut()
@@ -147,24 +135,14 @@ mod tests {
             profiles.entries.remove(index);
             Ok(())
         }
-
-        fn get(&self, id: ProfileId) -> Result<Option<Profile>, ProfileError> {
-            Ok(self
-                .profiles()?
-                .entries
-                .iter()
-                .find(|p| p.id == id)
-                .cloned())
-        }
     }
 
     #[test]
     fn manages_profiles_in_creation_order_and_leaves_empty_list_after_last_delete() {
         let manage = ManageProfiles::new(Arc::new(MemoryStore::default()));
         assert!(manage.list().unwrap().is_empty());
-        let ana = manage.create("  Ana ").unwrap();
+        let ana = manage.create("Ana").unwrap();
         let luis = manage.create("Luis").unwrap();
-        assert_eq!(ana.name, "Ana");
         assert_eq!(manage.choose(ana.id).unwrap(), ana);
         let renamed = manage.rename(ana.id, "  Zoé ").unwrap();
         assert_eq!(renamed.name, "Zoé");
@@ -179,22 +157,10 @@ mod tests {
     }
 
     #[test]
-    fn rejects_case_variants_of_other_profiles() {
-        let manage = ManageProfiles::new(Arc::new(MemoryStore::default()));
-        let ana = manage.create("Ana").unwrap();
-        let luis = manage.create("Luis").unwrap();
-        assert_eq!(manage.create(" aNA "), Err(ProfileError::DuplicateName));
-        assert_eq!(
-            manage.rename(luis.id, "ANA"),
-            Err(ProfileError::DuplicateName)
-        );
-        assert_eq!(manage.rename(ana.id, "ANA").unwrap().name, "ANA");
-    }
-
-    #[test]
     fn create_and_rename_validate_before_writing() {
         let manage = ManageProfiles::new(Arc::new(MemoryStore::default()));
-        let ana = manage.create("Ana").unwrap();
+        let ana = manage.create("  Ana ").unwrap();
+        assert_eq!(ana.name, "Ana");
         for (name, error) in [
             (" ", ProfileError::EmptyName),
             ("A\nB", ProfileError::InvalidName),

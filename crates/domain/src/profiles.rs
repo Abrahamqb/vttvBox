@@ -18,6 +18,8 @@ pub enum ProfileNameError {
 
 /// Valida el nombre y devuelve el texto sin espacios exteriores (AD-49).
 pub fn validate_profile_name(name: &str) -> Result<&str, ProfileNameError> {
+    // shortcut: Sin normalización Unicode (NFC/NFD) ni filtrado de caracteres de ancho cero,
+    // pueden coexistir nombres visualmente iguales. Se revisará si ocurre en el uso real.
     if name.chars().any(char::is_control) {
         return Err(ProfileNameError::ControlCharacter);
     }
