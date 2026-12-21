@@ -1,0 +1,397 @@
+diff --git a/vendor/librqbit/src/chunk_tracker.rs b/vendor/librqbit/src/chunk_tracker.rs
+index de06369..2ecec5d 100644
+--- a/vendor/librqbit/src/chunk_tracker.rs
++++ b/vendor/librqbit/src/chunk_tracker.rs
+@@ -1,3 +1,4 @@
++// Modificado por vttvBox respecto a librqbit 9.1.0 (AD-78, vendor/librqbit.patch).
+ use std::collections::HashSet;
+ 
+ use anyhow::Context;
+@@ -252,6 +253,15 @@ impl ChunkTracker {
+         self.have.as_slice()[id.get() as usize]
+     }
+ 
++    /// Todos sus bloques han llegado: la tenemos o se está verificando.
++    pub(crate) fn has_all_chunks(&self, id: ValidPieceIndex) -> bool {
++        self.is_piece_have(id)
++            || self
++                .chunk_status
++                .get(self.lengths.chunk_range(id))
++                .is_some_and(|chunks| chunks.all())
++    }
++
+     pub fn mark_piece_broken_if_not_have(&mut self, index: ValidPieceIndex) {
+         if self
+             .have
+@@ -263,12 +273,51 @@ impl ChunkTracker {
+             return;
+         }
+         debug!("marking piece={} as broken", index);
+-        self.queue_pieces.set(index.get() as usize, true);
++        // Lo que no se eligió bajar entero solo se pide si está en la ventana de una lectura.
++        let id = index.get() as usize;
++        self.queue_pieces.set(id, self.selected[id]);
+         if let Some(s) = self.chunk_status.get_mut(self.lengths.chunk_range(index)) {
+             s.fill(false);
+         }
+     }
+ 
++    /// Olvida los datos de una pieza para poder reutilizar su sitio: `Some(true)` si la
++    /// teníamos, `Some(false)` si solo había bloques sueltos y `None`, sin tocar nada, si
++    /// se está verificando.
++    pub(crate) fn forget_piece(
++        &mut self,
++        index: ValidPieceIndex,
++        file_infos: &FileInfos,
++    ) -> Option<bool> {
++        let id = index.get() as usize;
++        let had = self.have.as_slice()[id];
++        let chunks = self.chunk_status.get_mut(self.lengths.chunk_range(index))?;
++        if !had && chunks.all() {
++            return None;
++        }
++        chunks.fill(false);
++        // Solo vuelve a la cola lo que el usuario eligió bajar entero.
++        self.queue_pieces.set(id, self.selected[id]);
++        if had {
++            self.have.as_slice_mut().set(id, false);
++            let len = self.lengths.piece_length(index) as u64;
++            self.hns.have_bytes -= len;
++            if self.selected[id] {
++                self.hns.needed_bytes += len;
++            }
++            for (slot, fi) in self.per_file_bytes.iter_mut().zip(file_infos.iter()) {
++                if fi.piece_range.contains(&index.get()) {
++                    *slot -= self.lengths.size_of_piece_in_file(
++                        index.get(),
++                        fi.offset_in_torrent,
++                        fi.len,
++                    );
++                }
++            }
++        }
++        Some(had)
++    }
++
+     pub fn mark_piece_downloaded(&mut self, idx: ValidPieceIndex) {
+         let id = idx.get() as usize;
+         // While its hash was being checked the piece was neither in-flight nor have, and
+diff --git a/vendor/librqbit/src/peer_connection.rs b/vendor/librqbit/src/peer_connection.rs
+index ca2690c..97aefa8 100644
+--- a/vendor/librqbit/src/peer_connection.rs
++++ b/vendor/librqbit/src/peer_connection.rs
+@@ -1,3 +1,4 @@
++// Modificado por vttvBox respecto a librqbit 9.1.0 (AD-78, vendor/librqbit.patch).
+ use std::{
+     net::SocketAddr,
+     sync::Arc,
+@@ -45,7 +46,8 @@ pub trait PeerConnectionHandler {
+     async fn on_received_message(&self, msg: Message<'_>) -> anyhow::Result<()>;
+     fn should_transmit_have(&self, id: ValidPieceIndex) -> bool;
+     fn on_uploaded_bytes(&self, bytes: u32);
+-    fn read_chunk(&self, chunk: &ChunkInfo, buf: &mut [u8]) -> anyhow::Result<()>;
++    /// `false` si ya no tenemos la pieza y no hay nada que enviar.
++    fn read_chunk(&self, chunk: &ChunkInfo, buf: &mut [u8]) -> anyhow::Result<bool>;
+     fn update_my_extended_handshake(
+         &self,
+         _handshake: &mut ExtendedHandshake<ByteBuf>,
+@@ -437,13 +439,17 @@ impl<H: PeerConnectionHandler> PeerConnection<H> {
+                         let preamble_len = serialize_piece_preamble(&chunk, &mut *write_buf);
+                         let full_len = preamble_len + chunk.size as usize;
+                         if !skip_reading_for_e2e_tests {
+-                            self.spawner
++                            let available = self
++                                .spawner
+                                 .block_in_place_with_semaphore(|| {
+                                     self.handler
+                                         .read_chunk(&chunk, &mut write_buf[preamble_len..full_len])
+                                 })
+                                 .await
+                                 .map_err(Error::ReadChunk)?;
++                            if !available {
++                                continue;
++                            }
+                         }
+ 
+                         uploaded_add = Some(chunk.size);
+diff --git a/vendor/librqbit/src/peer_info_reader/mod.rs b/vendor/librqbit/src/peer_info_reader/mod.rs
+index 94fcb87..3d635b7 100644
+--- a/vendor/librqbit/src/peer_info_reader/mod.rs
++++ b/vendor/librqbit/src/peer_info_reader/mod.rs
+@@ -1,3 +1,4 @@
++// Modificado por vttvBox respecto a librqbit 9.1.0 (AD-78, vendor/librqbit.patch).
+ use std::{net::SocketAddr, sync::Arc};
+ 
+ use bencode::from_bytes;
+@@ -218,7 +219,7 @@ impl PeerConnectionHandler for Handler {
+ 
+     fn on_uploaded_bytes(&self, _bytes: u32) {}
+ 
+-    fn read_chunk(&self, _chunk: &ChunkInfo, _buf: &mut [u8]) -> anyhow::Result<()> {
++    fn read_chunk(&self, _chunk: &ChunkInfo, _buf: &mut [u8]) -> anyhow::Result<bool> {
+         anyhow::bail!("the peer is not supposed to be requesting chunks")
+     }
+ 
+diff --git a/vendor/librqbit/src/piece_tracker.rs b/vendor/librqbit/src/piece_tracker.rs
+index 7d87287..e3ac4b5 100644
+--- a/vendor/librqbit/src/piece_tracker.rs
++++ b/vendor/librqbit/src/piece_tracker.rs
+@@ -1,3 +1,4 @@
++// Modificado por vttvBox respecto a librqbit 9.1.0 (AD-78, vendor/librqbit.patch).
+ //! Coordinates piece download state by wrapping ChunkTracker with inflight piece tracking.
+ //!
+ //! This module provides the [`PieceTracker`] type which encapsulates the relationship between
+@@ -134,7 +135,9 @@ impl PieceTracker {
+         // 2. Try reserve from priority_pieces then queued pieces
+         // First check priority pieces that aren't already downloaded or in-flight
+         for piece in &mut req.priority_pieces {
+-            if !self.chunks.is_piece_have(piece)
++            // Una pieza en plena verificación no está en vuelo ni se tiene: si se reserva,
++            // esa reserva no se cierra nunca.
++            if !self.chunks.has_all_chunks(piece)
+                 && !self.inflight.contains_key(&piece)
+                 && (req.peer_has_piece)(piece)
+             {
+@@ -217,6 +220,18 @@ impl PieceTracker {
+         })
+     }
+ 
++    /// Como [`ChunkTracker::forget_piece`], salvo que un par la esté descargando.
++    pub(crate) fn forget_piece(
++        &mut self,
++        piece: ValidPieceIndex,
++        file_infos: &FileInfos,
++    ) -> Option<bool> {
++        if self.inflight.contains_key(&piece) {
++            return None;
++        }
++        self.chunks.forget_piece(piece, file_infos)
++    }
++
+     // === PIECE COMPLETION ===
+ 
+     /// Remove piece from inflight tracking (e.g., after all chunks received).
+diff --git a/vendor/librqbit/src/torrent_state/live/mod.rs b/vendor/librqbit/src/torrent_state/live/mod.rs
+index 804ef26..82e8f3f 100644
+--- a/vendor/librqbit/src/torrent_state/live/mod.rs
++++ b/vendor/librqbit/src/torrent_state/live/mod.rs
+@@ -1,3 +1,4 @@
++// Modificado por vttvBox respecto a librqbit 9.1.0 (AD-78, vendor/librqbit.patch).
+ // The main logic of rqbit is here - connecting to peers, reading and writing messages
+ // to them, tracking peer state etc.
+ //
+@@ -723,6 +724,45 @@ impl TorrentStateLive {
+             .map(|c| *c.get_hns())
+     }
+ 
++    /// Mientras se guarda, nadie puede olvidar la pieza.
++    pub(crate) fn lock_piece_read(&self, piece: ValidPieceIndex) -> RwLockReadGuard<'_, ()> {
++        self.per_piece_locks[piece.get_usize()].read()
++    }
++
++    /// Despierta a los pares sin nada que pedir: la ventana de lectura ha cambiado.
++    pub(crate) fn wake_requesters(&self) {
++        self.new_pieces_notify.notify_waiters();
++    }
++
++    /// Ver [`crate::ManagedTorrent::forget_piece`].
++    pub(crate) fn forget_piece(&self, index: u32, release: impl FnOnce()) -> bool {
++        let Some(id) = self.lengths.validate_piece_index(index) else {
++            return false;
++        };
++        let had = {
++            // Primero el estado y después la pieza, sin esperar: nadie que tenga la pieza
++            // se queda esperando el estado.
++            let mut g = self.lock_write("forget_piece");
++            let Some(_piece) = self.per_piece_locks[id.get_usize()].try_write() else {
++                return false;
++            };
++            let Ok(pieces) = g.get_pieces_mut() else {
++                return false;
++            };
++            let Some(had) = pieces.forget_piece(id, &self.metadata.file_infos) else {
++                return false;
++            };
++            release();
++            had
++        };
++        if had {
++            let len = self.lengths.piece_length(id) as u64;
++            self.stats.have_bytes.fetch_sub(len, Ordering::Relaxed);
++            self.reconnect_all_not_needed_peers();
++        }
++        true
++    }
++
+     fn transmit_haves(&self, index: ValidPieceIndex) {
+         let _ = self.have_broadcast_tx.send(index);
+     }
+@@ -1160,8 +1200,18 @@ impl PeerConnectionHandler for &'_ PeerHandler {
+             .fetch_add(bytes as u64, Ordering::Relaxed);
+     }
+ 
+-    fn read_chunk(&self, chunk: &ChunkInfo, buf: &mut [u8]) -> anyhow::Result<()> {
+-        self.state.file_ops().read_chunk(self.addr, chunk, buf)
++    fn read_chunk(&self, chunk: &ChunkInfo, buf: &mut [u8]) -> anyhow::Result<bool> {
++        let _piece = self.state.lock_piece_read(chunk.piece_index);
++        if !self
++            .state
++            .lock_read("read_chunk")
++            .get_chunks()?
++            .is_chunk_ready_to_upload(chunk)
++        {
++            return Ok(false);
++        }
++        self.state.file_ops().read_chunk(self.addr, chunk, buf)?;
++        Ok(true)
+     }
+ 
+     fn on_extended_handshake(&self, hs: &ExtendedHandshake<ByteBuf>) -> anyhow::Result<()> {
+@@ -1520,10 +1570,10 @@ impl PeerHandler {
+             .get_chunks()?
+             .is_chunk_ready_to_upload(&chunk_info)
+         {
+-            anyhow::bail!(
+-                "got request for a chunk that is not ready to upload. chunk {:?}",
+-                chunk_info
+-            );
++            // Se pudo anunciar y olvidar después (AD-78): el protocolo no tiene cómo
++            // retirar un anuncio, así que la petición se ignora sin cortar al par.
++            debug!("ignoring request for a chunk we don't have: {:?}", chunk_info);
++            return Ok(());
+         }
+ 
+         self.state
+diff --git a/vendor/librqbit/src/torrent_state/streaming.rs b/vendor/librqbit/src/torrent_state/streaming.rs
+index 5326170..9710d80 100644
+--- a/vendor/librqbit/src/torrent_state/streaming.rs
++++ b/vendor/librqbit/src/torrent_state/streaming.rs
+@@ -1,9 +1,10 @@
++// Modificado por vttvBox respecto a librqbit 9.1.0 (AD-78, vendor/librqbit.patch).
+ use std::{
+     collections::VecDeque,
+     io::SeekFrom,
+     sync::{
+         Arc,
+-        atomic::{AtomicUsize, Ordering},
++        atomic::{AtomicU64, AtomicUsize, Ordering},
+     },
+     task::{Poll, Waker},
+     time::Instant,
+@@ -41,9 +42,15 @@ impl StreamState {
+         lengths.compute_current_piece(self.position, self.file_abs_offset)
+     }
+ 
+-    fn queue<'a>(&self, lengths: &'a Lengths) -> impl Iterator<Item = ValidPieceIndex> + use<'a> {
++    fn queue<'a>(
++        &self,
++        lengths: &'a Lengths,
++        lookahead: u64,
++    ) -> impl Iterator<Item = ValidPieceIndex> + use<'a> {
+         let start = self.file_abs_offset + self.position;
+-        let end = (start + PER_STREAM_BUF_DEFAULT).min(self.file_abs_offset + self.file_len);
++        let end = start
++            .saturating_add(lookahead)
++            .min(self.file_abs_offset + self.file_len);
+         let dpl = lengths.default_piece_length();
+         let start_id = (start / dpl as u64).try_into().unwrap();
+         let end_id = end.div_ceil(dpl as u64).try_into().unwrap();
+@@ -55,6 +62,8 @@ impl StreamState {
+ pub(crate) struct TorrentStreams {
+     next_stream_id: AtomicUsize,
+     streams: DashMap<StreamId, StreamState>,
++    /// Bytes que cada lectura pide por delante; 0 es [`PER_STREAM_BUF_DEFAULT`].
++    lookahead: AtomicU64,
+ }
+ 
+ impl TorrentStreams {
+@@ -92,7 +101,15 @@ impl TorrentStreams {
+             }
+         }
+ 
+-        let mut all: Vec<_> = self.streams.iter().map(|s| s.queue(lengths)).collect();
++        let lookahead = match self.lookahead.load(Ordering::Relaxed) {
++            0 => PER_STREAM_BUF_DEFAULT,
++            bytes => bytes,
++        };
++        let mut all: Vec<_> = self
++            .streams
++            .iter()
++            .map(|s| s.queue(lengths, lookahead))
++            .collect();
+ 
+         // Shuffle to decrease determinism and make queueing fairer.
+         use rand::seq::SliceRandom;
+@@ -187,6 +204,10 @@ impl AsyncRead for FileStream {
+                 .context("invalid position")
+         );
+ 
++        // Mientras se mira y se lee, nadie puede olvidar la pieza (AD-78).
++        let live = self.torrent.live();
++        let piece_guard = live.as_ref().map(|l| l.lock_piece_read(current.id));
++
+         // if the piece is not there, register to wake when it is
+         // check if we have the piece for real
+         let have = poll_try_io!(self.torrent.with_chunk_tracker(|ct| {
+@@ -236,6 +257,7 @@ impl AsyncRead for FileStream {
+             "will write bytes"
+         );
+ 
++        drop(piece_guard);
+         self.as_mut().advance(bytes_to_read as u64);
+         tbuf.advance(bytes_to_read);
+ 
+@@ -282,6 +304,28 @@ impl Drop for FileStream {
+ }
+ 
+ impl ManagedTorrent {
++    /// Cuánto pide cada lectura de este torrent por delante de su posición. Requiere que
++    /// el torrent esté inicializado.
++    pub fn set_stream_lookahead(&self, bytes: u64) -> anyhow::Result<()> {
++        self.streams()?
++            .lookahead
++            .store(bytes, Ordering::Relaxed);
++        if let Some(live) = self.live() {
++            live.wake_requesters();
++        }
++        Ok(())
++    }
++
++    /// Deja de tener una pieza: no se ofrece a otros pares y se vuelve a pedir si entra en
++    /// la ventana de una lectura. `release` libera su sitio en el almacenamiento mientras
++    /// nadie puede leerla ni escribirla. `false` si ahora no se puede olvidar (se está
++    /// descargando, verificando o leyendo). No debe llamarse con candados de librqbit
++    /// tomados, salvo el de lectura de otra pieza (así la llama el almacenamiento al escribir).
++    pub fn forget_piece(&self, piece: u32, release: impl FnOnce()) -> bool {
++        self.live()
++            .is_some_and(|live| live.forget_piece(piece, release))
++    }
++
+     fn with_storage_and_file<F, R>(
+         &self,
+         file_id: usize,
+@@ -389,6 +433,13 @@ impl FileStream {
+     }
+ 
+     fn set_position(&mut self, new_pos: u64) {
++        let piece = |position| {
++            self.metadata
++                .lengths()
++                .compute_current_piece(position, self.file_torrent_abs_offset)
++                .map(|p| p.id)
++        };
++        let crossed = piece(self.position) != piece(new_pos);
+         self.position = new_pos;
+         self.streams
+             .streams
+@@ -396,6 +447,10 @@ impl FileStream {
+             .unwrap()
+             .value_mut()
+             .position = new_pos;
++        // Un salto o el avance de la ventana dan trabajo a pares que esperaban.
++        if crossed && let Some(live) = self.torrent.live() {
++            live.wake_requesters();
++        }
+     }
+ 
+     pub fn len(&self) -> u64 {

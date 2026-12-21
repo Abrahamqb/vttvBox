@@ -54,6 +54,11 @@ impl Pieces {
         }
     }
 
+    /// La ventana de caché expulsó la pieza (AD-78): se empieza de cero con ella.
+    pub(crate) fn forgotten(&self, piece: u64) {
+        lock(&self.state).remove(&piece);
+    }
+
     pub(crate) fn read(&self, at: u64) {
         if let Some(piece @ Piece::Written) = lock(&self.state).get_mut(&(at / self.piece_len)) {
             *piece = Piece::Checked;

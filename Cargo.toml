@@ -2,7 +2,7 @@
 resolver = "3"
 members = ["crates/*"]
 # Proyectos desechables con su propio Cargo.toml (AD-11); no son parte del producto.
-exclude = ["experiments"]
+exclude = ["experiments", "vendor"]
 
 [workspace.package]
 version = "0.1.0"
@@ -38,6 +38,8 @@ smallvec = "1"
 unicode-segmentation = "1"
 # Motor de torrents integrado en el proceso, sin puertos de escucha (AD-34).
 librqbit = "9.1"
+# Espacio libre en disco para la ventana de caché de torrents (AD-78).
+fs4 = "1"
 # Tipo de error que exige el trait de almacenamiento de librqbit (AD-69).
 anyhow = "1"
 # SQLite compilado dentro del binario, ver AD-21.
@@ -61,6 +63,8 @@ panic = "deny"
 # AD-37 (temporal): librqbit-utp 0.7.0 de crates.io depende de ringbuf 0.4.8 (RUSTSEC-2026-0293).
 # Se fija el commit 06e1c53 de ikatson/librqbit-utp (PR 3, ringbuf 0.5.2). Se retira cuando se publique una versión compatible.
 [patch.crates-io]
+# AD-78: copia parcheada para acotar el disco (vendor/README.md).
+librqbit = { path = "vendor/librqbit" }
 librqbit-utp = { git = "https://github.com/ikatson/librqbit-utp", rev = "06e1c53c8df6edb2830d6aab64a6d4bed8479908" }
 
 # Compilación de desarrollo más rápida y liviana (AD-30): sin información de depuración en

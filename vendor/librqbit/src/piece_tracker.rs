@@ -1,3 +1,4 @@
+// Modificado por vttvBox respecto a librqbit 9.1.0 (AD-78, vendor/librqbit.patch).
 //! Coordinates piece download state by wrapping ChunkTracker with inflight piece tracking.
 //!
 //! This module provides the [`PieceTracker`] type which encapsulates the relationship between
@@ -134,7 +135,9 @@ impl PieceTracker {
         // 2. Try reserve from priority_pieces then queued pieces
         // First check priority pieces that aren't already downloaded or in-flight
         for piece in &mut req.priority_pieces {
-            if !self.chunks.is_piece_have(piece)
+            // Una pieza en plena verificación no está en vuelo ni se tiene: si se reserva,
+            // esa reserva no se cierra nunca.
+            if !self.chunks.has_all_chunks(piece)
                 && !self.inflight.contains_key(&piece)
                 && (req.peer_has_piece)(piece)
             {
@@ -215,6 +218,18 @@ impl PieceTracker {
             piece,
             from_peer: old_peer,
         })
+    }
+
+    /// Como [`ChunkTracker::forget_piece`], salvo que un par la esté descargando.
+    pub(crate) fn forget_piece(
+        &mut self,
+        piece: ValidPieceIndex,
+        file_infos: &FileInfos,
+    ) -> Option<bool> {
+        if self.inflight.contains_key(&piece) {
+            return None;
+        }
+        self.chunks.forget_piece(piece, file_infos)
     }
 
     // === PIECE COMPLETION ===

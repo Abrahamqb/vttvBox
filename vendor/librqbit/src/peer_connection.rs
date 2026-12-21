@@ -1,3 +1,4 @@
+// Modificado por vttvBox respecto a librqbit 9.1.0 (AD-78, vendor/librqbit.patch).
 use std::{
     net::SocketAddr,
     sync::Arc,
@@ -45,7 +46,8 @@ pub trait PeerConnectionHandler {
     async fn on_received_message(&self, msg: Message<'_>) -> anyhow::Result<()>;
     fn should_transmit_have(&self, id: ValidPieceIndex) -> bool;
     fn on_uploaded_bytes(&self, bytes: u32);
-    fn read_chunk(&self, chunk: &ChunkInfo, buf: &mut [u8]) -> anyhow::Result<()>;
+    /// `false` si ya no tenemos la pieza y no hay nada que enviar.
+    fn read_chunk(&self, chunk: &ChunkInfo, buf: &mut [u8]) -> anyhow::Result<bool>;
     fn update_my_extended_handshake(
         &self,
         _handshake: &mut ExtendedHandshake<ByteBuf>,
@@ -437,13 +439,17 @@ impl<H: PeerConnectionHandler> PeerConnection<H> {
                         let preamble_len = serialize_piece_preamble(&chunk, &mut *write_buf);
                         let full_len = preamble_len + chunk.size as usize;
                         if !skip_reading_for_e2e_tests {
-                            self.spawner
+                            let available = self
+                                .spawner
                                 .block_in_place_with_semaphore(|| {
                                     self.handler
                                         .read_chunk(&chunk, &mut write_buf[preamble_len..full_len])
                                 })
                                 .await
                                 .map_err(Error::ReadChunk)?;
+                            if !available {
+                                continue;
+                            }
                         }
 
                         uploaded_add = Some(chunk.size);

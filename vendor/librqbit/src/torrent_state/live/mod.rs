@@ -1,3 +1,4 @@
+// Modificado por vttvBox respecto a librqbit 9.1.0 (AD-78, vendor/librqbit.patch).
 // The main logic of rqbit is here - connecting to peers, reading and writing messages
 // to them, tracking peer state etc.
 //
@@ -723,6 +724,45 @@ impl TorrentStateLive {
             .map(|c| *c.get_hns())
     }
 
+    /// Mientras se guarda, nadie puede olvidar la pieza.
+    pub(crate) fn lock_piece_read(&self, piece: ValidPieceIndex) -> RwLockReadGuard<'_, ()> {
+        self.per_piece_locks[piece.get_usize()].read()
+    }
+
+    /// Despierta a los pares sin nada que pedir: la ventana de lectura ha cambiado.
+    pub(crate) fn wake_requesters(&self) {
+        self.new_pieces_notify.notify_waiters();
+    }
+
+    /// Ver [`crate::ManagedTorrent::forget_piece`].
+    pub(crate) fn forget_piece(&self, index: u32, release: impl FnOnce()) -> bool {
+        let Some(id) = self.lengths.validate_piece_index(index) else {
+            return false;
+        };
+        let had = {
+            // Primero el estado y después la pieza, sin esperar: nadie que tenga la pieza
+            // se queda esperando el estado.
+            let mut g = self.lock_write("forget_piece");
+            let Some(_piece) = self.per_piece_locks[id.get_usize()].try_write() else {
+                return false;
+            };
+            let Ok(pieces) = g.get_pieces_mut() else {
+                return false;
+            };
+            let Some(had) = pieces.forget_piece(id, &self.metadata.file_infos) else {
+                return false;
+            };
+            release();
+            had
+        };
+        if had {
+            let len = self.lengths.piece_length(id) as u64;
+            self.stats.have_bytes.fetch_sub(len, Ordering::Relaxed);
+            self.reconnect_all_not_needed_peers();
+        }
+        true
+    }
+
     fn transmit_haves(&self, index: ValidPieceIndex) {
         let _ = self.have_broadcast_tx.send(index);
     }
@@ -1160,8 +1200,18 @@ impl PeerConnectionHandler for &'_ PeerHandler {
             .fetch_add(bytes as u64, Ordering::Relaxed);
     }
 
-    fn read_chunk(&self, chunk: &ChunkInfo, buf: &mut [u8]) -> anyhow::Result<()> {
-        self.state.file_ops().read_chunk(self.addr, chunk, buf)
+    fn read_chunk(&self, chunk: &ChunkInfo, buf: &mut [u8]) -> anyhow::Result<bool> {
+        let _piece = self.state.lock_piece_read(chunk.piece_index);
+        if !self
+            .state
+            .lock_read("read_chunk")
+            .get_chunks()?
+            .is_chunk_ready_to_upload(chunk)
+        {
+            return Ok(false);
+        }
+        self.state.file_ops().read_chunk(self.addr, chunk, buf)?;
+        Ok(true)
     }
 
     fn on_extended_handshake(&self, hs: &ExtendedHandshake<ByteBuf>) -> anyhow::Result<()> {
@@ -1520,10 +1570,10 @@ impl PeerHandler {
             .get_chunks()?
             .is_chunk_ready_to_upload(&chunk_info)
         {
-            anyhow::bail!(
-                "got request for a chunk that is not ready to upload. chunk {:?}",
-                chunk_info
-            );
+            // Se pudo anunciar y olvidar después (AD-78): el protocolo no tiene cómo
+            // retirar un anuncio, así que la petición se ignora sin cortar al par.
+            debug!("ignoring request for a chunk we don't have: {:?}", chunk_info);
+            return Ok(());
         }
 
         self.state

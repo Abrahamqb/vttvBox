@@ -1,3 +1,4 @@
+// Modificado por vttvBox respecto a librqbit 9.1.0 (AD-78, vendor/librqbit.patch).
 use std::{net::SocketAddr, sync::Arc};
 
 use bencode::from_bytes;
@@ -218,7 +219,7 @@ impl PeerConnectionHandler for Handler {
 
     fn on_uploaded_bytes(&self, _bytes: u32) {}
 
-    fn read_chunk(&self, _chunk: &ChunkInfo, _buf: &mut [u8]) -> anyhow::Result<()> {
+    fn read_chunk(&self, _chunk: &ChunkInfo, _buf: &mut [u8]) -> anyhow::Result<bool> {
         anyhow::bail!("the peer is not supposed to be requesting chunks")
     }
 

@@ -1,3 +1,4 @@
+// Modificado por vttvBox respecto a librqbit 9.1.0 (AD-78, vendor/librqbit.patch).
 use std::collections::HashSet;
 
 use anyhow::Context;
@@ -252,6 +253,15 @@ impl ChunkTracker {
         self.have.as_slice()[id.get() as usize]
     }
 
+    /// Todos sus bloques han llegado: la tenemos o se está verificando.
+    pub(crate) fn has_all_chunks(&self, id: ValidPieceIndex) -> bool {
+        self.is_piece_have(id)
+            || self
+                .chunk_status
+                .get(self.lengths.chunk_range(id))
+                .is_some_and(|chunks| chunks.all())
+    }
+
     pub fn mark_piece_broken_if_not_have(&mut self, index: ValidPieceIndex) {
         if self
             .have
@@ -263,10 +273,49 @@ impl ChunkTracker {
             return;
         }
         debug!("marking piece={} as broken", index);
-        self.queue_pieces.set(index.get() as usize, true);
+        // Lo que no se eligió bajar entero solo se pide si está en la ventana de una lectura.
+        let id = index.get() as usize;
+        self.queue_pieces.set(id, self.selected[id]);
         if let Some(s) = self.chunk_status.get_mut(self.lengths.chunk_range(index)) {
             s.fill(false);
         }
+    }
+
+    /// Olvida los datos de una pieza para poder reutilizar su sitio: `Some(true)` si la
+    /// teníamos, `Some(false)` si solo había bloques sueltos y `None`, sin tocar nada, si
+    /// se está verificando.
+    pub(crate) fn forget_piece(
+        &mut self,
+        index: ValidPieceIndex,
+        file_infos: &FileInfos,
+    ) -> Option<bool> {
+        let id = index.get() as usize;
+        let had = self.have.as_slice()[id];
+        let chunks = self.chunk_status.get_mut(self.lengths.chunk_range(index))?;
+        if !had && chunks.all() {
+            return None;
+        }
+        chunks.fill(false);
+        // Solo vuelve a la cola lo que el usuario eligió bajar entero.
+        self.queue_pieces.set(id, self.selected[id]);
+        if had {
+            self.have.as_slice_mut().set(id, false);
+            let len = self.lengths.piece_length(index) as u64;
+            self.hns.have_bytes -= len;
+            if self.selected[id] {
+                self.hns.needed_bytes += len;
+            }
+            for (slot, fi) in self.per_file_bytes.iter_mut().zip(file_infos.iter()) {
+                if fi.piece_range.contains(&index.get()) {
+                    *slot -= self.lengths.size_of_piece_in_file(
+                        index.get(),
+                        fi.offset_in_torrent,
+                        fi.len,
+                    );
+                }
+            }
+        }
+        Some(had)
     }
 
     pub fn mark_piece_downloaded(&mut self, idx: ValidPieceIndex) {

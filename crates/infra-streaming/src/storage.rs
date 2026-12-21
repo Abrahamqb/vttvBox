@@ -5,11 +5,11 @@
 //! solo en memoria, porque hacen falta para comprobar el hash de las piezas que comparten con
 //! un video.
 
+use crate::cache::Ring;
 use crate::damaged::Pieces;
 use crate::lock;
 use anyhow::{Context, bail};
 use domain::is_video_file;
-use librqbit::storage::filesystem::FilesystemStorageFactory;
 use librqbit::storage::{BoxStorageFactory, StorageFactory, StorageFactoryExt, TorrentStorage};
 use librqbit::{ManagedTorrentShared, TorrentMetadata};
 use std::collections::BTreeMap;
@@ -27,14 +27,14 @@ pub(crate) fn is_video_path(path: &Path) -> bool {
 }
 
 #[derive(Clone)]
-pub(crate) struct VideoOnlyFactory(pub(crate) Arc<Pieces>);
+pub(crate) struct VideoOnlyFactory(pub(crate) Arc<Ring>);
 
 impl StorageFactory for VideoOnlyFactory {
     type Storage = VideoOnlyStorage;
 
     fn create(
         &self,
-        shared: &ManagedTorrentShared,
+        _: &ManagedTorrentShared,
         metadata: &TorrentMetadata,
     ) -> anyhow::Result<VideoOnlyStorage> {
         let videos = metadata
@@ -43,14 +43,15 @@ impl StorageFactory for VideoOnlyFactory {
             .map(|file| is_video_path(&file.relative_filename))
             .collect();
         Ok(VideoOnlyStorage {
-            disk: Box::new(FilesystemStorageFactory::default().create(shared, metadata)?),
+            // En disco solo va la ventana de caché (AD-78).
+            disk: self.0.storage(),
             videos,
             starts: metadata
                 .file_infos
                 .iter()
                 .map(|file| file.offset_in_torrent)
                 .collect(),
-            pieces: self.0.clone(),
+            pieces: self.0.damage.clone(),
             discarded: Mutex::default(),
         })
     }

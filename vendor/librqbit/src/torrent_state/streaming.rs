@@ -1,9 +1,10 @@
+// Modificado por vttvBox respecto a librqbit 9.1.0 (AD-78, vendor/librqbit.patch).
 use std::{
     collections::VecDeque,
     io::SeekFrom,
     sync::{
         Arc,
-        atomic::{AtomicUsize, Ordering},
+        atomic::{AtomicU64, AtomicUsize, Ordering},
     },
     task::{Poll, Waker},
     time::Instant,
@@ -41,9 +42,15 @@ impl StreamState {
         lengths.compute_current_piece(self.position, self.file_abs_offset)
     }
 
-    fn queue<'a>(&self, lengths: &'a Lengths) -> impl Iterator<Item = ValidPieceIndex> + use<'a> {
+    fn queue<'a>(
+        &self,
+        lengths: &'a Lengths,
+        lookahead: u64,
+    ) -> impl Iterator<Item = ValidPieceIndex> + use<'a> {
         let start = self.file_abs_offset + self.position;
-        let end = (start + PER_STREAM_BUF_DEFAULT).min(self.file_abs_offset + self.file_len);
+        let end = start
+            .saturating_add(lookahead)
+            .min(self.file_abs_offset + self.file_len);
         let dpl = lengths.default_piece_length();
         let start_id = (start / dpl as u64).try_into().unwrap();
         let end_id = end.div_ceil(dpl as u64).try_into().unwrap();
@@ -55,6 +62,8 @@ impl StreamState {
 pub(crate) struct TorrentStreams {
     next_stream_id: AtomicUsize,
     streams: DashMap<StreamId, StreamState>,
+    /// Bytes que cada lectura pide por delante; 0 es [`PER_STREAM_BUF_DEFAULT`].
+    lookahead: AtomicU64,
 }
 
 impl TorrentStreams {
@@ -92,7 +101,15 @@ impl TorrentStreams {
             }
         }
 
-        let mut all: Vec<_> = self.streams.iter().map(|s| s.queue(lengths)).collect();
+        let lookahead = match self.lookahead.load(Ordering::Relaxed) {
+            0 => PER_STREAM_BUF_DEFAULT,
+            bytes => bytes,
+        };
+        let mut all: Vec<_> = self
+            .streams
+            .iter()
+            .map(|s| s.queue(lengths, lookahead))
+            .collect();
 
         // Shuffle to decrease determinism and make queueing fairer.
         use rand::seq::SliceRandom;
@@ -187,6 +204,10 @@ impl AsyncRead for FileStream {
                 .context("invalid position")
         );
 
+        // Mientras se mira y se lee, nadie puede olvidar la pieza (AD-78).
+        let live = self.torrent.live();
+        let piece_guard = live.as_ref().map(|l| l.lock_piece_read(current.id));
+
         // if the piece is not there, register to wake when it is
         // check if we have the piece for real
         let have = poll_try_io!(self.torrent.with_chunk_tracker(|ct| {
@@ -236,6 +257,7 @@ impl AsyncRead for FileStream {
             "will write bytes"
         );
 
+        drop(piece_guard);
         self.as_mut().advance(bytes_to_read as u64);
         tbuf.advance(bytes_to_read);
 
@@ -282,6 +304,28 @@ impl Drop for FileStream {
 }
 
 impl ManagedTorrent {
+    /// Cuánto pide cada lectura de este torrent por delante de su posición. Requiere que
+    /// el torrent esté inicializado.
+    pub fn set_stream_lookahead(&self, bytes: u64) -> anyhow::Result<()> {
+        self.streams()?
+            .lookahead
+            .store(bytes, Ordering::Relaxed);
+        if let Some(live) = self.live() {
+            live.wake_requesters();
+        }
+        Ok(())
+    }
+
+    /// Deja de tener una pieza: no se ofrece a otros pares y se vuelve a pedir si entra en
+    /// la ventana de una lectura. `release` libera su sitio en el almacenamiento mientras
+    /// nadie puede leerla ni escribirla. `false` si ahora no se puede olvidar (se está
+    /// descargando, verificando o leyendo). No debe llamarse con candados de librqbit
+    /// tomados, salvo el de lectura de otra pieza (así la llama el almacenamiento al escribir).
+    pub fn forget_piece(&self, piece: u32, release: impl FnOnce()) -> bool {
+        self.live()
+            .is_some_and(|live| live.forget_piece(piece, release))
+    }
+
     fn with_storage_and_file<F, R>(
         &self,
         file_id: usize,
@@ -389,6 +433,13 @@ impl FileStream {
     }
 
     fn set_position(&mut self, new_pos: u64) {
+        let piece = |position| {
+            self.metadata
+                .lengths()
+                .compute_current_piece(position, self.file_torrent_abs_offset)
+                .map(|p| p.id)
+        };
+        let crossed = piece(self.position) != piece(new_pos);
         self.position = new_pos;
         self.streams
             .streams
@@ -396,6 +447,10 @@ impl FileStream {
             .unwrap()
             .value_mut()
             .position = new_pos;
+        // Un salto o el avance de la ventana dan trabajo a pares que esperaban.
+        if crossed && let Some(live) = self.torrent.live() {
+            live.wake_requesters();
+        }
     }
 
     pub fn len(&self) -> u64 {

@@ -2,30 +2,35 @@
 //!
 //! Todo corre dentro del proceso: sin servidor HTTP y sin puertos TCP de escucha
 //! (`listen: None`); el DHT usa un puerto UDP que elige el sistema. Los datos descargados van
-//! a `data_dir`, que se borra al crear el motor y al apagarlo (CA-07.3).
+//! a `data_dir`, que se borra al crear el motor y al apagarlo (CA-07.3). De cada torrent solo
+//! se conserva en disco una ventana que avanza con la lectura (AD-78, `cache`).
 
 use application::{MediaSource, TorrentEngine, TorrentError};
 use domain::TorrentFile;
 use librqbit::api::TorrentIdOrHash;
 use librqbit::storage::StorageFactoryExt;
 use librqbit::{
-    AddTorrent, AddTorrentOptions, AddTorrentResponse, DhtSessionConfig, ListOnlyResponse, Session,
-    SessionOptions,
+    AddTorrent, AddTorrentOptions, AddTorrentResponse, ConnectionOptions, DhtSessionConfig,
+    ListOnlyResponse, PeerConnectionOptions, Session, SessionOptions,
 };
 use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncSeek, AsyncSeekExt};
 use tokio::runtime::{Handle, Runtime};
 use tokio::sync::{Notify, watch};
 
+mod cache;
 mod damaged;
 mod storage;
+#[cfg(test)]
+mod window_tests;
 
-use damaged::{KEEP_EDGES, Pieces, SKIP_AFTER, SkipDamaged};
+use cache::{Ring, Windowed};
+use damaged::{KEEP_EDGES, SKIP_AFTER, SkipDamaged};
 use storage::{VideoOnlyFactory, is_video_path};
 
 /// Espera máxima a conocer el contenido de un torrent (sus metadatos) por DHT y trackers.
@@ -33,6 +38,8 @@ const OPEN_TIMEOUT: Duration = Duration::from_secs(60);
 /// Hilos del runtime del motor: el equipo de referencia tiene 2 núcleos (AD-30).
 const WORKERS: usize = 2;
 const SHUTDOWN_WAIT: Duration = Duration::from_secs(5);
+/// Disco que ocupa como máximo un torrent si no se elige otra cosa (AD-78).
+pub const DEFAULT_CACHE_LIMIT: u64 = 4 << 30;
 
 struct Running {
     runtime: Runtime,
@@ -46,6 +53,10 @@ struct Running {
 pub struct RqbitEngine {
     data_dir: PathBuf,
     running: Mutex<Option<Running>>,
+    cache_limit: AtomicU64,
+    /// Pares de una prueba local; con ellos no se usa el DHT.
+    #[cfg(test)]
+    test_peers: Vec<std::net::SocketAddr>,
 }
 
 impl RqbitEngine {
@@ -55,7 +66,15 @@ impl RqbitEngine {
         Self {
             data_dir,
             running: Mutex::new(None),
+            cache_limit: AtomicU64::new(DEFAULT_CACHE_LIMIT),
+            #[cfg(test)]
+            test_peers: Vec::new(),
         }
+    }
+
+    /// Cambia el límite de disco; vale para los torrents que se abran después.
+    pub fn set_cache_limit(&self, bytes: u64) {
+        self.cache_limit.store(bytes, Ordering::Relaxed);
     }
 }
 
@@ -86,6 +105,17 @@ fn session_options() -> SessionOptions {
         persistence: None,
         fastresume: false,
         disable_local_service_discovery: true,
+        // Con la ventana llena no hay nada que pedir y el par calla (AD-78). Con los 10 s de
+        // librqbit se cortaba y cada reconexión tardaba más; los clientes mandan señal de vida
+        // cada 2 minutos o menos.
+        connect: Some(ConnectionOptions {
+            peer_opts: Some(PeerConnectionOptions {
+                read_write_timeout: Some(Duration::from_secs(150)),
+                keep_alive_interval: Some(Duration::from_secs(5)),
+                ..PeerConnectionOptions::default()
+            }),
+            ..ConnectionOptions::default()
+        }),
         ..SessionOptions::default()
     }
 }
@@ -108,11 +138,14 @@ impl TorrentEngine for RqbitEngine {
             .thread_name("vttvbox-torrents")
             .build()
             .map_err(|e| start(&e))?;
+        #[allow(unused_mut)]
+        let mut options = session_options();
+        #[cfg(test)]
+        if !self.test_peers.is_empty() {
+            options.dht = None;
+        }
         let session = runtime
-            .block_on(Session::new_with_opts(
-                self.data_dir.clone(),
-                session_options(),
-            ))
+            .block_on(Session::new_with_opts(self.data_dir.clone(), options))
             .map_err(|e| start(&format!("{e:#}")))?;
         tracing::info!("motor de torrents encendido");
         let users = Users::new(runtime.handle().clone(), &session);
@@ -151,12 +184,21 @@ impl TorrentEngine for RqbitEngine {
                 running.users.reserve(&file.info_hash),
             )
         };
+        let request = Request {
+            data_dir: self.data_dir.clone(),
+            limit: self.cache_limit.load(Ordering::Relaxed),
+            users: lease.users.clone(),
+        };
+        #[cfg(test)]
+        let peers = self.test_peers.clone();
+        #[cfg(not(test))]
+        let peers = Vec::new();
         let source = TorrentSource::open(
             runtime,
             stopped,
             lease,
             OPEN_TIMEOUT,
-            open_file(&session, file),
+            open_file(&session, file, request, peers),
         )?;
         Ok(Box::new(source))
     }
@@ -236,7 +278,20 @@ impl<T: AsyncRead + AsyncSeek + Unpin + Send> ReadSeek for T {}
 /// si lo hay.
 type Opened = (Box<dyn ReadSeek>, u64, Arc<AtomicBool>, Option<String>);
 
-async fn open_file(session: &Arc<Session>, file: &TorrentFile) -> Result<Opened, TorrentError> {
+/// Lo que una apertura necesita del motor para su ventana de caché.
+struct Request {
+    data_dir: PathBuf,
+    limit: u64,
+    users: Arc<Users>,
+}
+
+/// `peers` son pares ya conocidos; la aplicación no tiene ninguno.
+async fn open_file(
+    session: &Arc<Session>,
+    file: &TorrentFile,
+    request: Request,
+    peers: Vec<std::net::SocketAddr>,
+) -> Result<Opened, TorrentError> {
     let open = |e: &dyn std::fmt::Display| TorrentError::Open(e.to_string());
     // Primero solo los metadatos: se decide por los nombres antes de descargar o crear nada.
     let listed = session
@@ -244,21 +299,24 @@ async fn open_file(session: &Arc<Session>, file: &TorrentFile) -> Result<Opened,
             AddTorrent::from_url(magnet(file)),
             Some(AddTorrentOptions {
                 list_only: true,
+                initial_peers: Some(peers.clone()),
                 ..AddTorrentOptions::default()
             }),
         )
         .await
         .map_err(|e| open(&format!("{e:#}")))?;
-    let AddTorrentResponse::ListOnly(listed) = listed else {
+    let AddTorrentResponse::ListOnly(mut listed) = listed else {
         return Err(open(&"respuesta inesperada al listar el torrent"));
     };
-    open_listed(session, file, listed, SKIP_AFTER, KEEP_EDGES).await
+    listed.seen_peers.extend(peers);
+    open_listed(session, file, listed, request, SKIP_AFTER, KEEP_EDGES).await
 }
 
 async fn open_listed(
     session: &Arc<Session>,
     file: &TorrentFile,
     listed: ListOnlyResponse,
+    request: Request,
     wait: Duration,
     keep_edges: u64,
 ) -> Result<Opened, TorrentError> {
@@ -270,18 +328,26 @@ async fn open_listed(
         .collect();
     let (index, warning) = choose(&files, file.file_index)?;
     let file_start = listed.info.iter_file_lengths().take(index).sum();
-    let piece_len = listed.info.lengths().default_piece_length();
-    let pieces = Arc::new(Pieces::new(piece_len.into()));
+    let piece = u64::from(listed.info.lengths().default_piece_length());
+    let ring = request.users.ring(&file.info_hash, || {
+        let free = fs4::available_space(&request.data_dir).map_err(|e| open(&e))?;
+        let budget =
+            cache::budget(request.limit, free, piece, files[index].1).map_err(|why| open(&why))?;
+        let path = request.users.ring_path(&request.data_dir, &file.info_hash);
+        let lengths = files.iter().map(|(_, len)| *len);
+        Ring::new(path, piece, lengths, budget).map_err(|e| open(&e))
+    })?;
     let added = session
         .add_torrent(
             // Con los metadatos y los pares ya conocidos no hay que volver a buscarlos.
             AddTorrent::from_bytes(listed.torrent_bytes),
             Some(AddTorrentOptions {
-                only_files: Some(vec![index]),
+                // Nada se baja entero: solo se pide la ventana de cada lectura (AD-78).
+                only_files: Some(Vec::new()),
                 overwrite: true,
                 initial_peers: Some(listed.seen_peers),
                 trackers: Some(file.trackers.clone()),
-                storage_factory: Some(VideoOnlyFactory(pieces.clone()).boxed()),
+                storage_factory: Some(VideoOnlyFactory(ring.clone()).boxed()),
                 ..AddTorrentOptions::default()
             }),
         )
@@ -290,11 +356,18 @@ async fn open_listed(
     let handle = added
         .into_handle()
         .ok_or_else(|| open(&"el torrent no se añadió"))?;
+    handle
+        .wait_until_initialized()
+        .await
+        .map_err(|e| open(&format!("{e:#}")))?;
+    let reading = ring.reading(&handle, index);
     let stream = handle
         .stream(index)
         .await
         .map_err(|e| open(&format!("{e:#}")))?;
     let size = stream.len();
+    let stream = Windowed::new(stream, reading);
+    let pieces = ring.damage.clone();
     let damaged = pieces.damaged.clone();
     let stream = SkipDamaged {
         inner: stream,
@@ -321,6 +394,10 @@ struct Cancel {
 struct Users {
     counts: Mutex<HashMap<String, usize>>,
     delete: Box<dyn Fn(&str) + Send + Sync>,
+    /// La caché de cada torrent abierto. Va aparte de `counts`, que se mantiene tomado
+    /// mientras se quita un torrent.
+    rings: Mutex<HashMap<String, Arc<Ring>>>,
+    next_ring: AtomicU64,
 }
 
 impl Users {
@@ -329,6 +406,8 @@ impl Users {
         let session = Arc::downgrade(session);
         Arc::new(Self {
             counts: Mutex::default(),
+            rings: Mutex::default(),
+            next_ring: AtomicU64::new(0),
             delete: Box::new(move |hash| {
                 let Some(session) = session.upgrade() else {
                     return;
@@ -355,10 +434,33 @@ impl Users {
         }
     }
 
+    /// La caché del torrent, que comparten todas sus aperturas.
+    fn ring(
+        &self,
+        hash: &str,
+        create: impl FnOnce() -> Result<Arc<Ring>, TorrentError>,
+    ) -> Result<Arc<Ring>, TorrentError> {
+        let mut rings = lock(&self.rings);
+        let hash = hash.to_ascii_lowercase();
+        if let Some(ring) = rings.get(&hash) {
+            return Ok(ring.clone());
+        }
+        let ring = create()?;
+        rings.insert(hash, ring.clone());
+        Ok(ring)
+    }
+
+    /// Un nombre nuevo cada vez: el anterior puede no haber terminado de borrarse.
+    fn ring_path(&self, data_dir: &Path, hash: &str) -> PathBuf {
+        let n = self.next_ring.fetch_add(1, Ordering::Relaxed);
+        data_dir.join(format!("{}-{n}.ring", hash.to_ascii_lowercase()))
+    }
+
     fn shutdown(&self, stop: watch::Sender<()>) {
         // Espera cualquier borrado en curso antes de despertar a los lectores.
         // Desde aquí se limpia la sesión entera, sin borrados por archivo.
         lock(&self.counts).clear();
+        lock(&self.rings).clear();
         drop(stop);
     }
 }
@@ -380,6 +482,7 @@ impl Drop for Lease {
         if *count == 0 {
             counts.remove(&self.hash);
             (self.users.delete)(&self.hash);
+            lock(&self.users.rings).remove(&self.hash);
         }
     }
 }
@@ -515,6 +618,8 @@ mod tests {
         let (tx, rx) = mpsc::channel();
         let users = Users {
             counts: Mutex::default(),
+            rings: Mutex::default(),
+            next_ring: AtomicU64::new(0),
             delete: Box::new(move |hash| tx.send(hash.to_owned()).unwrap()),
         };
         (Arc::new(users), rx)
@@ -831,7 +936,12 @@ mod tests {
                 .position(|d| !is_video_path(&d.filename.to_pathbuf()));
             listed.seen_peers = vec![seeder.listen_addr().unwrap()];
             let file = file(&[], program.map(|i| i as u32));
-            let opened = open_listed(&session, &file, listed, Duration::from_secs(1), 0)
+            let request = Request {
+                data_dir: data_dir.clone(),
+                limit: DEFAULT_CACHE_LIMIT,
+                users: Users::new(Handle::current(), &session),
+            };
+            let opened = open_listed(&session, &file, listed, request, Duration::from_secs(1), 0)
                 .await
                 .unwrap();
             tokio::time::timeout(Duration::from_secs(60), read(opened))
@@ -867,7 +977,11 @@ mod tests {
         assert!(read == video, "el video llega entero");
         assert!(!damaged);
         assert!(warning.unwrap().contains("a-instalador.exe"));
-        assert_eq!(found, ["b-video.mkv"]);
+        // En disco solo está la caché (AD-78), y puede haberse borrado ya al cerrarse.
+        assert!(
+            found.iter().all(|name| name.ends_with(".ring")),
+            "{found:?}"
+        );
     }
 
     /// El único origen manda mal la segunda pieza: se entregan ceros, nunca sus datos.
