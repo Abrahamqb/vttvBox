@@ -66,8 +66,10 @@ fn side_shade(edge: f32) -> [(f32, f32, f32); SHADE_STEPS] {
         (alpha, start, start + span - step * (SHADE_STEPS - 1) as f32)
     })
 }
-/// Abajo la foto se funde con la página: opaco hasta el primer valor y limpio desde el segundo.
-const SHADE_FOOT: (f32, f32) = (0.02, 0.45);
+/// Abajo la foto se funde con la página: opaco hasta `SHADE_SOLID` y, por encima, capas cada vez
+/// más débiles y más altas (opacidad y dónde queda limpia), para que no empiece en una línea.
+const SHADE_SOLID: f32 = 0.02;
+const SHADE_FOOT: [(f32, f32); 4] = [(1., 0.27), (0.5, 0.36), (0.3, 0.45), (0.2, 0.55)];
 
 /// Lo que tarda la página en pasar al tono de otra foto.
 const TINT_FADE: Duration = Duration::from_millis(250);
@@ -217,7 +219,9 @@ pub fn photo_shade(color: Rgba, edge: f32) -> Vec<Div> {
     side_shade(edge)
         .map(|(a, start, end)| layer(90., (Rgba { a, ..color }, start), (clear, end)))
         .into_iter()
-        .chain([layer(0., (color, SHADE_FOOT.0), (clear, SHADE_FOOT.1))])
+        .chain(
+            SHADE_FOOT.map(|(a, end)| layer(0., (Rgba { a, ..color }, SHADE_SOLID), (clear, end))),
+        )
         .collect()
 }
 
@@ -230,8 +234,13 @@ fn shade_alpha(x: f32, foot: f32, edge: f32) -> f32 {
             .iter()
             .map(|(a, start, end)| 1. - a * (1. - ((x - start) / (end - start)).clamp(0., 1.)))
             .product::<f32>();
-    let (solid, clear) = SHADE_FOOT;
-    let under = 1. - ((foot - solid) / (clear - solid)).clamp(0., 1.);
+    let under = 1.
+        - SHADE_FOOT
+            .iter()
+            .map(|(a, end)| {
+                1. - a * (1. - ((foot - SHADE_SOLID) / (end - SHADE_SOLID)).clamp(0., 1.))
+            })
+            .product::<f32>();
     1. - (1. - side) * (1. - under)
 }
 /// Indicador de un destacado que no se muestra: 3:1 sobre la portada velada.
@@ -405,6 +414,8 @@ mod tests {
             );
             let onset = shade_alpha(edge, 1., edge) - shade_alpha(edge + 0.03, 1., edge);
             assert!(onset < 0.03, "empieza a aclarar sin quiebro: {onset}");
+            let onset = shade_alpha(1., 0.52, edge) - shade_alpha(1., 0.55, edge);
+            assert!(onset < 0.02, "el pie empieza sin quiebro: {onset}");
         }
     }
 
