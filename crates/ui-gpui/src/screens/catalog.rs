@@ -7,7 +7,6 @@ use crate::movie_view::{Back, MovieView, Watch};
 use crate::series_view::SeriesView;
 use crate::theme;
 use crate::torrent_panel::{self, TorrentPanel};
-use crate::widgets::hover;
 use application::{BrowseCatalog, Catalog, ListStreams, MetadataError, Player};
 use domain::{Title, TitleKind};
 use gpui::{
@@ -276,7 +275,7 @@ impl CatalogView {
         // La primera película es el foco de partida de la pantalla (CA-11.5).
         let first_movie = index == 0 && title.kind == TitleKind::Movie;
         let spot = Spot::new(format!("catalog/{id}/{index}")).in_list(scroll, index);
-        let row = hover::pointer(div().id((id, index)))
+        let row = theme::pointer(div().id((id, index)))
             .flex()
             .flex_shrink_0()
             .gap_3()
@@ -468,7 +467,6 @@ mod tests {
         cx.simulate_keystrokes("enter");
 
         assert!(catalog.read_with(cx, |view, _| view.opened.is_none()));
-        cx.update(|window, _| window.refresh());
         assert_eq!(scroll.offset(), point(px(0.), px(0.)));
 
         cx.simulate_keystrokes("enter");
@@ -480,11 +478,13 @@ mod tests {
     fn closing_a_film_after_a_click_returns_to_the_row_that_was_clicked(cx: &mut TestAppContext) {
         cx.update(|cx| cx.bind_keys(input::actions::bindings()));
         let (catalog, cx) = cx.add_window_view(catalog(2));
-        // Un clic enfoca la fila y abre la ficha sin que haya un fotograma entre medias.
-        cx.update(|window, cx| {
-            input::focus_for_test("catalog/movie/1", window, cx);
-            catalog.update(cx, |view, cx| view.open(title(1), window, cx));
-        });
+        cx.run_until_parked();
+        let at = cx.update(|_, cx| input::center_for_test("catalog/movie/1", cx));
+
+        // Un clic real enfoca la fila y abre la ficha sin que haya un fotograma entre medias.
+        cx.simulate_click(at, Modifiers::default());
+
+        assert!(catalog.read_with(cx, |view, _| matches!(view.opened, Some(Opened::Movie(_)))));
 
         cx.simulate_keystrokes("escape");
 

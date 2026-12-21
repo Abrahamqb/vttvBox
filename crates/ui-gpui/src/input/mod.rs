@@ -410,7 +410,12 @@ pub fn root(el: Div, cx: &mut App) -> Div {
             };
             match (reveal, listener) {
                 // La rueda ocultó la fila enfocada: primero se revela, sin activarla.
-                (Some(target), _) => focus(target, window, cx),
+                (Some(target), _) => {
+                    focus(target, window, cx);
+                    // Re-enfocar el mismo elemento no pide fotograma y el desplazamiento
+                    // pendiente de `scroll_to_item` se aplica al pintar.
+                    window.refresh();
+                }
                 (None, Some(listener)) => listener(&ClickEvent::default(), window, cx),
                 (None, None) => cx.propagate(),
             }

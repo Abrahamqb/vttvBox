@@ -2,7 +2,7 @@
 //! Solo se declara lo que alguien usa; los valores aún sin consumidor (radios, escala de 4 px,
 //! cristal) viven en diseno.md y AD-42, y cada historia los añade cuando los necesite.
 
-use gpui::{Rgba, rgb};
+use gpui::{Div, Rgba, Stateful, prelude::*, rgb};
 
 // Superficies.
 pub fn bg() -> Rgba {
@@ -21,6 +21,11 @@ pub fn video_bg() -> Rgba {
 /// Fondo de un elemento activable bajo el puntero (CA-12.1).
 pub fn hover() -> Rgba {
     rgb(0x32373C)
+}
+/// Puntero de mano y fondo resaltado al pasar el ratón sobre un elemento activable. Uno ya
+/// seleccionado que quiere conservar su color no lo usa.
+pub fn pointer(el: Stateful<Div>) -> Stateful<Div> {
+    el.cursor_pointer().hover(|el| el.bg(hover()))
 }
 pub fn border() -> Rgba {
     rgb(0x3A4045)

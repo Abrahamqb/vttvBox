@@ -3,7 +3,6 @@
 
 use crate::input::{self, Spot};
 use crate::theme;
-use crate::widgets::hover;
 use application::{ADDON_WARNING, AddonError, ManageAddons};
 use domain::Addon;
 use gpui::{
@@ -195,7 +194,17 @@ pub(crate) fn button(
     label: &'static str,
     color: gpui::Rgba,
 ) -> gpui::Stateful<gpui::Div> {
-    hover::pointer(div().id(id))
+    theme::pointer(plain_button(id, label, color))
+}
+
+/// Botón sin puntero ni resaltado: el aspecto de uno que no se puede pulsar.
+pub(crate) fn plain_button(
+    id: impl Into<gpui::ElementId>,
+    label: &'static str,
+    color: gpui::Rgba,
+) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(id)
         .px_3()
         .py_1()
         .rounded_md()

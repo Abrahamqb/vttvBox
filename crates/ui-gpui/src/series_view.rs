@@ -9,7 +9,7 @@ use crate::input::{self, Spot};
 use crate::movie_view::{Back, MovieView, Watch, selectable};
 use crate::theme;
 use crate::torrent_panel::TorrentPanel;
-use crate::widgets::{hover, row::scroll_row};
+use crate::widgets::row::scroll_row;
 use application::{BrowseCatalog, ListStreams, MetadataError, Player};
 use domain::{Episode, Season, Title};
 use gpui::{
@@ -176,6 +176,9 @@ impl SeriesView {
                 move |view, _: &ClickEvent, _, cx| view.pick_season(number, cx),
             )
             .flex_shrink_0()
+            // Un nombre más ancho que la fila se parte en líneas: si no, su centro nunca
+            // llega a verse y Enter solo lo desplazaría sin activarlo.
+            .max_w_full()
             .into_any_element()
         });
         scroll_row("seasons", &self.seasons_scroll, items).into_any_element()
@@ -208,7 +211,7 @@ impl SeriesView {
             .children(episodes.iter().enumerate().map(|(i, episode)| {
                 let opened = episode.clone();
                 let spot = Spot::new(format!("series/episode/{i}")).in_list(&scroll, i);
-                let row = hover::pointer(div().id(("episode", i)))
+                let row = theme::pointer(div().id(("episode", i)))
                     .flex_shrink_0()
                     .p_2()
                     .rounded_md()
@@ -431,6 +434,23 @@ mod tests {
         cx.simulate_click(at, gpui::Modifiers::default());
 
         page.read_with(cx, |page, _| assert!(page.went_back));
+    }
+
+    #[gpui::test]
+    fn a_season_with_a_very_long_name_is_still_activated_by_enter(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let long = Season {
+            name: "Una temporada con un nombre larguísimo ".repeat(40),
+            ..season(2)
+        };
+        let (page, cx) = cx.add_window_view(series_page(Ok(vec![season(1), long])));
+        cx.run_until_parked();
+        let series = page.read_with(cx, |page, _| page.series.clone());
+        cx.update(|window, cx| input::focus_for_test("series/season/2", window, cx));
+
+        cx.simulate_keystrokes("enter");
+
+        assert_eq!(series.read_with(cx, |view, _| view.season), Some(2));
     }
 
     #[gpui::test]

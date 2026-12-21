@@ -2,9 +2,9 @@
 //! (CA-12.2). Los botones son solo para el ratón: el teclado y el mando se mueven por los
 //! elementos de la fila (`Spot::in_list`), que la desplaza hasta mostrarlos.
 
-use crate::addons_panel::button;
+use crate::addons_panel::{button, plain_button};
 use crate::theme;
-use gpui::{AnyElement, Div, ScrollHandle, SharedString, div, point, prelude::*, px};
+use gpui::{AnyElement, Div, ScrollHandle, SharedString, canvas, div, point, prelude::*, px};
 
 /// Fracción del ancho visible que avanza cada pulsación; deja a la vista parte del último.
 const PAGE: f32 = 0.8;
@@ -15,23 +15,42 @@ pub fn scroll_row(
     scroll: &ScrollHandle,
     items: impl IntoIterator<Item = AnyElement>,
 ) -> Div {
-    let arrow = |label: &'static str, name: &str, towards: f32| {
+    let shown = reach(scroll);
+    let arrow = |label: &'static str, name: &str, towards: f32, enabled: bool| {
+        let arrow_id = SharedString::from(format!("{id}-{name}"));
+        if !enabled {
+            return plain_button(arrow_id, label, theme::surface_2())
+                .text_color(theme::text_disabled())
+                .into_any_element();
+        }
         let scroll = scroll.clone();
-        button(
-            SharedString::from(format!("{id}-{name}")),
-            label,
-            theme::surface_2(),
+        button(arrow_id, label, theme::surface_2())
+            .on_click(move |_, window, _| {
+                page(&scroll, towards);
+                window.refresh();
+            })
+            .into_any_element()
+    };
+    // El estado de las flechas sale del fotograma anterior; si el diseño o la rueda lo
+    // cambian, esta capa pide otro fotograma y se corrige (también en el primero, sin medidas).
+    let watch = {
+        let scroll = scroll.clone();
+        canvas(
+            |_, _, _| {},
+            move |_, _, window, _| {
+                if reach(&scroll) != shown {
+                    window.refresh();
+                }
+            },
         )
-        .on_click(move |_, window, _| {
-            page(&scroll, towards);
-            window.refresh();
-        })
+        .absolute()
+        .size_0()
     };
     div()
         .flex()
         .items_center()
         .gap_2()
-        .child(arrow("‹", "prev", -1.))
+        .child(arrow("‹", "prev", -1., shown.0))
         .child(
             div()
                 .id(id)
@@ -43,7 +62,15 @@ pub fn scroll_row(
                 .gap_2()
                 .children(items),
         )
-        .child(arrow("›", "next", 1.))
+        .child(arrow("›", "next", 1., shown.1))
+        .child(watch)
+}
+
+/// Si la fila puede retroceder y si puede avanzar con el tamaño y el desplazamiento actuales.
+fn reach(scroll: &ScrollHandle) -> (bool, bool) {
+    // Medio píxel de margen: el desplazamiento a un elemento no siempre cae justo en el borde.
+    let at = -f32::from(scroll.offset().x);
+    (at > 0.5, at < f32::from(scroll.max_offset().x) - 0.5)
 }
 
 /// Mueve la fila una página hacia `towards` (1 avanza, -1 retrocede) sin salirse de sus límites.
@@ -59,12 +86,12 @@ mod tests {
     use super::*;
     use gpui::{Context, Modifiers, ScrollDelta, ScrollEvent, TestAppContext, Window, point};
 
-    /// Diez tarjetas de 200 px en una fila de 500 px.
-    struct Row(ScrollHandle);
+    /// Tarjetas de 200 px en una fila de 500 px.
+    struct Row(ScrollHandle, usize);
 
     impl Render for Row {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            let cards = (0..10).map(|_| {
+            let cards = (0..self.1).map(|_| {
                 div()
                     .w(px(200.))
                     .h(px(40.))
@@ -81,11 +108,12 @@ mod tests {
         f32::from(scroll.offset().x)
     }
 
-    fn row(cx: &mut TestAppContext) -> (ScrollHandle, &mut gpui::VisualTestContext) {
+    fn row(cx: &mut TestAppContext, cards: usize) -> (ScrollHandle, &mut gpui::VisualTestContext) {
         let scroll = ScrollHandle::new();
         let handle = scroll.clone();
-        let (_, cx) = cx.add_window_view(move |_, _| Row(handle));
+        let (_, cx) = cx.add_window_view(move |_, _| Row(handle, cards));
         cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
         (scroll, cx)
     }
 
@@ -95,7 +123,7 @@ mod tests {
 
     #[gpui::test]
     fn the_arrows_page_the_row_and_stop_at_both_ends(cx: &mut TestAppContext) {
-        let (scroll, cx) = row(cx);
+        let (scroll, cx) = row(cx, 10);
         let click = |cx: &mut gpui::VisualTestContext, x: f32| {
             cx.simulate_click(point(px(x), px(20.)), Modifiers::default());
         };
@@ -105,8 +133,12 @@ mod tests {
         assert_eq!(offset(&scroll), 0., "no retrocede más allá del inicio");
 
         click(cx, NEXT);
-        assert!(offset(&scroll) < 0., "avanza una página");
         let one_page = offset(&scroll);
+        let visible = f32::from(scroll.bounds().size.width);
+        assert!(
+            (one_page + visible * PAGE).abs() < 0.01,
+            "avanza el 80 % del ancho visible: {one_page} de {visible}"
+        );
 
         click(cx, PREV);
         assert_eq!(offset(&scroll), 0., "retrocede lo que avanzó");
@@ -120,8 +152,26 @@ mod tests {
     }
 
     #[gpui::test]
+    fn an_arrow_is_disabled_when_the_row_cannot_move_that_way(cx: &mut TestAppContext) {
+        let (scroll, _) = row(cx, 10);
+        assert_eq!(reach(&scroll), (false, true), "al inicio solo avanza");
+
+        scroll.set_offset(point(px(-100.), px(0.)));
+        assert_eq!(reach(&scroll), (true, true), "a mitad va a ambos lados");
+
+        scroll.set_offset(point(-scroll.max_offset().x, px(0.)));
+        assert_eq!(reach(&scroll), (true, false), "al final solo retrocede");
+    }
+
+    #[gpui::test]
+    fn both_arrows_are_disabled_when_everything_fits(cx: &mut TestAppContext) {
+        let (scroll, _) = row(cx, 1);
+        assert_eq!(reach(&scroll), (false, false));
+    }
+
+    #[gpui::test]
     fn the_wheel_scrolls_the_row_sideways(cx: &mut TestAppContext) {
-        let (scroll, cx) = row(cx);
+        let (scroll, cx) = row(cx, 10);
 
         cx.simulate_event(ScrollEvent {
             position: point(px(250.), px(20.)),

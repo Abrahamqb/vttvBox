@@ -6,7 +6,6 @@ use crate::addons_panel::button;
 use crate::input::{self, Spot};
 use crate::theme;
 use crate::torrent_panel::{Engine, TorrentPanel};
-use crate::widgets::hover;
 use application::{
     Connection, ExternalSubtitle, ListStreams, PlaybackInfo, PlaybackState, Player, StreamError,
     StreamsReport, Torrents, Track,
@@ -452,7 +451,7 @@ impl MovieView {
             };
             // Tras el título y la línea de conexión: la fila es el hijo `i + 2` de la lista.
             let spot = Spot::new(format!("movie/stream/{i}")).in_list(scroll, i + 2);
-            let row = hover::pointer(div().id(("stream", i)))
+            let row = theme::pointer(div().id(("stream", i)))
                 .flex()
                 .gap_2()
                 .items_center()
