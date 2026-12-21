@@ -435,7 +435,22 @@ El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal co
 - **Continuar viendo** reutiliza `widgets::continue_row` con su propia lista y desplazamiento en `Library`, que se recarga al entrar en Inicio y al cerrar una ficha. Es local: también se ve sin conexión.
 - **Sin conexión** muestra el mensaje y «Reintentar» (vuelve a pedir `load_home`); la barra y el resto siguen funcionando.
 - **Crédito de TMDB.** Se conserva el pie común de la ventana (texto y aviso de TMDB); el logotipo aprobado en AD-39 sigue pendiente.
-- **Pendiente.** Sin foto de fondo en el destacado: el velo uniforme es local y la foto de la ficha no se descarga para Inicio. El teclado y el mando desplazan la página (AD-69).
+- **Teclado y mando** desplazan la página (AD-69).
+
+**2026-12-21, portada a sangre completa (petición del usuario, mockup 01).**
+
+- La foto de fondo del destacado (`w1280`, mismo límite de tamaño, espera y reintentos) ocupa todo el ancho de la ventana, detrás de la barra lateral y de la cabecera, sin caja alrededor del texto. Encima: título grande, «año · duración · género» con lo que haya, sinopsis de hasta tres líneas, Reproducir y «Más información» (la píldora de cristal en lugar del «+» del mockup).
+- Los indicadores son puntos abajo a la derecha, con el activo alargado en marfil. El inactivo llega a 3:1 sobre la portada velada (prueba en `theme`).
+- «Continuar viendo» usa tarjetas apaisadas con la foto del título y la barra de progreso encima. La foto se pide para las 8 primeras entradas; el resto muestra su nombre.
+- La cabecera (marca y avatar; en televisión, además, la barra superior) flota sobre la foto y sube con la página. Las demás pantallas conservan su disposición.
+- El crédito de TMDB va al final del contenido de Inicio, no como pie fijo. Sustituye al punto «Crédito de TMDB» de arriba; el logotipo sigue pendiente.
+- Las flechas ‹ › de las filas van superpuestas a los extremos, aparecen al pasar el ratón por la fila y no desplazan los pósteres respecto al título.
+
+**Contradicciones con lo registrado.** El velo (`theme::photo_veil`, el de AD-70) cubre toda la foto, cuando CA-14.3 y `diseno.md` (pantalla 1) piden limitarlo al área del texto; manda la petición del usuario y AD-38 se cumple (un solo color y opacidad, sin degradados). Sin degradado, la portada termina en un borde recto, a diferencia del mockup.
+
+**Diferencias con el mockup 01.** Título en la familia del sistema, sin logotipo de la marca ni foto de perfil, y tarjetas de «Continuar viendo» con nombre y «Quitar» debajo.
+
+Capturas con TMDB real y el arte pixelado: [portada a 1920](evidencia/hu15-03-inicio-portada-1920.png), [filas](evidencia/hu15-04-filas-1920.png) y [ventana de 1100 por 760](evidencia/hu15-05-inicio-1100.png).
 
 ## AD-69: El foco por teclado y mando desplaza la página
 

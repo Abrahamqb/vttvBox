@@ -122,7 +122,7 @@ Fuente: declaración del usuario del 2026-12-20 (biblioteca y colecciones aproba
 
 Estado: derivado (pantallas 11 y 12).
 
-El sistema debe agrupar los ajustes disponibles en secciones de Configuración como General, Perfiles y Addons. General contiene el selector de modo y Addons mantiene el aviso previo de RF-12. El control del motor de torrents (RF-11) está solo en Privacidad (C-3 de AD-39, aprobada el 2026-12-21); el consentimiento se pide desde cualquier pantalla que intente encenderlo. «Acerca de» sigue como propuesta. La atribución a TMDB se muestra de forma discreta en el pie de Inicio (RF-10). [inferido: organización de secciones]
+El sistema debe agrupar los ajustes disponibles en secciones de Configuración como General, Perfiles y Addons. General contiene el selector de modo y Addons mantiene el aviso previo de RF-12. El control del motor de torrents (RF-11) está solo en Privacidad (C-3 de AD-39, aprobada el 2026-12-21); el consentimiento se pide desde cualquier pantalla que intente encenderlo. «Acerca de» sigue como propuesta. La atribución a TMDB se muestra de forma discreta al final del contenido de Inicio (RF-10). [inferido: organización de secciones]
 Fuente: declaración del usuario del 2026-12-20 (configuración y addons aprobados); ubicación de atribución resuelta en C-2.
 
 ### RF-20: Tráiler

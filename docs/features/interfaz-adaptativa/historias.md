@@ -142,7 +142,7 @@ Cubre: RF-02.2, RF-10.1. Mockup: 01.
 4. CA-15.4: Hay una fila de películas populares y otra de series populares, con póster y nombre, y ninguna está vacía.
 5. CA-15.5: Al enfocar o pasar el ratón sobre un póster solo cambia su realce; no se superpone texto (C-1 revertida el 2026-12-21, AD-39).
 6. CA-15.6: La fila "Continuar viendo" aparece solo si el perfil tiene progreso (HU-25). Sin progreso no hay fila ni título de fila.
-7. CA-15.7: La atribución a TMDB aparece de forma discreta y legible en el pie de Inicio (C-2, aprobado).
+7. CA-15.7: La atribución a TMDB aparece de forma discreta y legible al final del contenido de Inicio (C-2, aprobado).
 8. CA-15.8: Sin conexión, el Inicio muestra un mensaje de error y la aplicación sigue funcionando.
 
 **Estado.** implementada (pendiente de revisión). Reemplaza la lista inicial de HU-01 en la interfaz; CA-01.1 a CA-01.4 siguen vigentes.
