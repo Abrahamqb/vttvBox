@@ -243,7 +243,7 @@ Cubre: RF-08.2. Mockup: 06.
 6. CA-20.6: El botón principal dice "Reproducir" y lleva al primer episodio; con progreso dice "Continuar" con temporada y episodio.
 7. CA-20.7: Elegir un episodio abre el diálogo de fuentes de HU-17 (CA-06.3); al volver, se muestra la misma temporada (CA-06.6).
 
-**Estado.** Implementada (2026-12-21), pendiente de revisión cruzada ([AD-70](decisiones.md#ad-70-fichas-con-la-foto-a-sangre-completa) y [AD-71](decisiones.md#ad-71-ficha-de-serie-tarjetas-de-episodio-foco-de-partida-y-continuar)). Capturas con TMDB real y arte pixelado: `evidencia/hu20-03-ficha-de-serie-a-sangre.png` y `hu20-04-ficha-de-serie-televisor.png`, con progreso de prueba sembrado. `screens/series.rs` reutiliza `screens/movie.rs` (fondo, velo, reparto y recomendaciones). Reutiliza CA-06.1 a CA-06.6.
+**Estado.** Implementada (2026-12-21), pendiente de revisión cruzada ([AD-70](decisiones.md#ad-70-fichas-con-la-foto-a-sangre-completa) y [AD-71](decisiones.md#ad-71-ficha-de-serie-tarjetas-de-episodio-foco-de-partida-y-continuar)). Capturas con TMDB real y arte pixelado: `evidencia/hu20-03-ficha-de-serie-a-sangre.png` y `hu20-04-ficha-de-serie-televisor.png`, con progreso de prueba sembrado. `screens/series.rs` reutiliza `screens/movie.rs` (fondo, oscurecido, reparto y recomendaciones). Reutiliza CA-06.1 a CA-06.6.
 
 ## HU-21: Catálogo de películas y de series
 
