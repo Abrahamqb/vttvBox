@@ -242,7 +242,12 @@ fn switching_profile_releases_playback_and_saves_for_the_original_profile(cx: &m
     let (services, player, progress, profile, other) = services();
     cx.update(|cx| cx.bind_keys(input::actions::bindings()));
     let (app, cx) = cx.add_window_view(|_, cx| {
-        AppRoot::new(services, Arc::new(|| panic!("almacén abierto")), cx)
+        AppRoot::new(
+            services,
+            Err("sin biblioteca".into()),
+            Arc::new(|| panic!("almacén abierto")),
+            cx,
+        )
     });
     cx.simulate_resize(size(px(1100.), px(760.)));
     click("profiles/tile/1", cx);

@@ -115,6 +115,9 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
 
+    #[path = "library_tests.rs"]
+    mod library_tests;
+
     #[cfg(target_os = "windows")]
     mod gamepad {
         use super::*;
