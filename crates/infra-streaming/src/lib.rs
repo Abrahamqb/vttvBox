@@ -22,8 +22,10 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncSeek, AsyncSeekExt};
 use tokio::runtime::{Handle, Runtime};
 use tokio::sync::{Notify, watch};
 
+mod damaged;
 mod storage;
 
+use damaged::{KEEP_EDGES, Pieces, SKIP_AFTER, SkipDamaged};
 use storage::{VideoOnlyFactory, is_video_path};
 
 /// Espera máxima a conocer el contenido de un torrent (sus metadatos) por DHT y trackers.
@@ -189,10 +191,10 @@ fn pick_video(
 trait ReadSeek: AsyncRead + AsyncSeek + Unpin + Send {}
 impl<T: AsyncRead + AsyncSeek + Unpin + Send> ReadSeek for T {}
 
-async fn open_file(
-    session: &Arc<Session>,
-    file: &TorrentFile,
-) -> Result<(Box<dyn ReadSeek>, u64), TorrentError> {
+/// Archivo abierto, su tamaño y si algún dato ha llegado dañado.
+type Opened = (Box<dyn ReadSeek>, u64, Arc<AtomicBool>);
+
+async fn open_file(session: &Arc<Session>, file: &TorrentFile) -> Result<Opened, TorrentError> {
     let open = |e: &dyn std::fmt::Display| TorrentError::Open(e.to_string());
     // Primero solo la lista de archivos: nada se descarga sin saber que es un video.
     let listed = session
@@ -208,14 +210,16 @@ async fn open_file(
     let AddTorrentResponse::ListOnly(listed) = listed else {
         return Err(open(&"respuesta inesperada al listar el torrent"));
     };
-    open_listed(session, file, listed).await
+    open_listed(session, file, listed, SKIP_AFTER, KEEP_EDGES).await
 }
 
 async fn open_listed(
     session: &Arc<Session>,
     file: &TorrentFile,
     listed: ListOnlyResponse,
-) -> Result<(Box<dyn ReadSeek>, u64), TorrentError> {
+    wait: Duration,
+    keep_edges: u64,
+) -> Result<Opened, TorrentError> {
     let open = |e: &dyn std::fmt::Display| TorrentError::Open(e.to_string());
     let files = listed
         .info
@@ -223,6 +227,9 @@ async fn open_listed(
         .map(|details| (details.filename.to_pathbuf(), details.len));
     let index = pick_video(files, file.file_index)
         .ok_or_else(|| open(&"no contiene ningún archivo de video"))?;
+    let file_start = listed.info.iter_file_lengths().take(index).sum();
+    let piece_len = listed.info.lengths().default_piece_length();
+    let pieces = Arc::new(Pieces::new(piece_len.into()));
     let added = session
         .add_torrent(
             // Con los metadatos ya recibidos no hay que buscarlos otra vez.
@@ -232,7 +239,7 @@ async fn open_listed(
                 overwrite: true,
                 initial_peers: Some(listed.seen_peers),
                 trackers: Some(file.trackers.clone()),
-                storage_factory: Some(VideoOnlyFactory.boxed()),
+                storage_factory: Some(VideoOnlyFactory(pieces.clone()).boxed()),
                 ..AddTorrentOptions::default()
             }),
         )
@@ -246,7 +253,19 @@ async fn open_listed(
         .await
         .map_err(|e| open(&format!("{e:#}")))?;
     let size = stream.len();
-    Ok((Box::new(stream), size))
+    let damaged = pieces.damaged.clone();
+    let stream = SkipDamaged {
+        inner: stream,
+        pieces,
+        file_start,
+        size,
+        wait,
+        keep_edges,
+        position: 0,
+        skip_to: 0,
+        timer: None,
+    };
+    Ok((Box::new(stream), size, damaged))
 }
 
 #[derive(Default)]
@@ -332,6 +351,7 @@ struct TorrentSource {
     runtime: Handle,
     stream: Box<dyn ReadSeek>,
     size: u64,
+    damaged: Arc<AtomicBool>,
     stopped: watch::Receiver<()>,
     cancel: Arc<Cancel>,
     // Se suelta después de cerrar el archivo.
@@ -348,11 +368,11 @@ impl TorrentSource {
         mut stopped: watch::Receiver<()>,
         lease: Lease,
         timeout: Duration,
-        open_file: impl Future<Output = Result<(Box<dyn ReadSeek>, u64), TorrentError>>,
+        open_file: impl Future<Output = Result<Opened, TorrentError>>,
     ) -> Result<Self, TorrentError> {
         // La reserva vive fuera de block_on. Si falla la apertura, su destructor
         // puede entrar en el runtime para quitar el torrent sin anidar block_on.
-        let (stream, size) = runtime.block_on(async {
+        let (stream, size, damaged) = runtime.block_on(async {
             tokio::select! {
                 biased;
                 _ = stopped.changed() => Err(TorrentError::Off),
@@ -364,6 +384,7 @@ impl TorrentSource {
             runtime,
             stream,
             size,
+            damaged,
             stopped,
             cancel: Arc::default(),
             _lease: lease,
@@ -409,6 +430,11 @@ impl MediaSource for TorrentSource {
 
     fn size(&self) -> Option<u64> {
         Some(self.size)
+    }
+
+    fn damage_probe(&self) -> Box<dyn Fn() -> bool + Send + Sync> {
+        let damaged = self.damaged.clone();
+        Box::new(move || damaged.load(Ordering::Relaxed))
     }
 
     fn canceller(&self) -> Box<dyn Fn() + Send + Sync> {
@@ -481,7 +507,13 @@ mod tests {
             stopped,
             users.reserve("a"),
             OPEN_TIMEOUT,
-            async { Ok((Box::new(Waiting(started)) as Box<dyn ReadSeek>, 1)) },
+            async {
+                Ok((
+                    Box::new(Waiting(started)) as Box<dyn ReadSeek>,
+                    1,
+                    Arc::default(),
+                ))
+            },
         )
         .unwrap();
         let reader = std::thread::spawn(move || {
@@ -553,7 +585,13 @@ mod tests {
                 stopped.clone(),
                 lease,
                 OPEN_TIMEOUT,
-                async { Ok((Box::new(io::Cursor::new([42u8])) as Box<dyn ReadSeek>, 1)) },
+                async {
+                    Ok((
+                        Box::new(io::Cursor::new([42u8])) as Box<dyn ReadSeek>,
+                        1,
+                        Arc::default(),
+                    ))
+                },
             )
             .unwrap()
         };
@@ -621,67 +659,68 @@ mod tests {
         found
     }
 
-    /// Descarga real entre dos sesiones en `127.0.0.1`: las piezas del video también llevan
-    /// bytes del programa y del texto, que no deben llegar al disco.
-    #[test]
-    fn a_program_next_to_the_video_never_reaches_the_disk() {
-        let root = std::env::temp_dir().join(format!("vttvbox-solo-video-{}", std::process::id()));
+    const PIECE: u32 = 65_536;
+
+    fn bytes(len: u32, step: u32) -> Vec<u8> {
+        (0..len)
+            .map(|i| (i.wrapping_mul(step) >> 3) as u8)
+            .collect()
+    }
+
+    /// Descarga real entre dos sesiones en `127.0.0.1`. `spoil` puede dañar los archivos del
+    /// origen cuando ya los comprobó. Devuelve lo que dé `read` y los archivos descargados.
+    fn download<T>(
+        name: &str,
+        files: &[(&str, &[u8])],
+        spoil: impl FnOnce(&Path),
+        read: impl AsyncFnOnce(Opened) -> T,
+    ) -> (T, Vec<String>) {
+        let root = std::env::temp_dir().join(format!("vttvbox-{name}-{}", std::process::id()));
         remove_dir(&root);
         let (seed_dir, data_dir) = (root.join("origen"), root.join("datos"));
         std::fs::create_dir_all(&seed_dir).unwrap();
         std::fs::create_dir_all(&data_dir).unwrap();
-        let bytes = |len: u32, step: u32| -> Vec<u8> {
-            (0..len)
-                .map(|i| (i.wrapping_mul(step) >> 3) as u8)
-                .collect()
-        };
-        let video = bytes(200_000, 7);
-        std::fs::write(seed_dir.join("a-instalador.exe"), bytes(90_000, 11)).unwrap();
-        std::fs::write(seed_dir.join("b-video.mkv"), &video).unwrap();
-        std::fs::write(seed_dir.join("c-leeme.txt"), bytes(20_000, 13)).unwrap();
-
+        for (name, content) in files {
+            std::fs::write(seed_dir.join(name), content).unwrap();
+        }
         let runtime = Runtime::new().unwrap();
         let read = runtime.block_on(async {
             let options = librqbit::CreateTorrentOptions {
                 name: Some("prueba"),
-                piece_length: Some(65_536),
+                piece_length: Some(PIECE),
                 ..Default::default()
             };
-            let torrent = librqbit::create_torrent(
-                &seed_dir,
-                options,
-                &librqbit::spawn_utils::BlockingSpawner::new(1),
-            )
-            .await
-            .unwrap()
-            .as_bytes()
-            .unwrap();
+            let spawner = librqbit::spawn_utils::BlockingSpawner::new(1);
+            let torrent = librqbit::create_torrent(&seed_dir, options, &spawner)
+                .await
+                .unwrap()
+                .as_bytes()
+                .unwrap();
             let offline = || SessionOptions {
                 dht: None,
                 ..session_options()
             };
+            let listen = librqbit::ListenerOptions {
+                listen_addr: ([127, 0, 0, 1], 0).into(),
+                ipv4_only: true,
+                ..Default::default()
+            };
             let seeder = Session::new_with_opts(
                 seed_dir.clone(),
                 SessionOptions {
-                    listen: Some(librqbit::ListenerOptions {
-                        listen_addr: ([127, 0, 0, 1], 0).into(),
-                        ipv4_only: true,
-                        ..Default::default()
-                    }),
+                    listen: Some(listen),
                     ..offline()
                 },
             )
             .await
             .unwrap();
+            let seed = AddTorrentOptions {
+                output_folder: Some(seed_dir.to_str().unwrap().to_owned()),
+                overwrite: true,
+                ..Default::default()
+            };
             seeder
-                .add_torrent(
-                    AddTorrent::from_bytes(torrent.clone()),
-                    Some(AddTorrentOptions {
-                        output_folder: Some(seed_dir.to_str().unwrap().to_owned()),
-                        overwrite: true,
-                        ..Default::default()
-                    }),
-                )
+                .add_torrent(AddTorrent::from_bytes(torrent.clone()), Some(seed))
                 .await
                 .unwrap()
                 .into_handle()
@@ -689,45 +728,93 @@ mod tests {
                 .wait_until_initialized()
                 .await
                 .unwrap();
+            spoil(&seed_dir);
 
             let session = Session::new_with_opts(data_dir.clone(), offline())
                 .await
                 .unwrap();
+            let list = AddTorrentOptions {
+                list_only: true,
+                ..Default::default()
+            };
             let listed = session
-                .add_torrent(
-                    AddTorrent::from_bytes(torrent),
-                    Some(AddTorrentOptions {
-                        list_only: true,
-                        ..Default::default()
-                    }),
-                )
+                .add_torrent(AddTorrent::from_bytes(torrent), Some(list))
                 .await
                 .unwrap();
             let AddTorrentResponse::ListOnly(mut listed) = listed else {
                 panic!("se esperaba solo la lista");
             };
-            let names: Vec<_> = listed
+            // El addon señala un archivo que no es video, si lo hay.
+            let program = listed
                 .info
                 .iter_file_details()
-                .map(|d| d.filename.to_pathbuf())
-                .collect();
-            let program = names.iter().position(|n| !is_video_path(n)).unwrap();
+                .position(|d| !is_video_path(&d.filename.to_pathbuf()));
             listed.seen_peers = vec![seeder.listen_addr().unwrap()];
-            // El addon señala un archivo que no es video.
-            let file = file(&[], Some(program as u32));
-            let (mut stream, size) = open_listed(&session, &file, listed).await.unwrap();
-            assert_eq!(size, 200_000);
-            let mut read = Vec::new();
-            tokio::time::timeout(Duration::from_secs(30), stream.read_to_end(&mut read))
+            let file = file(&[], program.map(|i| i as u32));
+            let opened = open_listed(&session, &file, listed, Duration::from_secs(1), 0)
+                .await
+                .unwrap();
+            tokio::time::timeout(Duration::from_secs(60), read(opened))
                 .await
                 .unwrap()
-                .unwrap();
-            read
         });
-        assert!(read == video, "el video llega entero");
-        assert_eq!(files_in(&data_dir), ["b-video.mkv"]);
+        let found = files_in(&data_dir);
         runtime.shutdown_timeout(SHUTDOWN_WAIT);
         remove_dir(&root);
+        (read, found)
+    }
+
+    /// Las piezas del video también llevan bytes del programa y del texto.
+    #[test]
+    fn a_program_next_to_the_video_never_reaches_the_disk() {
+        let video = bytes(200_000, 7);
+        let files: [(&str, &[u8]); 3] = [
+            ("a-instalador.exe", &bytes(90_000, 11)),
+            ("b-video.mkv", &video),
+            ("c-leeme.txt", &bytes(20_000, 13)),
+        ];
+        let ((read, damaged), found) = download(
+            "solo-video",
+            &files,
+            |_| (),
+            async |(mut stream, size, damaged)| {
+                assert_eq!(size, 200_000);
+                let mut read = Vec::new();
+                stream.read_to_end(&mut read).await.unwrap();
+                (read, damaged.load(Ordering::Relaxed))
+            },
+        );
+        assert!(read == video, "el video llega entero");
+        assert!(!damaged);
+        assert_eq!(found, ["b-video.mkv"]);
+    }
+
+    /// El único origen manda mal la segunda pieza: se entregan ceros, nunca sus datos.
+    #[test]
+    fn a_damaged_piece_is_skipped_and_reported() {
+        let video = bytes(PIECE * 4, 7);
+        let piece = PIECE as usize;
+        let ((read, damaged), _) = download(
+            "pieza-danada",
+            &[("video.mkv", &video)],
+            |dir| {
+                use std::io::{Seek, Write};
+                let mut file = std::fs::OpenOptions::new()
+                    .write(true)
+                    .open(dir.join("video.mkv"))
+                    .unwrap();
+                file.seek(io::SeekFrom::Start(PIECE.into())).unwrap();
+                file.write_all(&[0xAA; 1000]).unwrap();
+            },
+            async |(mut stream, _, damaged)| {
+                let mut read = vec![1; piece * 2];
+                stream.read_exact(&mut read).await.unwrap();
+                (read, damaged.load(Ordering::Relaxed))
+            },
+        );
+        assert!(read[..piece] == video[..piece], "la primera llega bien");
+        assert!(read[piece..].iter().all(|&b| b == 0), "la dañada se salta");
+        assert!(damaged);
     }
 
     #[test]

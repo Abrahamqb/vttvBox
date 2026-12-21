@@ -5,6 +5,7 @@
 //! solo en memoria, porque hacen falta para comprobar el hash de las piezas que comparten con
 //! un video.
 
+use crate::damaged::Pieces;
 use crate::lock;
 use anyhow::{Context, bail};
 use domain::is_video_file;
@@ -14,7 +15,7 @@ use librqbit::{ManagedTorrentShared, TorrentMetadata};
 use std::collections::BTreeMap;
 use std::io::IoSlice;
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 /// Tope de memoria para los bytes descartados: como mucho son las dos piezas de los extremos
 /// del video, y una pieza rara vez pasa de 32 MiB.
@@ -25,8 +26,8 @@ pub(crate) fn is_video_path(path: &Path) -> bool {
         .is_some_and(|name| is_video_file(&name.to_string_lossy()))
 }
 
-#[derive(Clone, Copy, Default)]
-pub(crate) struct VideoOnlyFactory;
+#[derive(Clone)]
+pub(crate) struct VideoOnlyFactory(pub(crate) Arc<Pieces>);
 
 impl StorageFactory for VideoOnlyFactory {
     type Storage = VideoOnlyStorage;
@@ -44,12 +45,18 @@ impl StorageFactory for VideoOnlyFactory {
         Ok(VideoOnlyStorage {
             disk: Box::new(FilesystemStorageFactory::default().create(shared, metadata)?),
             videos,
+            starts: metadata
+                .file_infos
+                .iter()
+                .map(|file| file.offset_in_torrent)
+                .collect(),
+            pieces: self.0.clone(),
             discarded: Mutex::default(),
         })
     }
 
     fn clone_box(&self) -> BoxStorageFactory {
-        self.boxed()
+        self.clone().boxed()
     }
 }
 
@@ -102,12 +109,22 @@ pub(crate) struct VideoOnlyStorage {
     disk: Box<dyn TorrentStorage>,
     /// Por archivo del torrent, si es un video.
     videos: Vec<bool>,
+    /// Posición de cada archivo dentro del torrent.
+    starts: Vec<u64>,
+    pieces: Arc<Pieces>,
     discarded: Mutex<Discarded>,
 }
 
 impl VideoOnlyStorage {
     fn on_disk(&self, file: usize) -> bool {
         self.videos.get(file).copied().unwrap_or(false)
+    }
+
+    /// Posición en el torrent; `None` si no hay bytes, que `librqbit` pide a veces al final de
+    /// un archivo.
+    fn at(&self, file: usize, offset: u64, len: usize) -> Option<u64> {
+        let start = self.starts.get(file).filter(|_| len > 0)?;
+        Some(start + offset)
     }
 }
 
@@ -133,6 +150,9 @@ impl TorrentStorage for VideoOnlyStorage {
     }
 
     fn pread_exact(&self, file: usize, offset: u64, buf: &mut [u8]) -> anyhow::Result<()> {
+        if let Some(at) = self.at(file, offset, buf.len()) {
+            self.pieces.read(at);
+        }
         if self.on_disk(file) {
             return self.disk.pread_exact(file, offset, buf);
         }
@@ -140,6 +160,9 @@ impl TorrentStorage for VideoOnlyStorage {
     }
 
     fn pwrite_all(&self, file: usize, offset: u64, buf: &[u8]) -> anyhow::Result<()> {
+        if let Some(at) = self.at(file, offset, buf.len()) {
+            self.pieces.written(at);
+        }
         if self.on_disk(file) {
             return self.disk.pwrite_all(file, offset, buf);
         }
@@ -152,6 +175,9 @@ impl TorrentStorage for VideoOnlyStorage {
         offset: u64,
         bufs: [IoSlice<'_>; 2],
     ) -> anyhow::Result<usize> {
+        if let Some(at) = self.at(file, offset, bufs[0].len() + bufs[1].len()) {
+            self.pieces.written(at);
+        }
         if self.on_disk(file) {
             return self.disk.pwrite_all_vectored(file, offset, bufs);
         }
@@ -182,6 +208,8 @@ impl TorrentStorage for VideoOnlyStorage {
         Ok(Box::new(Self {
             disk: self.disk.take()?,
             videos: self.videos.clone(),
+            starts: self.starts.clone(),
+            pieces: self.pieces.clone(),
             discarded: Mutex::new(std::mem::take(&mut *lock(&self.discarded))),
         }))
     }

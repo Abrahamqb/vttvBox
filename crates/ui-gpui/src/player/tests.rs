@@ -504,3 +504,21 @@ fn the_gamepad_opens_the_track_panel(cx: &mut TestAppContext) {
         "el mando lo abrió: vuelve al reproductor"
     );
 }
+
+/// HU-42: el aviso se ve sin controles, se quita solo y no pasa a la siguiente reproducción.
+#[gpui::test]
+fn the_damaged_source_warning_hides_itself(cx: &mut TestAppContext) {
+    let (view, _, cx) = open(cx);
+    let shown = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        cx.debug_bounds("player-damaged-source").is_some()
+    };
+    assert!(!shown(cx));
+    view.update(cx, PlayerView::warn_damaged_source);
+    assert!(shown(cx));
+    cx.executor().advance_clock(WARNING_TIME);
+    assert!(!shown(cx));
+    view.update(cx, PlayerView::warn_damaged_source);
+    cx.update(|window, cx| view.update(cx, |view, cx| view.restart(window, cx)));
+    assert!(!shown(cx));
+}

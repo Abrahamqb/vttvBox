@@ -50,3 +50,17 @@ Cubre: RF-11.3
 4. CA-40.4: Un stream HTTP cuya dirección o nombre de archivo declarado termina en una extensión conocida que no es multimedia no aparece en la lista.
 
 **Estado.** en progreso (2026-12-21): implementada según AD-69, con pruebas automáticas. Falta la observación en la aplicación (ver `docs/04-calidad.md`).
+
+## HU-42: Avisar de una fuente dañada y no quedarse esperando
+
+Cubre: RF-11.4. Pedida por el usuario el 2026-12-21.
+
+**Historia.** Como espectador, quiero que la aplicación salte los trozos dañados de un torrent y me avise, para que el video no se quede parado y sepa que la fuente no es confiable.
+
+**Criterios de aceptación.**
+
+1. CA-42.1: Cuando la fuente envía datos dañados, aparece un aviso arriba a la derecha que dice que no es confiable y que algunas escenas pueden cortarse. Se quita solo y sale una vez por reproducción.
+2. CA-42.2: Los datos dañados no llegan nunca al reproductor.
+3. CA-42.3: Si un trozo dañado no llega bien en 5 segundos, la reproducción lo salta y sigue, salvo en los primeros y últimos 16 MiB del archivo.
+
+**Estado.** en progreso (2026-12-21): implementada según AD-71, con pruebas automáticas. Falta la observación en la aplicación (ver `docs/04-calidad.md`).

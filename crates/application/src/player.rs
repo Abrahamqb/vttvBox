@@ -88,6 +88,10 @@ pub trait MediaSource: Send {
     fn seek(&mut self, offset: u64) -> std::io::Result<u64>;
     /// Tamaño total en bytes, si se conoce.
     fn size(&self) -> Option<u64>;
+    /// Función que dice si algún dato de la fuente llegó dañado y se descartó (HU-42).
+    fn damage_probe(&self) -> Box<dyn Fn() -> bool + Send + Sync> {
+        Box::new(|| false)
+    }
     /// Función que, llamada desde otro hilo, hace que una lectura en espera termine con error.
     fn canceller(&self) -> Box<dyn Fn() + Send + Sync>;
 }

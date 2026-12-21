@@ -23,6 +23,8 @@ use std::time::Duration;
 const TRACKS_POLL: Duration = Duration::from_millis(500);
 /// Origen que se muestra en los subtítulos de respaldo.
 const FALLBACK_ORIGIN: &str = "OpenSubtitles";
+/// Cada cuánto se mira si la fuente mandó datos dañados (HU-42).
+const DAMAGE_POLL: Duration = Duration::from_secs(1);
 
 /// El usuario quiere volver a la vista anterior.
 pub struct Back;
@@ -426,9 +428,12 @@ impl MovieView {
                         return result.ok();
                     };
                     let result = match result {
-                        Ok(source) => player
-                            .load_source(source)
-                            .map_err(|error| format!("No se pudo reproducir: {error}")),
+                        Ok(source) => {
+                            view.watch_damage(source.damage_probe(), cx);
+                            player
+                                .load_source(source)
+                                .map_err(|error| format!("No se pudo reproducir: {error}"))
+                        }
                         Err(error) => {
                             tracing::warn!(%error, "no se pudo abrir un torrent");
                             Err(error.to_string())
@@ -449,6 +454,31 @@ impl MovieView {
                 cx.background_executor()
                     .spawn(async move { drop(source) })
                     .await;
+            }
+        })
+        .detach();
+    }
+
+    /// Avisa una vez por reproducción si la fuente manda datos dañados (HU-42, AD-71).
+    fn watch_damage(&self, damaged: Box<dyn Fn() -> bool + Send + Sync>, cx: &mut Context<Self>) {
+        let play_id = self.play_id;
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(DAMAGE_POLL).await;
+                let done = this.update(cx, |view, cx| {
+                    let Some(playback) = view.playing.as_ref().filter(|_| play_id == view.play_id)
+                    else {
+                        return true;
+                    };
+                    let damaged = damaged();
+                    if damaged {
+                        playback.update(cx, PlayerView::warn_damaged_source);
+                    }
+                    damaged
+                });
+                if done.unwrap_or(true) {
+                    return;
+                }
             }
         })
         .detach();

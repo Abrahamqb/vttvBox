@@ -24,6 +24,12 @@ Refines: RF-11
 El sistema debe descartar los archivos que no son multimedia de los streams que ofrecen los addons. De un torrent solo se guardan en disco archivos de video, aunque contenga otros.
 Fuente: declaración del usuario (2026-12-21): descartar `.exe`, `.bin` u otro archivo que no sea multimedia, también cuando acompaña a un `.mkv` en el mismo torrent.
 
+### RF-11.4: Datos dañados de un torrent
+
+Refines: RF-11
+El sistema debe descartar los datos de un torrent que no coinciden con su hash, avisar al usuario de que la fuente no es confiable y seguir la reproducción sin ellos si no llegan bien a tiempo.
+Fuente: declaración del usuario (2026-12-21).
+
 ## No funcionales
 
 ### RNF-05.1: Sin puertos de escucha

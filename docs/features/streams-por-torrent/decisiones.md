@@ -91,3 +91,18 @@ Decision: A (pedido del usuario; la forma la propuso el asistente).
 Consequences: cambia de AD-36 la elección "sin `fileIdx`, el archivo más grande". El filtro mira el nombre, no el contenido: un programa renombrado a `.mkv` pasa, pero solo lo lee libmpv como video y nunca se ejecuta. Los subtítulos dentro de un torrent se descartan; la aplicación tampoco los usaba. En un paquete de varios episodios con un `fileIdx` equivocado, el video más grande puede no ser el episodio elegido.
 Historial: se retiró (`0d4f2a3`) y se restauró el mismo 2026-12-21, al aclarar el usuario que el filtro se mantiene: "que solo acepte archivos de video", y en raro caso subtítulos. Los subtítulos de los addons y del respaldo (AD-70) no pasan por este filtro.
 Status: active
+
+## AD-71: Saltar con ceros los trozos dañados que no llegan bien a tiempo
+
+Date: 2026-12-21
+Context: `librqbit` rechaza las piezas cuyo hash no coincide y las vuelve a pedir, pero mientras tanto la lectura espera sin límite y nada lo indica fuera del registro. El usuario pidió omitir esa parte sin aceptarla y avisar en pantalla.
+Alternatives considered:
+- A) Esperar 5 s a que otro equipo la mande bien y, si no llega, entregar ceros hasta el final de la pieza.
+- B) Saltarla en cuanto falla. Cortaría escenas que suelen llegar bien enseguida.
+- C) Entregar los datos rechazados. El usuario lo descartó.
+Decision: A (pedido del usuario; la espera y la forma las propuso el asistente).
+- `librqbit` 9.1 no informa de las piezas rechazadas. Se deduce en el almacenamiento propio (AD-69): una pieza leída para comprobarla que se vuelve a escribir, o que sigue faltando tras la espera, se rechazó.
+- No se saltan los primeros ni los últimos 16 MiB del archivo: suelen llevar el índice, y sin él el video no abre. Ahí se sigue esperando.
+- El aviso sale con la primera pieza rechazada, aunque luego llegue bien. `MediaSource::damage_probe` lo expone sin que la interfaz conozca el motor.
+Consequences: una pieza saltada se ve como un corte o imagen rota; con piezas de 2 MiB son unos segundos. No ayuda si la fuente es lenta y no manda datos dañados. El hash prueba que los datos son los del torrent, no que el torrent sea legítimo. Si el mismo torrent ya estaba abierto, la segunda apertura no detecta piezas dañadas.
+Status: active

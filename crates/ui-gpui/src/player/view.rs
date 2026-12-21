@@ -8,7 +8,7 @@ use futures::{StreamExt, channel::mpsc};
 use gpui::{
     Bounds, Context, DispatchPhase, EventEmitter, FocusHandle, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, ObjectFit, Pixels, RenderImage, ScrollEvent, SharedString, Task,
-    Window, canvas, deferred, div, img, prelude::*,
+    Window, canvas, deferred, div, img, prelude::*, px,
 };
 use image::{Frame, RgbaImage};
 use smallvec::smallvec;
@@ -18,6 +18,9 @@ use std::{
 };
 
 const HIDE_AFTER: Duration = Duration::from_secs(4);
+const WARNING_TIME: Duration = Duration::from_secs(12);
+const DAMAGED_SOURCE: &str = "La fuente que elegiste no es confiable: envió datos dañados. Se \
+descartan por seguridad, así que algunas escenas pueden cortarse o saltarse.";
 const REFRESH_INFO: Duration = Duration::from_millis(200);
 /// Mantener izquierda o derecha repite la acción cada 120 ms: con saltos de 10 s serían 80 s por
 /// segundo. Entre dos saltos de teclado o mando hace falta esta pausa; los botones no la usan.
@@ -55,6 +58,8 @@ pub(crate) struct PlayerView {
     progress: Option<PlaybackProgress>,
     waiting_for_source: bool,
     message: Option<String>,
+    /// Aviso de fuente dañada: visible mientras corre su tiempo.
+    warning: Option<Task<()>>,
     focus: FocusHandle,
     /// Botón «Pistas»: recibe el foco al cerrar el panel que abrió.
     pub(super) tracks_focus: FocusHandle,
@@ -111,6 +116,7 @@ impl PlayerView {
             player,
             frame: None,
             message: None,
+            warning: None,
             focus,
             tracks_focus: cx.focus_handle(),
             tracks_from_button: false,
@@ -190,6 +196,7 @@ impl PlayerView {
             progress.restart(cx.background_executor().now());
         }
         self.message = None;
+        self.warning = None;
         self.tracks.reset();
         self.drag = None;
         self.activity(cx);
@@ -249,6 +256,19 @@ impl PlayerView {
     pub(crate) fn set_message(&mut self, message: Option<String>, cx: &mut Context<Self>) {
         self.message = message;
         self.activity(cx);
+        cx.notify();
+    }
+
+    /// Aviso arriba a la derecha, que se quita solo (HU-42).
+    pub(crate) fn warn_damaged_source(&mut self, cx: &mut Context<Self>) {
+        self.warning = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(WARNING_TIME).await;
+            this.update(cx, |view, cx| {
+                view.warning = None;
+                cx.notify();
+            })
+            .ok();
+        }));
         cx.notify();
     }
 
@@ -569,6 +589,23 @@ impl Render for PlayerView {
                     controls::header(self.title.clone(), message, cx).occlude(),
                 ))
                 .child(controls::band(self, window, cx));
+        }
+        if self.warning.is_some() {
+            // Bajo la cabecera, y sin tapar los clics: no hay nada que pulsar.
+            player = player.child(deferred(
+                div()
+                    .absolute()
+                    .top(px(96.))
+                    .right_6()
+                    .w(px(360.))
+                    .p_4()
+                    .rounded(px(12.))
+                    .border_1()
+                    .border_color(theme::warning())
+                    .bg(theme::glass_panel())
+                    .debug_selector(|| "player-damaged-source".to_owned())
+                    .child(DAMAGED_SOURCE),
+            ));
         }
         input::root(div().size_full().child(player), cx)
     }
