@@ -456,3 +456,12 @@ Cubre: RNF-12.1. Mockup: 11. **Sin aprobar. No planificar.**
 **Criterios de aceptación.** Provisional: con el ajuste activo, ninguna animación cambia posición, tamaño ni opacidad.
 
 **Estado.** propuesta.
+
+## Defectos pendientes de corregir
+
+Observados en la prueba con addons externos del 2026-12-21 (`docs/04-calidad.md`). No cambian ningún resultado registrado y no tienen historia propia: se corrigen dentro de la historia indicada, con una prueba de regresión (AGENTS.md, sección 4).
+
+1. D-01 (HU-17): la lista de streams de una ficha nueva abre con el desplazamiento de la anterior. Tras bajar hasta el final en una película, la lista de un episodio abrió ya desplazada al final. Esperado: una ficha nueva abre la lista arriba. Captura: `evidencia/addons-externos-05-lista-abre-desplazada.png`.
+2. D-02 (HU-11): mientras se ve "Pidiendo streams a los addons…", el foco está en "Activar" de la cabecera del motor de torrents, y Enter allí abre el consentimiento (AD-34). Esperado: el foco no cae en un control de consentimiento mientras la lista no ha llegado; Enter no abre el consentimiento por accidente.
+
+**Estado.** pendientes.

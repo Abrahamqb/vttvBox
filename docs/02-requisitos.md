@@ -153,6 +153,45 @@ Estado: propuesta (pantalla 11).
 Cambiar de modo según el dispositivo o la pantalla, con un interruptor para desactivarlo. El criterio de detección no está definido.
 Fuente: interruptor del mockup y la palabra "adaptativa" de la declaración del usuario; el criterio es una pregunta abierta.
 
+### Addons completos (RF-24 a RF-28)
+
+Corte propuesto `addons-completos` (2026-12-21). Todos son `propuesta`: no se planifican ni se implementan sin aprobación. El detalle y las preguntas abiertas están en `docs/features/addons-completos/requisitos.md`.
+
+### RF-24: Catálogos de los addons
+
+Estado: propuesta.
+
+Mostrar los catálogos que declaran los addons instalados, además del de TMDB.
+Fuente: hallazgo de la prueba con addons externos del 2026-12-21, sin declaración del usuario.
+
+### RF-25: Subtítulos pedidos a los addons
+
+Estado: propuesta.
+
+Pedir subtítulos a los addons que declaran ese recurso y ofrecerlos en el selector de pistas. Posible revisión de AD-28.
+Fuente: RF-07 y la prueba del 2026-12-21.
+
+### RF-26: Pedir a cada addon solo lo que declara
+
+Estado: propuesta.
+
+Enviar a cada addon solo las peticiones de los recursos y tipos que declara su manifiesto.
+Fuente: hallazgo de la prueba del 2026-12-21.
+
+### RF-27: Identificadores que no son de IMDb
+
+Estado: propuesta.
+
+Usar en metadatos y streams los prefijos de identificador que declaran los addons, además del de IMDb.
+Fuente: hallazgo de la prueba del 2026-12-21.
+
+### RF-28: Avisar de los streams descartados
+
+Estado: propuesta.
+
+Avisar o registrar los streams que se descartan por no traer `url` http(s) ni `infoHash`.
+Fuente: hallazgo de la prueba del 2026-12-21.
+
 ## No funcionales
 
 Cada requisito no funcional indica su característica de ISO/IEC 25010:2023, como exige `AGENTS.md`. La clasificación la propuso el asistente y la aprobó el usuario el 2026-12-18.
@@ -244,6 +283,20 @@ Característica ISO/IEC 25010: capacidad de interacción (inclusividad).
 
 Estado: propuesta (pantalla 11). Con el ajuste activo, la interfaz no debe animar posición, tamaño ni opacidad.
 Fuente: ajuste del mockup, sin declaración del usuario.
+
+### RNF-13: Los descartes son observables
+
+Característica ISO/IEC 25010: mantenibilidad (analizabilidad).
+
+Estado: propuesta. Lo que la aplicación descarta de la respuesta de un addon deja constancia verificable.
+Fuente: RF-28.
+
+### RNF-14: Sin peticiones a recursos no declarados
+
+Característica ISO/IEC 25010: eficiencia de desempeño (utilización de recursos).
+
+Estado: propuesta. La aplicación no envía a un addon peticiones de un recurso o tipo que su manifiesto no declara.
+Fuente: RF-26.
 
 ## Sin requisito todavía
 

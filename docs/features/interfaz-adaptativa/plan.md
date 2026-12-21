@@ -301,3 +301,7 @@ AD-39 registra las propuestas pendientes. Acerca de con un crédito adicional a 
 ## Fuera del plan: HU-29 a HU-34
 
 Son propuestas sin criterios aprobados y no tienen entregas: cambio automático de modo (HU-29), tráiler (HU-30), búsquedas recientes y personas (HU-31), ajuste de subtítulos (HU-32), preferencias de reproducción (HU-33) y reducir movimiento (HU-34). Las entregas de este plan no muestran ningún control suyo (CA-19.8, CA-21.3, CA-22.4, CA-27.2). Si el usuario aprueba alguna, se añade una entrega nueva a una fase con hueco y este plan se revisa.
+
+## Defectos pendientes (2026-12-21)
+
+D-01 (lista de streams que abre con el desplazamiento de la ficha anterior, HU-17) y D-02 (foco en "Activar" del motor de torrents mientras se piden streams, HU-11) están en `historias.md`. Se corrigen con una prueba de regresión cada uno; no forman una fase nueva.

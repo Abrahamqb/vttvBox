@@ -36,6 +36,8 @@ Corte `interfaz-adaptativa` (el usuario aprobó la dirección de diseño el 2026
 - Las imágenes de diseño son referencias y no una especificación literal. Cada elemento que no declaró el usuario queda marcado como `derivado` o `propuesta` en los requisitos, y las propuestas no se implementan sin aprobación. Se aprobaron C-1 (sinopsis al enfocar o pasar el ratón) y C-2 (atribución discreta a TMDB en Inicio); “Acerca de” sigue como propuesta.
 - "Mi biblioteca" es la biblioteca del perfil (favoritos, pendientes, historial y colecciones). No es la biblioteca de archivos locales de las ideas no elegidas.
 
+Alcance propuesto, sin aprobar para implementar (2026-12-21, `docs/features/addons-completos/`; surgió de la prueba con addons externos del usuario): catálogos de los addons instalados (RF-24, HU-35), subtítulos pedidos a los addons (RF-25, HU-36, posible revisión de AD-28), pedir a cada addon solo lo que declara (RF-26, HU-37), identificadores que no son de IMDb (RF-27, HU-38) y aviso de streams descartados (RF-28, HU-39). No se planifican hasta que el usuario las apruebe.
+
 ## Fuera del alcance
 
 - **Reproducción de series por episodios en la primera prueba.** La interfaz las lista, pero la prueba de reproducción es con una película. Se aborda en un corte posterior.

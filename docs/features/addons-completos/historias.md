@@ -1,0 +1,83 @@
+> Estado: borrador, pendiente de aprobación (HU-35 a HU-39 son propuestas)
+> Última actualización: 2026-12-21
+> Modo: new-feature
+
+# Historias de usuario: addons completos
+
+Origen: la prueba con addons externos del usuario del 2026-12-21 (`docs/04-calidad.md`). Todas son propuestas: **sin aprobar. No planificar ni implementar.** Las pruebas usan el addon de prueba propio (`experiments/test-addon/`) y `wiremock`; ningún criterio exige contenido protegido ni nombra addons de terceros (RNF-02). Los requisitos están en `requisitos.md`.
+
+## HU-35: Ver los catálogos de los addons instalados (propuesta)
+
+Cubre: RF-24.1. **Sin aprobar. No planificar.**
+
+**Historia.** Como espectador, quiero ver los catálogos que declaran mis addons, además del de TMDB, para explorar lo que cada addon ofrece.
+
+**Criterios de aceptación.**
+
+1. CA-35.1: Con un addon cuyo manifiesto declara catálogos de películas o series, cada catálogo aparece con el nombre y el tipo que declara el manifiesto.
+2. CA-35.2: Seleccionar un título de un catálogo de addon abre su ficha, con las mismas acciones que un título de TMDB.
+3. CA-35.3: Con un addon que no declara catálogos, no aparece ningún catálogo suyo.
+4. CA-35.4: Al quitar el addon, sus catálogos desaparecen y no reaparecen tras reiniciar.
+5. CA-35.5: Un catálogo que no responde muestra un error local y el resto de la pantalla sigue funcionando.
+
+**Estado.** propuesta.
+
+## HU-36: Pedir subtítulos a los addons (propuesta)
+
+Cubre: RF-25.1, RF-07. **Sin aprobar. No planificar.**
+
+**Historia.** Como espectador, quiero que la aplicación pida subtítulos a mis addons de subtítulos y los ofrezca al reproducir, para elegir uno aunque el stream no traiga ninguno.
+
+**Criterios de aceptación.**
+
+1. CA-36.1: Con un addon que declara el recurso de subtítulos, al abrir una reproducción la aplicación le pide subtítulos del título (y del episodio, si es una serie).
+2. CA-36.2: Los subtítulos recibidos aparecen en el selector de pistas, agrupados por origen, junto con los del propio stream, y se pueden activar, cambiar y quitar (CA-05.x).
+3. CA-36.3: Un addon de subtítulos que falla o tarda más que su espera no retrasa el video ni deja un error en la ficha.
+4. CA-36.4: Sin addons de subtítulos instalados, el selector se comporta como hoy.
+
+**Estado.** propuesta. Posible revisión de AD-28 (subtítulos solo desde el stream); queda registrada en `decisiones.md` (AD-46) y AD-28 no se cambia.
+
+## HU-37: Pedir a cada addon solo lo que declara (propuesta)
+
+Cubre: RF-26.1, RNF-14. **Sin aprobar. No planificar.**
+
+**Historia.** Como espectador, quiero que cada addon reciba solo las peticiones que su manifiesto declara, para no ver errores de addons que nunca ofrecieron ese recurso.
+
+**Criterios de aceptación.**
+
+1. CA-37.1: Con un addon que no declara el recurso de streams, la aplicación no le envía peticiones de streams (se observa en el addon de prueba).
+2. CA-37.2: Con un addon de catálogo o de subtítulos instalado, la lista de streams de una ficha no muestra ningún recuadro de error de ese addon.
+3. CA-37.3: Un addon solo recibe peticiones de los tipos (película, serie) que declara.
+4. CA-37.4: Un addon que declara streams y falla sigue mostrando su error, como hoy (CA-03.5, CA-03.6).
+
+**Estado.** propuesta.
+
+## HU-38: Identificadores que no son de IMDb (propuesta)
+
+Cubre: RF-27.1. **Sin aprobar. No planificar.**
+
+**Historia.** Como espectador, quiero que los addons que identifican los títulos de otra forma (por ejemplo los de anime) puedan darme fuentes, para no perder sus streams.
+
+**Criterios de aceptación.**
+
+1. CA-38.1: Con un addon que declara un prefijo de identificador distinto de IMDb, la aplicación le pide streams con un identificador de ese prefijo cuando conoce uno para el título.
+2. CA-38.2: Con el mismo addon, un título sin identificador de ese prefijo no genera una petición inválida ni un error visible.
+3. CA-38.3: Los addons que solo usan IMDb siguen recibiendo el identificador de IMDb (AD-23, AD-32).
+4. CA-38.4: Un identificador alterno que no encaja con el formato declarado se descarta antes de entrar al dominio, con validación tipada.
+
+**Estado.** propuesta. Pendiente la decisión de dónde sale el identificador alterno (pregunta abierta de `requisitos.md`).
+
+## HU-39: Avisar de los streams descartados (propuesta)
+
+Cubre: RF-28.1, RNF-13. **Sin aprobar. No planificar.**
+
+**Historia.** Como espectador, quiero saber cuando se descartan streams de un addon, para no creer que el addon no los ofreció.
+
+**Criterios de aceptación.**
+
+1. CA-39.1: Con un addon de prueba que devuelve streams sin `url` http(s) ni `infoHash`, la aplicación registra cuántos se descartaron y de qué addon (por nombre, nunca con la URL).
+2. CA-39.2: El registro o aviso no contiene URLs de streams con credenciales ni datos personales.
+3. CA-39.3: Los streams válidos de la misma respuesta se muestran con normalidad.
+4. CA-39.4: Con una respuesta sin descartes, no se emite aviso ni registro de descarte.
+
+**Estado.** propuesta.
