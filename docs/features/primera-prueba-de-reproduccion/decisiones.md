@@ -405,18 +405,21 @@ Consequences:
 - `cargo test` no necesita la DLL. `crates/infra-player/tests/real_libmpv.rs` la usa solo si se define `VTTVBOX_TEST_STREAM_URLS`.
 Status: active
 
-## AD-25: Distinguir una conexión lenta de una estable para la espera a un addon (propuesta, sin implementar)
+## AD-25: Distinguir una conexión lenta de una estable para la espera a un addon
 
 Date: 2026-12-19
 Context: RNF-04.1 pide esperar como máximo 10 s con más de 15 Mbps estables, y entre 30 y 60 s con 15 Mbps o menos o con caídas (CA-03.5 y CA-03.6). Hace falta algo que clasifique la conexión. Un addon lento no envía bytes mientras espera, así que la señal no puede salir de su respuesta.
 Alternatives considered:
-- A) Medir un tamaño fijo de descarga contra el servidor de imágenes de TMDB, que la aplicación ya contacta: leer hasta 1 MiB de un póster en tamaño `original`, calcular los Mbps y clasificar `Slow` por debajo de 15. Si se leen menos de 256 KiB, no hay medida y se asume `Stable`. Se mide al arrancar y se repite al abrir una película. Es automática y se puede observar contra un servidor local con ancho de banda limitado. Mide el camino a TMDB, no el camino al addon, y cuesta hasta 1 MiB de datos por medición. Las caídas no quedan cubiertas.
+- A) Medir un tamaño fijo de descarga contra el servidor de imágenes de TMDB, que la aplicación ya contacta: leer hasta 1 MiB de un póster en tamaño `original` y calcular los Mbps. Se mide al arrancar y se repite al abrir una película. Es automática y se puede observar contra un servidor local con ancho de banda limitado. Mide el camino a TMDB, no el camino al addon, y cuesta hasta 1 MiB de datos por medición. Las caídas no quedan cubiertas.
 - B) Un ajuste que el usuario cambia a mano (una opción de conexión limitada). Es lo más simple y observable, pero el texto de RNF-04.1 y de CA-03.6 habla de la conexión y no de una opción, así que no lo cumple a la letra.
 - C) Aprender de los resultados anteriores: si una consulta a un addon agota los 10 s, la siguiente espera 45 s. Cubre las caídas, pero la primera consulta ya habría fallado y el criterio exige esperar más desde el principio.
-Decision: propuesta del asistente, aprobada por el usuario el 2026-12-19: A, con C como complemento para las caídas. Pendiente de implementar.
-- Lo que sí existe: `Connection` en `application` (`Stable` espera 10 s, `Slow` espera 45 s, el punto medio de 30 a 60 s), `StreamProvider::streams` recibe la espera, y `ListStreams::for_movie` la toma de `Connection`. Hay pruebas de que un addon que tarda más que la espera dada se abandona a tiempo (1 s dado, 1,0 a 1,5 s medidos).
-- Lo que falta: quien clasifique. `MovieView` pasa siempre `Connection::Stable`, con un comentario `shortcut:`. Con esto la aplicación espera 10 s sin importar la conexión, y CA-03.6 queda `blocked`.
-Consequences: aprobar A obliga a añadir una descarga de hasta 1 MiB que el usuario no pidió (visible en los términos de uso) y a decidir qué se hace mientras no hay medida. Si se elige B, basta una opción en la interfaz y una línea en `compose()`.
+Decision: propuesta del asistente, aprobada por el usuario el 2026-12-19: A, con C como complemento para las caídas. Implementada después en `c0860f6` (ver estado de implementación abajo).
+- Estado histórico al aprobar la decisión (2026-12-19): existían `Connection` (10 s estable, 45 s lenta), la espera parametrizada del puerto y pruebas automáticas de timeout; aún no existía la clasificación. CA-03.6 no se había observado.
+- Implementación en `c0860f6`: `ConnectionMonitor` y `LinkProbe` en `application`; el adaptador de metadatos mide hasta 1 MiB de un póster de TMDB y devuelve bytes/tiempo. Se mide al arrancar y otra vez al abrir una película. Con 256 KiB o más se calcula Mbps; `<= 15 Mbps` es `Slow`, más de 15 es `Stable`. Si no se puede medir (error, póster ausente o menos de 256 KiB), se asume `Stable`. Una consulta a addons que agota su espera marca la siguiente como `Slow`; una consulta limpia borra esa marca. El puerto de addons recibe un máximo de 10 s (`Stable`) o 45 s (`Slow`, punto medio de RNF-04.1), reintentos incluidos.
+- Esto implementa la decisión, pero no observa por sí solo CA-03.5 ni CA-03.6: los resultados de medición y de espera necesitan comprobación visible bajo las condiciones de cada criterio.
+Consequences: cada medición consume hasta 1 MiB del póster de TMDB y mide el camino a TMDB, no al addon. La clasificación inicial sin medida asume conexión estable; las caídas solo se reconocen después de un timeout del addon.
+
+Implementation: implementada en `c0860f6`; falta observación de CA-03.5 y CA-03.6 con las condiciones de los criterios.
 Status: active
 
 ## AD-26: Las capturas de evidencia se versionan sin recortar

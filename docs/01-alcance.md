@@ -28,6 +28,14 @@ Cortes siguientes (aprobados por el usuario el 2026-12-20):
 - `series-por-episodios`: elegir temporada y episodio de una serie y reproducirlo (RF-08).
 - `streams-por-torrent`: activar y apagar el motor de torrents integrado y reproducir streams de torrent (RF-11, AD-34). Va después de `series-por-episodios`.
 
+Corte `interfaz-adaptativa` (el usuario aprobó la dirección de diseño el 2026-12-20; los requisitos y las historias están en `docs/features/interfaz-adaptativa/`):
+
+- Las 12 pantallas aprobadas: 01 Inicio, 02 ficha de película, 03 elegir fuente, 04 reproductor, 05 audio y subtítulos, 06 serie con episodios, 07 catálogo, 08 búsqueda para televisión, 09 biblioteca y colecciones, 10 perfiles locales, 11 configuración y 12 addons con aviso previo.
+- Navegación adaptativa: lateral en escritorio y superior en televisión, con teclado, ratón y mando igual de importantes (RF-13, RF-14).
+- Aspecto sin degradados genéricos, brillos, halos ni manchas decorativas: fondos generales sólidos y neutros; se conservan paneles de cristal translúcido y controles superpuestos al video, con velo uniforme local para legibilidad. El blur local queda pendiente de verificar (RNF-08).
+- Las imágenes de diseño son referencias y no una especificación literal. Cada elemento que no declaró el usuario queda marcado como `derivado` o `propuesta` en los requisitos, y las propuestas no se implementan sin aprobación. Se aprobaron C-1 (sinopsis al enfocar o pasar el ratón) y C-2 (atribución discreta a TMDB en Inicio); “Acerca de” sigue como propuesta.
+- "Mi biblioteca" es la biblioteca del perfil (favoritos, pendientes, historial y colecciones). No es la biblioteca de archivos locales de las ideas no elegidas.
+
 ## Fuera del alcance
 
 - **Reproducción de series por episodios en la primera prueba.** La interfaz las lista, pero la prueba de reproducción es con una película. Se aborda en un corte posterior.
@@ -40,6 +48,8 @@ Cortes siguientes (aprobados por el usuario el 2026-12-20):
 - **Incluir, distribuir o preconfigurar addons, o integraciones propias con sitios de contenido.** La aplicación es compatible con ellos, pero el usuario los instala bajo su propia responsabilidad (decisión AD-09, 2026-12-18).
 - **Servidor de streaming en la primera prueba.** Es un módulo opcional y la primera prueba usa streams que no lo necesitan. Se verifica en un corte posterior (RF-11).
 - **Activar el motor de torrents por defecto.** Viene integrado pero apagado en una instalación nueva (AD-34, 2026-12-20; antes, AD-12 lo dejaba fuera de la instalación).
+- **Propuestas de los mockups sin aprobar** (2026-12-20): tráiler (RF-20), ajuste de subtítulos (RF-21), búsquedas recientes y búsqueda de personas (RF-22), cambio automático de modo (RF-23), reducir movimiento (RNF-12), preferencias de audio y subtítulos por defecto, idioma de la interfaz, filtros avanzados y órdenes del catálogo distintos de "Más populares", avatares con imagen propia o incluida, el engranaje de ajustes del reproductor y la sección “Acerca de” en Configuración.
+- **Reproducir contenido o mostrar nombres de proveedores que el usuario no instaló.** Los nombres de addons de los mockups (Cine Norte, Luz Films, Archivo Sur) son de ejemplo y no se distribuyen (RNF-02).
 - **Ideas ofrecidas y no elegidas todavía** (fuera del primer corte, 2026-12-18): sincronización con Trakt, Chromecast o DLNA, omitir intros, biblioteca local y Jellyfin o Plex como proveedores.
 
 ## Supuestos
@@ -51,6 +61,9 @@ Cada uno es un riesgo hasta confirmarse.
 - "Pista" significa pista de audio. [inferido]
 - La primera prueba es un prototipo de desarrollo y no se distribuye públicamente. Confirmado por el usuario el 2026-12-20: por ahora el código es solo para uso personal (AD-31).
 - Existe un acuerdo de uso de la API de TMDB compatible con un proyecto que será público. [inferido, por verificar]
+- El mando funciona con un mando de disposición estándar (tipo Xbox) en Windows. GPUI no ofrece soporte de mando confirmado: hay que verificarlo y puede requerir una dependencia nueva con decisión registrada. [inferido, por verificar]
+- Los datos opcionales (duración, géneros, reparto, similares, resolución, idiomas) se muestran solo si TMDB, el addon o el stream los entregan. [inferido]
+- Los addons son de toda la instalación y no de cada perfil, como hasta ahora (HU-02). [inferido, por confirmar]
 
 Confirmado por el usuario el 2026-12-18: no hay cuentas, solo perfiles locales sin inicio de sesión.
 
@@ -63,3 +76,7 @@ Ninguna que bloquee los siguientes pasos. El usuario declaró irrelevantes por a
 - Si la clave de la API de TMDB la pone el equipo o cada usuario (se vuelve relevante antes de distribuir la aplicación).
 - Qué licencia tendrá el propio proyecto. Ya no condiciona las dependencias (AD-35).
 - Cuándo se hace la revisión legal con un abogado de propiedad intelectual. Al ofrecer el módulo de torrents (AD-12) se recomienda antes de publicar el repositorio.
+
+Preguntas nuevas, que no bloquean y se retoman cuando afecten una decisión:
+
+- Corte `interfaz-adaptativa`: criterio del cambio automático de modo; si "Mi lista" es Pendientes y qué abre el botón "+"; cómo se presenta el tráiler y de dónde sale; qué contiene el engranaje del reproductor; si los addons son globales o por perfil; avatar por defecto; idioma de la interfaz (se junta con la pregunta de idioma de arriba).

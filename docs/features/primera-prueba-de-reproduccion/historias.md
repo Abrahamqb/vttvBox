@@ -39,7 +39,7 @@ Cubre: RF-03.1, RF-12.1, RNF-02.1
 8. CA-02.8: Si el usuario no acepta el aviso, el addon no se agrega y la lista no cambia.
 9. CA-02.9: En una instalación nueva y tras usar la aplicación sin activar el motor de torrents, la aplicación no abrió ninguna conexión a redes de torrents y no hay datos de torrents en su directorio de datos. (Texto cambiado el 2026-12-20 por AD-34; antes hablaba de archivos y proceso de un servidor descargado aparte.)
 
-**Estado.** en progreso (2026-12-19): los nueve criterios tienen `pass` en `docs/04-calidad.md`. Falta que el usuario apruebe AD-21 y AD-22 y que el pull request a `main` pase el CI.
+**Estado.** en progreso: CA-02.1 a CA-02.9 tienen `pass` en `docs/04-calidad.md`. AD-21 y AD-22 están aprobadas; CA-02.9 refleja la verificación posterior a AD-34.
 
 ## HU-03: Elegir un stream y reproducir una película
 
@@ -56,7 +56,7 @@ Cubre: RF-04.1, RF-05.1, RNF-04.1
 5. CA-03.5: Con un addon de prueba que tarda más de 10 segundos en responder y una conexión estable de más de 15 Mbps, la aplicación deja de esperar a los 10 segundos (con 1 segundo de tolerancia), muestra un error y sigue funcionando.
 6. CA-03.6: Con la conexión limitada a 15 Mbps o menos, la aplicación espera entre 30 y 60 segundos al mismo addon, luego muestra un error y sigue funcionando.
 
-**Estado.** en progreso (2026-12-19): CA-03.1 a CA-03.5 tienen `pass` y CA-03.6 `blocked` en `docs/04-calidad.md`. Faltan: que el usuario apruebe AD-23, AD-24 y AD-25 y elija cómo distinguir una conexión lenta (AD-25); una forma de limitar el enlace a 15 Mbps o menos para observar CA-03.6; y que el usuario confirme por oído el sonido de CA-03.2 a CA-03.4.
+**Estado.** en progreso: CA-03.1 a CA-03.6 están `blocked` en `docs/04-calidad.md` porque el código cambió y falta reobservarlos. AD-23, AD-24 y AD-25 están aprobadas; AD-25 se implementó en `c0860f6` con medición de hasta 1 MiB de un póster de TMDB, clasificación `<= 15 Mbps` como lenta y espera de 45 s tras una caída. Para CA-03.5/CA-03.6 falta observar bajo las condiciones del criterio; CA-03.6 además requiere limitar el enlace a 15 Mbps o menos.
 
 ## HU-04: Cambiar la pista de audio
 
@@ -70,7 +70,7 @@ Cubre: RF-06.1
 2. CA-04.2: Al elegir otra pista, el audio cambia a esa pista y la película continúa desde la misma posición, sin volver al inicio.
 3. CA-04.3: Con un stream de una sola pista de audio, la interfaz indica que no hay otras y la reproducción no se interrumpe.
 
-**Estado.** pendiente
+**Estado.** implementación disponible; criterios `blocked` en `docs/04-calidad.md` hasta observación completa. CA-04.2 requiere además confirmación auditiva del usuario.
 
 ## HU-05: Elegir y quitar subtítulos
 
@@ -86,4 +86,4 @@ Cubre: RF-07.1
 4. CA-05.4: Al ocultar los subtítulos, no se muestra ningún texto sobre el video.
 5. CA-05.5: Con una película sin subtítulos disponibles, la interfaz indica que no hay y la reproducción no se interrumpe.
 
-**Estado.** pendiente
+**Estado.** implementación disponible; criterios `blocked` en `docs/04-calidad.md` hasta observación completa.

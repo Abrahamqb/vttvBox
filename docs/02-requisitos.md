@@ -68,6 +68,91 @@ Fuente: declaración del usuario (avisar al usuario de que los addons externos n
 El sistema debe mostrar en la interfaz la atribución a TMDB que exigen sus términos de uso. [inferido: se deriva de los términos externos de TMDB, no de una declaración del usuario]
 Fuente: elección de TMDB como proveedor.
 
+### Interfaz adaptativa (RF-13 a RF-23)
+
+Corte `interfaz-adaptativa` (2026-12-20). El detalle, la clasificación de cada elemento de los 12 mockups y las preguntas abiertas están en `docs/features/interfaz-adaptativa/requisitos.md`. Cada requisito lleva su estado:
+
+- `aprobado`: lo declaró el usuario.
+- `derivado`: hace falta para que una pantalla aprobada funcione. Es `[inferido]` y se puede revertir.
+- `propuesta`: aparece en un mockup o lo sugiere el asistente, y no está aprobado. No se planifica ni se implementa sin aprobación.
+
+### RF-13: Navegación adaptativa
+
+Estado: aprobado (el cambio automático, RF-23, es propuesta).
+
+El sistema debe ofrecer dos modos de navegación que dan acceso a los mismos destinos: lateral en escritorio y superior en televisión. El usuario debe poder elegir el modo desde Configuración.
+Fuente: declaración del usuario del 2026-12-20 (navegación adaptativa, lateral en escritorio y superior en TV; pantallas 01 a 12 aprobadas).
+
+### RF-14: Entrada por teclado, ratón y mando
+
+Estado: aprobado.
+
+El sistema debe permitir completar toda acción de las pantallas aprobadas con teclado, con ratón y con mando, sin que ningún dispositivo tenga más prioridad que otro.
+Fuente: declaración del usuario del 2026-12-20 (teclado, ratón y mando igual de importantes).
+
+### RF-15: Búsqueda de títulos
+
+Estado: derivado (pantalla 08).
+
+El sistema debe permitir buscar películas y series por texto en TMDB y mostrar los resultados con póster, tipo y año. [inferido: la pantalla de búsqueda está aprobada; sus datos se toman de TMDB por RF-01]
+Fuente: declaración del usuario del 2026-12-20 (pantalla de búsqueda aprobada).
+
+### RF-16: Mi lista del perfil
+
+Estado: derivado (pantalla 09).
+
+El sistema debe permitir a cada perfil marcar títulos como favoritos o pendientes, verlos en su biblioteca y quitarlos. [inferido]
+Fuente: declaración del usuario del 2026-12-20 (biblioteca y colecciones aprobadas).
+
+### RF-17: Progreso, continuar viendo e historial
+
+Estado: derivado (pantallas 01, 06 y 09).
+
+El sistema debe recordar por perfil la posición de lo que se reprodujo, ofrecer reanudarlo y listar lo visto. Para ello solo guarda datos del título y la posición, nunca la dirección del stream. [inferido]
+Fuente: declaración del usuario del 2026-12-20 (biblioteca aprobada) y regla de `AGENTS.md` sobre datos de streams y datos personales.
+
+### RF-18: Colecciones del perfil
+
+Estado: derivado (pantalla 09).
+
+El sistema debe permitir a cada perfil crear, renombrar y eliminar colecciones de títulos, y agregar y quitar títulos en ellas. [inferido]
+Fuente: declaración del usuario del 2026-12-20 (biblioteca y colecciones aprobadas).
+
+### RF-19: Configuración organizada por secciones
+
+Estado: derivado (pantallas 11 y 12).
+
+El sistema debe agrupar los ajustes disponibles en secciones de Configuración como General, Perfiles y Addons. General contiene el selector de modo y Addons mantiene el aviso previo de RF-12. La ubicación del control del motor de torrents (RF-11) en Privacidad queda como propuesta (C-3 de AD-39). «Acerca de» sigue como propuesta. La atribución a TMDB se muestra de forma discreta en el pie de Inicio (RF-10). [inferido: organización de secciones]
+Fuente: declaración del usuario del 2026-12-20 (configuración y addons aprobados); ubicación de atribución resuelta en C-2.
+
+### RF-20: Tráiler
+
+Estado: propuesta (pantallas 02 y 06).
+
+Ver el tráiler de un título desde su ficha. No es un stream de addon.
+Fuente: elemento de los mockups, sin declaración del usuario.
+
+### RF-21: Ajuste de subtítulos
+
+Estado: propuesta (pantalla 05).
+
+Ajustar la apariencia o el retardo de los subtítulos durante la reproducción.
+Fuente: elemento de los mockups, sin declaración del usuario.
+
+### RF-22: Búsquedas recientes y búsqueda de personas
+
+Estado: propuesta (pantalla 08).
+
+Recordar por perfil las últimas búsquedas y permitir buscar personas del reparto.
+Fuente: elementos de los mockups, sin declaración del usuario.
+
+### RF-23: Cambio automático del modo de navegación
+
+Estado: propuesta (pantalla 11).
+
+Cambiar de modo según el dispositivo o la pantalla, con un interruptor para desactivarlo. El criterio de detección no está definido.
+Fuente: interruptor del mockup y la palabra "adaptativa" de la declaración del usuario; el criterio es una pregunta abierta.
+
 ## No funcionales
 
 Cada requisito no funcional indica su característica de ISO/IEC 25010:2023, como exige `AGENTS.md`. La clasificación la propuso el asistente y la aprobó el usuario el 2026-12-18.
@@ -107,7 +192,61 @@ Característica ISO/IEC 25010: seguridad (confidencialidad e integridad). Clasif
 Con el motor de torrents activo, la aplicación debe tener 0 puertos TCP en escucha.
 Fuente: declaración del usuario del 2026-12-20 (todo en el mismo sistema, para evitar puertos que ya estén en uso) y `AGENTS.md` §6. Reemplaza la versión anterior, que permitía escuchar en `127.0.0.1`.
 
+### Interfaz adaptativa (RNF-06 a RNF-12)
+
+Corte `interfaz-adaptativa` (2026-12-20). Los umbrales marcados `[inferido]` los fijó el asistente para hacerlos verificables y quedan por aprobar. La característica ISO/IEC 25010:2023 la propuso el asistente.
+
+### RNF-06: Paridad de entrada
+
+Característica ISO/IEC 25010: capacidad de interacción (operabilidad).
+
+Para cada una de las 12 pantallas, su tarea principal debe poder completarse con solo teclado, con solo ratón y con solo mando, y las tres con el mismo resultado.
+Fuente: declaración del usuario del 2026-12-20 (teclado, ratón y mando igual de importantes).
+
+### RNF-07: Foco visible y contraste
+
+Característica ISO/IEC 25010: capacidad de interacción (inclusividad).
+
+El elemento con foco debe distinguirse del resto con un indicador de contraste mínimo 3:1 frente a lo que lo rodea, y el texto debe tener contraste mínimo 4.5:1 sobre su fondo, incluido el texto sobre fotos. [inferido: umbrales de WCAG 2.2 AA, no declarados por el usuario]
+Fuente: necesidad de navegar con teclado y mando; umbrales del asistente.
+
+### RNF-08: Superficies y legibilidad
+
+Característica ISO/IEC 25010: capacidad de interacción (compromiso del usuario).
+
+Los fondos generales son colores sólidos neutros. Se permiten paneles de cristal translúcido localizados y controles superpuestos al video, además de un velo local de color y opacidad uniformes sobre imágenes reales cuando haga falta para legibilidad. No se usan degradados decorativos genéricos, brillos, halos ni manchas ambientales. El desenfoque local detrás del cristal queda pendiente de verificación; si no es viable, no rinde o no alcanza contraste, se aumenta la opacidad o se usa una superficie sólida.
+Fuente: declaración del usuario del 2026-12-20.
+
+### RNF-09: Capacidad de respuesta
+
+Característica ISO/IEC 25010: eficiencia de desempeño (comportamiento temporal).
+
+Mientras una consulta de red está pendiente, la interfaz debe seguir respondiendo a la entrada: el foco debe moverse en 100 ms o menos. Un fallo de red debe mostrar un mensaje y no cerrar la aplicación. [inferido: el umbral de 100 ms es del asistente]
+Fuente: `AGENTS.md` (timeouts y errores) y umbral del asistente.
+
+### RNF-10: Adaptación a la resolución
+
+Característica ISO/IEC 25010: flexibilidad (adaptabilidad).
+
+En ambos modos de navegación, los controles de cada pantalla quedan enteros, legibles y accesibles en 1280×720, 1920×1080 y 3840×2160, incluidos los controles que se superponen deliberadamente al video. [inferido: las resoluciones las fijó el asistente]
+Fuente: declaración del usuario del 2026-12-20 (adaptativa, escritorio y TV) y resoluciones del asistente.
+
+### RNF-11: Datos del perfil locales
+
+Característica ISO/IEC 25010: seguridad (confidencialidad).
+
+Los datos de un perfil (lista, progreso, historial, colecciones, búsquedas recientes) deben quedar solo en el dispositivo: 0 solicitudes de red, a TMDB o a addons, que contengan el nombre del perfil o sus datos. [inferido]
+Fuente: declaración del usuario (perfiles locales, sin cuentas) y `AGENTS.md` (no se registran datos personales).
+
+### RNF-12: Reducir movimiento
+
+Característica ISO/IEC 25010: capacidad de interacción (inclusividad).
+
+Estado: propuesta (pantalla 11). Con el ajuste activo, la interfaz no debe animar posición, tamaño ni opacidad.
+Fuente: ajuste del mockup, sin declaración del usuario.
+
 ## Sin requisito todavía
 
 - Cómo detecta la aplicación el tipo de conexión y el valor exacto dentro de 30 a 60 segundos: se resuelve en la Fase 4. Comportamiento ante respuestas inválidas de un addon: no hay umbral declarado.
+- Rendimiento en televisiones o equipos de poca potencia: no hay dispositivo de referencia ni umbral. Compatibilidad con mandos concretos: no hay modelo de referencia (ver `docs/features/interfaz-adaptativa/requisitos.md`).
 - Datos que serían dañinos si se filtran, y volumen de usuarios: el usuario no respondió. No se genera ningún requisito de seguridad ni de escala por rutina.

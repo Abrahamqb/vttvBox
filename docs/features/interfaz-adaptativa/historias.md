@@ -1,0 +1,458 @@
+> Estado: borrador, pendiente de aprobación (HU-29 a HU-34 son propuestas)
+> Última actualización: 2026-12-20
+> Modo: new-feature
+
+# Historias de usuario: interfaz adaptativa
+
+Las pruebas usan el addon de prueba propio (`experiments/test-addon/`) y títulos de licencia libre. Ningún criterio exige contenido protegido. Los requisitos y la clasificación de cada elemento de los mockups están en `requisitos.md`. Los nombres de ejemplo de los mockups (títulos, addons, perfiles) no se usan en el código.
+
+Las historias son pequeñas y se pueden terminar en pocos días. Cuando una historia reutiliza criterios existentes, los cita por su id en lugar de repetirlos. Estado de todas: `pendiente`, salvo que se indique otra cosa.
+
+## Mapa de mockups
+
+Los archivos de referencia están en `mockups/`, por LastWriteTime ascendente.
+
+| N.º | Archivo | Pantalla | Historias principales | Historias secundarias |
+| --- | ------- | -------- | --------------------- | --------------------- |
+| 01 | [mockups/01-inicio.png](mockups/01-inicio.png) | Inicio | HU-15 | HU-09, HU-14, HU-25 |
+| 02 | [mockups/02-pelicula.png](mockups/02-pelicula.png) | Ficha de película | HU-16 | HU-24, HU-26, HU-30 |
+| 03 | [mockups/03-fuentes.png](mockups/03-fuentes.png) | Elegir fuente | HU-17 | HU-14 |
+| 04 | [mockups/04-reproductor.png](mockups/04-reproductor.png) | Reproductor | HU-18 | HU-11, HU-12, HU-13 |
+| 05 | [mockups/05-audio-subtitulos.png](mockups/05-audio-subtitulos.png) | Audio y subtítulos | HU-19 | HU-32 |
+| 06 | [mockups/06-serie.png](mockups/06-serie.png) | Serie con episodios | HU-20 | HU-25, HU-30 |
+| 07 | [mockups/07-catalogo.png](mockups/07-catalogo.png) | Catálogo | HU-21 | |
+| 08 | [mockups/08-busqueda-tv.png](mockups/08-busqueda-tv.png) | Búsqueda para televisión | HU-22 | HU-31 |
+| 09 | [mockups/09-biblioteca.png](mockups/09-biblioteca.png) | Biblioteca y colecciones | HU-24, HU-25, HU-26 | |
+| 10 | [mockups/10-perfiles.png](mockups/10-perfiles.png) | Perfiles locales | HU-23 | |
+| 11 | [mockups/11-configuracion.png](mockups/11-configuracion.png) | Configuración | HU-27, HU-10 | HU-29, HU-33, HU-34 |
+| 12 | [mockups/12-addons.png](mockups/12-addons.png) | Addons con aviso previo | HU-28 | |
+
+Transversales a las 12 pantallas: HU-09 y HU-10 (navegación), HU-11, HU-12 y HU-13 (entrada), HU-14 (aspecto).
+
+## HU-09: Navegación lateral en escritorio
+
+Cubre: RF-13.1, RNF-06.1. Mockups: 01 a 09, 11 y 12.
+
+**Historia.** Como espectador en escritorio, quiero una barra lateral para ir a cualquier parte de la aplicación.
+
+**Criterios de aceptación.**
+
+1. CA-09.1: En modo escritorio y con un perfil elegido, se muestra una barra lateral con Inicio, Buscar, Películas, Series, Biblioteca y Configuración, en ese orden, cada uno con icono y nombre accesible.
+2. CA-09.2: El destino activo se distingue de los demás por un relleno sólido, no solo por el color del icono.
+3. CA-09.3: Al elegir un destino se muestra su pantalla y la barra sigue visible. Películas y Series abren el catálogo de HU-21.
+4. CA-09.4: El avatar del perfil activo aparece arriba a la derecha y abre el cambio de perfil de HU-23.
+5. CA-09.5: La barra no se muestra en la selección de perfiles ni durante la reproducción.
+6. CA-09.6: Desde una ficha, Volver regresa a la pantalla anterior con el mismo elemento enfocado.
+
+**Estado.** pendiente.
+
+## HU-10: Navegación superior en televisión y selector de modo
+
+Cubre: RF-13.2, RF-13.3. Mockups: 11 (vista previa y barra superior).
+
+**Historia.** Como espectador en televisión, quiero una barra superior y poder elegir el modo para usar la aplicación a distancia.
+
+**Criterios de aceptación.**
+
+1. CA-10.1: En Configuración, sección General, hay un selector con las opciones Escritorio y Televisión, cada una con una vista previa, y la activa está marcada.
+2. CA-10.2: Al elegir Televisión, sin reiniciar, la barra lateral deja de mostrarse y aparece una barra superior con Inicio, Películas, Series, Mi lista, Buscar y el avatar.
+3. CA-10.3: En modo televisión, "Mi lista" abre la Biblioteca y Buscar abre la búsqueda con teclado en pantalla (HU-22).
+4. CA-10.4: [propuesta C-4] En modo televisión, Configuración se alcanza desde el avatar.
+5. CA-10.5: Tras cerrar y volver a abrir la aplicación, el modo elegido se conserva.
+6. CA-10.6: Cada destino muestra las mismas pantallas y datos en los dos modos.
+
+**Estado.** pendiente.
+
+## HU-11: Foco y navegación con teclado
+
+Cubre: RF-14.1, RNF-06.1, RNF-07.1. Mockups: todos.
+
+**Historia.** Como espectador con teclado, quiero recorrer cualquier pantalla con las flechas para no necesitar el ratón.
+
+**Criterios de aceptación.**
+
+1. CA-11.1: En cada pantalla, las flechas mueven el foco al elemento vecino en esa dirección, Enter activa el elemento y Esc vuelve o cierra.
+2. CA-11.2: El elemento con foco siempre está a la vista, con un indicador de contraste mínimo 3:1 (RNF-07.1).
+3. CA-11.3: En las 12 pantallas, todo elemento activable se alcanza con teclado; ninguna pantalla deja el foco atrapado sin salida.
+4. CA-11.4: En un diálogo o panel abierto, el foco queda dentro; al cerrarlo, vuelve al elemento que lo abrió.
+5. CA-11.5: Al abrir la aplicación, cada pantalla tiene un elemento enfocado de partida.
+
+**Estado.** pendiente.
+
+## HU-12: Ratón
+
+Cubre: RF-14.2, RNF-06.1. Mockups: todos.
+
+**Historia.** Como espectador con ratón, quiero señalar, hacer clic y desplazar para usar la aplicación sin teclado.
+
+**Criterios de aceptación.**
+
+1. CA-12.1: Pasar el ratón sobre un elemento activable lo resalta, y un clic lo activa.
+2. CA-12.2: La rueda desplaza las listas verticales y las filas de pósters, y cada fila desplazable tiene botones visibles para avanzar y retroceder.
+3. CA-12.3: Todo diálogo y panel tiene un botón visible para cerrarlo, y las pantallas de detalle tienen Volver.
+4. CA-12.4: En el reproductor, mover el ratón muestra los controles; la barra de progreso admite clic y arrastre.
+5. CA-12.5: Tras un clic, el foco de teclado queda en el elemento clicado.
+
+**Estado.** pendiente.
+
+## HU-13: Mando
+
+Cubre: RF-14.3, RNF-06.1. Mockups: todos, y 08 en especial.
+
+**Historia.** Como espectador con mando, quiero moverme y reproducir sin teclado ni ratón.
+
+**Criterios de aceptación.** Se observan con un mando de disposición estándar conectado. Sin mando físico, los criterios se registran `blocked`, no `pass`.
+
+1. CA-13.1: La cruceta y el stick izquierdo mueven el foco como las flechas, el botón principal activa y el secundario vuelve o cierra.
+2. CA-13.2: En el reproductor, el botón principal pausa y reanuda, y izquierda y derecha saltan 10 segundos.
+3. CA-13.3: Conectar un mando con la aplicación abierta lo habilita sin reiniciarla; desconectarlo no cierra la aplicación.
+4. CA-13.4: Las acciones de las pantallas se pueden completar solo con mando. Al editar un campo de texto con mando, en cualquiera de los dos modos, se puede recorrer y activar el teclado en pantalla de HU-22.
+5. CA-13.5: Con un mando, las 12 pantallas completan su tarea principal (RNF-06.1).
+
+**Estado.** pendiente, y no se implementa hasta registrar la decisión sobre la dependencia de mando (GPUI no la ofrece).
+
+## HU-14: Superficies neutras, cristal localizado y legibilidad
+
+Cubre: RNF-08.1, RNF-07.1. Mockups: todos (corrige 01, 03, 05, 07 a 11).
+
+**Historia.** Como espectador, quiero una interfaz limpia, sin efectos decorativos, para que el contenido sea lo que destaca.
+
+**Criterios de aceptación.**
+
+1. CA-14.1: Una búsqueda de degradados decorativos genéricos en `crates/ui-gpui` no encuentra ninguno.
+2. CA-14.2: El fondo general de cada pantalla es un color neutro sólido, sin manchas decorativas.
+3. CA-14.3: Si el texto o los controles sobre una imagen necesitan más contraste, se aplica un único velo de color y opacidad uniformes, limitado al área que los rodea. En tres capturas (Inicio, ficha de película y ficha de serie), el texto sobre la imagen alcanza un contraste mínimo de 4.5:1.
+4. CA-14.4: El perfil o elemento seleccionado se marca con un borde sólido, sin halo ni resplandor.
+5. CA-14.5: Los diálogos y paneles (HU-17, HU-19) conservan el cristal translúcido aprobado cuando flotan sobre contenido. En fondos generales son superficies neutras sólidas. El blur local no se exige hasta verificar su viabilidad; opacidad mayor o superficie sólida deben mantener el contraste mínimo de 4.5:1.
+6. CA-14.6: Ninguna sombra difusa se usa para destacar un elemento.
+
+**Estado.** pendiente.
+
+## HU-15: Inicio
+
+Cubre: RF-02.2, RF-10.1. Mockup: 01.
+
+**Historia.** Como espectador, quiero un Inicio con un destacado y filas de títulos para empezar a elegir.
+
+**Criterios de aceptación.**
+
+1. CA-15.1: Al entrar con un perfil, el Inicio muestra un título destacado con nombre, año y sinopsis de TMDB, y un botón Reproducir.
+2. CA-15.2: Reproducir abre el diálogo de fuentes de HU-17; si ningún addon ofrece streams, muestra el mensaje de CA-03.1.
+3. CA-15.3: Si hay más de un destacado, se muestran indicadores y se cambia de uno a otro con flechas, clic o mando; no hay rotación automática.
+4. CA-15.4: Hay una fila de películas populares y otra de series populares, con póster y nombre, y ninguna está vacía.
+5. CA-15.5: Al enfocar o pasar el ratón sobre un póster, se muestra su sinopsis (C-1, aprobado).
+6. CA-15.6: La fila "Continuar viendo" aparece solo si el perfil tiene progreso (HU-25). Sin progreso no hay fila ni título de fila.
+7. CA-15.7: La atribución a TMDB aparece de forma discreta y legible en el pie de Inicio (C-2, aprobado).
+8. CA-15.8: Sin conexión, el Inicio muestra un mensaje de error y la aplicación sigue funcionando.
+
+**Estado.** pendiente. Reemplaza la lista inicial de HU-01 en la interfaz; CA-01.1 a CA-01.4 siguen vigentes.
+
+## HU-16: Ficha de película
+
+Cubre: RF-01.2, RF-10.1. Mockup: 02.
+
+**Historia.** Como espectador, quiero la ficha de una película para decidir si verla.
+
+**Criterios de aceptación.**
+
+1. CA-16.1: Seleccionar una película abre su ficha con nombre, año y sinopsis, y los botones Reproducir, "+" y Volver.
+2. CA-16.2: Duración, géneros, dirección, reparto y "Más como esta" se muestran solo si TMDB los entrega. Si falta uno, esa fila o sección no aparece y no queda un título sin contenido.
+3. CA-16.3: Para tres películas al azar, el nombre y el año coinciden con TMDB (CA-01.3) y el reparto mostrado coincide con su página de TMDB.
+4. CA-16.4: Elegir un título de "Más como esta" abre su ficha; Volver regresa a la ficha anterior.
+5. CA-16.5: [propuesta C-5] La ficha reserva las etiquetas 4K y HDR a las filas de fuentes que las declaran (CA-17.3).
+6. CA-16.6: "+" abre el panel "Agregar a" de HU-24 y HU-26.
+7. CA-16.7: La atribución discreta a TMDB se muestra en Inicio (CA-15.7); no se requiere repetirla en cada ficha.
+8. CA-16.8: La foto de fondo cumple CA-14.3.
+
+**Estado.** pendiente.
+
+## HU-17: Elegir fuente
+
+Cubre: RF-04.2, RF-11.2, RNF-02.2, RNF-04.1. Mockup: 03.
+
+**Historia.** Como espectador, quiero ver las fuentes de un título y elegir una para reproducirlo.
+
+**Criterios de aceptación.**
+
+1. CA-17.1: Reproducir abre un diálogo "Elegir fuente" con nombre y año del título.
+2. CA-17.2: Hay una fila por stream con el nombre del addon que lo ofrece y el nombre del stream.
+3. CA-17.3: Resolución, HDR, idiomas y subtítulos aparecen en una fila solo si el addon o el stream los declaran. Con el addon de prueba sin esos datos, la fila no muestra etiquetas vacías.
+4. CA-17.4: Con 0 addons instalados, el diálogo muestra el mensaje de que no hay fuentes y ningún nombre de proveedor (RNF-02.2).
+5. CA-17.5: Con un addon de prueba lento, se muestra un indicador de espera y se respetan los tiempos de CA-03.5 y CA-03.6.
+6. CA-17.6: Con el motor de torrents apagado, los streams de torrent aparecen marcados como que necesitan el motor y ofrecen activarlo (CA-08.2, CA-08.3).
+7. CA-17.7: Las flechas recorren las filas, Enter reproduce y Esc cierra. El mando ofrece las acciones equivalentes. Con el ratón se puede elegir una fila y cerrar el diálogo con el control visible. El pie del diálogo muestra los atajos de teclado.
+8. CA-17.8: Al cerrar con Esc, el foco vuelve a Reproducir.
+9. CA-17.9: Elegir una fuente inicia la reproducción de HU-18.
+
+**Estado.** pendiente. Reutiliza CA-03.1 a CA-03.6 y CA-08.1 a CA-08.3.
+
+## HU-18: Controles del reproductor
+
+Cubre: RF-05.2. Mockup: 04.
+
+**Historia.** Como espectador, quiero controles de reproducción para pausar, saltar, cambiar el volumen y volver.
+
+**Criterios de aceptación.**
+
+1. CA-18.1: La reproducción ocupa toda la ventana. El título, el botón Volver y los controles visibles se superponen al video y siguen el tratamiento de CA-14.5.
+2. CA-18.2: Hay un botón de pausa y reanudación; pausar detiene imagen y sonido, y reanudar continúa en la misma posición.
+3. CA-18.3: La barra de progreso muestra tiempo transcurrido y total, y al elegir un punto con clic, flechas o mando, la reproducción salta a ese punto.
+4. CA-18.4: Los botones de 10 segundos mueven la posición 10 segundos atrás y adelante, con una tolerancia de 1 segundo.
+5. CA-18.5: Hay un control de volumen que permite silenciar, y el cambio se oye.
+6. CA-18.6: Hay un botón de pantalla completa que alterna entre ventana y pantalla completa.
+7. CA-18.7: Los controles se ocultan tras 4 segundos sin entrada y reaparecen con ratón, tecla o mando. [inferido: los 4 segundos]
+8. CA-18.8: Atajos de teclado: Espacio pausa, flechas izquierda y derecha saltan 10 segundos, flechas arriba y abajo cambian el volumen, F alterna pantalla completa y Esc vuelve.
+9. CA-18.9: Volver detiene la reproducción y regresa a la ficha; desde un episodio, a la lista de episodios de la misma temporada (CA-06.6).
+10. CA-18.10: El engranaje del mockup no se muestra hasta definir su contenido.
+
+**Estado.** pendiente. Reutiliza CA-03.2 a CA-03.4. La confirmación del sonido sigue siendo del usuario, como en CA-04.2.
+
+## HU-19: Menú de audio y subtítulos
+
+Cubre: RF-06.2. Mockup: 05.
+
+**Historia.** Como espectador, quiero cambiar el audio y los subtítulos desde un solo panel mientras veo.
+
+**Criterios de aceptación.**
+
+1. CA-19.1: El botón de subtítulos abre un panel con dos listas, Audio y Subtítulos, que se cierra con Esc o con un botón visible.
+2. CA-19.2: La lista de audio muestra todas las pistas del stream y marca la activa; con una sola pista, indica que no hay otras (CA-04.1, CA-04.3).
+3. CA-19.3: La lista de subtítulos muestra "Desactivados" y los disponibles, y marca el activo; sin subtítulos, indica que no hay (CA-05.1, CA-05.5).
+4. CA-19.4: Elegir otra pista de audio cambia el audio y la reproducción continúa desde la misma posición (CA-04.2).
+5. CA-19.5: Elegir un subtítulo lo muestra o lo cambia, y "Desactivados" lo oculta (CA-05.2 a CA-05.4).
+6. CA-19.6: Cada pista muestra el idioma o el título que declara el stream; si no declara ninguno, muestra "Pista N".
+7. CA-19.7: Funciona con teclado, ratón y mando, y al cerrar el foco vuelve al botón de subtítulos.
+8. CA-19.8: "Ajustar subtítulos" no aparece hasta aprobar HU-32.
+9. CA-19.9: El panel conserva el tratamiento de cristal translúcido aprobado y alcanza 4.5:1 de contraste en texto; si no, usa mayor opacidad o superficie sólida (CA-14.5).
+
+**Estado.** pendiente. Reutiliza CA-04.1 a CA-04.3 y CA-05.1 a CA-05.5.
+
+## HU-20: Ficha de serie y episodios
+
+Cubre: RF-08.2. Mockup: 06.
+
+**Historia.** Como espectador, quiero la ficha de una serie con sus episodios para elegir uno y reproducirlo.
+
+**Criterios de aceptación.**
+
+1. CA-20.1: Seleccionar una serie abre su ficha con nombre, año, número de temporadas y sinopsis, y los botones Reproducir, "+" y Volver.
+2. CA-20.2: Un selector de temporada lista las temporadas, y elegir una cambia la lista de episodios (CA-06.1).
+3. CA-20.3: Cada episodio muestra número y nombre; duración y miniatura solo si TMDB los entrega. Para tres episodios al azar, número y nombre coinciden con TMDB (CA-06.2).
+4. CA-20.4: Reparto y "Más como esta" aparecen como pestañas solo si TMDB entrega datos.
+5. CA-20.5: Marca de visto y barra de avance aparecen en un episodio solo si el perfil tiene progreso (HU-25).
+6. CA-20.6: El botón principal dice "Reproducir" y lleva al primer episodio; con progreso dice "Continuar" con temporada y episodio.
+7. CA-20.7: Elegir un episodio abre el diálogo de fuentes de HU-17 (CA-06.3); al volver, se muestra la misma temporada (CA-06.6).
+
+**Estado.** pendiente. Reutiliza CA-06.1 a CA-06.6.
+
+## HU-21: Catálogo de películas y de series
+
+Cubre: RF-02.2. Mockup: 07.
+
+**Historia.** Como espectador, quiero recorrer un catálogo por género para descubrir qué ver.
+
+**Criterios de aceptación.**
+
+1. CA-21.1: Con datos disponibles, Películas y Series muestran rejillas de pósters con el nombre de cada título, el año y el género principal.
+2. CA-21.2: Los chips de género filtran la rejilla; "Todo" quita el filtro. Los géneros son los que entrega TMDB.
+3. CA-21.3: El orden por defecto es "Más populares". Otros órdenes y el botón "Filtros" no aparecen hasta aprobarse.
+4. CA-21.4: Al llegar al final de la rejilla se cargan más títulos sin congelar la interfaz.
+5. CA-21.5: Enfocar o pasar el ratón sobre un póster muestra su sinopsis (C-1, aprobado). Elegirlo abre su ficha.
+6. CA-21.6: Al volver desde una ficha se conservan el género elegido y la posición.
+7. CA-21.7: Sin conexión, se muestra un mensaje de error y la aplicación sigue funcionando.
+
+**Estado.** pendiente.
+
+## HU-22: Búsqueda
+
+Cubre: RF-15.1, RNF-09.1. Mockup: 08.
+
+**Historia.** Como espectador, quiero buscar un título por nombre, también desde el sofá, para llegar rápido a él.
+
+**Criterios de aceptación.**
+
+1. CA-22.1: Buscar abre una pantalla con el campo de texto enfocado.
+2. CA-22.2: El texto se escribe con el teclado físico o con un teclado en pantalla (letras de la A a la Z y la Ñ, "123", Espacio y Borrar) operable con ratón, flechas y mando.
+3. CA-22.3: Al escribir, se muestran películas y series de TMDB que coinciden, con póster, tipo y año, sin bloquear la escritura (RNF-09.1).
+4. CA-22.4: Los chips Todo, Películas y Series filtran los resultados. El chip Personas no aparece hasta aprobar HU-31.
+5. CA-22.5: Sin coincidencias, se muestra un mensaje que incluye el texto buscado.
+6. CA-22.6: El botón de borrar vacía el campo.
+7. CA-22.7: Elegir un resultado abre su ficha; al volver, se conservan el texto y los resultados.
+8. CA-22.8: Sin conexión, se muestra un mensaje de error y la aplicación sigue funcionando.
+9. CA-22.9: La solicitud a TMDB no contiene el nombre del perfil (RNF-11.1).
+
+**Estado.** pendiente.
+
+## HU-23: Selector y gestión de perfiles
+
+Cubre: RF-09.1, RNF-11.1. Mockup: 10.
+
+**Historia.** Como espectador, quiero elegir mi perfil al abrir y gestionar los perfiles para que cada persona tenga lo suyo.
+
+**Criterios de aceptación.**
+
+1. CA-23.1: En una instalación nueva, la aplicación pide crear el primer perfil con solo un nombre, antes de mostrar el Inicio.
+2. CA-23.2: Al abrirse con perfiles, se muestra "¿Quién está viendo?" con cada perfil, "Añadir perfil" y "Editar perfiles", sin barra de navegación.
+3. CA-23.3: Crear un perfil no pide usuario, contraseña ni ningún dato de autenticación, y el perfil aparece en la lista.
+4. CA-23.4: En "Editar perfiles" se puede renombrar y eliminar un perfil. Eliminar pide confirmación y borra sus datos locales (lista, progreso, historial, colecciones).
+5. CA-23.5: Elegir un perfil abre su Inicio; desde el avatar se cambia de perfil sin reiniciar.
+6. CA-23.6: Lo agregado a la lista, el progreso y las colecciones de un perfil no aparecen en otro.
+7. CA-23.7: Un perfil nuevo tiene un avatar sólido con su inicial.
+8. CA-23.8: El perfil enfocado se marca con un borde sólido (CA-14.4).
+9. CA-23.9: Tras cerrar y volver a abrir, los perfiles siguen. Al eliminar el último, la aplicación pide crear uno.
+
+**Estado.** pendiente.
+
+## HU-24: Favoritos y pendientes
+
+Cubre: RF-16.1. Mockups: 09, 02 y 06.
+
+**Historia.** Como espectador, quiero guardar títulos en mi lista para verlos después.
+
+**Criterios de aceptación.**
+
+1. CA-24.1: En una ficha, "+" abre el panel "Agregar a" con Pendientes y Favoritos, cada uno con su estado marcado o no.
+2. CA-24.2: Marcar Pendientes o Favoritos agrega el título al perfil; desmarcarlo lo quita.
+3. CA-24.3: Las pestañas Favoritos y Pendientes de la Biblioteca listan los títulos con póster y nombre, y elegir uno abre su ficha.
+4. CA-24.4: Con la lista vacía, la pestaña muestra un mensaje que lo indica.
+5. CA-24.5: Tras reiniciar la aplicación, las listas siguen.
+6. CA-24.6: Las listas son del perfil activo (CA-23.6).
+
+**Estado.** pendiente. El control de favoritos no está en los mockups y se registra como propuesta dentro del panel de "+".
+
+## HU-25: Continuar viendo e historial
+
+Cubre: RF-17.1, RNF-11.1. Mockups: 01, 06 y 09.
+
+**Historia.** Como espectador, quiero retomar lo que dejé a medias y ver lo que ya vi.
+
+**Criterios de aceptación.**
+
+1. CA-25.1: Tras reproducir 5 minutos de una película y volver, la posición guardada difiere en 10 segundos o menos de la real.
+2. CA-25.2: Ese título aparece en "Continuar viendo" del Inicio y de la Biblioteca con una barra de avance proporcional, y elegirlo reanuda en la posición guardada.
+3. CA-25.3: Al llegar al 90 % del total, el título se marca como visto y sale de "Continuar viendo". [inferido: el 90 %]
+4. CA-25.4: Para un episodio, la tarjeta muestra el nombre de la serie, la temporada y el episodio.
+5. CA-25.5: La pestaña Historial lista lo visto, del más reciente al más antiguo, con su fecha.
+6. CA-25.6: Se puede quitar un elemento de "Continuar viendo" y del Historial.
+7. CA-25.7: En una instalación nueva no hay filas ni pestañas con contenido vacío engañoso: la pestaña indica que no hay historial.
+8. CA-25.8: Lo guardado es el título, la temporada y el episodio, la posición y la fecha; el almacén no contiene la dirección del stream ni credenciales.
+9. CA-25.9: Los datos son del perfil activo (CA-23.6).
+
+**Estado.** pendiente.
+
+## HU-26: Colecciones
+
+Cubre: RF-18.1. Mockups: 09 y 02.
+
+**Historia.** Como espectador, quiero agrupar títulos en colecciones propias.
+
+**Criterios de aceptación.**
+
+1. CA-26.1: "Nueva colección" pide un nombre y crea la colección, que aparece en "Mis colecciones" con la cantidad de títulos.
+2. CA-26.2: El panel "Agregar a" de las fichas lista las colecciones, con su estado marcado o no, y permite crear una nueva.
+3. CA-26.3: Abrir una colección muestra sus títulos en rejilla; con 0 títulos, muestra un mensaje que lo indica.
+4. CA-26.4: Se puede quitar un título de una colección sin quitarlo de otras listas.
+5. CA-26.5: Se puede renombrar una colección y eliminarla con confirmación; eliminarla no borra los títulos de Favoritos ni de Pendientes.
+6. CA-26.6: La portada de la colección es la imagen de su primer título. Si el texto sobre la portada necesita contraste adicional, usa el velo local de CA-14.3.
+7. CA-26.7: Las colecciones persisten tras reiniciar y son del perfil activo.
+
+**Estado.** pendiente.
+
+## HU-27: Configuración por secciones
+
+Cubre: RF-19.1, RNF-06.1. Mockup: 11.
+
+**Historia.** Como espectador, quiero una pantalla de Configuración ordenada para encontrar cada ajuste.
+
+**Criterios de aceptación.**
+
+1. CA-27.1: Configuración muestra un menú con General, Perfiles y Addons, y se recorre con teclado, ratón y mando. La inclusión de Privacidad queda en CA-27.5.
+2. CA-27.2: No se muestra ninguna sección sin al menos un control.
+3. CA-27.3: General contiene el selector de modo de HU-10.
+4. CA-27.4: Perfiles lleva a la gestión de HU-23.
+5. CA-27.5: [propuesta C-3] Privacidad contiene el control del motor de torrents de HU-07. CA-07.1 a CA-07.5 siguen vigentes con independencia de la ubicación del control.
+6. CA-27.6: La sección “Acerca de” no se implementa hasta aprobarse como propuesta. La atribución a TMDB se muestra discretamente en Inicio (CA-15.7).
+7. CA-27.7: La sección elegida se conserva al volver desde otra pantalla dentro de la misma sesión.
+
+**Estado.** pendiente.
+
+## HU-28: Addons con aviso previo
+
+Cubre: RF-03.2, RF-12.1, RNF-02.2. Mockup: 12.
+
+**Historia.** Como espectador, quiero agregar y quitar addons desde Configuración, leyendo antes el aviso.
+
+**Criterios de aceptación.**
+
+1. CA-28.1: La sección Addons muestra un campo "URL del manifiesto", el aviso "Antes de instalar", una casilla "Entiendo los riesgos", los botones Cancelar e Instalar y la lista "Addons instalados".
+2. CA-28.2: El aviso dice que los addons externos no están asociados a vttvBox, pueden ser peligrosos y se usan bajo responsabilidad del usuario (CA-02.7).
+3. CA-28.3: Instalar está deshabilitado mientras la casilla no esté marcada; sin aceptar no se agrega nada (CA-02.8).
+4. CA-28.4: Con una dirección válida y la casilla marcada, el addon aparece en la lista con su nombre, sin recompilar (CA-02.3).
+5. CA-28.5: Con una dirección inválida, se muestra un error y la lista no cambia (CA-02.4).
+6. CA-28.6: Cancelar vacía el campo y desmarca la casilla.
+7. CA-28.7: Sin addons, la lista muestra "Aún no tienes addons instalados."
+8. CA-28.8: Cada addon instalado tiene un control para quitarlo (CA-02.6).
+9. CA-28.9: El ejemplo del campo es un dominio reservado `.invalid` y ninguna dirección real está en el código ni en la configuración por defecto (CA-02.2).
+10. CA-28.10: Funciona con teclado, ratón y mando, y en televisión se escribe la dirección con el teclado en pantalla.
+
+**Estado.** pendiente. Reubica la gestión de HU-02; se mantienen CA-02.1, CA-02.5 y CA-02.9.
+
+## HU-29: Cambio automático de modo (propuesta)
+
+Cubre: RF-23.1. Mockup: 11. **Sin aprobar. No planificar.**
+
+**Historia.** Como espectador, quiero que la aplicación elija el modo según mi pantalla para no configurarlo.
+
+**Criterios de aceptación.** No definidos: falta el criterio de detección (pregunta abierta). Con el interruptor apagado, el modo elegido en HU-10 manda.
+
+**Estado.** propuesta.
+
+## HU-30: Ver el tráiler (propuesta)
+
+Cubre: RF-20.1. Mockups: 02 y 06. **Sin aprobar. No planificar.**
+
+**Historia.** Como espectador, quiero ver el tráiler de un título desde su ficha.
+
+**Criterios de aceptación.** No definidos: falta decidir de dónde sale y cómo se muestra. El tráiler no es un stream de addon.
+
+**Estado.** propuesta.
+
+## HU-31: Búsquedas recientes y personas (propuesta)
+
+Cubre: RF-22.1, RNF-11.1. Mockup: 08. **Sin aprobar. No planificar.**
+
+**Historia.** Como espectador, quiero ver mis últimas búsquedas y buscar personas del reparto.
+
+**Criterios de aceptación.** Provisionales: las búsquedas recientes son del perfil y se pueden borrar (RNF-11.1); "Personas" lista nombres y fotos de TMDB.
+
+**Estado.** propuesta.
+
+## HU-32: Ajustar subtítulos (propuesta)
+
+Cubre: RF-21.1. Mockup: 05. **Sin aprobar. No planificar.**
+
+**Historia.** Como espectador, quiero ajustar los subtítulos para leerlos mejor.
+
+**Criterios de aceptación.** No definidos: falta decidir qué se ajusta (tamaño, color, retardo).
+
+**Estado.** propuesta.
+
+## HU-33: Preferencias de reproducción, audio y subtítulos (propuesta)
+
+Cubre: RF-19.2. Mockup: 11. **Sin aprobar. No planificar.**
+
+**Historia.** Como espectador, quiero fijar el idioma de audio y de subtítulos por defecto.
+
+**Criterios de aceptación.** No definidos. Las secciones Reproducción y Audio y subtítulos no aparecen en Configuración hasta aprobarse (CA-27.2).
+
+**Estado.** propuesta.
+
+## HU-34: Reducir movimiento (propuesta)
+
+Cubre: RNF-12.1. Mockup: 11. **Sin aprobar. No planificar.**
+
+**Historia.** Como espectador sensible al movimiento, quiero desactivar las animaciones.
+
+**Criterios de aceptación.** Provisional: con el ajuste activo, ninguna animación cambia posición, tamaño ni opacidad.
+
+**Estado.** propuesta.
