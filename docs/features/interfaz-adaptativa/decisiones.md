@@ -33,6 +33,8 @@ Los fondos generales de la interfaz serán sólidos y neutros, sin degradados de
 
 **Aprobado el 2026-12-21, pendiente de interfaz.** HU-27 (Configuración → Acerca de) y HU-15 (crédito de Inicio) mostrarán el logotipo aprobado y la atribución de TMDB. [Requisitos de atribución de TMDB](https://developer.themoviedb.org/docs/faq#what-are-the-attribution-requirements)
 
+**2026-12-21, HU-27.** C-3 (torrents en Privacidad) y C-2 en Acerca de aplicadas por defecto, pendientes de aprobación del usuario ([AD-62](#ad-62-configuración-por-secciones-de-hu-27)). El logotipo de TMDB no se incluye: no se pudo leer la licencia de sus recursos.
+
 ## AD-40: Revisión independiente de V2 hecha por Claude Sonnet en lugar de Codex
 
 **Fecha** 2026-12-20
@@ -281,3 +283,17 @@ El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal co
 **Consecuencias.** Quedan fuera la barra expandida de 208 px, la marca lateral del activo y la ubicación bajo el logotipo del mockup (la barra va centrada en vertical), porque ninguna historia las exige. HU-10 reemplaza la barra por la superior en televisión.
 
 **Estado.** Implementada en HU-09, pendiente de revisión cruzada.
+
+## AD-62: Configuración por secciones de HU-27
+
+**Fecha** 2026-12-21.
+
+**Decisión.**
+- `settings/mod.rs` pinta el menú (General, Perfiles, Addons, Privacidad, Acerca de) y la sección elegida. La sección es un campo de `CatalogView`, que dura la sesión, y por eso se conserva al volver (CA-27.7). Se recorre con los mismos `Spot` que la barra: teclado, ratón y mando.
+- **C-3 aplicada por defecto, pendiente de aprobación del usuario.** Privacidad aloja el control del motor de torrents y su aviso (CA-27.5, CA-07.1 a CA-07.5 intactos: arranca apagado y pide consentimiento). La cabecera lo conserva fuera de Privacidad porque el aviso de las fuentes (AD-34) lo necesita pintado; con Privacidad a la vista la cabecera lo cede, para no duplicar el control.
+- **C-2 en Acerca de aplicada por defecto, pendiente de aprobación del usuario** (aprobada el 2026-12-21 en AD-39 «pendiente de interfaz»). Acerca de muestra «Metadatos e imágenes: TMDB» y el aviso obligatorio, y tres apartados (Términos de uso, Retiro de contenido, Contacto) con texto provisional marcado «Pendiente» (AGENTS.md §6: antes de cualquier distribución pública).
+- **Sin logotipo de TMDB.** La FAQ de TMDB exige uno de sus logotipos aprobados, pero la página de recursos (`themoviedb.org/about/logos-attribution`) respondió 403 y no se pudo leer su licencia. Hasta confirmarla no se descarga ni se incluye ningún recurso; queda el texto. Pendiente: el usuario aprueba la licencia o aporta el recurso.
+- **Contradicciones, registradas y seguidas sin esperar:** CA-27.2 prohíbe una sección sin control, pero CA-27.1 y la petición piden General; General muestra «Aún no hay ajustes en esta sección.» hasta que HU-10 añada el selector de modo. CA-27.6 dice que Acerca de no se implementa sin aprobación; la aprobación de TMDB de AD-39 y la petición del usuario la cubren, y los apartados legales son provisionales.
+- Perfiles lleva a la gestión de HU-23 con «Cambiar de perfil» (el mismo cierre ordenado del motor que el avatar). Addons reutiliza el panel actual hasta HU-28.
+
+**Estado.** Implementada en HU-27, pendiente de revisión cruzada.

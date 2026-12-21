@@ -374,7 +374,7 @@ Cubre: RF-19.1, RNF-06.1. Mockup: 11.
 6. CA-27.6: La sección “Acerca de” no se implementa hasta aprobarse como propuesta. La atribución a TMDB se muestra discretamente en Inicio (CA-15.7).
 7. CA-27.7: La sección elegida se conserva al volver desde otra pantalla dentro de la misma sesión.
 
-**Estado.** pendiente.
+**Estado.** Implementada (2026-12-21), pendiente de revisión cruzada. Decisión [AD-62](decisiones.md#ad-62-configuración-por-secciones-de-hu-27). Capturas `evidencia/hu27-0N-*.png`.
 
 ## HU-28: Addons con aviso previo
 
