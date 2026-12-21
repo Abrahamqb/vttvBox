@@ -46,6 +46,11 @@ pub fn scrim() -> Rgba {
 pub fn backdrop_veil() -> Rgba {
     rgba(0x111315E6)
 }
+/// Velo negro uniforme sobre toda la foto de una ficha (AD-70): la opacidad mínima con la que
+/// `text()` llega a 4,5:1 si la foto es blanca. Sobre él no va texto secundario.
+pub fn photo_veil() -> Rgba {
+    rgba(0x00000090)
+}
 /// Cristal de los paneles flotantes (AD-38).
 pub fn glass_panel() -> Rgba {
     Rgba {
@@ -180,6 +185,26 @@ mod tests {
             let ratio = contrast(on_ivory(), surface);
             assert!(ratio >= 4.5, "texto sobre marfil: {ratio:.2}:1 < 4,5:1");
         }
+    }
+
+    #[test]
+    fn the_photo_veil_is_the_lightest_one_that_keeps_text_at_4_5_over_white() {
+        let over_white = |alpha: f32| {
+            let v = 1. - alpha;
+            contrast(
+                text(),
+                Rgba {
+                    r: v,
+                    g: v,
+                    b: v,
+                    a: 1.,
+                },
+            )
+        };
+        let veil = photo_veil();
+        assert_eq!((veil.r, veil.g, veil.b), (0., 0., 0.), "velo negro");
+        assert!(over_white(veil.a) >= 4.5, "{:.2}:1", over_white(veil.a));
+        assert!(over_white(veil.a - 1. / 255.) < 4.5, "sobra opacidad");
     }
 
     #[test]

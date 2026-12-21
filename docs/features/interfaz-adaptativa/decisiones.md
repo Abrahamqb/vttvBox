@@ -259,7 +259,7 @@ Continuar reconstruye la identidad del título o el episodio, consulta HU-17 y p
 
 **Decisión.** La ficha pide los créditos y las recomendaciones junto con el detalle de TMDB mediante `append_to_response`. Las secciones omitidas o nulas se convierten en `None` o listas vacías. La dirección de película se toma de los créditos de dirección de CA-16.2. Para una serie se conserva el número de temporadas informado por TMDB y, si hay duraciones de referencia, se toma la primera positiva. El selector y los episodios mantienen el orden y los nombres alternativos de AD-32. Las recomendaciones usan las tarjetas de AD-17. [Detalle con recursos anexos](https://developer.themoviedb.org/docs/append-to-response).
 
-El fondo, los retratos del reparto y las miniaturas de episodios usan rutas de imagen validadas y los tamaños `w780`, `w185` y `w300`, respectivamente. Las consultas reutilizan el tiempo de espera, el límite de tamaño y los reintentos del cliente de B5. [Rutas de imágenes en TMDB](https://developer.themoviedb.org/docs/image-basics), [detalle de temporada](https://developer.themoviedb.org/reference/tv-season-details).
+El fondo, los retratos del reparto y las miniaturas de episodios usan rutas de imagen validadas y los tamaños `w1280` (antes `w780`, AD-70), `w185` y `w300`, respectivamente. Las consultas reutilizan el tiempo de espera, el límite de tamaño y los reintentos del cliente de B5. [Rutas de imágenes en TMDB](https://developer.themoviedb.org/docs/image-basics), [detalle de temporada](https://developer.themoviedb.org/reference/tv-season-details).
 
 **Estado** Implementada en B6. Revisión ponytail aplicada por Claude (2026-12-21).
 
@@ -425,7 +425,7 @@ El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal co
 - Elegir un título de «Más como esta» apila la ficha actual en `CatalogView::trail`; Volver o Esc desapila y `input::close_screen` devuelve el foco a la tarjeta elegida.
 - Se conserva `from_library` (y `Watch::from_progress`): las pruebas de HU-25 exigen que cerrar fuentes o reproductor tras reanudar vuelva directo a Mi biblioteca. Simplificarlos cambiaría ese comportamiento; queda como deuda de HU-25 hasta decidirlo.
 
-**Diferencias con el mockup 02.** Sin «Ver tráiler» (fuera de alcance), sin 4K/HDR (C-5), reparto sin retratos y de hasta 8 personas, y los datos van en paneles con velo local en lugar de sobre la foto a pantalla completa. Capturas con TMDB real: [ficha](evidencia/hu16-01-ficha-pelicula.png) y [reparto y «Más como esta»](evidencia/hu16-02-reparto-mas-como-esta.png). La foto de fondo del backdrop se descarga con `poster()` aceptando también el tamaño `w780` (prueba de regresión en `tmdb_contract.rs`).
+**Sustituido en parte por AD-70** (presentación, retratos y capturas).
 
 ## AD-68: Inicio de HU-15
 
@@ -450,3 +450,20 @@ El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal co
 - En horizontal no cambia nada.
 
 **Consecuencias.** `home.rs` y `catalog.rs` reciben el cambio mínimo (un `ScrollHandle` y `input::page`).
+
+## AD-70: Fichas con la foto a sangre completa
+
+**Fecha** 2026-12-21
+
+**Contexto.** El usuario probó la app y pidió fichas a la altura de los mockups 02 y 06: foto a sangre completa y texto directamente sobre ella, sin cajas grises.
+
+**Decisión.**
+- La foto de fondo cubre toda la ventana, bajo la cabecera y la barra lateral (`CatalogView` la pinta detrás de todo), con un único velo negro uniforme (`theme::photo_veil`, `#000000` al 56 %). Es la opacidad mínima con la que `text()` llega a 4,5:1 si la foto es blanca; la prueba falla con un paso menos. Sin degradados ni halos (AD-38).
+- Sobre la foto solo va `text()`: el texto secundario exigiría un velo del 70 %. La jerarquía la dan el tamaño y el peso.
+- Reparto con retratos circulares de TMDB (`w185`) o la inicial, hasta 6 personas. La foto de fondo pasa a `w1280`. `poster()` acepta ahora `w185` y `w300`: antes rechazaba las miniaturas de episodio y por eso nunca se veían.
+- Reproducir es el botón principal compartido y «+» el circular de cristal; «← Volver» va sin caja.
+- Las fichas no repiten la atribución a TMDB al pie (CA-16.7); sigue en el resto de pantallas.
+
+**Contradicciones con lo registrado.** El velo cubre toda la foto, cuando CA-14.3 pide limitarlo al área que rodea el texto, y sustituye los tres paneles de AD-67, que además decía «sin retratos» y hasta 8 personas. Manda la petición del usuario (regla de AGENTS.md); queda pendiente de su aprobación.
+
+**Diferencias con el mockup 02.** Sin «Ver tráiler» ni 4K/HDR (C-5). El título usa la familia del sistema (diseno.md), sin serifa ni espaciado. «Más como esta» usa la tarjeta de póster compartida (AD-65), no tarjetas apaisadas.

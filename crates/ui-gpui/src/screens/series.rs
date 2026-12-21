@@ -8,18 +8,19 @@
 use crate::input::{self, Spot};
 use crate::movie_view::{Back, MovieView, OpenTitle, PlaybackChanged, Watch};
 use crate::player::view::PlayerView;
-use crate::screens::movie::{Controls, Detail, Show, runtime};
+use crate::screens::movie::{Controls, Detail, Show, back_link, runtime};
 use crate::theme;
 use crate::torrent_panel::TorrentPanel;
+use crate::widgets::add_to_panel::AddToPanel;
+use crate::widgets::button::primary_button;
 use crate::widgets::continue_row;
 use crate::widgets::row::scroll_row;
 use crate::widgets::selectable::selectable;
-use crate::widgets::{add_to_panel::AddToPanel, button::button};
 use application::{BrowseCatalog, ListStreams, ManageProgress, Player, ProgressEntry};
 use domain::{Episode, ProfileId, Season, Title};
 use gpui::{
-    App, ClickEvent, Context, Entity, EventEmitter, Image, ImageFormat, ObjectFit, ScrollHandle,
-    SharedString, Window, div, img, prelude::*, rems,
+    App, ClickEvent, Context, Div, Entity, EventEmitter, Image, ImageFormat, ObjectFit,
+    ScrollHandle, SharedString, Window, div, img, prelude::*, rems,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -257,6 +258,10 @@ impl SeriesView {
         cx.notify();
     }
 
+    pub(crate) fn backdrop(&self) -> Option<Div> {
+        self.detail.backdrop()
+    }
+
     pub(crate) fn playback<'a>(&'a self, cx: &'a App) -> Option<&'a Entity<PlayerView>> {
         self.episode.as_ref()?.read(cx).playback()
     }
@@ -422,7 +427,7 @@ impl Render for SeriesView {
                 "Reproducir".into()
             };
             input::clickable(
-                button("series-play", label, theme::selection_fill()),
+                primary_button("series-play", label),
                 Spot::new("series/play").initial(),
                 cx,
                 move |view, _: &ClickEvent, window, cx| {
@@ -448,12 +453,9 @@ impl Render for SeriesView {
             .children(tabs)
             .children(episodes);
         let controls = Controls {
-            back: input::clickable(
-                button("back", "Volver", theme::surface_2()),
-                back,
-                cx,
-                |_, _: &ClickEvent, _, cx| cx.emit(Back),
-            )
+            back: input::clickable(back_link(), back, cx, |_, _: &ClickEvent, _, cx| {
+                cx.emit(Back)
+            })
             .into_any_element(),
             play: play.unwrap_or_else(|| div().into_any_element()),
             add: Some(add_button.into_any_element()),
@@ -500,6 +502,7 @@ fn error_box(message: String) -> gpui::AnyElement {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::widgets::button::button;
     use application::{MetadataError, MetadataProvider};
     use domain::TitleDetails;
     use domain::TitleKind;

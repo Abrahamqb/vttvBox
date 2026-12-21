@@ -1,7 +1,9 @@
 use super::*;
 use crate::input::actions::GoBack;
 use crate::player::view::tests::{Call, FakePlayer};
+use crate::theme;
 use crate::torrent_panel;
+use crate::widgets::button::button;
 use application::{
     AddonStreams, Connection, MediaSource, PlaybackState, StreamsReport, TorrentEngine,
     TorrentError,

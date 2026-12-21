@@ -474,6 +474,12 @@ impl Render for CatalogView {
             (None, Destination::Search) => vec![fill().child(self.search_screen(window, cx))],
             (None, Destination::Home) => vec![fill().child(self.home(window, cx))],
         };
+        // La foto de una ficha va a sangre completa, bajo la cabecera y la barra (AD-70).
+        let backdrop = match &self.opened {
+            Some(Opened::Movie(movie)) => movie.read(cx).backdrop(),
+            Some(Opened::Series(series)) => series.read(cx).backdrop(),
+            None => None,
+        };
         let page = div()
             .flex_1()
             .min_w_0()
@@ -512,13 +518,14 @@ impl Render for CatalogView {
                     }),
             )
             .child(div().flex_1().min_h_0().flex().gap_4().children(screen))
-            .child(
+            // La atribución se muestra en el resto de pantallas; las fichas no la repiten (CA-16.7).
+            .children(self.opened.is_none().then(|| {
                 div()
                     .text_xs()
                     .text_color(theme::text_secondary())
                     .child("Metadatos e imágenes: TMDB (The Movie Database).")
-                    .child(TMDB_NOTICE),
-            );
+                    .child(TMDB_NOTICE)
+            }));
         let rail =
             div()
                 .flex_none()
@@ -533,9 +540,11 @@ impl Render for CatalogView {
             div()
                 .size_full()
                 .on_action(cx.listener(|this, _: &GoBack, window, cx| this.back(window, cx)))
+                .relative()
                 .flex()
                 .bg(theme::bg())
                 .text_color(theme::text())
+                .children(backdrop)
                 .child(rail)
                 .child(page)
                 // Aviso de consentimiento de torrents (AD-34): superpuesto, desde cualquier pantalla.

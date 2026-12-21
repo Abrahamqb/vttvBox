@@ -376,26 +376,30 @@ async fn poster_is_downloaded_from_image_base_without_credentials() {
     assert!(requests[0].headers.get("authorization").is_none());
 }
 
-/// Regresión de HU-16: la foto de fondo de la ficha usa el tamaño `w780`, no el de los pósters.
+/// Regresión de HU-16 y HU-20: las imágenes de la ficha (fondo, retrato y miniatura) van en
+/// sus propios tamaños, no en el de los pósters.
 #[tokio::test(flavor = "multi_thread")]
-async fn backdrop_is_downloaded_in_its_own_size() {
+async fn sheet_images_are_downloaded_in_their_own_sizes() {
     let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path("/t/p/w780/b1.jpg"))
-        .and(query_param_is_missing("api_key"))
-        .respond_with(ResponseTemplate::new(200).set_body_bytes(b"jpeg".to_vec()))
-        .expect(1)
-        .mount(&server)
-        .await;
+    for size in ["w1280", "w185", "w300"] {
+        let file = format!("/t/p/{size}/b1.jpg");
+        Mock::given(method("GET"))
+            .and(path(file.as_str()))
+            .and(query_param_is_missing("api_key"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(b"jpeg".to_vec()))
+            .expect(1)
+            .mount(&server)
+            .await;
 
-    let url = format!("{}/t/p/w780/b1.jpg", server.uri());
-    let bytes = blocking(server.uri(), image_base(&server), V4_TOKEN, move |c| {
-        c.poster(&url)
-    })
-    .await
-    .unwrap();
+        let url = format!("{}{file}", server.uri());
+        let bytes = blocking(server.uri(), image_base(&server), V4_TOKEN, move |c| {
+            c.poster(&url)
+        })
+        .await
+        .unwrap();
 
-    assert_eq!(bytes, b"jpeg");
+        assert_eq!(bytes, b"jpeg", "{size}");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -479,7 +483,7 @@ async fn movie_details_include_credits_and_recommendations_in_one_request() {
                 synopsis: "Sinopsis".into(),
                 poster: Some(format!("{images}/w342/poster.jpg")),
             },
-            backdrop: Some(format!("{images}/w780/fondo.jpg")),
+            backdrop: Some(format!("{images}/w1280/fondo.jpg")),
             genres: vec!["Drama".into()],
             runtime_minutes: Some(98),
             directors: vec!["Dirección".into()],

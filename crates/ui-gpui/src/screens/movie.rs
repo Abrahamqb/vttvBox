@@ -1,23 +1,26 @@
 //! Ficha de película (HU-16, AD-57): foto de fondo, datos del título, reparto y «Más como esta».
-//! Solo se pintan las secciones que TMDB entregó; el texto va sobre un velo uniforme local
-//! (CA-14.3, AD-38), nunca sobre la foto sin más ni sobre un degradado.
+//! Solo se pintan las secciones que TMDB entregó; el texto va directamente sobre la foto, que
+//! lleva un velo negro uniforme (AD-70). La foto la pinta la ventana (`Detail::backdrop`) para
+//! que llegue bajo la cabecera y la barra lateral.
 
 use crate::input::{self, Spot};
+use crate::screens::profiles::initial;
 use crate::theme;
+use crate::widgets::button::RING_ROOM;
 use crate::widgets::poster_card::{Card, poster_card};
 use crate::widgets::row::scroll_row;
 use application::BrowseCatalog;
 use domain::{Title, TitleDetails, TitleKind};
 use gpui::{
     AnyElement, ClickEvent, Context, Div, FontWeight, Image, ImageFormat, ObjectFit, ScrollHandle,
-    SharedString, Window, div, img, prelude::*, rems,
+    SharedString, Stateful, Window, div, img, prelude::*, px, relative, rems,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
 
 /// Tarjetas de «Más como esta» y personas del reparto que se muestran.
 const MAX_MORE: usize = 12;
-const MAX_CAST: usize = 8;
+const MAX_CAST: usize = 6;
 
 /// Acción de abrir otro título de «Más como esta».
 pub(crate) type OpenTitle<V> = fn(&mut V, Title, &mut Window, &mut Context<V>);
@@ -47,7 +50,8 @@ pub(crate) type Loaded<V> = fn(&mut V, Result<(), String>, &mut Context<V>);
 pub(crate) struct Detail {
     details: Option<TitleDetails>,
     backdrop: Option<Arc<Image>>,
-    posters: HashMap<String, Arc<Image>>,
+    /// Pósters de las recomendaciones y retratos del reparto, por su dirección.
+    images: HashMap<String, Arc<Image>>,
     more: ScrollHandle,
     page: ScrollHandle,
 }
@@ -57,7 +61,7 @@ impl Detail {
         Self {
             details: None,
             backdrop: None,
-            posters: HashMap::new(),
+            images: HashMap::new(),
             more: ScrollHandle::new(),
             page: ScrollHandle::new(),
         }
@@ -77,13 +81,24 @@ impl Detail {
             .is_some_and(|d| !d.recommendations.is_empty())
     }
 
+    /// Foto de fondo a sangre completa con su velo; la ventana la pone detrás de todo.
+    pub(crate) fn backdrop(&self) -> Option<Div> {
+        let image = self.backdrop.clone()?;
+        let full = || div().absolute().top_0().left_0().size_full();
+        Some(
+            full()
+                .child(img(image).size_full().object_fit(ObjectFit::Cover))
+                .child(full().bg(theme::photo_veil())),
+        )
+    }
+
     #[cfg(test)]
     pub(crate) fn set_for_test(&mut self, details: TitleDetails) {
         self.details = Some(details);
     }
 
-    /// Pide la ficha a TMDB y, después, la foto de fondo y los pósters de las recomendaciones,
-    /// una a una: la ficha se pinta con lo que va llegando. Un fallo deja la ficha básica.
+    /// Pide la ficha a TMDB y, después, la foto de fondo, los retratos y los pósters de las
+    /// recomendaciones, una a una: la ficha se pinta con lo que va llegando. Un fallo deja la ficha básica.
     pub fn load<V: 'static>(
         &mut self,
         catalog: BrowseCatalog,
@@ -111,6 +126,13 @@ impl Detail {
                 .backdrop
                 .iter()
                 .cloned()
+                .chain(
+                    details
+                        .cast
+                        .iter()
+                        .take(MAX_CAST)
+                        .filter_map(|member| member.portrait.clone()),
+                )
                 .chain(
                     details
                         .recommendations
@@ -144,7 +166,7 @@ impl Detail {
                     if is_backdrop {
                         detail.backdrop = Some(image);
                     } else {
-                        detail.posters.insert(url, image);
+                        detail.images.insert(url, image);
                     }
                     cx.notify();
                 })
@@ -161,7 +183,7 @@ impl Detail {
         window: &Window,
         cx: &mut Context<V>,
         open: OpenTitle<V>,
-    ) -> Div {
+    ) -> Stateful<Div> {
         let details = self.details.as_ref();
         let (body, show) = (controls.body.take(), controls.show);
         let title = details.map_or(title, |details| &details.title);
@@ -172,36 +194,75 @@ impl Detail {
             .p_6()
             .flex()
             .flex_col()
-            .gap_4()
+            .gap_6()
             .items_start();
-        let page = input::page(page, &self.page, |page| {
+        input::page(page, &self.page, |page| {
             page.child(header(title, details, controls))
                 .children(body)
                 .children(
                     details
                         .filter(|_| matches!(show, Show::All | Show::Cast))
-                        .and_then(cast),
+                        .and_then(|details| self.cast(details)),
                 )
                 .children(
                     details
                         .filter(|_| matches!(show, Show::All | Show::More))
                         .and_then(|details| self.more(details, window, cx, open)),
                 )
+        })
+    }
+
+    fn cast(&self, details: &TitleDetails) -> Option<Div> {
+        if details.cast.is_empty() {
+            return None;
+        }
+        let people = details.cast.iter().take(MAX_CAST).map(|member| {
+            let portrait = member.portrait.as_ref().and_then(|p| self.images.get(p));
+            let circle = div()
+                .size(rems(5.5))
+                .flex_none()
+                .rounded_full()
+                .bg(theme::surface_2())
+                .flex()
+                .items_center()
+                .justify_center()
+                .map(|circle| match portrait {
+                    Some(image) => circle.child(
+                        img(image.clone())
+                            .size_full()
+                            .rounded_full()
+                            .object_fit(ObjectFit::Cover),
+                    ),
+                    None => circle
+                        .text_2xl()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(SharedString::from(initial(&member.name))),
+                });
+            let character = member.character.clone().filter(|c| !c.is_empty());
+            div()
+                .w(rems(16.))
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap_3()
+                .child(circle)
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(
+                            div()
+                                .truncate()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(SharedString::from(member.name.clone())),
+                        )
+                        .children(character.map(|c| div().truncate().child(SharedString::from(c)))),
+                )
         });
-        let backdrop = self.backdrop.clone().map(|image| {
-            img(image)
-                .absolute()
-                .top_0()
-                .left_0()
-                .size_full()
-                .object_fit(ObjectFit::Cover)
-        });
-        div()
-            .size_full()
-            .relative()
-            .overflow_hidden()
-            .children(backdrop)
-            .child(page)
+        Some(
+            section("movie-cast", "Reparto")
+                .child(div().flex().flex_wrap().gap_4().children(people)),
+        )
     }
 
     fn more<V: 'static>(
@@ -230,7 +291,7 @@ impl Detail {
                         image: title
                             .poster
                             .as_ref()
-                            .and_then(|p| self.posters.get(p))
+                            .and_then(|p| self.images.get(p))
                             .cloned(),
                         focused: input::is_focused(&key, window, cx),
                     },
@@ -240,32 +301,42 @@ impl Detail {
                 )
                 .into_any_element()
             });
-        Some(
-            section("movie-more", "Más como esta")
-                .w_full()
-                .child(scroll_row("movie-more-row", &self.more, cards)),
-        )
+        Some(section("movie-more", "Más como esta").child(scroll_row(
+            "movie-more-row",
+            &self.more,
+            cards,
+        )))
     }
+}
+
+/// «← Volver» discreto, sin caja.
+pub(crate) fn back_link() -> Stateful<Div> {
+    theme::pointer(div().id("back"))
+        .px_2()
+        .py_1()
+        .rounded_md()
+        .flex()
+        .gap_2()
+        .child("←")
+        .child("Volver")
 }
 
 fn header(title: &Title, details: Option<&TitleDetails>, controls: Controls) -> Div {
     let mut facts = vec![];
     facts.extend(title.year.map(|year| year.to_string()));
-    facts.extend(details.and_then(|d| d.season_count).map(seasons_label));
-    facts.extend(details.and_then(|d| d.runtime_minutes).map(runtime));
-    let genres = details.map_or_else(String::new, |d| d.genres.join(", "));
+    match details.and_then(|d| d.season_count) {
+        Some(seasons) => facts.push(seasons_label(seasons)),
+        None => facts.extend(details.and_then(|d| d.runtime_minutes).map(runtime)),
+    }
+    facts.extend(
+        details
+            .filter(|d| !d.genres.is_empty())
+            .map(|d| d.genres.join(", ")),
+    );
     let directors = details.map_or_else(String::new, |d| d.directors.join(", "));
-    let secondary = |text: String| {
-        div()
-            .text_color(theme::text_secondary())
-            .child(SharedString::from(text))
-    };
     div()
         .w(rems(44.))
         .max_w_full()
-        .p_5()
-        .rounded_lg()
-        .bg(theme::backdrop_veil())
         .flex()
         .flex_col()
         .gap_3()
@@ -273,65 +344,51 @@ fn header(title: &Title, details: Option<&TitleDetails>, controls: Controls) -> 
         .child(controls.back)
         .child(
             div()
-                .text_3xl()
-                .font_weight(FontWeight::BOLD)
+                .text_size(rems(4.))
+                .line_height(relative(1.1))
+                .font_weight(FontWeight::SEMIBOLD)
                 .child(SharedString::from(title.name.clone())),
         )
-        .children((!facts.is_empty()).then(|| secondary(facts.join(" · "))))
-        .children((!genres.is_empty()).then(|| secondary(genres)))
-        .children(
-            (!title.synopsis.is_empty())
-                .then(|| div().child(SharedString::from(title.synopsis.clone()))),
-        )
-        .children((!directors.is_empty()).then(|| secondary(format!("Dirección: {directors}"))))
-        .child(
+        .children((!facts.is_empty()).then(|| {
+            div()
+                .text_lg()
+                .child(SharedString::from(facts.join("  ·  ")))
+        }))
+        .children((!title.synopsis.is_empty()).then(|| {
+            div()
+                .max_w(rems(40.))
+                .child(SharedString::from(title.synopsis.clone()))
+        }))
+        .children((!directors.is_empty()).then(|| {
             div()
                 .flex()
+                .gap_3()
+                .child(
+                    div()
+                        .flex_none()
+                        .font_weight(FontWeight::BOLD)
+                        .child("Dirección"),
+                )
+                .child(SharedString::from(directors))
+        }))
+        .child(
+            div()
+                .mt_2()
+                // El aire del anillo de foco no desalinea el botón con el texto.
+                .ml(px(-RING_ROOM))
+                .flex()
+                .items_center()
                 .gap_2()
                 .child(controls.play)
                 .children(controls.add),
         )
 }
 
-fn cast(details: &TitleDetails) -> Option<Div> {
-    if details.cast.is_empty() {
-        return None;
-    }
-    let people = details.cast.iter().take(MAX_CAST).map(|member| {
-        div()
-            .w(rems(8.))
-            .flex_none()
-            .child(
-                div()
-                    .truncate()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(SharedString::from(member.name.clone())),
-            )
-            .children(
-                member
-                    .character
-                    .as_ref()
-                    .filter(|c| !c.is_empty())
-                    .map(|c| {
-                        div()
-                            .truncate()
-                            .text_sm()
-                            .text_color(theme::text_secondary())
-                            .child(SharedString::from(c.clone()))
-                    }),
-            )
-    });
-    Some(section("movie-cast", "Reparto").child(div().flex().flex_wrap().gap_3().children(people)))
-}
-
-/// Sección con título y velo propio: solo existe si tiene contenido.
+/// Sección con título: solo existe si tiene contenido.
 fn section(selector: &'static str, heading: &'static str) -> Div {
     div()
         .debug_selector(|| selector.into())
-        .max_w_full()
-        .p_5()
-        .rounded_lg()
-        .bg(theme::backdrop_veil())
+        .w_full()
         .flex()
         .flex_col()
         .gap_3()

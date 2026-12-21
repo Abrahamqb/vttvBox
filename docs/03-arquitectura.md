@@ -124,3 +124,5 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-66](features/interfaz-adaptativa/decisiones.md#ad-66-pantalla-de-búsqueda-y-teclado-en-pantalla-de-hu-22) Pantalla de búsqueda y teclado en pantalla de HU-22
 - [AD-67](features/interfaz-adaptativa/decisiones.md#ad-67-ficha-de-película-de-hu-16) Ficha de película de HU-16
 - [AD-68](features/interfaz-adaptativa/decisiones.md#ad-68-inicio-de-hu-15) Inicio de HU-15
+- [AD-69](features/interfaz-adaptativa/decisiones.md#ad-69-el-foco-por-teclado-y-mando-desplaza-la-página) El foco por teclado y mando desplaza la página
+- [AD-70](features/interfaz-adaptativa/decisiones.md#ad-70-fichas-con-la-foto-a-sangre-completa) Fichas con la foto a sangre completa

@@ -3,18 +3,17 @@
 use crate::input::{self, Spot};
 use crate::player::progress::PlaybackProgress;
 use crate::player::view::{PlayerAction, PlayerView};
-use crate::screens::movie::{Controls, Detail, Show};
+use crate::screens::movie::{Controls, Detail, Show, back_link};
 use crate::screens::sources::{self, StreamsState, describe_error};
-use crate::theme;
 use crate::torrent_panel::{Engine, TorrentPanel};
-use crate::widgets::{add_to_panel::AddToPanel, button::button};
+use crate::widgets::{add_to_panel::AddToPanel, button::primary_button};
 use application::{
     BrowseCatalog, ExternalSubtitle, ListStreams, ManageProgress, Player, ProgressEntry,
     StreamError, Torrents,
 };
 use domain::{Episode, ProfileId, Stream, StreamSource, Subtitle, Title, TitleKind, TorrentFile};
 use gpui::{
-    ClickEvent, Context, Entity, EventEmitter, ScrollHandle, Task, Window, div, prelude::*,
+    ClickEvent, Context, Div, Entity, EventEmitter, ScrollHandle, Task, Window, div, prelude::*,
 };
 use std::sync::Arc;
 
@@ -185,6 +184,10 @@ impl MovieView {
             self.detail
                 .load(catalog, key, cx, |view| &mut view.detail, |_, _, _| {});
         }
+    }
+
+    pub(crate) fn backdrop(&self) -> Option<Div> {
+        self.detail.backdrop()
     }
 
     #[cfg(test)]
@@ -556,14 +559,14 @@ impl Render for MovieView {
         });
         let controls = Controls {
             back: input::clickable(
-                button("back", "Volver", theme::surface_2()),
+                back_link(),
                 Spot::new("movie/back"),
                 cx,
                 |view, _: &ClickEvent, window, cx| view.back(window, cx),
             )
             .into_any_element(),
             play: input::clickable(
-                button("movie-play", "Reproducir", theme::selection_fill()),
+                primary_button("movie-play", "Reproducir"),
                 Spot::new(sources::TRIGGER).initial(),
                 cx,
                 |view, _, _, cx| view.open_sources(cx),

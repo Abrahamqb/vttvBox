@@ -3,7 +3,7 @@ use super::{
     browse::{Item, MovieItem, ShowItem},
     kind_path,
 };
-use crate::images::BACKDROP_SIZE;
+use crate::images::{BACKDROP_SIZE, PORTRAIT_SIZE, STILL_SIZE};
 use application::MetadataError;
 use domain::{CastMember, Episode, Season, TitleDetails, TitleKind};
 use serde::Deserialize;
@@ -65,7 +65,7 @@ impl TmdbClient {
                     Some(CastMember {
                         name: nonblank(person.name)?,
                         character: nonblank(person.character),
-                        portrait: self.sized_image_url(person.profile_path, "w185"),
+                        portrait: self.sized_image_url(person.profile_path, PORTRAIT_SIZE),
                     })
                 })
                 .collect(),
@@ -116,7 +116,7 @@ impl TmdbClient {
                 number: e.episode_number,
                 name: e.name.unwrap_or_default().trim().to_owned(),
                 runtime_minutes: e.runtime.filter(|&minutes| minutes > 0),
-                thumbnail: self.sized_image_url(e.still_path, "w300"),
+                thumbnail: self.sized_image_url(e.still_path, STILL_SIZE),
             })
             .collect())
     }
