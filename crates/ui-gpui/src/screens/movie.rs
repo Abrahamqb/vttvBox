@@ -27,7 +27,22 @@ pub(crate) struct Controls {
     pub back: AnyElement,
     pub play: AnyElement,
     pub add: Option<AnyElement>,
+    /// Contenido propio de la vista (en una serie, temporadas y episodios), tras la cabecera.
+    pub body: Option<AnyElement>,
+    pub show: Show,
 }
+
+/// Secciones de TMDB que se pintan bajo la cabecera.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Show {
+    All,
+    Cast,
+    More,
+    Nothing,
+}
+
+/// Aviso a la vista dueña al terminar la carga de la ficha: `Err` con el motivo si falló.
+pub(crate) type Loaded<V> = fn(&mut V, Result<(), String>, &mut Context<V>);
 
 pub(crate) struct Detail {
     details: Option<TitleDetails>,
@@ -48,6 +63,20 @@ impl Detail {
         }
     }
 
+    pub(crate) fn details(&self) -> Option<&TitleDetails> {
+        self.details.as_ref()
+    }
+
+    pub(crate) fn has_cast(&self) -> bool {
+        self.details.as_ref().is_some_and(|d| !d.cast.is_empty())
+    }
+
+    pub(crate) fn has_more(&self) -> bool {
+        self.details
+            .as_ref()
+            .is_some_and(|d| !d.recommendations.is_empty())
+    }
+
     #[cfg(test)]
     pub(crate) fn set_for_test(&mut self, details: TitleDetails) {
         self.details = Some(details);
@@ -61,6 +90,7 @@ impl Detail {
         (kind, id): (TitleKind, u64),
         cx: &mut Context<V>,
         me: fn(&mut V) -> &mut Detail,
+        done: Loaded<V>,
     ) {
         cx.spawn(async move |this, cx| {
             let service = catalog.clone();
@@ -72,6 +102,8 @@ impl Detail {
                 Ok(details) => details,
                 Err(error) => {
                     tracing::warn!(%error, "no se pudo cargar la ficha del título");
+                    this.update(cx, |view, cx| done(view, Err(error.to_string()), cx))
+                        .ok();
                     return;
                 }
             };
@@ -90,6 +122,7 @@ impl Detail {
             let backdrop = details.backdrop.clone();
             this.update(cx, |view, cx| {
                 me(view).details = Some(details);
+                done(view, Ok(()), cx);
                 cx.notify();
             })
             .ok();
@@ -124,12 +157,13 @@ impl Detail {
     pub fn render<V: 'static>(
         &self,
         title: &Title,
-        controls: Controls,
+        mut controls: Controls,
         window: &Window,
         cx: &mut Context<V>,
         open: OpenTitle<V>,
     ) -> Div {
         let details = self.details.as_ref();
+        let (body, show) = (controls.body.take(), controls.show);
         let title = details.map_or(title, |details| &details.title);
         let page = div()
             .id("movie-page")
@@ -142,8 +176,17 @@ impl Detail {
             .gap_4()
             .items_start()
             .child(header(title, details, controls))
-            .children(details.and_then(cast))
-            .children(details.and_then(|details| self.more(details, window, cx, open)));
+            .children(body)
+            .children(
+                details
+                    .filter(|_| matches!(show, Show::All | Show::Cast))
+                    .and_then(cast),
+            )
+            .children(
+                details
+                    .filter(|_| matches!(show, Show::All | Show::More))
+                    .and_then(|details| self.more(details, window, cx, open)),
+            );
         let backdrop = self.backdrop.clone().map(|image| {
             img(image)
                 .absolute()
@@ -209,6 +252,7 @@ impl Detail {
 fn header(title: &Title, details: Option<&TitleDetails>, controls: Controls) -> Div {
     let mut facts = vec![];
     facts.extend(title.year.map(|year| year.to_string()));
+    facts.extend(details.and_then(|d| d.season_count).map(seasons_label));
     facts.extend(details.and_then(|d| d.runtime_minutes).map(runtime));
     let genres = details.map_or_else(String::new, |d| d.genres.join(", "));
     let directors = details.map_or_else(String::new, |d| d.directors.join(", "));
@@ -300,7 +344,14 @@ fn section(selector: &'static str, heading: &'static str) -> Div {
         )
 }
 
-fn runtime(minutes: u16) -> String {
+fn seasons_label(count: u16) -> String {
+    match count {
+        1 => "1 temporada".into(),
+        n => format!("{n} temporadas"),
+    }
+}
+
+pub(crate) fn runtime(minutes: u16) -> String {
     match (minutes / 60, minutes % 60) {
         (0, m) => format!("{m} min"),
         (h, 0) => format!("{h} h"),

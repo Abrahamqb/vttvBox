@@ -3,7 +3,7 @@
 use crate::input::{self, Spot};
 use crate::player::progress::PlaybackProgress;
 use crate::player::view::{PlayerAction, PlayerView};
-use crate::screens::movie::{Controls, Detail};
+use crate::screens::movie::{Controls, Detail, Show};
 use crate::screens::sources::{self, StreamsState, describe_error};
 use crate::theme;
 use crate::torrent_panel::{Engine, TorrentPanel};
@@ -182,7 +182,8 @@ impl MovieView {
     pub(crate) fn load_details(&mut self, catalog: BrowseCatalog, cx: &mut Context<Self>) {
         if let Watch::Movie(title) = &self.watch {
             let key = (title.kind, title.id);
-            self.detail.load(catalog, key, cx, |view| &mut view.detail);
+            self.detail
+                .load(catalog, key, cx, |view| &mut view.detail, |_, _, _| {});
         }
     }
 
@@ -569,6 +570,8 @@ impl Render for MovieView {
             )
             .into_any_element(),
             add: add_button.map(IntoElement::into_any_element),
+            body: None,
+            show: Show::All,
         };
         let page = self.detail.render(
             self.watch.title(),

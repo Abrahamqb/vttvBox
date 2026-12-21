@@ -8,8 +8,8 @@ use crate::input::{self, Spot, actions::GoBack};
 use crate::movie_view::{Back, MovieView, OpenTitle, PlaybackChanged, Watch};
 use crate::screens::library::{self, Library};
 use crate::screens::search::Search;
+use crate::screens::series::SeriesView;
 use crate::screens::sources;
-use crate::series_view::SeriesView;
 use crate::settings::addons::{self, AddonsPanel};
 use crate::settings::{self, Section, TMDB_NOTICE};
 use crate::shell::{self, Destination};
@@ -217,6 +217,10 @@ impl CatalogView {
                     .detach();
                 cx.subscribe(&series, |_, _, _: &PlaybackChanged, cx| cx.notify())
                     .detach();
+                cx.subscribe_in(&series, window, |this, _, OpenTitle(title), window, cx| {
+                    this.open(title.clone(), window, cx);
+                })
+                .detach();
                 Opened::Series(series)
             }
         };

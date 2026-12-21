@@ -6,7 +6,7 @@ use gpui::prelude::*;
 
 pub(crate) fn button(
     id: impl Into<gpui::ElementId>,
-    label: &'static str,
+    label: impl Into<gpui::SharedString>,
     color: gpui::Rgba,
 ) -> gpui::Stateful<gpui::Div> {
     theme::pointer(plain_button(id, label, color))
@@ -15,7 +15,7 @@ pub(crate) fn button(
 /// Botón sin puntero ni resaltado: el aspecto de uno que no se puede pulsar.
 pub(crate) fn plain_button(
     id: impl Into<gpui::ElementId>,
-    label: &'static str,
+    label: impl Into<gpui::SharedString>,
     color: gpui::Rgba,
 ) -> gpui::Stateful<gpui::Div> {
     div()
@@ -26,5 +26,5 @@ pub(crate) fn plain_button(
         .bg(color)
         .border_1()
         .border_color(theme::border())
-        .child(label)
+        .child(label.into())
 }

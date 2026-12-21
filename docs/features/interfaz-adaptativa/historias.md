@@ -243,7 +243,7 @@ Cubre: RF-08.2. Mockup: 06.
 6. CA-20.6: El botón principal dice "Reproducir" y lleva al primer episodio; con progreso dice "Continuar" con temporada y episodio.
 7. CA-20.7: Elegir un episodio abre el diálogo de fuentes de HU-17 (CA-06.3); al volver, se muestra la misma temporada (CA-06.6).
 
-**Estado.** pendiente. Reutiliza CA-06.1 a CA-06.6.
+**Estado.** Implementada (2026-12-21), pendiente de revisión cruzada y de las capturas con TMDB real. `screens/series.rs` reemplaza `series_view.rs` y reutiliza `screens/movie.rs` (fondo, velo, reparto y recomendaciones). Reutiliza CA-06.1 a CA-06.6.
 
 ## HU-21: Catálogo de películas y de series
 

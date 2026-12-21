@@ -7,7 +7,6 @@ mod input;
 mod movie_view;
 mod player;
 mod screens;
-mod series_view;
 mod settings;
 mod shell;
 mod theme;
