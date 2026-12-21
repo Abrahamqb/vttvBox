@@ -3,6 +3,7 @@
 pub mod catalog;
 pub(crate) mod library;
 mod library_history;
+pub(crate) mod movie;
 pub mod profiles;
 mod search;
 pub mod sources;

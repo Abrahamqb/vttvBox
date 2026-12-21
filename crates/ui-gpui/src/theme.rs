@@ -45,6 +45,11 @@ pub fn scrim() -> Rgba {
 pub fn poster_veil() -> Rgba {
     rgba(0x000000E6)
 }
+/// Velo uniforme local detrás del texto que se pone sobre la foto de fondo de una ficha
+/// (CA-14.3, AD-38). Su opacidad se calcula contra el peor fondo: una foto blanca.
+pub fn backdrop_veil() -> Rgba {
+    rgba(0x111315E6)
+}
 /// Cristal de los paneles flotantes (AD-38).
 pub fn glass_panel() -> Rgba {
     Rgba {
@@ -188,5 +193,23 @@ mod tests {
             ratio >= 4.5,
             "text sobre video_glass y blanco: {ratio:.2}:1 < 4,5:1"
         );
+    }
+
+    #[test]
+    fn backdrop_text_reaches_4_5_over_a_white_photo() {
+        let veil = backdrop_veil();
+        let over_white = Rgba {
+            r: veil.r * veil.a + 1. - veil.a,
+            g: veil.g * veil.a + 1. - veil.a,
+            b: veil.b * veil.a + 1. - veil.a,
+            a: 1.,
+        };
+        for (name, fg) in [("principal", text()), ("secundario", text_secondary())] {
+            let ratio = contrast(fg, over_white);
+            assert!(
+                ratio >= 4.5,
+                "texto {name} sobre el velo y una foto blanca: {ratio:.2}:1 < 4,5:1"
+            );
+        }
     }
 }

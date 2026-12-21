@@ -5,7 +5,7 @@ mod browse;
 use self::browse::Browse;
 use crate::compose::Services;
 use crate::input::{self, Spot, actions::GoBack};
-use crate::movie_view::{Back, MovieView, PlaybackChanged, Watch};
+use crate::movie_view::{Back, MovieView, OpenTitle, PlaybackChanged, Watch};
 use crate::screens::library::{self, Library};
 use crate::screens::search::Search;
 use crate::screens::sources;
@@ -60,6 +60,8 @@ pub struct CatalogView {
     torrents: Entity<TorrentPanel>,
     /// Película o serie abierta, que ocupa el lugar de las listas.
     opened: Option<Opened>,
+    /// Fichas que quedan debajo de la abierta, tras elegir un título de «Más como esta».
+    trail: Vec<Opened>,
     destination: Destination,
     pub(super) library: Library,
     pub(super) search: Search,
@@ -149,6 +151,7 @@ impl CatalogView {
             player,
             torrents,
             opened: None,
+            trail: Vec::new(),
             destination: Destination::Home,
             section: Section::default(),
             mode,
@@ -176,6 +179,9 @@ impl CatalogView {
         if self.opened.take().is_some() {
             input::forget_screen(cx);
         }
+        for _ in self.trail.drain(..) {
+            input::forget_screen(cx);
+        }
         self.destination = to;
         match to {
             Destination::Library => self.library.reload(),
@@ -189,6 +195,7 @@ impl CatalogView {
     /// Abre una película (HU-03) o una serie (HU-06) en lugar de las listas.
     pub(super) fn open(&mut self, title: Title, window: &mut Window, cx: &mut Context<Self>) {
         input::open_screen(window, cx);
+        self.trail.extend(self.opened.take());
         let (streams, player) = (self.streams.clone(), self.player.clone());
         let torrents = self.torrents.clone();
         let opened = match title.kind {
@@ -237,6 +244,13 @@ impl CatalogView {
             .detach();
         cx.subscribe(&movie, |_, _, _: &PlaybackChanged, cx| cx.notify())
             .detach();
+        cx.subscribe_in(&movie, window, |this, _, OpenTitle(title), window, cx| {
+            this.open(title.clone(), window, cx);
+        })
+        .detach();
+        if let Some(catalog) = self.service.clone() {
+            movie.update(cx, |movie, cx| movie.load_details(catalog, cx));
+        }
         movie
     }
 
@@ -277,8 +291,8 @@ impl CatalogView {
 
     fn close(&mut self, cx: &mut Context<Self>) {
         input::close_screen(cx);
-        self.opened = None;
-        if self.destination == Destination::Library {
+        self.opened = self.trail.pop();
+        if self.opened.is_none() && self.destination == Destination::Library {
             self.library.reload();
         }
         cx.notify();
@@ -826,6 +840,45 @@ mod tests {
         cx.simulate_keystrokes("enter");
 
         assert!(catalog.read_with(cx, |view, _| view.opened.is_some()));
+    }
+
+    #[gpui::test]
+    fn more_like_this_opens_another_page_and_back_restores_the_card_focus(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let (catalog, cx) = cx.add_window_view(catalog(2));
+        cx.run_until_parked();
+        click("catalog/movie/0", cx);
+        let Some(Opened::Movie(first)) = catalog.read_with(cx, |view, _| view.opened.clone())
+        else {
+            panic!("no se abrió la ficha");
+        };
+        first.update(cx, |movie, cx| {
+            movie.set_details_for_test(crate::movie_view::tests::sample_details(0, 2));
+            cx.notify();
+        });
+        cx.run_until_parked();
+
+        click("movie/more/1", cx);
+
+        let Some(Opened::Movie(second)) = catalog.read_with(cx, |view, _| view.opened.clone())
+        else {
+            panic!("no se abrió la segunda ficha");
+        };
+        assert_ne!(first.entity_id(), second.entity_id());
+        assert_eq!(catalog.read_with(cx, |view, _| view.trail.len()), 1);
+
+        cx.simulate_keystrokes("escape");
+
+        let Some(Opened::Movie(back)) = catalog.read_with(cx, |view, _| view.opened.clone()) else {
+            panic!("no volvió a la ficha anterior");
+        };
+        assert_eq!(back.entity_id(), first.entity_id());
+        focused("movie/more/1", cx);
+
+        cx.simulate_keystrokes("escape");
+
+        assert!(catalog.read_with(cx, |view, _| view.opened.is_none()));
+        focused("catalog/movie/0", cx);
     }
 
     #[gpui::test]

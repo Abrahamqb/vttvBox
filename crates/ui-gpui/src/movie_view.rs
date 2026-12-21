@@ -3,17 +3,18 @@
 use crate::input::{self, Spot};
 use crate::player::progress::PlaybackProgress;
 use crate::player::view::{PlayerAction, PlayerView};
+use crate::screens::movie::{Controls, Detail};
 use crate::screens::sources::{self, StreamsState, describe_error};
 use crate::theme;
 use crate::torrent_panel::{Engine, TorrentPanel};
 use crate::widgets::{add_to_panel::AddToPanel, button::button};
 use application::{
-    ExternalSubtitle, ListStreams, ManageProgress, Player, ProgressEntry, StreamError, Torrents,
+    BrowseCatalog, ExternalSubtitle, ListStreams, ManageProgress, Player, ProgressEntry,
+    StreamError, Torrents,
 };
 use domain::{Episode, ProfileId, Stream, StreamSource, Subtitle, Title, TitleKind, TorrentFile};
 use gpui::{
-    ClickEvent, Context, Entity, EventEmitter, FontWeight, ScrollHandle, Task, Window, div,
-    prelude::*, px,
+    ClickEvent, Context, Entity, EventEmitter, ScrollHandle, Task, Window, div, prelude::*,
 };
 use std::sync::Arc;
 
@@ -97,6 +98,11 @@ impl EventEmitter<Back> for MovieView {}
 
 pub(crate) struct PlaybackChanged;
 
+/// Se eligió un título de «Más como esta»: la pantalla que aloja la ficha abre la suya.
+pub(crate) struct OpenTitle(pub Title);
+
+impl EventEmitter<OpenTitle> for MovieView {}
+
 impl EventEmitter<PlaybackChanged> for MovieView {}
 
 pub struct MovieView {
@@ -106,11 +112,13 @@ pub struct MovieView {
     source_lookup: Option<Task<()>>,
     sources_open: bool,
     add_to: AddToPanel,
+    detail: Detail,
     streams_scroll: ScrollHandle,
     player: Result<Arc<dyn Player>, String>,
     playing: Option<Entity<PlayerView>>,
     progress: Option<(ManageProgress, ProfileId)>,
     resume: Option<f64>,
+    /// Se abrió desde Mi biblioteca: cerrar las fuentes o el reproductor vuelve a ella.
     from_library: bool,
     message: Option<String>,
     /// Cuenta las reproducciones, para descartar un subtítulo que llega cuando ya se eligió otro stream.
@@ -142,6 +150,7 @@ impl MovieView {
             source_lookup: None,
             sources_open: false,
             add_to: AddToPanel::default(),
+            detail: Detail::new(),
             streams_scroll: ScrollHandle::new(),
             player,
             playing: None,
@@ -167,6 +176,19 @@ impl MovieView {
     pub(crate) fn open_from_library(&mut self, cx: &mut Context<Self>) {
         self.from_library = true;
         self.open_sources(cx);
+    }
+
+    /// Pide a TMDB la ficha completa de la película (HU-16). Un episodio no tiene ficha propia.
+    pub(crate) fn load_details(&mut self, catalog: BrowseCatalog, cx: &mut Context<Self>) {
+        if let Watch::Movie(title) = &self.watch {
+            let key = (title.kind, title.id);
+            self.detail.load(catalog, key, cx, |view| &mut view.detail);
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_details_for_test(&mut self, details: domain::TitleDetails) {
+        self.detail.set_for_test(details);
     }
 
     pub(crate) fn open_sources(&mut self, cx: &mut Context<Self>) {
@@ -511,7 +533,7 @@ impl MovieView {
 }
 
 impl Render for MovieView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (add_button, add_panel) = match &self.watch {
             Watch::Movie(title) => {
                 let (button, panel) = self.add_to.render(title, cx, |view| &mut view.add_to);
@@ -531,44 +553,34 @@ impl Render for MovieView {
             }
             .render(cx)
         });
-        div()
-            .size_full()
-            .relative()
-            .flex()
-            .flex_col()
-            .items_start()
-            .gap_4()
-            .child(input::clickable(
+        let controls = Controls {
+            back: input::clickable(
                 button("back", "Volver", theme::surface_2()),
                 Spot::new("movie/back"),
                 cx,
                 |view, _: &ClickEvent, window, cx| view.back(window, cx),
-            ))
-            .child(
-                div()
-                    .text_xl()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(self.watch.heading()),
             )
-            .child(
-                div()
-                    .max_w(px(640.))
-                    .text_color(theme::text_secondary())
-                    .line_clamp(6)
-                    .child(self.watch.title().synopsis.clone()),
+            .into_any_element(),
+            play: input::clickable(
+                button("movie-play", "Reproducir", theme::selection_fill()),
+                Spot::new(sources::TRIGGER).initial(),
+                cx,
+                |view, _, _, cx| view.open_sources(cx),
             )
-            .child(
-                div()
-                    .flex()
-                    .gap_2()
-                    .child(input::clickable(
-                        button("movie-play", "Reproducir", theme::selection_fill()),
-                        Spot::new(sources::TRIGGER).initial(),
-                        cx,
-                        |view, _, _, cx| view.open_sources(cx),
-                    ))
-                    .children(add_button),
-            )
+            .into_any_element(),
+            add: add_button.map(IntoElement::into_any_element),
+        };
+        let page = self.detail.render(
+            self.watch.title(),
+            controls,
+            window,
+            cx,
+            |_, title, _, cx| cx.emit(OpenTitle(title)),
+        );
+        div()
+            .size_full()
+            .relative()
+            .child(page)
             .children(dialog)
             .children(add_panel)
     }
@@ -576,4 +588,4 @@ impl Render for MovieView {
 
 #[cfg(test)]
 #[path = "movie_view_tests.rs"]
-mod tests;
+pub(crate) mod tests;

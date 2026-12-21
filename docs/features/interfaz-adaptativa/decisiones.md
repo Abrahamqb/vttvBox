@@ -37,6 +37,8 @@ Los fondos generales de la interfaz serán sólidos y neutros, sin degradados de
 
 **2026-12-21, HU-10.** C-6 (solo elección manual de modo, sin cambio automático) y C-4 (Configuración desde el avatar en televisión) aplicadas por defecto, pendientes de aprobación del usuario ([AD-63](#ad-63-modo-televisión-y-selector-de-modo-de-hu-10)).
 
+**2026-12-21, HU-16.** C-5 (4K y HDR solo en la fila de la fuente que los declara, nunca como atributo de la ficha) aplicada por defecto, pendiente de aprobación del usuario ([AD-67](#ad-67-ficha-de-película-de-hu-16)).
+
 ## AD-40: Revisión independiente de V2 hecha por Claude Sonnet en lugar de Codex
 
 **Fecha** 2026-12-20
@@ -399,3 +401,18 @@ El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal co
 **Evidencia (Windows, TMDB real, ventana de 1100 por 760 y 1500 por 840).** `evidencia/hu22-01-escritorio-acentos.png` (escritorio, «acción» con teclado físico) y `evidencia/hu22-02-television-teclado-en-pantalla.png` (televisión, «mar» con el teclado en pantalla y ratón), con los pósters pixelados (neutralidad, regla 6). El pegado de « órbita » llegó recortado a TMDB.
 
 **Estado.** Implementada, pendiente de revisión cruzada. `blocked`: mando físico.
+
+## AD-67: Ficha de película de HU-16
+
+**Fecha** 2026-12-21
+
+**Contexto.** HU-16 sustituye la presentación de `movie_view.rs` por `screens/movie.rs` (AD-57 aporta fondo, géneros, duración, dirección, reparto y recomendaciones; AD-38, el velo; AD-65, la tarjeta).
+
+**Decisión.**
+- La lógica de reproducción, fuentes, «+» y progreso se queda en `MovieView`; `screens/movie.rs` solo pinta y carga la ficha de TMDB (`Detail`). Un fallo de TMDB deja la ficha básica (nombre, año, sinopsis, botones).
+- El texto va sobre un velo uniforme local (`theme::backdrop_veil`, `#111315` al 90 %) en tres paneles (datos, reparto, «Más como esta»); el resto de la foto queda a la vista. Una prueba calcula el contraste sobre los píxeles del velo con una foto blanca (peor caso): el texto principal y el secundario superan 4,5:1 (CA-14.3). Sin degradados ni halos.
+- Las secciones opcionales (duración, géneros, dirección, reparto, «Más como esta») no se pintan si TMDB no las da, y no queda un título sin contenido.
+- Elegir un título de «Más como esta» apila la ficha actual en `CatalogView::trail`; Volver o Esc desapila y `input::close_screen` devuelve el foco a la tarjeta elegida.
+- Se conserva `from_library` (y `Watch::from_progress`): las pruebas de HU-25 exigen que cerrar fuentes o reproductor tras reanudar vuelva directo a Mi biblioteca. Simplificarlos cambiaría ese comportamiento; queda como deuda de HU-25 hasta decidirlo.
+
+**Límite conocido.** La ficha se desplaza en vertical solo con la rueda: el foco por teclado no baja la página hasta las tarjetas de «Más como esta» si no caben en la ventana (`Spot` admite una sola lista). Con modo televisión (escala 1,5) es un riesgo real; se registra en `shortcut:` de `movie.rs`.

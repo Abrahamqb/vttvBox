@@ -164,7 +164,7 @@ Cubre: RF-01.2, RF-10.1. Mockup: 02.
 7. CA-16.7: La atribución discreta a TMDB se muestra en Inicio (CA-15.7); no se requiere repetirla en cada ficha.
 8. CA-16.8: La foto de fondo cumple CA-14.3.
 
-**Estado.** pendiente.
+**Estado.** implementada (2026-12-21), pendiente de revisión ([AD-67](decisiones.md#ad-67-ficha-de-película-de-hu-16)). C-5 aplicada por defecto, pendiente de aprobación.
 
 ## HU-17: Elegir fuente
 

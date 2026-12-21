@@ -6,7 +6,7 @@ use application::{
     AddonStreams, Connection, MediaSource, PlaybackState, StreamsReport, TorrentEngine,
     TorrentError,
 };
-use gpui::{Modifiers, TestAppContext, VisualTestContext, point};
+use gpui::{Modifiers, TestAppContext, VisualTestContext, point, px};
 
 struct TestEngine;
 
@@ -379,4 +379,89 @@ fn gamepad_chooses_a_source_and_backs_out_of_the_player(cx: &mut TestAppContext)
     send(Pad::Back, cx);
     cx.update(|_, cx| assert_eq!(input::top_dialog(cx), None));
     focus_is(sources::TRIGGER, cx);
+}
+
+/// Ficha con `cast` personas y `more` recomendaciones.
+pub(crate) fn sample_details(cast: usize, more: u64) -> domain::TitleDetails {
+    let title = |id: u64| Title {
+        id,
+        kind: domain::TitleKind::Movie,
+        name: format!("Recomendada {id}"),
+        year: Some(2020),
+        synopsis: "Sinopsis".into(),
+        poster: None,
+    };
+    domain::TitleDetails {
+        title: title(1),
+        backdrop: None,
+        genres: vec!["Drama".into()],
+        runtime_minutes: Some(112),
+        directors: vec!["Ana Directora".into()],
+        cast: (0..cast)
+            .map(|i| domain::CastMember {
+                name: format!("Actor {i}"),
+                character: None,
+                portrait: None,
+            })
+            .collect(),
+        recommendations: (10..10 + more).map(title).collect(),
+        season_count: None,
+        seasons: Vec::new(),
+    }
+}
+
+fn painted_section(selector: &'static str, cx: &mut VisualTestContext) -> bool {
+    cx.debug_bounds(selector).is_some()
+}
+
+#[gpui::test]
+fn optional_sections_are_painted_only_when_they_have_content(cx: &mut TestAppContext) {
+    let (page, cx, _) = movie_page(cx);
+    let movie = page.read_with(cx, |page, _| page.movie.clone());
+    cx.run_until_parked();
+    assert!(!painted_section("movie-cast", cx));
+    assert!(!painted_section("movie-more", cx));
+
+    movie.update(cx, |movie, cx| {
+        movie.set_details_for_test(sample_details(2, 0));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(painted_section("movie-cast", cx));
+    assert!(!painted_section("movie-more", cx));
+
+    movie.update(cx, |movie, cx| {
+        movie.set_details_for_test(sample_details(0, 2));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(!painted_section("movie-cast", cx));
+    assert!(painted_section("movie-more", cx));
+}
+
+#[gpui::test]
+fn play_opens_the_sources_dialog_and_a_recommendation_asks_for_its_own_page(
+    cx: &mut TestAppContext,
+) {
+    let (page, cx, _) = movie_page(cx);
+    let movie = page.read_with(cx, |page, _| page.movie.clone());
+    movie.update(cx, |movie, cx| {
+        movie.set_details_for_test(sample_details(1, 2));
+        cx.notify();
+    });
+    let asked = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let log = asked.clone();
+    cx.update(|_, cx| {
+        cx.subscribe(&movie, move |_, OpenTitle(title): &OpenTitle, _| {
+            log.lock().unwrap().push(title.id);
+        })
+        .detach();
+    });
+    cx.run_until_parked();
+
+    click("movie/more/1", cx);
+    assert_eq!(*asked.lock().unwrap(), vec![11]);
+
+    click(sources::TRIGGER, cx);
+    assert!(movie.read_with(cx, |movie, _| movie.sources_open));
 }
