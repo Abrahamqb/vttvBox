@@ -37,9 +37,9 @@ Cubre: RF-25.1, RF-07. **Sin aprobar. No planificar.**
 
 **Estado.** propuesta. Posible revisión de AD-28 (subtítulos solo desde el stream); queda registrada en `decisiones.md` (AD-46) y AD-28 no se cambia.
 
-## HU-37: Pedir a cada addon solo lo que declara (propuesta)
+## HU-37: Pedir a cada addon solo lo que declara
 
-Cubre: RF-26.1, RNF-14. **Sin aprobar. No planificar.**
+Cubre: RF-26.1, RNF-14. Aprobada por el usuario el 2026-12-21.
 
 **Historia.** Como espectador, quiero que cada addon reciba solo las peticiones que su manifiesto declara, para no ver errores de addons que nunca ofrecieron ese recurso.
 
@@ -48,9 +48,9 @@ Cubre: RF-26.1, RNF-14. **Sin aprobar. No planificar.**
 1. CA-37.1: Con un addon que no declara el recurso de streams, la aplicación no le envía peticiones de streams (se observa en el addon de prueba).
 2. CA-37.2: Con un addon de catálogo o de subtítulos instalado, la lista de streams de una ficha no muestra ningún recuadro de error de ese addon.
 3. CA-37.3: Un addon solo recibe peticiones de los tipos (película, serie) que declara.
-4. CA-37.4: Un addon que declara streams y falla sigue mostrando su error, como hoy (CA-03.5, CA-03.6).
+4. CA-37.4: Un addon que declara streams y falla no aparece en la lista ni deja un recuadro de error; el fallo queda en el registro sin direcciones (cambiado el 2026-12-21, AD-76).
 
-**Estado.** propuesta.
+**Estado.** implementada (2026-12-21) para el recurso de streams (AD-76); pendiente de revisión cruzada.
 
 ## HU-38: Identificadores que no son de IMDb (propuesta)
 

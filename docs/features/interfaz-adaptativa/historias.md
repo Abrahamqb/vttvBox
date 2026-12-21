@@ -188,6 +188,8 @@ Cubre: RF-04.2, RF-11.2, RNF-02.2, RNF-04.1. Mockup: 03.
 7. CA-17.7: Las flechas recorren las filas, Enter reproduce y Esc cierra. El mando ofrece las acciones equivalentes. Con el ratón se puede elegir una fila y cerrar el diálogo con el control visible. El pie del diálogo muestra los atajos de teclado.
 8. CA-17.8: Al cerrar con Esc, el foco vuelve a Reproducir.
 9. CA-17.9: Elegir una fuente inicia la reproducción de HU-18.
+10. CA-17.10: Las fuentes de todos los addons van mezcladas: primero las directas en su orden, después los torrents de más a menos semillas (a igualdad, por resolución), luego los que no declaran semillas y al final los de 0. Cada fila dice su addon y, si el torrent las declara, cuántas semillas tiene (AD-76).
+11. CA-17.11: Un addon que responde con error o no responde no aparece ni deja un recuadro. Si ningún addon dio fuentes, hay un solo mensaje con «Reintentar» que distingue entre que no haya fuentes y que los addons no respondieran (AD-76).
 
 **Estado.** implementada (2026-12-21), cerrada tras la revisión cruzada (2026-12-21). Reutiliza CA-03.1 a CA-03.6 y CA-08.1 a CA-08.3.
 

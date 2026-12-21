@@ -58,3 +58,21 @@
 **Pregunta abierta.** Si `AGENTS.md` §6 y RNF-02 deben cambiar su texto para recoger esta excepción.
 
 **Estado** Activa.
+
+## AD-76: Lista de fuentes por semillas, sin errores por addon y solo a quien declara streams
+
+**Fecha** 2026-12-21
+
+**Contexto.** Petición directa del usuario sobre «Elegir fuente», que aprueba además HU-37.
+
+**Decisión.**
+- **Orden.** `StreamsReport::streams` mezcla los addons: directas (empiezan al momento) en su orden; torrents de más a menos semillas y, a igualdad, por resolución declarada; sin dato detrás; 0 semillas al final. El orden es estable.
+- **Semillas y resolución.** Los addons las declaran solo en el texto. `domain` las lee (`Stream::seeders`, `Stream::resolution`) sin fallar ante texto raro: cuenta un número tras el icono de persona o brote, tras «Seeders:», «Seeds:» o «Semillas:», o delante de «seeders». El tamaño, el año y la calidad no llevan esas marcas. Se añade `proptest` (ya en el workspace) como dependencia de pruebas de `domain`.
+- **Errores.** No se pintan por addon: cada fallo se registra con el nombre del addon y sin direcciones. Sin ninguna fuente hay un mensaje («no respondieron» si fallaron todos los consultados, «no hay fuentes» si alguno respondió) y «Reintentar». Los reintentos del adaptador no cambian y ningún addon se desactiva. Los errores del reproductor o del motor siguen arriba del diálogo.
+- **HU-37.** Solo se piden streams a los addons cuyo manifiesto declara el recurso `stream` y el tipo del título. Los instalados antes de guardar esos datos se consultan. Los subtítulos de respaldo (HU-41) van por su propia vía y no cambian.
+
+**Límites.**
+- Se usan los nombres de recurso y los tipos globales que guarda AD-64, no los tipos propios de cada recurso.
+- La lista aparece completa cuando han respondido todos o ha vencido su espera, como antes: no hay llegada por partes, así que no se mueve bajo el foco. Si se añade, el foco deberá seguir a la fuente y no a la posición (las claves de fila son hoy por posición).
+
+**Estado** Activa. Sustituye el error por addon de CA-03.5, CA-03.6 y CA-37.4.

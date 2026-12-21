@@ -374,3 +374,14 @@ Pruebas automáticas en Windows; cada una se vio fallar quitando su arreglo. No 
 | La foto que sale de Inicio se libera | pass | `art_that_leaves_home_frees_its_photo_texture_and_tint` |
 | Texto sobre foto blanca a 4,5:1 (CA-14.3) | pass en color calculado | `text_over_a_photo_stays_inside_the_dense_shade`; GPUI no deja leer píxeles en las pruebas |
 | Recorrido de Buscar solo con mando | pass con mando simulado | `the_gamepad_alone_walks_field_filters_keyboard_and_result`; `blocked` con mando físico |
+
+## Lista de fuentes (AD-76, 2026-12-21)
+
+Pruebas automáticas en Windows. No se observó en la aplicación con addons reales.
+
+| Comprobación | Resultado | Evidencia |
+| --- | --- | --- |
+| Fuentes mezcladas por semillas (CA-17.10) | pass | `the_sources_of_every_addon_are_mixed_by_seeders` |
+| Semillas leídas del texto, sin fallar ante texto raro | pass | pruebas y propiedades de `stream_text` |
+| Un addon caído no aparece; mensaje único y «Reintentar» (CA-17.11) | pass | `loading_empty_and_failed_render_inside_the_modal` |
+| Solo se pregunta a quien declara streams (CA-37.1, CA-37.3) | pass con dobles | `only_addons_that_declare_streams_of_that_kind_are_asked`, `an_addon_without_streams_is_not_asked_but_still_counts_as_installed`; sin observar con el addon de prueba |

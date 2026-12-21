@@ -34,7 +34,7 @@ Fuente: declaración del usuario (2026-12-21): "Opensubtitles pro o el V3 por de
 ### RF-26.1: Pedir a cada addon solo lo que declara
 
 Refines: RF-26, RF-04
-Estado: propuesta.
+Estado: aprobado por el usuario (2026-12-21) para el recurso de streams; el resto de recursos sigue como propuesta.
 El sistema debe pedir a cada addon únicamente los recursos (streams, subtítulos, catálogo, metadatos) y los tipos de contenido que declara su manifiesto, y no debe mostrar un error por un recurso que el addon nunca declaró.
 Fuente: hallazgo de la prueba del 2026-12-21 (los addons de catálogo y de subtítulos dejaban un recuadro de error en todas las fichas).
 
