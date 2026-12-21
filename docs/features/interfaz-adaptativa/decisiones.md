@@ -168,6 +168,8 @@ Elegir un perfil solo comprueba que su identificador existe en la lista. El perf
 **Decisión.**
 - Todo elemento activable se resalta al pasar el ratón con un solo fondo, `theme::hover()` (`#32373C`, con el contraste del texto probado en `theme`), y puntero de mano. Filas y botones lo toman de `theme::pointer`, que usa ese único token; la fila elegida de una lista conserva su relleno de selección.
 - `widgets::row::scroll_row` es la fila horizontal desplazable: la rueda la mueve de lado y los botones «‹» y «›» avanzan o retroceden el 80 % del ancho visible sin pasar de los extremos. Una flecha cuyo sentido no puede mover (una sola temporada, extremo alcanzado, ventana ensanchada) se muestra deshabilitada: sin resaltado, sin mano y sin efecto al pulsarla. Cada elemento de la fila no pasa del ancho visible y su texto se parte en líneas, para que un nombre largo no quede siempre «oculto». Los botones son solo para el ratón y no entran en el recorrido de flechas ni del mando, que ya recorren los elementos de la fila con `Spot::in_list` y la desplazan hasta mostrarlos. La usa por ahora la fila de temporadas, que antes se partía en varias líneas; las filas de pósters de HU-15 y HU-21 la reutilizarán.
+
+**2026-12-21 (AD-68).** Las flechas van superpuestas a los extremos para no desplazar los elementos; la que no puede mover ya no se pinta, en lugar de mostrarse deshabilitada.
 - Los avisos (addons y torrents) se cierran con su botón de rechazo «No acepto»; no se añade un «Cerrar» redundante. Los diálogos nuevos de HU-17, HU-19 y HU-24 llevan su propio botón de cierre visible, y el botón de cierre reutilizable se extrae cuando haya un segundo diálogo que lo comparta. Los paneles integrados en la pantalla (addons, pistas) no son superpuestos y no se cierran. CA-12.4 pertenece al reproductor de HU-18.
 - Corrección de HU-11 hallada al probar los clics: la sonda de cada elemento enfocable se fija a la esquina superior izquierda. Sin los bordes, en un botón de bloque quedaba debajo del texto y su rectángulo (usado por las flechas y por `Item::hidden`) no coincidía con lo pintado.
 
@@ -444,7 +446,8 @@ El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal co
 - «Continuar viendo» usa tarjetas apaisadas con la foto del título y la barra de progreso encima. La foto se pide para las 8 primeras entradas; el resto muestra su nombre.
 - La cabecera (marca y avatar; en televisión, además, la barra superior) flota sobre la foto y sube con la página. Las demás pantallas conservan su disposición.
 - El crédito de TMDB va al final del contenido de Inicio, no como pie fijo. Sustituye al punto «Crédito de TMDB» de arriba; el logotipo sigue pendiente.
-- Las flechas ‹ › de las filas van superpuestas a los extremos, aparecen al pasar el ratón por la fila y no desplazan los pósteres respecto al título.
+- Las flechas ‹ › de las filas van superpuestas a los extremos, visibles mientras se pueda mover en su sentido (CA-12.2), y no desplazan los pósteres respecto al título.
+- En Inicio la barra lateral se centra en la portada y bajo la marca, no en la ventana (AD-61); en ventanas bajas puede pasar de su borde.
 
 **Contradicciones con lo registrado.** El velo (`theme::photo_veil`, el de AD-70) cubre toda la foto, cuando CA-14.3 y `diseno.md` (pantalla 1) piden limitarlo al área del texto; manda la petición del usuario y AD-38 se cumple (un solo color y opacidad, sin degradados). Sin degradado, la portada termina en un borde recto, a diferencia del mockup.
 
