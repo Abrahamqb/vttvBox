@@ -10,7 +10,7 @@ use application::{
 use domain::{ProfileId, Title};
 use gpui::{
     App, Context, Div, FontWeight, Global, Image, ImageFormat, ObjectFit, ScrollHandle, Window,
-    div, img, prelude::*, rems,
+    accesskit::Role, div, img, prelude::*, rems,
 };
 use std::{collections::HashMap, sync::Arc};
 
@@ -200,6 +200,8 @@ impl Library {
             .map(|tab| {
                 input::clickable(
                     selectable(tab.key(), tab.label().into(), self.tab == tab)
+                        .role(Role::Tab)
+                        .aria_selected(self.tab == tab)
                         .px_4()
                         .py_2(),
                     Spot::new(format!("library/{}", tab.key())),
@@ -398,7 +400,9 @@ impl Library {
         );
         let (kind, id) = (title.kind, title.id);
         let remove = input::clickable(
-            button(("saved-remove", index), "Quitar", theme::surface_2()),
+            button(("saved-remove", index), "Quitar", theme::surface_2())
+                .role(Role::Button)
+                .aria_label(format!("Quitar {} de {}", title.name, list.label())),
             Spot::new(format!("{key}/remove")).in_list(&self.scroll, index),
             cx,
             move |view, _, _, cx| {

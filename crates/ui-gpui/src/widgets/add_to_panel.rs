@@ -6,7 +6,13 @@ use crate::theme;
 use crate::widgets::{button::button, selectable::selectable};
 use application::ManageLibrary;
 use domain::{ProfileId, Title};
-use gpui::{AnyElement, Context, Div, FontWeight, Stateful, div, prelude::*, rems};
+use gpui::{
+    AnyElement, Context, Div, FontWeight, Stateful,
+    accesskit::{Role, Toggled},
+    div,
+    prelude::*,
+    rems,
+};
 
 const DIALOG: &str = "add-to";
 pub(crate) const TRIGGER: &str = "add-to/open";
@@ -35,7 +41,11 @@ impl AddToPanel {
     ) -> (Stateful<Div>, Option<AnyElement>) {
         let opened = title.clone();
         let trigger = input::clickable(
-            button("add-to", "+", theme::surface_2()).min_w(rems(2.75)),
+            button("add-to", "+", theme::surface_2())
+                .role(Role::Button)
+                .aria_label("Agregar a")
+                .aria_expanded(self.panel.is_some())
+                .min_w(rems(2.75)),
             Spot::new(TRIGGER),
             cx,
             move |view, _, _, cx| {
@@ -115,7 +125,7 @@ impl Panel {
         state: fn(&mut V) -> &mut AddToPanel,
     ) -> AnyElement {
         let close = input::clickable(
-            button("add-to-close", "Cerrar", theme::surface_2()),
+            button("add-to-close", "Cerrar", theme::surface_2()).role(Role::Button),
             Spot::new("add-to/close").in_dialog(DIALOG).initial(),
             cx,
             move |view, _, _, cx| state(view).close(cx),
@@ -132,6 +142,13 @@ impl Panel {
                 let chosen = title.clone();
                 input::clickable(
                     selectable(key, format!("{marker}  {label}"), destination.marked)
+                        .role(Role::CheckBox)
+                        .aria_label(label)
+                        .aria_toggled(if destination.marked {
+                            Toggled::True
+                        } else {
+                            Toggled::False
+                        })
                         .debug_selector(move || format!("add-to-{key}-{marker}"))
                         .px_4()
                         .py_2(),
