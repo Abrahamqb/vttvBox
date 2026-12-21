@@ -368,7 +368,9 @@ impl CatalogView {
             .font_weight(FontWeight::BOLD)
             .child(initial(&self.profile.name));
         input::clickable(
-            circle.cursor_pointer(),
+            circle
+                .cursor_pointer()
+                .hover(|el| el.border_2().border_color(theme::text_secondary())),
             Spot::new("catalog/avatar"),
             cx,
             |_, _: &ClickEvent, _, cx| cx.emit(SwitchProfile),

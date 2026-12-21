@@ -142,7 +142,10 @@ impl ProfilesView {
             Ok(profile) => cx.emit(Chosen(profile)),
             Err(error) => {
                 self.reload();
-                self.notice = Some(describe(&error));
+                // Sin perfiles queda el formulario del primero; el aviso lo taparía.
+                if !self.inline() {
+                    self.notice = Some(describe(&error));
+                }
                 cx.notify();
             }
         }
@@ -497,10 +500,11 @@ fn modal(panel: Div) -> Div {
 
 impl Render for ProfilesView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let body = if self.inline() && self.notice.is_none() {
-            self.form_panel(cx)
-        } else {
-            self.picker(cx)
+        // Sin perfiles y con la lista rota no hay nada que elegir ni crear: solo el aviso.
+        let body = match (self.inline(), self.notice.is_some()) {
+            (true, false) => self.form_panel(cx),
+            (true, true) => div(),
+            (false, _) => self.picker(cx),
         };
         let form = (self.form.is_some() && !self.inline())
             .then(|| input::dialog(DIALOG, modal(self.form_panel(cx)), cx));

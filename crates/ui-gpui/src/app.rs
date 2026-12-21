@@ -43,6 +43,13 @@ impl AppRoot {
         if let Ok(player) = &self.services.player {
             player.stop();
         }
+        // El panel del catálogo siguiente arranca apagado (CA-07.5): el motor no puede quedar
+        // activo sin que se vea. Apagarlo borra datos, así que va fuera del hilo de la interfaz.
+        if let Ok(torrents) = self.services.torrents.clone() {
+            cx.background_executor()
+                .spawn(async move { torrents.turn_off() })
+                .detach();
+        }
         input::reset(cx);
         self.catalog = None;
         self.profiles.update(cx, ProfilesView::show);
@@ -63,7 +70,31 @@ impl Render for AppRoot {
 mod tests {
     use super::*;
     use crate::screens::profiles::service;
+    use application::{MediaSource, TorrentEngine, TorrentError, Torrents};
+    use domain::TorrentFile;
     use gpui::{Modifiers, TestAppContext};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    /// Motor que solo recuerda si está encendido.
+    #[derive(Default)]
+    struct Engine(AtomicBool);
+
+    impl TorrentEngine for Engine {
+        fn is_on(&self) -> bool {
+            self.0.load(Ordering::SeqCst)
+        }
+        fn turn_on(&self) -> Result<(), TorrentError> {
+            self.0.store(true, Ordering::SeqCst);
+            Ok(())
+        }
+        fn turn_off(&self) {
+            self.0.store(false, Ordering::SeqCst);
+        }
+        fn open(&self, _: &TorrentFile) -> Result<Box<dyn MediaSource>, TorrentError> {
+            Err(TorrentError::Off)
+        }
+    }
 
     fn services(names: &[&str]) -> Services {
         Services {
@@ -101,6 +132,26 @@ mod tests {
         cx.run_until_parked();
 
         assert_eq!(catalog_of(&app, cx).as_deref(), Some("ana"));
+    }
+
+    #[gpui::test]
+    fn switching_profile_turns_the_torrent_engine_off(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let engine = Arc::new(Engine::default());
+        engine.turn_on().unwrap();
+        let mut services = services(&["Ana"]);
+        services.torrents = Ok(Torrents::new(engine.clone()));
+        let (_app, cx) = cx.add_window_view(|_, cx| AppRoot::new(services, cx));
+        cx.run_until_parked();
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        assert!(engine.is_on());
+
+        let at = cx.update(|_, cx| input::center_for_test("catalog/avatar", cx));
+        cx.simulate_click(at, Modifiers::default());
+        cx.run_until_parked();
+
+        assert!(!engine.is_on());
     }
 
     #[gpui::test]
