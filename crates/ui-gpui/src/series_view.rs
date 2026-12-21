@@ -5,6 +5,7 @@
 //! (CA-06.6).
 
 use crate::addons_panel::button;
+use crate::input::{self, Spot, actions::Back as BackAction};
 use crate::movie_view::{Back, MovieView, Watch, selectable};
 use crate::theme;
 use crate::torrent_panel::TorrentPanel;
@@ -120,11 +121,13 @@ impl SeriesView {
     }
 
     fn open_episode(&mut self, episode: Episode, window: &mut Window, cx: &mut Context<Self>) {
+        input::open_screen(cx);
         let watch = Watch::Episode(self.series.clone(), episode);
         let (streams, player) = (self.streams.clone(), self.player.clone());
         let torrents = self.torrents.clone();
         let view = cx.new(|cx| MovieView::new(watch, streams, player, torrents, window, cx));
         cx.subscribe(&view, |this, _, _: &Back, cx| {
+            input::close_screen(cx);
             this.episode = None;
             cx.notify();
         })
@@ -150,14 +153,16 @@ impl SeriesView {
             .gap_2()
             .children(seasons.iter().map(|season| {
                 let number = season.number;
-                selectable(
-                    ("season", usize::from(number)),
-                    season_label(season),
-                    self.season == Some(number),
+                input::clickable(
+                    selectable(
+                        ("season", usize::from(number)),
+                        season_label(season),
+                        self.season == Some(number),
+                    ),
+                    Spot::new(format!("series/season/{number}")),
+                    cx,
+                    move |view, _: &ClickEvent, _, cx| view.pick_season(number, cx),
                 )
-                .on_click(cx.listener(move |view, _: &ClickEvent, _, cx| {
-                    view.pick_season(number, cx);
-                }))
             }))
             .into_any_element()
     }
@@ -176,8 +181,10 @@ impl SeriesView {
             }
             Load::Ready(episodes) => episodes,
         };
+        let scroll = input::scroll("episodes", cx);
         div()
             .id("episodes")
+            .track_scroll(&scroll)
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
@@ -186,7 +193,8 @@ impl SeriesView {
             .gap_2()
             .children(episodes.iter().enumerate().map(|(i, episode)| {
                 let opened = episode.clone();
-                div()
+                let spot = Spot::new(format!("series/episode/{i}")).in_list(&scroll, i);
+                let row = div()
                     .id(("episode", i))
                     .flex_shrink_0()
                     .p_2()
@@ -194,10 +202,15 @@ impl SeriesView {
                     .bg(theme::surface_color())
                     .cursor_pointer()
                     .hover(|row| row.bg(theme::surface_2()))
-                    .on_click(cx.listener(move |view, _: &ClickEvent, window, cx| {
+                    .child(SharedString::from(episode_label(episode)));
+                input::clickable(
+                    row,
+                    if i == 0 { spot.initial() } else { spot },
+                    cx,
+                    move |view, _: &ClickEvent, window, cx| {
                         view.open_episode(opened.clone(), window, cx);
-                    }))
-                    .child(SharedString::from(episode_label(episode)))
+                    },
+                )
             }))
             .into_any_element()
     }
@@ -214,6 +227,7 @@ impl Render for SeriesView {
         };
         div()
             .size_full()
+            .on_action(cx.listener(|_, _: &BackAction, _, cx| cx.emit(Back)))
             .flex()
             .flex_col()
             .gap_3()
@@ -222,10 +236,12 @@ impl Render for SeriesView {
                     .flex()
                     .items_center()
                     .gap_3()
-                    .child(
-                        button("back", "Volver", theme::surface_2())
-                            .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(Back))),
-                    )
+                    .child(input::clickable(
+                        button("back", "Volver", theme::surface_2()),
+                        Spot::new("series/back"),
+                        cx,
+                        |_, _: &ClickEvent, _, cx| cx.emit(Back),
+                    ))
                     .child(
                         div()
                             .text_xl()

@@ -1,13 +1,17 @@
 //! Panel de addons (HU-02): agregar por dirección de manifiesto, ver la lista y quitar.
 //! Sin lógica de negocio: el aviso, la validación y el guardado viven en `application`.
 
+use crate::input::{self, Spot, actions::Back};
 use crate::theme;
 use application::{ADDON_WARNING, AddonError, ManageAddons};
 use domain::Addon;
 use gpui::{
-    ClickEvent, Context, FocusHandle, FontWeight, KeyDownEvent, SharedString, Window, div,
-    prelude::*, px,
+    ClickEvent, Context, FocusHandle, FontWeight, KeyDownEvent, ScrollHandle, SharedString, Window,
+    div, prelude::*, px,
 };
+
+/// Nombre del diálogo del aviso, para contener el foco en él.
+const DIALOG: &str = "addons";
 
 pub struct AddonsPanel {
     service: Result<ManageAddons, String>,
@@ -23,11 +27,10 @@ pub struct AddonsPanel {
 impl AddonsPanel {
     pub fn new(
         service: Result<ManageAddons, String>,
-        window: &mut Window,
+        _window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let focus = cx.focus_handle();
-        window.focus(&focus, cx);
         let mut panel = Self {
             service,
             addons: Vec::new(),
@@ -88,6 +91,7 @@ impl AddonsPanel {
             Some("Escribe la dirección del manifiesto del addon.".into())
         } else {
             self.pending = Some(url.to_owned());
+            input::open_dialog(DIALOG, cx);
             None
         };
         cx.notify();
@@ -97,6 +101,7 @@ impl AddonsPanel {
         let Some(url) = self.pending.take() else {
             return;
         };
+        input::close_dialog(cx);
         self.input.clear();
         self.run(cx, move |service| service.add(&url, true));
         cx.notify();
@@ -104,6 +109,7 @@ impl AddonsPanel {
 
     fn decline(&mut self, cx: &mut Context<Self>) {
         if self.pending.take().is_some() {
+            input::close_dialog(cx);
             self.message = Some("No se agregó el addon: no se aceptó el aviso.".into());
             cx.notify();
         }
@@ -136,7 +142,13 @@ impl AddonsPanel {
         cx.notify();
     }
 
-    fn row(&self, index: usize, addon: &Addon, cx: &mut Context<Self>) -> impl IntoElement {
+    fn row(
+        &self,
+        index: usize,
+        addon: &Addon,
+        scroll: &ScrollHandle,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let url = addon.manifest_url.clone();
         div()
             .flex()
@@ -164,14 +176,15 @@ impl AddonsPanel {
                             .child(addon.manifest_url.clone()),
                     ),
             )
-            .child(
-                button(("remove", index), "Quitar", theme::surface_2())
-                    .text_color(theme::error())
-                    .on_click(cx.listener(move |panel, _: &ClickEvent, _, cx| {
-                        let url = url.clone();
-                        panel.run(cx, move |service| service.remove(&url));
-                    })),
-            )
+            .child(input::clickable(
+                button(("remove", index), "Quitar", theme::surface_2()).text_color(theme::error()),
+                Spot::new(format!("addons/remove/{index}")).in_list(scroll, index),
+                cx,
+                move |panel, _: &ClickEvent, _, cx| {
+                    let url = url.clone();
+                    panel.run(cx, move |service| service.remove(&url));
+                },
+            ))
     }
 }
 
@@ -204,7 +217,6 @@ impl Render for AddonsPanel {
         };
         let field = div()
             .id("manifest-url")
-            .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::on_key))
             .px_2()
             .py_1()
@@ -218,6 +230,7 @@ impl Render for AddonsPanel {
             .bg(theme::bg())
             .truncate()
             .child(field_text);
+        let field = input::field(field, Spot::new("addons/field"), &self.focus);
 
         let action = match &self.pending {
             Some(_) => div()
@@ -235,22 +248,33 @@ impl Render for AddonsPanel {
                     div()
                         .flex()
                         .gap_2()
-                        .child(
-                            button("accept", "Acepto, agregar", theme::selection_fill())
-                                .on_click(cx.listener(Self::accept)),
-                        )
-                        .child(button("decline", "No acepto", theme::surface_2()).on_click(
-                            cx.listener(|panel, _: &ClickEvent, _, cx| panel.decline(cx)),
+                        .child(input::clickable(
+                            button("accept", "Acepto, agregar", theme::selection_fill()),
+                            Spot::new("addons/accept").in_dialog(DIALOG),
+                            cx,
+                            Self::accept,
+                        ))
+                        // La acción segura es el foco de partida del diálogo.
+                        .child(input::clickable(
+                            button("decline", "No acepto", theme::surface_2()),
+                            Spot::new("addons/decline").in_dialog(DIALOG).initial(),
+                            cx,
+                            |panel, _: &ClickEvent, _, cx| panel.decline(cx),
                         )),
                 )
                 .into_any_element(),
-            None => button("add", "Agregar addon", theme::selection_fill())
-                .on_click(cx.listener(|panel, _: &ClickEvent, _, cx| panel.request_add(cx)))
-                .into_any_element(),
+            None => input::clickable(
+                button("add", "Agregar addon", theme::selection_fill()),
+                Spot::new("addons/add"),
+                cx,
+                |panel, _: &ClickEvent, _, cx| panel.request_add(cx),
+            )
+            .into_any_element(),
         };
 
+        let scroll = input::scroll("addon-list", cx);
         let rows: Vec<_> = (self.addons.clone().iter().enumerate())
-            .map(|(i, a)| self.row(i, a, cx).into_any_element())
+            .map(|(i, a)| self.row(i, a, &scroll, cx).into_any_element())
             .collect();
         let list = if rows.is_empty() {
             div()
@@ -260,6 +284,7 @@ impl Render for AddonsPanel {
         } else {
             div()
                 .id("addon-list")
+                .track_scroll(&scroll)
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scroll()
@@ -272,6 +297,13 @@ impl Render for AddonsPanel {
 
         div()
             .w(px(360.))
+            .on_action(cx.listener(|panel, _: &Back, _, cx| {
+                if panel.pending.is_some() {
+                    panel.decline(cx);
+                } else {
+                    cx.propagate();
+                }
+            }))
             .flex_shrink_0()
             .min_h_0()
             .flex()

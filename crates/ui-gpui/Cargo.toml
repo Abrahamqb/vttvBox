@@ -8,6 +8,9 @@ publish.workspace = true
 name = "vttvbox"
 path = "src/main.rs"
 
+[dev-dependencies]
+proptest.workspace = true
+
 [dependencies]
 application.workspace = true
 dotenvy.workspace = true

@@ -3,6 +3,7 @@
 //! fotogramas que entrega el reproductor.
 
 use crate::addons_panel::button;
+use crate::input::{self, Spot, actions::Back as BackAction};
 use crate::theme;
 use crate::torrent_panel::{Engine, TorrentPanel};
 use application::{
@@ -432,6 +433,7 @@ impl MovieView {
             StreamsState::Ready(report) => report,
         };
         let mut rows: Vec<gpui::AnyElement> = Vec::new();
+        let scroll = input::scroll("streams", cx);
         let engine_on = *self.torrents.read(cx).engine() == Engine::On;
         for (i, stream) in report.streams().enumerate() {
             let chosen = stream.clone();
@@ -441,57 +443,62 @@ impl MovieView {
             } else {
                 "Reproducir"
             };
+            // Tras el título y la línea de conexión: la fila es el hijo `i + 2` de la lista.
+            let spot = Spot::new(format!("movie/stream/{i}")).in_list(&scroll, i + 2);
+            let row = div()
+                .id(("stream", i))
+                .flex()
+                .gap_2()
+                .items_center()
+                .p_2()
+                .rounded_md()
+                .bg(theme::surface_color())
+                .cursor_pointer()
+                .hover(|row| row.bg(theme::surface_2()))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .child(
+                            div()
+                                .font_weight(FontWeight::BOLD)
+                                .child(SharedString::from(stream_label(stream))),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(theme::text_secondary())
+                                .child(SharedString::from(origin(stream))),
+                        ),
+                )
+                .child(
+                    div()
+                        .px_3()
+                        .py_1()
+                        .rounded_md()
+                        .bg(if action == "Reproducir" {
+                            theme::selection_fill()
+                        } else {
+                            theme::surface_2()
+                        })
+                        .border_1()
+                        .border_color(if action == "Reproducir" {
+                            theme::accent()
+                        } else {
+                            theme::warning()
+                        })
+                        .child(action),
+                );
             rows.push(
-                div()
-                    .id(("stream", i))
-                    .flex()
-                    .gap_2()
-                    .items_center()
-                    .p_2()
-                    .rounded_md()
-                    .bg(theme::surface_color())
-                    .cursor_pointer()
-                    .hover(|row| row.bg(theme::surface_2()))
-                    .on_click(cx.listener(move |view, _: &ClickEvent, _, cx| {
-                        view.play(&chosen, cx);
-                    }))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .child(
-                                div()
-                                    .font_weight(FontWeight::BOLD)
-                                    .child(SharedString::from(stream_label(stream))),
-                            )
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(theme::text_secondary())
-                                    .child(SharedString::from(origin(stream))),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .px_3()
-                            .py_1()
-                            .rounded_md()
-                            .bg(if action == "Reproducir" {
-                                theme::selection_fill()
-                            } else {
-                                theme::surface_2()
-                            })
-                            .border_1()
-                            .border_color(if action == "Reproducir" {
-                                theme::accent()
-                            } else {
-                                theme::warning()
-                            })
-                            .child(action),
-                    )
-                    .into_any_element(),
+                input::clickable(
+                    row,
+                    if i == 0 { spot.initial() } else { spot },
+                    cx,
+                    move |view, _: &ClickEvent, _, cx| view.play(&chosen, cx),
+                )
+                .into_any_element(),
             );
         }
         let mut notes: Vec<gpui::AnyElement> = Vec::new();
@@ -516,6 +523,7 @@ impl MovieView {
         }
         div()
             .id("streams")
+            .track_scroll(&scroll)
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
@@ -575,18 +583,18 @@ impl MovieView {
                 div()
                     .flex()
                     .gap_2()
-                    .child(
-                        button("pause", pause_label, theme::selection_fill()).on_click(
-                            cx.listener(|view, _: &ClickEvent, _, cx| view.toggle_pause(cx)),
-                        ),
-                    )
-                    .child(
-                        button("stop", "Detener", theme::surface_2())
-                            .text_color(theme::error())
-                            .on_click(cx.listener(|view, _: &ClickEvent, window, cx| {
-                                view.stop(window, cx)
-                            })),
-                    ),
+                    .child(input::clickable(
+                        button("pause", pause_label, theme::selection_fill()),
+                        Spot::new("movie/pause").initial(),
+                        cx,
+                        |view, _: &ClickEvent, _, cx| view.toggle_pause(cx),
+                    ))
+                    .child(input::clickable(
+                        button("stop", "Detener", theme::surface_2()).text_color(theme::error()),
+                        Spot::new("movie/stop"),
+                        cx,
+                        |view, _: &ClickEvent, window, cx| view.stop(window, cx),
+                    )),
             );
         div()
             .flex()
@@ -618,15 +626,20 @@ impl MovieView {
                 .into_any_element()
         };
         let audio = &self.info.audio_tracks;
+        let scroll = input::scroll("tracks", cx);
+        // Cada fila es hijo de la lista: tras el título «Audio» (0) vienen las de audio.
         let mut audio_rows: Vec<gpui::AnyElement> = audio
             .iter()
-            .map(|track| {
+            .enumerate()
+            .map(|(n, track)| {
                 let id = track.id;
-                track_button(("audio", id as usize), track)
-                    .on_click(cx.listener(move |view, _: &ClickEvent, _, cx| {
-                        view.pick_audio(id, cx);
-                    }))
-                    .into_any_element()
+                input::clickable(
+                    track_button(("audio", id as usize), track),
+                    Spot::new(format!("movie/audio/{id}")).in_list(&scroll, 1 + n),
+                    cx,
+                    move |view, _: &ClickEvent, _, cx| view.pick_audio(id, cx),
+                )
+                .into_any_element()
             })
             .collect();
         if audio.is_empty() {
@@ -643,24 +656,31 @@ impl MovieView {
                 self.watch.this()
             )));
         } else {
+            // Tras las filas de audio, el espacio y el título «Subtítulos».
+            let first = audio_rows.len() + 3;
             subtitle_rows.push(
-                selectable("sub-off", "Ocultar subtítulos".to_owned(), none_selected)
-                    .on_click(cx.listener(|view, _: &ClickEvent, _, cx| {
-                        view.pick_subtitle(None, cx);
-                    }))
-                    .into_any_element(),
+                input::clickable(
+                    selectable("sub-off", "Ocultar subtítulos".to_owned(), none_selected),
+                    Spot::new("movie/sub/off").in_list(&scroll, first),
+                    cx,
+                    |view, _: &ClickEvent, _, cx| view.pick_subtitle(None, cx),
+                )
+                .into_any_element(),
             );
-            subtitle_rows.extend(subtitles.iter().map(|track| {
+            subtitle_rows.extend(subtitles.iter().enumerate().map(|(n, track)| {
                 let id = track.id;
-                track_button(("sub", id as usize), track)
-                    .on_click(cx.listener(move |view, _: &ClickEvent, _, cx| {
-                        view.pick_subtitle(Some(id), cx);
-                    }))
-                    .into_any_element()
+                input::clickable(
+                    track_button(("sub", id as usize), track),
+                    Spot::new(format!("movie/sub/{id}")).in_list(&scroll, first + 1 + n),
+                    cx,
+                    move |view, _: &ClickEvent, _, cx| view.pick_subtitle(Some(id), cx),
+                )
+                .into_any_element()
             }));
         }
         div()
             .id("tracks")
+            .track_scroll(&scroll)
             .w(px(260.))
             .max_h(px(480.))
             .overflow_y_scroll()
@@ -685,6 +705,7 @@ impl Render for MovieView {
         };
         div()
             .size_full()
+            .on_action(cx.listener(|view, _: &BackAction, window, cx| view.back(window, cx)))
             .flex()
             .flex_col()
             .gap_3()
@@ -693,8 +714,11 @@ impl Render for MovieView {
                     .flex()
                     .items_center()
                     .gap_3()
-                    .child(button("back", "Volver", theme::surface_2()).on_click(
-                        cx.listener(|view, _: &ClickEvent, window, cx| view.back(window, cx)),
+                    .child(input::clickable(
+                        button("back", "Volver", theme::surface_2()),
+                        Spot::new("movie/back"),
+                        cx,
+                        |view, _: &ClickEvent, window, cx| view.back(window, cx),
                     ))
                     .child(
                         div()

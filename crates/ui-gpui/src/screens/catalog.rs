@@ -2,6 +2,7 @@
 
 use crate::addons_panel::AddonsPanel;
 use crate::compose::Services;
+use crate::input::{self, Spot};
 use crate::movie_view::{Back, MovieView, Watch};
 use crate::series_view::SeriesView;
 use crate::theme;
@@ -9,8 +10,8 @@ use crate::torrent_panel::TorrentPanel;
 use application::{BrowseCatalog, Catalog, ListStreams, MetadataError, Player};
 use domain::{Title, TitleKind};
 use gpui::{
-    ClickEvent, Context, Entity, FontWeight, Image, ImageFormat, SharedString, Window, div, img,
-    prelude::*, px,
+    ClickEvent, Context, Entity, FontWeight, Image, ImageFormat, ScrollHandle, SharedString,
+    Window, div, img, prelude::*, px,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -82,6 +83,7 @@ impl CatalogView {
 
     /// Abre una película (HU-03) o una serie (HU-06) en lugar de las listas.
     fn open(&mut self, title: Title, window: &mut Window, cx: &mut Context<Self>) {
+        input::open_screen(cx);
         let (streams, player) = (self.streams.clone(), self.player.clone());
         let torrents = self.torrents.clone();
         let opened = match title.kind {
@@ -110,6 +112,7 @@ impl CatalogView {
     }
 
     fn close(&mut self, cx: &mut Context<Self>) {
+        input::close_screen(cx);
         self.opened = None;
         cx.notify();
     }
@@ -185,6 +188,7 @@ impl CatalogView {
         titles: &[Title],
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let scroll = input::scroll(id, cx);
         let body = if titles.is_empty() {
             div()
                 .child("No hay títulos para mostrar.")
@@ -192,6 +196,7 @@ impl CatalogView {
         } else {
             div()
                 .id(id)
+                .track_scroll(&scroll)
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scroll()
@@ -202,7 +207,7 @@ impl CatalogView {
                     titles
                         .iter()
                         .enumerate()
-                        .map(|(i, t)| self.row(i, t, cx).into_any_element())
+                        .map(|(i, t)| self.row(i, t, &scroll, cx).into_any_element())
                         .collect::<Vec<_>>(),
                 )
                 .into_any_element()
@@ -220,7 +225,13 @@ impl CatalogView {
 
     /// Fila de un título. Una película se abre para ver sus streams (HU-03) y una serie para
     /// elegir temporada y episodio (HU-06).
-    fn row(&self, index: usize, title: &Title, cx: &mut Context<Self>) -> impl IntoElement {
+    fn row(
+        &self,
+        index: usize,
+        title: &Title,
+        scroll: &ScrollHandle,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let poster = title.poster.as_ref().and_then(|url| self.posters.get(url));
         let picture = match poster {
             Some(image) => img(image.clone()).w(px(92.)).h(px(138.)).into_any_element(),
@@ -239,7 +250,10 @@ impl CatalogView {
             TitleKind::Movie => "movie",
             TitleKind::Series => "series",
         };
-        div()
+        // La primera película es el foco de partida de la pantalla (CA-11.5).
+        let first_movie = index == 0 && title.kind == TitleKind::Movie;
+        let spot = Spot::new(format!("catalog/{id}/{index}")).in_list(scroll, index);
+        let row = div()
             .id((id, index))
             .flex()
             .flex_shrink_0()
@@ -249,9 +263,6 @@ impl CatalogView {
             .bg(theme::surface_color())
             .cursor_pointer()
             .hover(|row| row.bg(theme::surface_2()))
-            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                this.open(opened.clone(), window, cx);
-            }))
             .child(picture)
             .child(
                 div()
@@ -268,7 +279,13 @@ impl CatalogView {
                             .line_clamp(5)
                             .child(SharedString::from(title.synopsis.clone())),
                     ),
-            )
+            );
+        input::clickable(
+            row,
+            if first_movie { spot.initial() } else { spot },
+            cx,
+            move |this, _: &ClickEvent, window, cx| this.open(opened.clone(), window, cx),
+        )
     }
 }
 
@@ -293,7 +310,7 @@ impl Render for CatalogView {
                 .child(self.column("series", "Series", &catalog.series, cx))
                 .into_any_element(),
         };
-        div()
+        let page = div()
             .size_full()
             .flex()
             .flex_col()
@@ -340,6 +357,8 @@ impl Render for CatalogView {
                     .text_color(theme::text_secondary())
                     .child("Metadatos e imágenes: TMDB (The Movie Database).")
                     .child(TMDB_NOTICE),
-            )
+            );
+        // Último, para que su pasada de foco corra después de registrar todos los elementos.
+        input::root(page, cx)
     }
 }

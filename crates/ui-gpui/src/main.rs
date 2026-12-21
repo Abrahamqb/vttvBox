@@ -3,6 +3,7 @@
 
 mod addons_panel;
 mod compose;
+mod input;
 mod movie_view;
 mod screens;
 mod series_view;
@@ -27,6 +28,7 @@ fn main() {
     let services = compose();
 
     gpui_platform::application().run(move |cx: &mut App| {
+        cx.bind_keys(input::actions::bindings());
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
                 cx.quit();

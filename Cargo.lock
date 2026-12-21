@@ -7195,6 +7195,7 @@ dependencies = [
  "infra-player",
  "infra-store",
  "infra-streaming",
+ "proptest",
  "smallvec",
  "tracing",
  "tracing-subscriber",

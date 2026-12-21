@@ -2,6 +2,7 @@
 //! apagarlo. Sin lógica de negocio: llama al caso de uso `Torrents`.
 
 use crate::addons_panel::button;
+use crate::input::{self, Spot, actions::Back};
 use crate::theme;
 use application::{TORRENT_WARNING, Torrents};
 use gpui::{ClickEvent, Context, FontWeight, SharedString, Window, div, prelude::*, px};
@@ -16,6 +17,9 @@ pub enum Engine {
     Stopping,
     Failed(String),
 }
+
+/// Nombre del diálogo del aviso, para contener el foco en él.
+const DIALOG: &str = "torrents";
 
 pub struct TorrentPanel {
     service: Result<Torrents, String>,
@@ -43,11 +47,13 @@ impl TorrentPanel {
     pub fn ask(&mut self, cx: &mut Context<Self>) {
         if matches!(self.engine, Engine::Off | Engine::Failed(_)) {
             self.engine = Engine::Asking;
+            input::open_dialog(DIALOG, cx);
             cx.notify();
         }
     }
 
     fn reject(&mut self, cx: &mut Context<Self>) {
+        input::close_dialog(cx);
         self.engine = Engine::Off;
         cx.notify();
     }
@@ -56,6 +62,7 @@ impl TorrentPanel {
         let Ok(service) = self.service.clone() else {
             return;
         };
+        input::close_dialog(cx);
         self.engine = Engine::Starting;
         cx.notify();
         cx.spawn(async move |this, cx| {
@@ -122,14 +129,18 @@ impl Render for TorrentPanel {
                     .text_color(theme::text_secondary())
                     .child(SharedString::from(format!("(no disponible: {why})"))),
             ),
-            (Ok(_), Engine::Off | Engine::Failed(_)) => line.child(
-                button("torrents-on", "Activar", theme::selection_fill())
-                    .on_click(cx.listener(|panel, _: &ClickEvent, _, cx| panel.ask(cx))),
-            ),
-            (Ok(_), Engine::On) => line.child(
-                button("torrents-off", "Apagar", theme::surface_2())
-                    .on_click(cx.listener(|panel, _: &ClickEvent, _, cx| panel.turn_off(cx))),
-            ),
+            (Ok(_), Engine::Off | Engine::Failed(_)) => line.child(input::clickable(
+                button("torrents-on", "Activar", theme::selection_fill()),
+                Spot::new("torrents/on"),
+                cx,
+                |panel, _: &ClickEvent, _, cx| panel.ask(cx),
+            )),
+            (Ok(_), Engine::On) => line.child(input::clickable(
+                button("torrents-off", "Apagar", theme::surface_2()),
+                Spot::new("torrents/off"),
+                cx,
+                |panel, _: &ClickEvent, _, cx| panel.turn_off(cx),
+            )),
             _ => line,
         };
         let warning = (self.engine == Engine::Asking).then(|| {
@@ -148,23 +159,36 @@ impl Render for TorrentPanel {
                     div()
                         .flex()
                         .gap_2()
-                        .child(
+                        .child(input::clickable(
                             button(
                                 "torrents-accept",
                                 "Acepto, activar",
                                 theme::selection_fill(),
-                            )
-                            .on_click(cx.listener(|panel, _: &ClickEvent, _, cx| panel.accept(cx))),
-                        )
+                            ),
+                            Spot::new("torrents/accept").in_dialog(DIALOG),
+                            cx,
+                            |panel, _: &ClickEvent, _, cx| panel.accept(cx),
+                        ))
                         .child(
-                            button("torrents-reject", "No acepto", theme::surface_2()).on_click(
-                                cx.listener(|panel, _: &ClickEvent, _, cx| panel.reject(cx)),
+                            // La acción segura es el foco de partida del diálogo.
+                            input::clickable(
+                                button("torrents-reject", "No acepto", theme::surface_2()),
+                                Spot::new("torrents/reject").in_dialog(DIALOG).initial(),
+                                cx,
+                                |panel, _: &ClickEvent, _, cx| panel.reject(cx),
                             ),
                         ),
                 )
         });
         div()
             .max_w(px(560.))
+            .on_action(cx.listener(|panel, _: &Back, _, cx| {
+                if panel.engine == Engine::Asking {
+                    panel.reject(cx);
+                } else {
+                    cx.propagate();
+                }
+            }))
             .flex()
             .flex_col()
             .gap_2()
