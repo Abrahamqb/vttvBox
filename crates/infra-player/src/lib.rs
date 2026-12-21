@@ -434,11 +434,10 @@ fn warn_control_error(result: Result<(), String>) {
 
 fn load(core: &Core, subtitles: &mut SubtitleQueue, url: &str) -> Result<(), String> {
     subtitles.reset();
-    // mpv conserva la pista elegida con `aid` y `sid` para el medio siguiente: cada
-    // medio empieza con la pista por defecto y sin subtítulos.
-    for (name, value) in [("aid", "auto"), ("sid", "no")] {
+    // Cada medio empieza reproduciendo, con el audio por defecto y sin subtítulos.
+    for (name, value) in [("aid", "auto"), ("sid", "no"), ("pause", "no")] {
         if let Err(why) = core.set_property(name, value) {
-            tracing::warn!(%why, name, "no se pudo restablecer la pista elegida");
+            tracing::warn!(%why, name, "no se pudo restablecer el ajuste para la carga");
         }
     }
     core.command(&["loadfile", url, "replace"])

@@ -169,7 +169,9 @@ Elegir un perfil solo comprueba que su identificador existe en la lista. El perf
 
 `PlaybackInfo` reutiliza posición y duración y expone el volumen de 0 a 100 y el silencio por separado. El adaptador lee y escribe `volume` y `mute` en el mismo hilo, de modo que silenciar y restaurar conserva el volumen. Ignora valores no finitos y posiciones absolutas negativas, y limita el volumen al rango. El rechazo de un control se registra sin pasar la reproducción a `Failed`.
 
-**Estado** Implementada en B3, pendiente de revisión cruzada.
+Los saltos se ignoran sin medio activo, durante la carga y en `Ended`. Para `Ended`, HU-18 ofrecerá «Ver de nuevo» o deshabilitará la barra de progreso. Cada medio nuevo empieza reproduciendo aunque el anterior estuviera en pausa.
+
+**Estado** Implementada en B3 con revisión cruzada aplicada.
 
 ## AD-52: Modo de pantalla como preferencia del dispositivo
 

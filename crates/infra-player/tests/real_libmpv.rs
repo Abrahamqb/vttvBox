@@ -1,7 +1,4 @@
-//! Prueba contra la libmpv real. Solo corre si `VTTVBOX_TEST_STREAM_URLS` (direcciones
-//! separadas por espacios, servidas por el addon de prueba) está definida y la DLL está
-//! en `VTTVBOX_LIBMPV` o junto al ejecutable de la prueba; si no, no hace nada, para que el
-//! CI no necesite la biblioteca. No sustituye a la observación en la aplicación.
+//! Pruebas contra libmpv real. Configuración en experiments/test-addon/README.md.
 #![allow(clippy::unwrap_used)] // archivo de pruebas: unwrap es la aserción.
 
 use application::{ExternalSubtitle, PlaybackInfo, PlaybackState, Player};
@@ -30,10 +27,10 @@ fn wait_for(
 }
 
 #[test]
+#[ignore = "necesita libmpv y VTTVBOX_TEST_STREAM_URLS"]
 fn plays_every_test_stream_with_picture_and_audio() {
-    let Some(urls) = std::env::var("VTTVBOX_TEST_STREAM_URLS").ok() else {
-        return;
-    };
+    let urls = std::env::var("VTTVBOX_TEST_STREAM_URLS").unwrap();
+    assert!(!urls.trim().is_empty());
     let player = MpvPlayer::open_default().unwrap();
     let notified = Arc::new(AtomicU64::new(0));
     let counter = notified.clone();
@@ -85,10 +82,9 @@ fn plays_every_test_stream_with_picture_and_audio() {
 
 /// B3 con los medios sintéticos de 30 s de `VTTVBOX_TEST_STREAM_URLS`.
 #[test]
+#[ignore = "necesita libmpv y VTTVBOX_TEST_STREAM_URLS"]
 fn seeks_and_reads_back_volume_and_mute() {
-    let Ok(urls) = std::env::var("VTTVBOX_TEST_STREAM_URLS") else {
-        return;
-    };
+    let urls = std::env::var("VTTVBOX_TEST_STREAM_URLS").unwrap();
     assert!(!urls.trim().is_empty());
     let player = MpvPlayer::open_default().unwrap();
     player.seek_to(1.0);
@@ -140,27 +136,31 @@ fn seeks_and_reads_back_volume_and_mute() {
                 info.volume_percent, info.muted
             );
         }
-        player.stop();
-        player.set_paused(false);
-        wait_for(&player, "medio descartado", |i| i.position_secs.is_none());
-        player.set_volume(100.0);
-        wait_for(&player, "volumen restablecido", |i| {
+        player.set_volume(150.0);
+        wait_for(&player, "volumen limitado al máximo", |i| {
             i.volume_percent == Some(100.0)
         });
+        let position = player.info().position_secs;
+        player.set_volume(f64::NAN);
+        player.seek_to(-1.0);
+        // El cambio de silencio confirma que el hilo procesó las órdenes anteriores.
+        player.set_muted(true);
+        let info = wait_for(&player, "silencio tras valores inválidos", |i| i.muted);
+        assert_eq!(info.volume_percent, Some(100.0));
+        assert_eq!(info.position_secs, position);
+        player.set_muted(false);
+        wait_for(&player, "silencio desactivado", |i| !i.muted);
     }
 }
 
 /// HU-04 y HU-05 contra la libmpv real, con `multi.mkv` (dos audios y dos subtítulos
-/// embebidos) y un `.srt` externo. Solo corre si `VTTVBOX_TEST_MULTI_URL` (dirección del
-/// MKV) y `VTTVBOX_TEST_SUB_FILE` (ruta del `.srt`) están definidas.
+/// embebidos) y un `.srt` externo. Requiere `VTTVBOX_TEST_MULTI_URL` (dirección del
+/// MKV) y `VTTVBOX_TEST_SUB_FILE` (ruta del `.srt`).
 #[test]
+#[ignore = "necesita libmpv y VTTVBOX_TEST_STREAM_URLS"]
 fn lists_and_switches_audio_and_subtitle_tracks() {
-    let (Some(video), Some(sub_file)) = (
-        std::env::var("VTTVBOX_TEST_MULTI_URL").ok(),
-        std::env::var("VTTVBOX_TEST_SUB_FILE").ok(),
-    ) else {
-        return;
-    };
+    let video = std::env::var("VTTVBOX_TEST_MULTI_URL").unwrap();
+    let sub_file = std::env::var("VTTVBOX_TEST_SUB_FILE").unwrap();
     let sub = std::fs::read_to_string(sub_file).unwrap();
     let player = MpvPlayer::open_default().unwrap();
     let external = ExternalSubtitle {
@@ -215,7 +215,11 @@ fn lists_and_switches_audio_and_subtitle_tracks() {
         i.subtitle_tracks.iter().all(|t| !t.selected)
     });
 
-    // Regresión: la pista y el subtítulo elegidos no pasan al medio siguiente.
+    // Regresión: la pausa y las pistas elegidas no pasan al medio siguiente.
+    player.set_paused(true);
+    wait_for(&player, "pausa antes de la segunda carga", |i| {
+        i.state == PlaybackState::Paused
+    });
     player.select_audio(2);
     player.select_subtitle(Some(1));
     player.load(&video).unwrap();
@@ -249,25 +253,21 @@ impl application::MediaSource for FileSource {
 }
 
 /// `load_source` contra la libmpv real: mpv lee el medio por el protocolo `vttvbox://`, sin
-/// red. Solo corre si `VTTVBOX_TEST_MEDIA_FILE` (ruta de un video con audio) está definida.
+/// red. Requiere `VTTVBOX_TEST_MEDIA_FILE` (ruta de un video con audio).
 #[test]
+#[ignore = "necesita libmpv y VTTVBOX_TEST_STREAM_URLS"]
 fn plays_a_source_read_inside_the_process() {
-    let Some(path) = std::env::var("VTTVBOX_TEST_MEDIA_FILE").ok() else {
-        return;
-    };
+    let path = std::env::var("VTTVBOX_TEST_MEDIA_FILE").unwrap();
     let player = MpvPlayer::open_default().unwrap();
     let file = std::fs::File::open(path).unwrap();
     player.load_source(Box::new(FileSource(file))).unwrap();
-    let started = Instant::now();
-    while player.info().state != PlaybackState::Playing {
-        assert!(
-            started.elapsed() < Duration::from_secs(15),
-            "{:?}",
-            player.info()
-        );
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    let first = player.info().position_secs.unwrap_or(0.0);
+    let first = wait_for(&player, "reproducción con audio", |i| {
+        i.state == PlaybackState::Playing
+            && i.audio.is_some()
+            && i.position_secs.is_some_and(|position| position > 0.0)
+    })
+    .position_secs
+    .unwrap();
     std::thread::sleep(Duration::from_secs(3));
     let info = player.info();
     eprintln!(

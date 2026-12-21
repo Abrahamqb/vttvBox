@@ -404,7 +404,7 @@ Consequences:
 - La interfaz usa un temporizador de 400 ms solo para refrescar el texto de estado (posición, audio), no para dibujar.
 - Sin verificar: la vía por GPU, libmpv en Linux y macOS (los nombres de archivo `libmpv.so.2` y `libmpv.2.dylib` son una suposición), y la licencia de `libuavs3d` dentro de la DLL (AD-11).
 - El sonido se comprobó por propiedades de mpv, no por oído (ver `docs/04-calidad.md`).
-- `cargo test` no necesita la DLL. `crates/infra-player/tests/real_libmpv.rs` la usa solo si se define `VTTVBOX_TEST_STREAM_URLS`.
+- `cargo test` no necesita la DLL. Las pruebas con libmpv real se ejecutan según la [configuración del addon de prueba](../../../experiments/test-addon/README.md#pruebas-con-libmpv-real).
 Status: active
 
 ## AD-25: Distinguir una conexión lenta de una estable para la espera a un addon

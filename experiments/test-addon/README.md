@@ -16,6 +16,24 @@ medios ni binarios versionados: se generan en una carpeta fuera del repositorio.
 `libmpv-2.dll` se consigue como dice `experiments/spikes/README.md` y se pone junto a
 `vttvbox.exe` o en la ruta de `VTTVBOX_LIBMPV` (AD-24).
 
+## Pruebas con libmpv real
+
+Con los medios generados y el servidor de prueba en marcha, ejecuta desde la raíz del repositorio
+en PowerShell. Ajusta la carpeta de medios y el puerto a los que usaste al arrancar el servidor.
+
+```powershell
+$media = 'C:\ruta\a\medios'
+$base = 'http://127.0.0.1:8765/media'
+$env:VTTVBOX_LIBMPV = (Resolve-Path target/release/libmpv-2.dll).Path
+$env:VTTVBOX_TEST_STREAM_URLS = "$base/hls/index.m3u8 $base/prueba.mkv $base/prueba.mp4"
+$env:VTTVBOX_TEST_MULTI_URL = "$base/multi.mkv"
+$env:VTTVBOX_TEST_SUB_FILE = Join-Path $media 'subs/ext.srt'
+$env:VTTVBOX_TEST_MEDIA_FILE = Join-Path $media 'prueba.mp4'
+cargo test -p infra-player --test real_libmpv -- --ignored
+```
+
+La ejecución normal de `cargo test` informa estas cuatro pruebas como ignoradas.
+
 ## Medición de la conexión (AD-25, AD-29)
 
 `serve.py` también hace de servidor de imágenes de TMDB, con el tamaño `original` limitado a
