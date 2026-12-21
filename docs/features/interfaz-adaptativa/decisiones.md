@@ -213,7 +213,7 @@ Codex aplicó las correcciones de la revisión por la cuota disponible de Claude
 
 Inicio reutiliza las dos listas de populares de AD-16. El destacado es la primera película de su fila que cumple AD-17 y tiene año, para que pueda abrir directamente la elección de fuentes. Si ninguna cumple, el destacado queda ausente. Las llamadas reutilizan el cliente, su tiempo de espera, el límite de tamaño y los reintentos con backoff para fallos transitorios, incluido HTTP 429. [Límites de uso de TMDB](https://developer.themoviedb.org/docs/rate-limiting).
 
-**Estado** Implementada en B5, pendiente de revisión cruzada.
+**Estado** Implementada en B5. Revisión ponytail aplicada por Claude (2026-12-21).
 
 ## AD-55: Favoritos y pendientes por perfil
 
@@ -221,15 +221,15 @@ Inicio reutiliza las dos listas de populares de AD-16. El destacado es la primer
 
 Cada lista se lee en orden de alta de su fila. Repetir el alta conserva la fila original y quitar y volver a añadir coloca el título al final. La tarjeta guarda el nombre y la referencia opcional al póster, de modo que se puede listar localmente sin pedir de nuevo los metadatos del título.
 
-**Estado** Implementada en B7, pendiente de revisión cruzada.
+**Estado** Implementada en B7. Revisión ponytail aplicada por Claude (2026-12-21).
 
 ## AD-56: Progreso e historial por perfil
 
 **Decisión.** La migración 005 crea una fila por perfil, tipo e ID de TMDB, temporada y episodio. Reutiliza los datos de tarjeta de B7, guarda el ID como texto decimal y borra en cascada al eliminar el perfil (AD-49 y AD-55). La temporada y el episodio pueden estar ausentes. El índice distingue la ausencia de la temporada 0 de especiales.
 
-`ManageProgress` recibe la posición y la duración en segundos, como el puerto del reproductor, junto con la fecha de captura en milisegundos Unix. La actualización conserva una sola fila y descarta capturas anteriores a la guardada. La duración admite ausencia. El historial incluye las entradas cuya posición guardada alcanza el 90 % de la duración. Las demás aparecen en «Continuar viendo». Ambas listas se ordenan por fecha descendente y comparten la operación de eliminación. Los datos de reproducción guardados son la posición, la duración y la fecha.
+`ManageProgress` recibe la posición y la duración en segundos, como el puerto del reproductor, junto con la fecha de captura en milisegundos Unix. La actualización conserva una sola fila y descarta capturas anteriores a la guardada. La duración admite ausencia. El historial incluye las entradas con la marca `watched`, que se activa al guardar una posición del 90 % o más y no se desactiva (migración 007). «Continuar viendo» muestra las entradas cuya posición actual no alcanza el 90 %, así que un título visto y vuelto a ver a medias aparece en ambas listas con la posición nueva. Ambas listas se ordenan por fecha descendente y comparten la operación de eliminación. Los datos de reproducción guardados son la posición, la duración y la fecha.
 
-**Estado** Implementada en B8, pendiente de revisión cruzada.
+**Estado** Implementada en B8. Revisión ponytail aplicada por Claude (2026-12-21): Codex no tiene cuota hasta las 11:02. Se añadió la marca pegajosa `watched`, con prueba de regresión 95/100 a 10/100.
 
 ## AD-57: Fichas de películas y series desde TMDB
 
@@ -237,7 +237,7 @@ Cada lista se lee en orden de alta de su fila. Repetir el alta conserva la fila 
 
 El fondo, los retratos del reparto y las miniaturas de episodios usan rutas de imagen validadas y los tamaños `w780`, `w185` y `w300`, respectivamente. Las consultas reutilizan el tiempo de espera, el límite de tamaño y los reintentos del cliente de B5. [Rutas de imágenes en TMDB](https://developer.themoviedb.org/docs/image-basics), [detalle de temporada](https://developer.themoviedb.org/reference/tv-season-details).
 
-**Estado** Implementada en B6, pendiente de revisión cruzada.
+**Estado** Implementada en B6. Revisión ponytail aplicada por Claude (2026-12-21).
 
 ## AD-58: Colecciones por perfil
 
@@ -245,7 +245,7 @@ El fondo, los retratos del reparto y las miniaturas de episodios usan rutas de i
 
 La migración 006 crea `collections` y `collection_titles`. Borrar el perfil borra sus colecciones y borrar una colección borra sus títulos. Favoritos y Pendientes conservan sus propias filas (AD-55). La tarjeta y la clave de título se reutilizan de B7. Las colecciones se listan en orden de creación con su recuento. Los títulos conservan el orden de alta para que el primero determine la portada. Repetir un alta conserva la tarjeta original.
 
-**Estado** Implementada en B9, pendiente de revisión cruzada.
+**Estado** Implementada en B9. Revisión ponytail aplicada por Claude (2026-12-21).
 
 ## AD-59: Búsqueda de títulos en TMDB
 
@@ -253,7 +253,7 @@ La migración 006 crea `collections` y `collection_titles`. Borrar el perfil bor
 
 El caso de uso registra un identificador por consulta antes de ejecutar la petición en segundo plano. La pantalla aplica la respuesta solo si su identificador sigue vigente. Borrar el texto invalida la búsqueda anterior y evita otra llamada. Los fallos de conexión y el tiempo de espera agotado se informan por separado de los errores HTTP o de respuesta. Se reutilizan los límites y reintentos de B5.
 
-**Estado.** Implementada en B10, pendiente de revisión cruzada.
+**Estado.** Implementada en B10. Revisión ponytail aplicada por Claude (2026-12-21).
 
 ## AD-60: Diálogo de fuentes sobre la ficha
 
