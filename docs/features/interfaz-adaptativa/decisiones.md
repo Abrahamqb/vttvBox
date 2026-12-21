@@ -16,6 +16,8 @@ Los fondos generales de la interfaz serán sólidos y neutros, sin degradados de
 
 **Estado** Activa.
 
+**2026-12-21, el oscurecido sin líneas.** Un degradado de GPUI solo tiene dos paradas y, con una sola capa, se veía una línea donde empezaba a aclarar sobre fotos muy blancas. El lateral y el pie son ahora cuatro capas escalonadas cada uno. Bajo el texto el lateral sigue dando 0,72 (4,5:1 sobre blanco).
+
 ## AD-39: Conciliación de los mockups con los requisitos vigentes
 
 **Fecha** 2026-12-20
@@ -183,6 +185,8 @@ Elegir un perfil solo comprueba que su identificador existe en la lista. El perf
 
 **2026-12-21, botones en píldora (petición del usuario).** El botón principal (`widgets::button::primary_button`, marfil con texto oscuro e icono de reproducir) y el secundario de cristal (`glass_button`) no usan `theme::pointer`: bajo el puntero el marfil se oscurece a `theme::ivory_hover()` (contraste probado en `theme`) y el cristal toma `theme::hover()`. Cada uno lleva 5 px de aire transparente para que el anillo de foco, que se pinta por dentro y en color de texto, caiga sobre el fondo y no sobre el marfil.
 
+**2026-12-21, «Quitar» de «Continuar viendo» (encargo).** Solo se ve con el puntero sobre su tarjeta o con el foco en ella o en el propio botón. Se sigue pintando y ocupa su sitio, así que nada se mueve y las flechas y el mando llegan a él. La confirmación no cambia.
+
 ## AD-51: Saltos precisos y controles de audio en el puerto del reproductor
 
 **Fecha** 2026-12-21.
@@ -260,6 +264,8 @@ Mi biblioteca tiene Resumen e Historial. Resumen usa una fila reutilizable con t
 Continuar reconstruye la identidad del título o el episodio, consulta HU-17 y pide elegir fuente. El reproductor envía un único salto cuando el medio llega a `Playing` o `Paused`. Espera hasta que el reloj del medio esté a 5 s o menos del destino, con un máximo de 10 s. Si se sale antes de que el salto se refleje, conserva el avance guardado mientras la espera siga activa. «Ver de nuevo» comienza desde el inicio cuando la última posición alcanzó el 90 %. El guardado y la reanudación funcionan también desde la ficha actual de episodios.
 
 **Estado de GPUI.** Implementada, con revisión cruzada aplicada.
+
+**2026-12-21, texto del avance (encargo).** La fila dice «Quedan 45 min» o, sin duración, «Visto hasta 1 h 41 min», en lugar de «Continuar · 101:40».
 
 ## AD-57: Fichas de películas y series desde TMDB
 
@@ -367,6 +373,7 @@ El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal co
 
 **Estado.** Cerrada en HU-10. `blocked`: mando físico (CA-10.3 espera a HU-22).
 
+**2026-12-21, destino activo (encargo).** En la barra superior va en marfil, como en la lateral, con aire alrededor para el anillo de foco.
 
 ## AD-65: Catálogo de Películas y Series y tarjeta de póster de HU-21
 
@@ -499,6 +506,8 @@ Capturas con TMDB real y el arte pixelado: [portada a 1920](evidencia/hu15-03-in
 - La foto ya no es un fondo fijo de la ventana: es la banda superior de la página y sube con ella, igual que en Inicio. Así las filas van sobre el color de fondo y el texto nunca pasa por la parte limpia. La cabecera sube con la página, así que el contenido ya no se corta bajo ella.
 - Pósteres y miniaturas se alinean con el título de su fila y tienen las esquinas redondeadas.
 - El color de las capas y de la página ya no es fijo: sale de la foto (AD-38).
+
+**2026-12-21, sinopsis y títulos (encargo).** La sinopsis de la ficha ocupa como mucho cuatro líneas; si no cabe, acaba en «…» y «Leer más» la muestra entera. El destacado de Inicio suma el «+» de «Agregar a» (HU-24). Su título tiene un relleno inferior compensado, porque `line_clamp` recortaba los descendentes.
 
 ## AD-71: Ficha de serie: tarjetas de episodio, foco de partida y «Continuar»
 
