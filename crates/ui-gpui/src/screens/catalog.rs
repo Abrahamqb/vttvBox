@@ -117,7 +117,8 @@ impl CatalogView {
     fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match input::top_dialog(cx) {
             Some("addons") => self.addons.update(cx, |panel, cx| panel.decline(cx)),
-            Some(_) => self.torrents.update(cx, |panel, cx| panel.reject(cx)),
+            Some("torrents") => self.torrents.update(cx, |panel, cx| panel.reject(cx)),
+            Some(_) => cx.propagate(),
             None => match self.opened.clone() {
                 Some(Opened::Movie(movie)) => movie.update(cx, |view, cx| view.back(window, cx)),
                 Some(Opened::Series(series)) => {

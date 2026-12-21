@@ -14,8 +14,8 @@ use domain::{Episode, Stream, StreamSource, Subtitle, Title, TorrentFile};
 use futures::StreamExt;
 use futures::channel::mpsc;
 use gpui::{
-    ClickEvent, Context, Entity, EventEmitter, FontWeight, RenderImage, SharedString, Window, div,
-    img, prelude::*, px,
+    ClickEvent, Context, Entity, EventEmitter, FontWeight, RenderImage, ScrollHandle, SharedString,
+    Window, div, img, prelude::*, px,
 };
 use image::{Frame, RgbaImage};
 use smallvec::SmallVec;
@@ -67,6 +67,7 @@ pub struct MovieView {
     watch: Watch,
     service: Result<ListStreams, String>,
     streams: StreamsState,
+    streams_scroll: ScrollHandle,
     player: Result<Arc<dyn Player>, String>,
     /// Descripción del stream elegido; `Some` mientras se muestra el reproductor.
     playing: Option<String>,
@@ -139,6 +140,7 @@ impl MovieView {
             watch,
             service,
             streams,
+            streams_scroll: ScrollHandle::new(),
             player,
             playing: None,
             frame: None,
@@ -433,7 +435,7 @@ impl MovieView {
             StreamsState::Ready(report) => report,
         };
         let mut rows: Vec<gpui::AnyElement> = Vec::new();
-        let scroll = input::scroll("streams", cx);
+        let scroll = &self.streams_scroll;
         let engine_on = *self.torrents.read(cx).engine() == Engine::On;
         for (i, stream) in report.streams().enumerate() {
             let chosen = stream.clone();
@@ -444,7 +446,7 @@ impl MovieView {
                 "Reproducir"
             };
             // Tras el título y la línea de conexión: la fila es el hijo `i + 2` de la lista.
-            let spot = Spot::new(format!("movie/stream/{i}")).in_list(&scroll, i + 2);
+            let spot = Spot::new(format!("movie/stream/{i}")).in_list(scroll, i + 2);
             let row = div()
                 .id(("stream", i))
                 .flex()
@@ -523,7 +525,7 @@ impl MovieView {
         }
         div()
             .id("streams")
-            .track_scroll(&scroll)
+            .track_scroll(scroll)
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
@@ -703,6 +705,11 @@ impl Render for MovieView {
             Some(chosen) => self.player_area(&chosen, cx),
             None => self.streams_area(cx),
         };
+        let back = Spot::new("movie/back");
+        let back = match &self.streams {
+            StreamsState::Ready(report) if report.streams().next().is_some() => back,
+            _ => back.initial(),
+        };
         div()
             .size_full()
             .flex()
@@ -715,7 +722,7 @@ impl Render for MovieView {
                     .gap_3()
                     .child(input::clickable(
                         button("back", "Volver", theme::surface_2()),
-                        Spot::new("movie/back"),
+                        back,
                         cx,
                         |view, _: &ClickEvent, window, cx| view.back(window, cx),
                     ))
@@ -877,7 +884,126 @@ fn status_line(info: &PlaybackInfo, shown: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use application::AudioInfo;
+    use application::{AddonStreams, AudioInfo};
+    use gpui::{TestAppContext, point};
+
+    fn movie(
+        id: u64,
+        state: StreamsState,
+        window: &mut Window,
+        cx: &mut Context<MovieView>,
+    ) -> MovieView {
+        let watch = Watch::Movie(Title {
+            id,
+            kind: domain::TitleKind::Movie,
+            name: format!("Película {id}"),
+            year: None,
+            synopsis: String::new(),
+            poster: None,
+        });
+        let torrents = cx.new(|_| TorrentPanel::new(Err("sin motor".into())));
+        let mut view = MovieView::new(
+            watch,
+            Err("sin fuentes".into()),
+            Err("sin reproductor".into()),
+            torrents,
+            window,
+            cx,
+        );
+        view.streams = state;
+        view
+    }
+
+    struct MoviePage {
+        movie: Entity<MovieView>,
+        consent_requested: bool,
+        went_back: bool,
+    }
+
+    impl Render for MoviePage {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let activate = input::clickable(
+                button("activate", "Activar", theme::selection_fill()),
+                Spot::new("torrents/on"),
+                cx,
+                |page, _, _, _| page.consent_requested = true,
+            );
+            input::root(div().child(activate).child(self.movie.clone()), cx)
+        }
+    }
+
+    #[gpui::test]
+    fn enter_while_streams_load_goes_back_without_requesting_torrent_consent(
+        cx: &mut TestAppContext,
+    ) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let (page, cx) = cx.add_window_view(|window, cx| {
+            let movie = cx.new(|cx| movie(1, StreamsState::Loading, window, cx));
+            cx.subscribe(&movie, |page: &mut MoviePage, _, _: &Back, _| {
+                page.went_back = true
+            })
+            .detach();
+            MoviePage {
+                movie,
+                consent_requested: false,
+                went_back: false,
+            }
+        });
+
+        cx.simulate_keystrokes("enter");
+
+        page.read_with(cx, |page, _| {
+            assert!(page.went_back);
+            assert!(!page.consent_requested);
+        });
+    }
+
+    #[gpui::test]
+    fn a_new_movie_starts_at_the_top_of_its_stream_list(cx: &mut TestAppContext) {
+        let report = StreamsReport {
+            addons: vec![AddonStreams {
+                addon: "Prueba".into(),
+                result: Ok(vec![
+                    Stream {
+                        addon: "Prueba".into(),
+                        name: "Fuente de prueba".into(),
+                        description: String::new(),
+                        source: StreamSource::Url("https://example.invalid/video.mp4".into()),
+                        subtitles: vec![],
+                    };
+                    30
+                ]),
+            }],
+            connection: Connection::Stable,
+            mbps: None,
+        };
+        let (page, cx) = cx.add_window_view(|window, cx| MoviePage {
+            movie: cx.new(|cx| movie(1, StreamsState::Ready(report.clone()), window, cx)),
+            consent_requested: false,
+            went_back: false,
+        });
+        let first_scroll =
+            page.read_with(cx, |page, cx| page.movie.read(cx).streams_scroll.clone());
+        let offset = point(px(0.), -first_scroll.max_offset().y);
+        assert!(offset.y < px(0.));
+        first_scroll.set_offset(offset);
+
+        cx.update(|window, cx| {
+            page.update(cx, |page, cx| {
+                page.movie = cx.new(|cx| movie(2, StreamsState::Ready(report), window, cx));
+                cx.notify();
+            });
+        });
+        cx.run_until_parked();
+
+        page.read_with(cx, |page, cx| {
+            assert_eq!(
+                page.movie.read(cx).streams_scroll.offset(),
+                point(px(0.), px(0.))
+            );
+        });
+        assert_eq!(first_scroll.offset(), offset);
+    }
 
     #[test]
     fn status_line_shows_time_audio_and_frames() {
