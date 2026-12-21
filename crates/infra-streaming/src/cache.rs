@@ -505,3 +505,22 @@ impl Drop for Ring {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_window_shrinks_with_the_free_space_and_says_when_it_does_not_fit() {
+        const MIB: u64 = 1 << 20;
+        const GIB: u64 = 1 << 30;
+        let fit = |free, video| budget(4 * GIB, free, 4 * MIB, video);
+        assert_eq!(fit(100 * GIB, 60 * GIB), Ok(4 * GIB));
+        assert_eq!(fit(3 * GIB, 60 * GIB), Ok(2 * GIB));
+        assert_eq!(fit(GIB + 256 * MIB, 60 * GIB), Ok(256 * MIB));
+        let error = fit(GIB + 255 * MIB, 60 * GIB).unwrap_err();
+        assert!(error.contains("hacen falta 1280 MiB"), "{error}");
+        // Un video pequeño solo pide sitio para él.
+        assert_eq!(fit(GIB + 20 * MIB, 10 * MIB), Ok(20 * MIB));
+    }
+}
