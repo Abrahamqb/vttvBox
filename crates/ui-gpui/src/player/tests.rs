@@ -12,6 +12,8 @@ pub(crate) enum Call {
     Jump(f64),
     Volume(f64),
     Mute(bool),
+    Audio(u32),
+    Subtitle(Option<u32>),
     Stop,
 }
 
@@ -53,8 +55,12 @@ impl Player for FakePlayer {
     }
 
     fn add_subtitle(&self, _: ExternalSubtitle) {}
-    fn select_audio(&self, _: u32) {}
-    fn select_subtitle(&self, _: Option<u32>) {}
+    fn select_audio(&self, id: u32) {
+        self.record(Call::Audio(id));
+    }
+    fn select_subtitle(&self, id: Option<u32>) {
+        self.record(Call::Subtitle(id));
+    }
 
     fn set_paused(&self, paused: bool) {
         self.record(Call::Pause(paused));
@@ -382,8 +388,62 @@ fn gamepad_pauses_seeks_changes_volume_and_navigates_the_track_dialog(cx: &mut T
     send(Pad::Right, cx); // con el diálogo abierto no salta
     send(Pad::Down, cx);
     send(Pad::Activate, cx); // elige una pista, no pausa ni salta
-    assert!(player.calls.lock().unwrap().is_empty());
+    assert_eq!(*player.calls.lock().unwrap(), [Call::Audio(1)]);
     assert!(view.read_with(cx, |view, _| view.tracks.open));
     send(Pad::Back, cx);
     assert!(!view.read_with(cx, |view, _| view.tracks.open));
+}
+
+#[gpui::test]
+fn track_panel_lists_marks_switches_and_closes_without_pausing(cx: &mut TestAppContext) {
+    let (view, player, cx) = open(cx);
+    with_tracks(&player);
+    let sub = |id, selected| Track {
+        id,
+        lang: Some("spa".into()),
+        title: None,
+        selected,
+        external: false,
+    };
+    player.info.lock().unwrap().subtitle_tracks = vec![sub(10, false), sub(11, true)];
+    cx.executor().advance_clock(REFRESH_INFO);
+    cx.simulate_keystrokes("t");
+    assert!(cx.debug_bounds("player-tracks-panel").is_some());
+    let marked = |cx: &mut VisualTestContext| {
+        view.read_with(cx, |v, _| {
+            let ids = |tracks: &[Track]| {
+                tracks
+                    .iter()
+                    .filter(|t| t.selected)
+                    .map(|t| t.id)
+                    .collect::<Vec<_>>()
+            };
+            (ids(&v.info.audio_tracks), ids(&v.info.subtitle_tracks))
+        })
+    };
+    assert_eq!(marked(cx), (vec![1], vec![11]));
+    // El foco recorre las filas sin cambiar la pista activa.
+    cx.simulate_keystrokes("down down");
+    assert_eq!(marked(cx), (vec![1], vec![11]));
+    assert!(player.calls.lock().unwrap().is_empty());
+    cx.simulate_keystrokes("enter");
+    cx.simulate_keystrokes("down enter"); // «Desactivados»
+    cx.simulate_keystrokes("down enter");
+    assert_eq!(
+        *player.calls.lock().unwrap(),
+        [
+            Call::Audio(2),
+            Call::Subtitle(None),
+            Call::Subtitle(Some(10))
+        ]
+    );
+    assert_eq!(marked(cx), (vec![2], vec![10]));
+    cx.simulate_keystrokes("escape");
+    assert!(!view.read_with(cx, |v, _| v.tracks.open));
+    // El foco volvió al reproductor: espacio pausa.
+    cx.simulate_keystrokes("space");
+    assert_eq!(
+        player.calls.lock().unwrap().last(),
+        Some(&Call::Pause(true))
+    );
 }

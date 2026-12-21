@@ -1,4 +1,5 @@
-use super::controls::{self, Command, Slider, Tracks};
+use super::controls::{self, Command, Slider};
+use super::tracks::{self, Tracks};
 use crate::input::{self, actions::*};
 use crate::theme;
 use application::{PlaybackInfo, PlaybackState, Player};
@@ -289,7 +290,7 @@ impl PlayerView {
             Command::Fullscreen => window.toggle_fullscreen(),
             Command::Tracks if self.has_tracks() => {
                 self.tracks.open = true;
-                input::open_dialog(controls::TRACKS, cx);
+                input::open_dialog(controls::TRACKS_DIALOG, cx);
             }
             Command::Tracks => {}
         }
@@ -331,7 +332,7 @@ impl PlayerView {
     fn close_tracks(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.tracks.open {
             self.tracks.open = false;
-            input::close_dialog(controls::TRACKS, cx);
+            input::close_dialog(controls::TRACKS_DIALOG, cx);
             window.focus(&self.focus, cx);
             cx.notify();
         }
@@ -339,13 +340,13 @@ impl PlayerView {
 
     pub(super) fn pick_audio(&mut self, id: u32, cx: &mut Context<Self>) {
         self.player.select_audio(id);
-        controls::mark_selected(&mut self.info.audio_tracks, Some(id));
+        tracks::mark_selected(&mut self.info.audio_tracks, Some(id));
         cx.notify();
     }
 
     pub(super) fn pick_subtitle(&mut self, id: Option<u32>, cx: &mut Context<Self>) {
         self.player.select_subtitle(id);
-        controls::mark_selected(&mut self.info.subtitle_tracks, id);
+        tracks::mark_selected(&mut self.info.subtitle_tracks, id);
         cx.notify();
     }
 

@@ -225,7 +225,7 @@ Cubre: RF-06.2. Mockup: 05.
 8. CA-19.8: "Ajustar subtítulos" no aparece hasta aprobar HU-32.
 9. CA-19.9: El panel conserva el tratamiento de cristal translúcido aprobado y alcanza 4.5:1 de contraste en texto; si no, usa mayor opacidad o superficie sólida (CA-14.5).
 
-**Estado.** pendiente. Reutiliza CA-04.1 a CA-04.3 y CA-05.1 a CA-05.5.
+**Estado.** Implementada (2026-12-21), pendiente de revisión cruzada y de la confirmación de oído del usuario (CA-19.4 `blocked`). Reutiliza CA-04.1 a CA-04.3 y CA-05.1 a CA-05.5.
 
 ## HU-20: Ficha de serie y episodios
 
