@@ -184,7 +184,7 @@ Cubre: RF-04.2, RF-11.2, RNF-02.2, RNF-04.1. Mockup: 03.
 8. CA-17.8: Al cerrar con Esc, el foco vuelve a Reproducir.
 9. CA-17.9: Elegir una fuente inicia la reproducción de HU-18.
 
-**Estado.** pendiente. Reutiliza CA-03.1 a CA-03.6 y CA-08.1 a CA-08.3.
+**Estado.** implementada (2026-12-21), pendiente de revisión cruzada. Reutiliza CA-03.1 a CA-03.6 y CA-08.1 a CA-08.3.
 
 ## HU-18: Controles del reproductor
 
