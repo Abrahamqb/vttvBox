@@ -30,3 +30,39 @@ Los fondos generales de la interfaz serán sólidos y neutros, sin degradados de
 | C-6 | El mockup 11 presenta el cambio automático de modo activado y RF-23 deja pendiente la regla de detección. | Ofrecer la elección manual de Escritorio o Televisión. Dejar el cambio automático para cuando se apruebe un criterio de detección. | Propuesta. |
 
 **Estado** C-1 y el crédito en Inicio de C-2 aprobados. Las demás medidas siguen pendientes de respuesta del usuario.
+
+## AD-40: Revisión independiente de V2 hecha por Claude Sonnet en lugar de Codex
+
+**Fecha** 2026-12-20
+
+**Contexto.** El [plan](plan.md) asigna a Codex la revisión independiente de las pruebas de la fase 0. Codex alcanzó su límite de uso el 2026-12-20 y no estuvo disponible para revisar V2 (vídeo a pantalla completa, `experiments/spikes/fullscreen-video/README.md`).
+
+**Decisión aprobada por el usuario.** La revisión de V2 la hizo Claude Sonnet con contexto limpio, en lugar de Codex. Es un desvío del plan aprobado y queda anotado al final del README del spike. Codex puede volver a revisar V2 cuando esté disponible, y su revisión prevalece si discrepa.
+
+**Consecuencias.** La independencia es menor que la prevista en el plan, porque el revisor es de la misma familia de modelos que escribió el spike. Los criterios que la revisión dejó como `blocked` no cambian de estado por este desvío.
+
+**Estado** Activa hasta que Codex repita la revisión.
+
+## AD-41: Vía del mando para HU-13 (WinMM y XInput con `windows-sys`)
+
+**Fecha** 2026-12-20
+
+**Contexto.** HU-13 exige leer un mando en Windows dentro de GPUI y AD-35 exige justificar toda dependencia nueva. V1 (`experiments/spikes/gamepad/README.md`) probó las vías con el mando genérico del usuario, que es DirectInput y no lo ve XInput.
+
+**Decisión aprobada por el usuario.** WinMM como vía principal y XInput para los mandos que lo expongan, ambas mediante `windows-sys` 0.61.2. Esa versión ya está en el `Cargo.lock` del producto (Microsoft, licencia MIT o Apache-2.0), así que no se añade ninguna dependencia nueva. El mapa 1 = aceptar, 2 = volver solo está verificado con el mando genérico del usuario; otros modelos necesitan su propia verificación.
+
+**Consecuencias.** Quedan `blocked` y se reobservan en HU-13: cruceta frente a stick, repetición física al mantener y conexión en caliente. Los criterios CA-13.x de `docs/04-calidad.md` siguen `blocked`, porque son de la historia de producción.
+
+**Estado** Activa. Evidencia: `experiments/spikes/gamepad/README.md`.
+
+## AD-42: Controles del reproductor para el hito M2 (banda translúcida sin desenfoque)
+
+**Fecha** 2026-12-20
+
+**Contexto.** V2 (`experiments/spikes/fullscreen-video/README.md`) midió el vídeo a pantalla completa con controles encima, el coste del desenfoque y la resolución de presentación.
+
+**Decisión aprobada por el usuario.** Para el hito M2, los controles son una banda translúcida `#111315` al 72 % sin desenfoque, sobre un búfer de 960 × 540 presentado a pantalla completa. A 1080p también se sostuvo el umbral con medio de 480p, pero con 73 % de un núcleo frente a unos 30 %. El desenfoque local por CPU queda como mejora posterior: depende del render por software y desaparece si se pasa a render por GPU para 4K.
+
+**Consecuencias.** Sin medir: 4K real, decodificación de 1080p real y 60 fps. Los criterios CA-18.x de `docs/04-calidad.md` siguen `blocked`, porque son de la historia de producción. Esta decisión concreta la que AD-38 dejó abierta sobre el desenfoque.
+
+**Estado** Activa. Evidencia: `experiments/spikes/fullscreen-video/README.md`.
