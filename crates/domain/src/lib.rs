@@ -132,4 +132,6 @@ pub struct Episode {
     pub name: String,
     pub runtime_minutes: Option<u16>,
     pub thumbnail: Option<String>,
+    /// Ya se emitió, según la fecha del proveedor; sin fecha cuenta como no emitido.
+    pub aired: bool,
 }

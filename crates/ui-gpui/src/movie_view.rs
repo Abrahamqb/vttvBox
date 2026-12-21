@@ -56,6 +56,8 @@ impl Watch {
                     name: String::new(),
                     runtime_minutes: None,
                     thumbnail: None,
+                    // Ya se estaba viendo.
+                    aired: true,
                 },
             ),
         })

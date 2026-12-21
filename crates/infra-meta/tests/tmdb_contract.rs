@@ -630,7 +630,9 @@ async fn episodes_come_from_the_season_and_keep_its_number() {
             "episodes": [
                 {"episode_number": 1, "name": " Piloto ", "air_date": "2008-01-20",
                  "runtime": 45, "still_path": "/miniatura.jpg"},
-                {"episode_number": 2, "name": null, "runtime": null, "still_path": null}
+                {"episode_number": 2, "name": null, "runtime": null, "still_path": null},
+                {"episode_number": 3, "air_date": "2999-01-01"},
+                {"episode_number": 4, "air_date": "pronto"}
             ]
         })))
         .expect(1)
@@ -645,7 +647,10 @@ async fn episodes_come_from_the_season_and_keep_its_number() {
         .iter()
         .map(|e| (e.season, e.number, e.name.as_str()))
         .collect();
-    assert_eq!(got, [(2, 1, "Piloto"), (2, 2, "")]);
+    assert_eq!(got, [(2, 1, "Piloto"), (2, 2, ""), (2, 3, ""), (2, 4, "")]);
+    // Solo cuenta como emitido el que tiene una fecha pasada y bien formada.
+    let aired: Vec<_> = episodes.iter().map(|e| e.aired).collect();
+    assert_eq!(aired, [true, false, false, false]);
     let thumbnail = format!("{}/t/p/w300/miniatura.jpg", server.uri());
     assert_eq!(episodes[0].runtime_minutes, Some(45));
     assert_eq!(episodes[0].thumbnail.as_deref(), Some(thumbnail.as_str()));

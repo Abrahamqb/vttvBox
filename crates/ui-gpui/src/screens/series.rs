@@ -60,6 +60,10 @@ pub struct SeriesView {
     seasons_open: bool,
     seasons_scroll: ScrollHandle,
     episodes: Load<Vec<Episode>>,
+    /// Listas ya cargadas, por temporada: «Continuar» solo elige entre ellas.
+    known: HashMap<u16, Vec<Episode>>,
+    /// La temporada a la vista la eligió el progreso, no la persona.
+    following: bool,
     thumbnails: HashMap<String, Arc<Image>>,
     tab: Tab,
     /// Fila de episodios; se renueva con cada temporada para empezar por el primero.
@@ -100,6 +104,8 @@ impl SeriesView {
             seasons_open: false,
             seasons_scroll: ScrollHandle::new(),
             episodes: Load::Loading,
+            known: HashMap::new(),
+            following: false,
             thumbnails: HashMap::new(),
             tab: Tab::Episodes,
             episodes_scroll: ScrollHandle::new(),
@@ -139,78 +145,91 @@ impl SeriesView {
             .map(|(season, episode, entry)| (season, episode, entry.is_watched()))
     }
 
-    /// Episodios cargados de `season`; vacío si no es la temporada a la vista o no han llegado.
-    fn listed(&self, season: u16) -> &[Episode] {
-        match &self.episodes {
-            Load::Ready(episodes) if self.season == Some(season) => episodes,
+    /// Episodios ya emitidos de una temporada cargada.
+    fn aired(&self, season: u16) -> impl Iterator<Item = &Episode> {
+        self.known
+            .get(&season)
+            .into_iter()
+            .flatten()
+            .filter(|e| e.aired)
+    }
+
+    fn seasons(&self) -> &[Season] {
+        match &self.seasons {
+            Load::Ready(seasons) => seasons,
             _ => &[],
         }
     }
 
-    /// El episodio de la lista cargada, o solo con su número si aún no está.
-    fn episode_at(&self, season: u16, number: u16) -> Episode {
-        let found = self.listed(season).iter().find(|e| e.number == number);
-        found.cloned().unwrap_or(Episode {
-            season,
-            number,
-            name: String::new(),
-            runtime_minutes: None,
-            thumbnail: None,
-        })
+    /// La temporada regular que sigue; los especiales (temporada 0) no continúan la historia.
+    fn next_season(&self, season: u16) -> Option<u16> {
+        let seasons = self.seasons();
+        let at = seasons.iter().position(|s| s.number == season)?;
+        seasons[at + 1..].iter().map(|s| s.number).find(|&n| n > 0)
     }
 
-    /// El que sigue a ese episodio, pasando a la temporada siguiente si hace falta.
-    fn after(&self, season: u16, number: u16) -> Option<Episode> {
-        let Load::Ready(seasons) = &self.seasons else {
-            return None;
-        };
-        let at = seasons.iter().position(|s| s.number == season)?;
-        let listed = self.listed(season);
-        if listed.is_empty() {
-            if number < seasons[at].episode_count {
-                return Some(self.episode_at(season, number + 1));
-            }
-        } else if let Some(next) = listed.iter().find(|e| e.number > number) {
-            return Some(next.clone());
+    /// El que sigue a ese episodio, si ya se cargó y se emitió.
+    fn after(&self, season: u16, number: u16) -> Option<&Episode> {
+        let listed = self.known.get(&season)?;
+        match listed.iter().find(|e| e.number > number) {
+            Some(next) => next.aired.then_some(next),
+            None => self.aired(self.next_season(season)?).next(),
         }
-        // Los especiales (temporada 0) no continúan la historia.
-        let next = seasons[at + 1..].iter().find(|s| s.number > 0)?;
-        // shortcut: sin su lista se supone que empieza en el 1; con numeración corrida de TMDB
-        // habría que cargarla antes.
-        let first = self.listed(next.number).first().cloned();
-        Some(first.unwrap_or_else(|| self.episode_at(next.number, 1)))
     }
 
     /// Episodio del botón principal y si es «Continuar»: el último visto a medias o, si se
-    /// terminó, el siguiente. Sin progreso o con la serie terminada, el primero a la vista.
+    /// terminó, el siguiente. Si no, el primero emitido de la temporada a la vista.
     fn target(&self) -> Option<(Episode, bool)> {
-        if let Some((season, number, watched)) = self.last_seen() {
-            if !watched {
-                return Some((self.episode_at(season, number), true));
+        let resumed = self.last_seen().and_then(|(season, number, watched)| {
+            if watched {
+                self.after(season, number)
+            } else {
+                self.aired(season).find(|e| e.number == number)
             }
-            if let Some(next) = self.after(season, number) {
-                return Some((next, true));
-            }
-        }
-        match &self.episodes {
-            Load::Ready(episodes) => episodes.first().cloned().map(|first| (first, false)),
-            _ => None,
+        });
+        match resumed {
+            Some(episode) => Some((episode.clone(), true)),
+            None => self.aired(self.season?).next().map(|e| (e.clone(), false)),
         }
     }
 
-    /// La temporada con la que se abre la ficha: la del episodio por el que se va.
+    /// La temporada con la que se abre la ficha: la del último visto o la primera regular.
     fn opening_season(&self, seasons: &[Season]) -> Option<u16> {
-        let first = seasons.first()?.number;
-        let Some((season, number, watched)) = self.last_seen() else {
-            return Some(first);
+        let seen = self.last_seen().map(|(season, ..)| season);
+        let regular = seasons.iter().find(|s| s.number > 0).or(seasons.first());
+        seasons
+            .iter()
+            .find(|s| Some(s.number) == seen)
+            .or(regular)
+            .map(|s| s.number)
+    }
+
+    /// Si por la temporada a la vista ya no se puede continuar, pasa a la siguiente; con la
+    /// serie terminada, vuelve a la primera regular.
+    fn follow_progress(&mut self, cx: &mut Context<Self>) {
+        let (Some(shown), Some((season, number, true))) = (self.season, self.last_seen()) else {
+            return;
         };
-        let Some(at) = seasons.iter().position(|s| s.number == season) else {
-            return Some(first);
+        let at = |n| self.seasons().iter().position(|s| s.number == n);
+        let Some(listed) = self.known.get(&shown) else {
+            return;
         };
-        let next = seasons[at + 1..].iter().find(|s| s.number > 0);
-        match next {
-            Some(next) if watched && number == seasons[at].episode_count => Some(next.number),
-            _ => Some(season),
+        let exhausted = if shown == season {
+            !listed.iter().any(|e| e.number > number)
+        } else {
+            at(shown) > at(season) && self.aired(shown).next().is_none()
+        };
+        if !exhausted {
+            return;
+        }
+        let first = self.seasons().iter().map(|s| s.number).find(|&n| n > 0);
+        // Una temporada que ya se vio sin nada emitido no se repite: así no hay ida y vuelta.
+        let ahead = self
+            .next_season(shown)
+            .filter(|&n| !self.known.contains_key(&n) || self.aired(n).next().is_some());
+        if let Some(next) = ahead.or(first).filter(|&n| n != shown) {
+            self.pick_season(next, cx);
+            self.following = true;
         }
     }
 
@@ -222,6 +241,7 @@ impl SeriesView {
                 let seasons = details.seasons.clone();
                 if let Some(number) = self.opening_season(&seasons) {
                     self.pick_season(number, cx);
+                    self.following = true;
                 }
                 Load::Ready(seasons)
             }
@@ -235,6 +255,7 @@ impl SeriesView {
 
     fn pick_season(&mut self, number: u16, cx: &mut Context<Self>) {
         self.season = Some(number);
+        self.following = false;
         self.episodes = Load::Loading;
         self.episodes_scroll = ScrollHandle::new();
         let (service, series) = (self.catalog.clone(), self.series.clone());
@@ -255,12 +276,18 @@ impl SeriesView {
                     return;
                 }
                 view.episodes = match result {
-                    Ok(episodes) => Load::Ready(episodes),
+                    Ok(episodes) => {
+                        view.known.insert(number, episodes.clone());
+                        Load::Ready(episodes)
+                    }
                     Err(error) => {
                         tracing::warn!(%error, "no se pudieron cargar los episodios");
                         Load::Failed(format!("No se pudieron cargar los episodios: {error}"))
                     }
                 };
+                if view.following {
+                    view.follow_progress(cx);
+                }
                 cx.notify();
             })
             .ok();
@@ -312,6 +339,7 @@ impl SeriesView {
             input::close_screen(cx);
             this.episode = None;
             this.reload_progress();
+            this.follow_progress(cx);
             cx.notify();
         })
         .detach();
@@ -764,8 +792,24 @@ mod tests {
     use domain::TitleKind;
     use gpui::{TestAppContext, point, px};
 
-    /// Proveedor que solo conoce las temporadas (o su fallo) y 40 episodios por temporada.
-    struct Seasons(Result<Vec<Season>, MetadataError>);
+    /// Proveedor que solo conoce las temporadas (o su fallo) y sus episodios.
+    struct Seasons(Result<Vec<Season>, MetadataError>, fn(u16) -> Vec<Episode>);
+
+    fn episode(season: u16, number: u16, aired: bool) -> Episode {
+        Episode {
+            season,
+            number,
+            name: format!("Episodio {number}"),
+            runtime_minutes: None,
+            thumbnail: None,
+            aired,
+        }
+    }
+
+    /// 40 episodios ya emitidos.
+    fn forty(season: u16) -> Vec<Episode> {
+        (1..=40).map(|n| episode(season, n, true)).collect()
+    }
 
     impl MetadataProvider for Seasons {
         fn list(&self, _: TitleKind) -> Result<Vec<Title>, MetadataError> {
@@ -798,15 +842,7 @@ mod tests {
             })
         }
         fn episodes(&self, _: u64, season: u16) -> Result<Vec<Episode>, MetadataError> {
-            Ok((1..=40)
-                .map(|number| Episode {
-                    season,
-                    number,
-                    name: format!("Episodio {number}"),
-                    runtime_minutes: None,
-                    thumbnail: None,
-                })
-                .collect())
+            Ok((self.1)(season))
         }
     }
 
@@ -843,6 +879,15 @@ mod tests {
     fn series_page(
         seasons: Result<Vec<Season>, MetadataError>,
     ) -> impl FnOnce(&mut Window, &mut Context<SeriesPage>) -> SeriesPage {
+        series_page_with(seasons, forty, None)
+    }
+
+    /// Como la abre el catálogo: con el progreso ya leído antes de que llegue la ficha.
+    fn series_page_with(
+        seasons: Result<Vec<Season>, MetadataError>,
+        episodes: fn(u16) -> Vec<Episode>,
+        progress: Option<(ManageProgress, ProfileId)>,
+    ) -> impl FnOnce(&mut Window, &mut Context<SeriesPage>) -> SeriesPage {
         move |_, cx| {
             let torrents = cx.new(|_| TorrentPanel::new(Err("sin motor".into())));
             let title = Title {
@@ -853,7 +898,7 @@ mod tests {
                 synopsis: String::new(),
                 poster: None,
             };
-            let catalog = BrowseCatalog::new(Arc::new(Seasons(seasons)));
+            let catalog = BrowseCatalog::new(Arc::new(Seasons(seasons, episodes)));
             let series = cx.new(|cx| {
                 SeriesView::new(
                     title,
@@ -864,6 +909,7 @@ mod tests {
                     cx,
                 )
             });
+            series.update(cx, |series, _| series.track_progress(progress));
             cx.subscribe(&series, |page: &mut SeriesPage, _, _: &Back, _| {
                 page.went_back = true;
             })
@@ -1021,49 +1067,120 @@ mod tests {
         }
     }
 
-    #[gpui::test]
-    fn continue_offers_the_unfinished_episode_or_the_one_after_the_finished_one(
+    fn store(entries: Vec<ProgressEntry>) -> (ManageProgress, ProfileId) {
+        use application::ProfileStore;
+        let store =
+            Arc::new(infra_store::SqliteStore::open(std::path::Path::new(":memory:")).unwrap());
+        let ana = store.insert("Ana").unwrap().id;
+        let service = ManageProgress::new(store);
+        for entry in &entries {
+            service.save(ana, entry).unwrap();
+        }
+        (service, ana)
+    }
+
+    /// Reabre la serie con ese progreso guardado: temporada a la vista y botón principal.
+    fn reopened(
         cx: &mut TestAppContext,
-    ) {
-        let seasons = vec![season(1), season(2), season(0)];
-        let (page, cx) = cx.add_window_view(series_page(Ok(seasons)));
+        seasons: Vec<Season>,
+        episodes: fn(u16) -> Vec<Episode>,
+        saved: Vec<ProgressEntry>,
+    ) -> (Option<u16>, Option<(u16, u16, bool)>) {
+        let progress = Some(store(saved));
+        let (page, cx) = cx.add_window_view(series_page_with(Ok(seasons), episodes, progress));
         cx.run_until_parked();
         let series = page.read_with(cx, |page, _| page.series.clone());
-        let mut target = |saved: Vec<ProgressEntry>| {
-            series.update(cx, |view, _| {
-                view.saved = saved;
-                view.target().map(|(e, r)| (e.season, e.number, r))
-            })
-        };
-        // Sin progreso, el primero.
-        assert_eq!(target(vec![]), Some((1, 1, false)));
-        // El último visto a medias, aunque haya otro a medias más antiguo.
-        let half = vec![saved(1, 1, 10., 1), saved(2, 3, 40., 5)];
-        assert_eq!(target(half), Some((2, 3, true)));
-        // Terminado (>= 90 %) el último visto: el siguiente.
-        let done = vec![saved(2, 3, 40., 5), saved(1, 2, 95., 9)];
-        assert_eq!(target(done), Some((1, 3, true)));
-        // Era el último de la temporada: el primero de la siguiente.
-        assert_eq!(target(vec![saved(1, 40, 95., 1)]), Some((2, 1, true)));
-        // Serie terminada: se vuelve a empezar, sin pasar a los especiales.
-        assert_eq!(target(vec![saved(2, 40, 95., 1)]), Some((1, 1, false)));
+        series.read_with(cx, |view, _| {
+            let target = view.target().map(|(e, r)| (e.season, e.number, r));
+            (view.season, target)
+        })
+    }
+
+    /// Los especiales van primero, como los entrega TMDB.
+    fn two_seasons() -> Vec<Season> {
+        vec![season(0), season(1), season(2)]
     }
 
     #[gpui::test]
-    fn the_sheet_opens_on_the_season_being_watched(cx: &mut TestAppContext) {
-        let (page, cx) = cx.add_window_view(series_page(Ok(vec![season(1), season(2)])));
+    fn reopening_continues_the_unfinished_episode_or_the_next_one(cx: &mut TestAppContext) {
+        let mut open = |saved| reopened(cx, two_seasons(), forty, saved);
+        // Sin progreso, la primera temporada regular.
+        assert_eq!(open(vec![]), (Some(1), Some((1, 1, false))));
+        // El último visto a medias, aunque haya otro a medias más antiguo.
+        let half = vec![saved(1, 1, 10., 1), saved(2, 3, 40., 5)];
+        assert_eq!(open(half), (Some(2), Some((2, 3, true))));
+        // Terminado (>= 90 %) el último visto: el siguiente.
+        let done = vec![saved(2, 3, 40., 5), saved(1, 2, 95., 9)];
+        assert_eq!(open(done), (Some(1), Some((1, 3, true))));
+        // Era el último de la temporada: el primero de la siguiente.
+        let last = vec![saved(1, 40, 95., 1)];
+        assert_eq!(open(last), (Some(2), Some((2, 1, true))));
+    }
+
+    #[gpui::test]
+    fn reopening_a_finished_series_plays_the_first_regular_season(cx: &mut TestAppContext) {
+        let finished = vec![saved(2, 40, 95., 1)];
+        assert_eq!(
+            reopened(cx, two_seasons(), forty, finished),
+            (Some(1), Some((1, 1, false)))
+        );
+    }
+
+    #[gpui::test]
+    fn continue_never_offers_an_episode_that_is_not_listed_or_aired(cx: &mut TestAppContext) {
+        // Temporada 1: dos emitidos y uno anunciado; la 2, solo anunciada.
+        fn weekly(season: u16) -> Vec<Episode> {
+            match season {
+                1 => vec![
+                    episode(1, 1, true),
+                    episode(1, 2, true),
+                    episode(1, 3, false),
+                ],
+                _ => vec![episode(season, 1, false)],
+            }
+        }
+        let mut open = |saved| reopened(cx, two_seasons(), weekly, saved);
+        // El siguiente aún no se emitió: no se ofrece ni se salta de temporada.
+        let caught_up = vec![saved(1, 2, 95., 1)];
+        assert_eq!(open(caught_up), (Some(1), Some((1, 1, false))));
+        // A medias en uno que TMDB ya no lista.
+        let gone = vec![saved(1, 9, 40., 1)];
+        assert_eq!(open(gone), (Some(1), Some((1, 1, false))));
+        // Terminada la 1 y la 2 sin emitir: vuelve a la primera regular.
+        let ahead = vec![saved(1, 3, 95., 1)];
+        assert_eq!(open(ahead), (Some(1), Some((1, 1, false))));
+    }
+
+    #[gpui::test]
+    fn with_nothing_aired_the_focus_starts_on_back(cx: &mut TestAppContext) {
+        fn announced(season: u16) -> Vec<Episode> {
+            vec![episode(season, 1, false)]
+        }
+        let (_, cx) = cx.add_window_view(series_page_with(Ok(vec![season(1)]), announced, None));
+        cx.run_until_parked();
+        assert!(!cx.update(|_, cx| input::is_painted_for_test("series/play", cx)));
+        assert!(has_focus("series/back", cx));
+    }
+
+    #[gpui::test]
+    fn finishing_a_season_without_leaving_moves_on_to_the_next(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let (service, ana) = store(vec![saved(1, 39, 95., 1)]);
+        let progress = Some((service.clone(), ana));
+        let (page, cx) = cx.add_window_view(series_page_with(Ok(two_seasons()), forty, progress));
         cx.run_until_parked();
         let series = page.read_with(cx, |page, _| page.series.clone());
-        series.update(cx, |view, _| {
-            let seasons = [season(1), season(2)];
-            for (entry, expected) in [
-                (saved(2, 3, 40., 1), 2),
-                (saved(1, 7, 95., 1), 1),
-                (saved(1, 40, 95., 1), 2),
-            ] {
-                view.saved = vec![entry];
-                assert_eq!(view.opening_season(&seasons), Some(expected));
-            }
+        series.update_in(cx, |view, window, cx| {
+            view.open_episode(episode(1, 40, true), window, cx);
+        });
+        service.save(ana, &saved(1, 40, 95., 2)).unwrap();
+        let opened = series.read_with(cx, |view, _| view.episode.clone().unwrap());
+        opened.update_in(cx, |view, window, cx| view.back(window, cx));
+        cx.run_until_parked();
+        series.read_with(cx, |view, _| {
+            assert_eq!(view.season, Some(2));
+            let target = view.target().map(|(e, r)| (e.season, e.number, r));
+            assert_eq!(target, Some((2, 1, true)));
         });
     }
 
@@ -1082,6 +1199,7 @@ mod tests {
         let series = page.read_with(cx, |page, _| page.series.clone());
         let episodes = series.update(cx, |view, cx| {
             let ready = std::mem::replace(&mut view.episodes, Load::Loading);
+            view.known.clear();
             input::reset(cx);
             cx.notify();
             match ready {
@@ -1099,6 +1217,7 @@ mod tests {
         cx: &mut gpui::VisualTestContext,
     ) {
         series.update(cx, |view, cx| {
+            view.known.insert(1, episodes.clone());
             view.episodes = Load::Ready(episodes);
             cx.notify();
         });
@@ -1201,6 +1320,7 @@ mod tests {
             name: "Piloto".into(),
             runtime_minutes: None,
             thumbnail: None,
+            aired: true,
         };
         assert_eq!(episode_label(&episode), "4. Piloto");
     }

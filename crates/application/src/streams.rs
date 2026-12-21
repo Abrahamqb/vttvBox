@@ -575,6 +575,7 @@ mod tests {
             name: String::new(),
             runtime_minutes: None,
             thumbnail: None,
+            aired: true,
         };
         let found = service
             .fallback_subtitles(&movie(), None, "", Connection::Stable)
@@ -662,6 +663,7 @@ mod tests {
             name: "E".into(),
             runtime_minutes: None,
             thumbnail: None,
+            aired: true,
         };
         service.for_episode(&series, &episode).unwrap();
         assert_eq!(

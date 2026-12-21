@@ -117,6 +117,7 @@ impl TmdbClient {
                 name: e.name.unwrap_or_default().trim().to_owned(),
                 runtime_minutes: e.runtime.filter(|&minutes| minutes > 0),
                 thumbnail: self.sized_image_url(e.still_path, STILL_SIZE),
+                aired: has_aired(e.air_date.as_deref()),
             })
             .collect())
     }
@@ -203,6 +204,13 @@ struct EpisodeItem {
     name: Option<String>,
     runtime: Option<u16>,
     still_path: Option<String>,
+    air_date: Option<String>,
+}
+
+/// Fecha `AAAA-MM-DD` de hoy (UTC) o anterior; vacía o con otra forma no cuenta.
+fn has_aired(date: Option<&str>) -> bool {
+    date.and_then(|date| chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").ok())
+        .is_some_and(|date| date <= chrono::Utc::now().date_naive())
 }
 
 fn nonblank(value: Option<String>) -> Option<String> {

@@ -153,6 +153,7 @@ mod tests {
             name: name.into(),
             runtime_minutes: Some(42),
             thumbnail: Some("miniatura".into()),
+            aired: true,
         }
     }
 
