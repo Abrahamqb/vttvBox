@@ -4,7 +4,7 @@
 
 Copia del paquete publicado en crates.io (licencia Apache-2.0), sin `webui/`, con `librqbit.patch` aplicado. `webui/` solo la usa la característica `webui`, que no se activa. `Cargo.toml` usa esta copia mediante `[patch.crates-io]`.
 
-El parche solo permite elegir cuánto se adelanta la lectura, olvidar una pieza y no servirla a otros y no volver a reservar una pieza que se está comprobando.
+El parche solo permite elegir cuánto se adelanta la lectura, olvidar una pieza y no servirla a otros, avisar de una pieza rechazada por su hash y no volver a reservar una pieza que se está comprobando.
 
 Comprobar que no difiere en nada más, desde la raíz del repositorio:
 

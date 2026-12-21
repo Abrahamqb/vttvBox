@@ -108,6 +108,7 @@ Decision: A (pedido del usuario; la espera y la forma las propuso el asistente).
 - No se saltan los primeros ni los últimos 16 MiB del archivo: suelen llevar el índice, y sin él el video no abre. Ahí se sigue esperando.
 - El aviso sale con la primera pieza rechazada, aunque luego llegue bien. `MediaSource::damage_probe` lo expone sin que la interfaz conozca el motor.
 Consequences: una pieza saltada se ve como un corte o imagen rota; con piezas de 2 MiB son unos segundos. No ayuda si la fuente es lenta y no manda datos dañados. El hash prueba que los datos son los del torrent, no que el torrent sea legítimo. Si el mismo torrent ya estaba abierto, la segunda apertura no detecta piezas dañadas.
+Cambio del 2026-12-21 (fallo hallado en una revisión): deducir el rechazo porque la pieza se comprobó y sigue faltando saltaba una pieza correcta cuya verificación en disco tardaba más de 5 s, y el reproductor recibía ceros como si fueran el archivo. Ahora el `librqbit` parcheado (AD-78) avisa al almacenamiento cuando un hash no coincide, solo esas piezas se pueden saltar y justo antes de sustituirlas se vuelve a preguntar si la buena ha llegado. La deducción y su prueba desaparecen; la espera de 5 s, los extremos y el aviso se mantienen.
 Status: active
 
 ## AD-77: Los avisos que no piden decidir no detienen la reproducción

@@ -1,3 +1,4 @@
+// Modificado por vttvBox respecto a librqbit 9.1.0 (AD-78, vendor/librqbit.patch).
 //! Storage engine for torrent data.
 //!
 //! This is deliberately sync, not async by design, for several reasons.
@@ -180,6 +181,9 @@ pub trait TorrentStorage: Send + Sync {
     fn on_piece_completed(&self, _piece_index: ValidPieceIndex) -> anyhow::Result<()> {
         Ok(())
     }
+
+    /// La pieza llegó entera y su hash no coincidió (vttvBox, AD-75).
+    fn on_piece_rejected(&self, _piece_index: u32) {}
 }
 
 impl<U: TorrentStorage + ?Sized> TorrentStorage for Box<U> {
@@ -226,6 +230,10 @@ impl<U: TorrentStorage + ?Sized> TorrentStorage for Box<U> {
 
     fn on_piece_completed(&self, piece_id: ValidPieceIndex) -> anyhow::Result<()> {
         (**self).on_piece_completed(piece_id)
+    }
+
+    fn on_piece_rejected(&self, piece_index: u32) {
+        (**self).on_piece_rejected(piece_index)
     }
 }
 
