@@ -91,14 +91,14 @@ fn list_key(list: LibraryList) -> &'static str {
     }
 }
 
-fn kind_key(kind: TitleKind) -> &'static str {
+pub(super) fn kind_key(kind: TitleKind) -> &'static str {
     match kind {
         TitleKind::Movie => "movie",
         TitleKind::Series => "series",
     }
 }
 
-fn read_title(row: &Row<'_>) -> rusqlite::Result<SavedTitle> {
+pub(super) fn read_title(row: &Row<'_>) -> rusqlite::Result<SavedTitle> {
     let kind = match row.get_ref(0)?.as_str()? {
         "movie" => TitleKind::Movie,
         "series" => TitleKind::Series,

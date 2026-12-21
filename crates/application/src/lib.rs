@@ -7,6 +7,7 @@ mod library;
 mod link;
 mod player;
 mod profiles;
+mod progress;
 mod settings;
 mod streams;
 mod torrents;
@@ -27,6 +28,7 @@ pub use player::{
     Track, VideoFrame,
 };
 pub use profiles::{ManageProfiles, ProfileError, ProfileStore};
+pub use progress::{ManageProgress, ProgressEntry, ProgressError, ProgressStore};
 pub use settings::{DisplayMode, ManageSettings, SettingsError, SettingsStore};
 pub use streams::{
     AddonStreams, Connection, ListStreams, StreamError, StreamProvider, StreamTarget, StreamsError,

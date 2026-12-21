@@ -111,3 +111,4 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-53](features/interfaz-adaptativa/decisiones.md#ad-53-selector-de-perfiles-de-hu-23-raíz-de-la-ventana-avatares-y-flujo) Selector de perfiles de HU-23: raíz de la ventana, avatares y flujo
 - [AD-54](features/interfaz-adaptativa/decisiones.md#ad-54-géneros-paginación-y-destacado-de-tmdb) Géneros, paginación y destacado de TMDB
 - [AD-55](features/interfaz-adaptativa/decisiones.md#ad-55-favoritos-y-pendientes-por-perfil) Favoritos y pendientes por perfil
+- [AD-56](features/interfaz-adaptativa/decisiones.md#ad-56-progreso-e-historial-por-perfil) Progreso e historial por perfil

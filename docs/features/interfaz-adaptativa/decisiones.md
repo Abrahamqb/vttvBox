@@ -218,3 +218,11 @@ Inicio reutiliza las dos listas de populares de AD-16. El destacado es la primer
 Cada lista se lee en orden de alta de su fila. Repetir el alta conserva la fila original y quitar y volver a añadir coloca el título al final. La tarjeta guarda el nombre y la referencia opcional al póster, de modo que se puede listar localmente sin pedir de nuevo los metadatos del título.
 
 **Estado** Implementada en B7, pendiente de revisión cruzada.
+
+## AD-56: Progreso e historial por perfil
+
+**Decisión.** La migración 005 crea una fila por perfil, tipo e ID de TMDB, temporada y episodio. Reutiliza los datos de tarjeta de B7, guarda el ID como texto decimal y borra en cascada al eliminar el perfil (AD-49 y AD-55). La temporada y el episodio pueden estar ausentes. El índice distingue la ausencia de la temporada 0 de especiales.
+
+`ManageProgress` recibe la posición y la duración en segundos, como el puerto del reproductor, junto con la fecha de captura en milisegundos Unix. La actualización conserva una sola fila y descarta capturas anteriores a la guardada. La duración admite ausencia. El historial incluye las entradas cuya posición guardada alcanza el 90 % de la duración. Las demás aparecen en «Continuar viendo». Ambas listas se ordenan por fecha descendente y comparten la operación de eliminación. Los datos de reproducción guardados son la posición, la duración y la fecha.
+
+**Estado** Implementada en B8, pendiente de revisión cruzada.

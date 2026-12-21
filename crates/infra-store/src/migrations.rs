@@ -29,6 +29,21 @@ const MIGRATIONS: &[&str] = &[
         poster TEXT,
         UNIQUE (profile_id, list, title_kind, title_id)
     );",
+    "CREATE TABLE playback_progress (
+        profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+        title_kind TEXT NOT NULL CHECK (title_kind IN ('movie', 'series')),
+        title_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        poster TEXT,
+        season INTEGER,
+        episode INTEGER,
+        position_secs REAL NOT NULL,
+        duration_secs REAL,
+        updated_at_ms INTEGER NOT NULL
+    );
+    CREATE UNIQUE INDEX playback_progress_key ON playback_progress (
+        profile_id, title_kind, title_id, coalesce(season, -1), coalesce(episode, -1)
+    );",
 ];
 
 pub(super) fn migrate(conn: &mut Connection) -> Result<(), AddonError> {
@@ -57,74 +72,65 @@ fn unsupported(version: i32) -> AddonError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tests::{addon, schema_version, with_temp_db};
+    use crate::tests::{schema_version, with_temp_db};
     use crate::{SqliteStore, profiles::register_name_collation};
-    use application::{AddonStore, DisplayMode, ProfileStore, SettingsStore};
-    use domain::{Profile, ProfileId};
+    use rusqlite::types::Value;
 
     #[test]
-    fn version_three_database_upgrades_preserving_all_rows() {
-        with_temp_db("library-upgrade", |path| {
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            let legacy = Connection::open(path).unwrap();
-            register_name_collation(&legacy).unwrap();
-            legacy
-                .execute_batch(
-                    "CREATE TABLE addons (manifest_url TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL);
-                     CREATE TABLE profiles (
-                         id INTEGER PRIMARY KEY AUTOINCREMENT,
-                         name TEXT NOT NULL COLLATE PROFILE_NAME UNIQUE
-                     );
-                     CREATE TABLE settings (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
-                     INSERT INTO addons VALUES ('https://example.com/z', 'Z'),
+    fn upgrades_databases_with_and_without_library_preserving_all_rows() {
+        let queries = [
+            "SELECT rowid, * FROM addons ORDER BY rowid",
+            "SELECT * FROM profiles ORDER BY id",
+            "SELECT * FROM settings ORDER BY key",
+            "SELECT * FROM library_entries ORDER BY id",
+        ];
+        for version in [3, 4] {
+            with_temp_db("progress-upgrade", |path| {
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                let legacy = Connection::open(path).unwrap();
+                register_name_collation(&legacy).unwrap();
+                for sql in &MIGRATIONS[..version] {
+                    legacy.execute_batch(sql).unwrap();
+                }
+                legacy.execute_batch(
+                    "INSERT INTO addons VALUES ('https://example.com/z', 'Z'),
                                                ('https://example.com/a', 'A');
                      INSERT INTO profiles VALUES (3, 'Ana'), (9, 'Luis');
-                     INSERT INTO settings VALUES ('display_mode', 'television'), ('test_key', 'otro valor');
-                     PRAGMA user_version = 3;",
-                )
-                .unwrap();
-            assert_eq!(schema_version(&legacy), 3);
-            drop(legacy);
+                     INSERT INTO settings VALUES ('display_mode', 'television'), ('test_key', 'otro valor');",
+                ).unwrap();
+                if version == 4 {
+                    legacy.execute_batch(
+                        "INSERT INTO library_entries VALUES
+                         (5, 3, 'favorites', 'movie', '18446744073709551615', 'Película', 'https://example.com/a.jpg'),
+                         (7, 9, 'watchlist', 'series', '41', 'Serie', NULL);",
+                    ).unwrap();
+                }
+                legacy
+                    .pragma_update(None, "user_version", version as i32)
+                    .unwrap();
+                assert_eq!(schema_version(&legacy), version as i32);
+                let queries = &queries[..version];
+                let before: Vec<_> = queries.iter().map(|sql| rows(&legacy, sql)).collect();
+                drop(legacy);
 
-            let store = SqliteStore::open(path).unwrap();
-            assert_eq!(schema_version(&store.conn().unwrap()), 4);
-            assert_eq!(
-                ProfileStore::list(&store).unwrap(),
-                [
-                    Profile {
-                        id: ProfileId(3),
-                        name: "Ana".into()
-                    },
-                    Profile {
-                        id: ProfileId(9),
-                        name: "Luis".into()
-                    },
-                ]
-            );
-            assert_eq!(
-                AddonStore::list(&store).unwrap(),
-                [
-                    addon("https://example.com/z", "Z"),
-                    addon("https://example.com/a", "A")
-                ]
-            );
-            assert_eq!(store.display_mode().unwrap(), Some(DisplayMode::Television));
-            let conn = store.conn().unwrap();
-            let mut stmt = conn
-                .prepare("SELECT key, value FROM settings ORDER BY key")
-                .unwrap();
-            let settings: Vec<(String, String)> = stmt
-                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
-                .unwrap()
-                .collect::<Result<_, _>>()
-                .unwrap();
-            assert_eq!(
-                settings,
-                [
-                    ("display_mode".into(), "television".into()),
-                    ("test_key".into(), "otro valor".into()),
-                ]
-            );
-        });
+                let store = SqliteStore::open(path).unwrap();
+                let conn = store.conn().unwrap();
+                assert_eq!(schema_version(&conn), 5);
+                let after: Vec<_> = queries.iter().map(|sql| rows(&conn, sql)).collect();
+                assert_eq!(after, before);
+                assert!(rows(&conn, "SELECT * FROM playback_progress").is_empty());
+            });
+        }
+    }
+
+    fn rows(conn: &Connection, sql: &str) -> Vec<Vec<Value>> {
+        let mut stmt = conn.prepare(sql).unwrap();
+        let columns = stmt.column_count();
+        stmt.query_map([], |row| {
+            (0..columns).map(|column| row.get(column)).collect()
+        })
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap()
     }
 }
