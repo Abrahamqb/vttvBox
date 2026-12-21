@@ -109,3 +109,4 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-51](features/interfaz-adaptativa/decisiones.md#ad-51-saltos-precisos-y-controles-de-audio-en-el-puerto-del-reproductor) Saltos precisos y controles de audio en el puerto del reproductor
 - [AD-52](features/interfaz-adaptativa/decisiones.md#ad-52-modo-de-pantalla-como-preferencia-del-dispositivo) Modo de pantalla como preferencia del dispositivo
 - [AD-53](features/interfaz-adaptativa/decisiones.md#ad-53-selector-de-perfiles-de-hu-23-raíz-de-la-ventana-avatares-y-flujo) Selector de perfiles de HU-23: raíz de la ventana, avatares y flujo
+- [AD-54](features/interfaz-adaptativa/decisiones.md#ad-54-géneros-paginación-y-destacado-de-tmdb) Géneros, paginación y destacado de TMDB

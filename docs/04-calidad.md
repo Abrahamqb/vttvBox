@@ -17,6 +17,8 @@ Cada atributo sale de un requisito no funcional de `docs/02-requisitos.md`, con 
 
 - Registro local del 2026-12-20: rama `develop`, base `2123bb2`, cambios locales uTP `06e1c53` y cuatro regresiones. Se reportaron correctos `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (124 pruebas) y, después, `cargo audit` y `cargo deny check advisories bans sources`. Seis advertencias de mantenimiento siguen reportadas. Tres pruebas opcionales terminaron temprano en la ejecución inicial; luego se ejecutaron por separado con libmpv real y medios sintéticos locales MP4/MKV servidos por HTTP loopback: las tres pasaron. Esto no verifica que el sonido se perciba por oído. La cobertura inicial reportada fue 694/734 líneas; `domain` no tuvo líneas computadas.
 
+- B5, 2026-12-21: en Windows y con TMDB real se observaron las listas de géneros y dos páginas filtradas para películas y series, las dos filas de populares y un destacado con año. Los criterios de HU-15 y HU-21 siguen `blocked` hasta observar sus pantallas.
+
 ## Registro de verificación
 
 Resultados con un único valor por criterio (`pass`, `fail` o `blocked`), como exige `AGENTS.md`. Las pruebas automáticas con servidores falsos no cuentan como observación.

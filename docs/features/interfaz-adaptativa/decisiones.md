@@ -31,6 +31,8 @@ Los fondos generales de la interfaz serán sólidos y neutros, sin degradados de
 
 **Estado** C-1 y el crédito en Inicio de C-2 aprobados. Las demás medidas siguen pendientes de respuesta del usuario.
 
+**Aprobado el 2026-12-21, pendiente de interfaz.** HU-27 (Configuración → Acerca de) y HU-15 (crédito de Inicio) mostrarán el logotipo aprobado y la atribución de TMDB. [Requisitos de atribución de TMDB](https://developer.themoviedb.org/docs/faq#what-are-the-attribution-requirements)
+
 ## AD-40: Revisión independiente de V2 hecha por Claude Sonnet en lugar de Codex
 
 **Fecha** 2026-12-20
@@ -194,3 +196,13 @@ Elegir un perfil solo comprueba que su identificador existe en la lista. El perf
 **Consecuencias.** Si el almacén local no abre, el selector muestra el error y no deja entrar: antes la aplicación arrancaba sin él y solo fallaban los addons. El mensaje de ese fallo pasó de hablar de la lista de addons a hablar del almacén local.
 
 **Estado** Implementada en HU-23, pendiente de revisión cruzada.
+
+## AD-54: Géneros, paginación y destacado de TMDB
+
+**Fecha** 2026-12-21.
+
+**Decisión.** Catálogo solicita los géneros localizados de cada tipo a TMDB y una página de descubrimiento por llamada, con orden de popularidad descendente y filtro opcional por identificador de género. La ficha de cada resultado hace referencia al primer género declarado, cuyo nombre se obtiene de la lista ya cargada. Si falta el género, el campo queda ausente. La continuación usa el total de páginas del proveedor y el límite de 500 de TMDB. Se conserva aunque AD-17 deje la página vacía. [Películas](https://developer.themoviedb.org/reference/discover-movie), [series](https://developer.themoviedb.org/reference/discover-tv), [límite de páginas](https://developer.themoviedb.org/docs/errors).
+
+Inicio reutiliza las dos listas de populares de AD-16. El destacado es la primera película de su fila que cumple AD-17 y tiene año, para que pueda abrir directamente la elección de fuentes. Si ninguna cumple, el destacado queda ausente. Las llamadas reutilizan el cliente, su tiempo de espera, el límite de tamaño y los reintentos con backoff para fallos transitorios, incluido HTTP 429. [Límites de uso de TMDB](https://developer.themoviedb.org/docs/rate-limiting).
+
+**Estado** Implementada en B5, pendiente de revisión cruzada.

@@ -291,6 +291,8 @@ Decision: A (propuesta del asistente, aprobada por el usuario el 2026-12-19).
 Consequences: hay que comprobar el texto y la obligación del logotipo contra los términos de TMDB antes de cualquier distribución pública (regla legal de `AGENTS.md`).
 Status: active
 
+**Aprobado el 2026-12-21, pendiente de interfaz.** HU-27 (Configuración → Acerca de) y HU-15 (crédito de Inicio) mostrarán el logotipo aprobado y la atribución de TMDB. [Requisitos de atribución de TMDB](https://developer.themoviedb.org/docs/faq#what-are-the-attribution-requirements)
+
 ## AD-20: cargo deny evalúa solo Windows x86_64 y Linux x86_64
 
 Date: 2026-12-18
