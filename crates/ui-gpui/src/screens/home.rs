@@ -6,7 +6,7 @@ use super::{CatalogView, State};
 use crate::input::{self, Spot};
 use crate::movie_view::MovieView;
 use crate::theme;
-use crate::widgets::button::button;
+use crate::widgets::button::{button, glass_button, primary_button};
 use crate::widgets::poster_card::{Card, poster_card};
 use crate::widgets::row::scroll_row;
 use domain::Title;
@@ -88,13 +88,13 @@ impl CatalogView {
     fn hero(&self, title: &Title, cx: &mut Context<Self>) -> gpui::Div {
         let (play, info) = (title.clone(), title.clone());
         let play = input::clickable(
-            button("home-play", "Reproducir", theme::selection_fill()),
+            primary_button("home-play", "Reproducir"),
             Spot::new("home/play").initial(),
             cx,
             move |this, _, window, cx| this.play(play.clone(), window, cx),
         );
         let info = input::clickable(
-            button("home-info", "Más información", theme::surface_2()),
+            glass_button("home-info", "Más información"),
             Spot::new("home/info"),
             cx,
             move |this, _, window, cx| this.open(info.clone(), window, cx),

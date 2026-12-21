@@ -64,6 +64,22 @@ pub fn video_glass() -> Rgba {
 pub fn border() -> Rgba {
     rgb(0x3A4045)
 }
+/// Borde fino claro de un control de cristal (diseno.md).
+pub fn glass_border() -> Rgba {
+    rgba(0xF2F3F440)
+}
+
+/// Relleno marfil del botón principal y del destino activo de la barra lateral.
+pub fn ivory() -> Rgba {
+    rgb(0xF8F1DE)
+}
+pub fn ivory_hover() -> Rgba {
+    rgb(0xE8DFC6)
+}
+/// Texto e icono sobre el marfil.
+pub fn on_ivory() -> Rgba {
+    rgb(0x111315)
+}
 
 // Texto.
 pub fn text() -> Rgba {
@@ -160,6 +176,14 @@ mod tests {
             assert!(ratio >= 4.5, "avatar {id}: {ratio:.2}:1 < 4,5:1");
         }
         assert_eq!(avatar(-1), avatar(5));
+    }
+
+    #[test]
+    fn text_on_ivory_reaches_4_5_at_rest_and_under_the_pointer() {
+        for surface in [ivory(), ivory_hover()] {
+            let ratio = contrast(on_ivory(), surface);
+            assert!(ratio >= 4.5, "texto sobre marfil: {ratio:.2}:1 < 4,5:1");
+        }
     }
 
     #[test]

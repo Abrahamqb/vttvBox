@@ -171,6 +171,8 @@ Elegir un perfil solo comprueba que su identificador existe en la lista. El perf
 
 **Estado** Implementada en HU-12; revisión cruzada aplicada (repintado al revelar un elemento oculto, ancho máximo por elemento, flechas deshabilitadas).
 
+**2026-12-21, botones en píldora (petición del usuario).** El botón principal (`widgets::button::primary_button`, marfil con texto oscuro e icono de reproducir) y el secundario de cristal (`glass_button`) no usan `theme::pointer`: bajo el puntero el marfil se oscurece a `theme::ivory_hover()` (contraste probado en `theme`) y el cristal toma `theme::hover()`. Cada uno lleva 5 px de aire transparente para que el anillo de foco, que se pinta por dentro y en color de texto, caiga sobre el fondo y no sobre el marfil.
+
 ## AD-51: Saltos precisos y controles de audio en el puerto del reproductor
 
 **Fecha** 2026-12-21.
@@ -299,6 +301,8 @@ El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal co
 **Consecuencias.** Quedan fuera la barra expandida de 208 px, la marca lateral del activo y la ubicación bajo el logotipo del mockup (la barra va centrada en vertical), porque ninguna historia las exige. HU-10 reemplaza la barra por la superior en televisión.
 
 **Estado.** Implementada en HU-09, pendiente de revisión cruzada.
+
+**2026-12-21, petición del usuario (mockup 01).** El destino activo pasa de relleno de acento a relleno marfil con icono oscuro. La objeción anterior (un relleno claro taparía el anillo de foco) se resuelve con el aire de 5 px alrededor del círculo: el anillo se pinta fuera de él. La barra crece (círculos de 46 px, iconos de 26 px) y es de cristal (`video_glass`), porque en Inicio flota sobre la foto del destacado.
 
 ## AD-62: Configuración por secciones de HU-27
 
@@ -430,4 +434,3 @@ El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal co
 - **Sin conexión** muestra el mensaje y «Reintentar» (vuelve a pedir `load_home`); la barra y el resto siguen funcionando.
 - **Crédito de TMDB.** Se conserva el pie común de la ventana (texto y aviso de TMDB); el logotipo aprobado en AD-39 sigue pendiente.
 - **Pendiente.** Sin foto de fondo en el destacado: el velo uniforme es local y la foto de la ficha no se descarga para Inicio. El desplazamiento vertical de Inicio es con la rueda; el foco por teclado no desplaza la página.
-
