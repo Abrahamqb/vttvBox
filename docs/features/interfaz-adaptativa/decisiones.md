@@ -474,7 +474,7 @@ Capturas con TMDB real y el arte pixelado: [portada a 1920](evidencia/hu15-03-in
 
 **Decisión.**
 - La foto de fondo cubre toda la ventana, bajo la cabecera y la barra lateral (`CatalogView` la pinta detrás de todo), con un único velo negro uniforme (`theme::photo_veil`, `#000000` al 56 %). Es la opacidad mínima con la que `text()` llega a 4,5:1 si la foto es blanca; la prueba falla con un paso menos. Sin degradados ni halos (AD-38).
-- Sobre la foto solo va `text()`: el texto secundario exigiría un velo del 70 %. La jerarquía la dan el tamaño y el peso.
+- Sobre la foto solo va `text()`: el texto secundario exigiría un velo del 70 %. La jerarquía la dan el tamaño y el peso. Las tarjetas de «Más como esta» usan `poster_card_over_photo`: en el resto de pantallas su año sigue en texto secundario.
 - Reparto con retratos circulares de TMDB (`w185`) o la inicial, hasta 6 personas. La foto de fondo pasa a `w1280`. `poster()` acepta ahora `w185` y `w300`: antes rechazaba las miniaturas de episodio y por eso nunca se veían.
 - Reproducir es el botón principal compartido y «+» el circular de cristal; «← Volver» va sin caja.
 - Las fichas no repiten la atribución a TMDB al pie (CA-16.7); sigue en el resto de pantallas.

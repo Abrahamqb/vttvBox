@@ -6,8 +6,8 @@ use crate::input::{self, Spot};
 use crate::theme;
 use domain::Title;
 use gpui::{
-    ClickEvent, Context, Div, FontWeight, Image, ObjectFit, SharedString, Stateful, Window, div,
-    img, prelude::*, rems,
+    ClickEvent, Context, Div, FontWeight, Image, ObjectFit, Rgba, SharedString, Stateful, Window,
+    div, img, prelude::*, rems,
 };
 use std::sync::Arc;
 
@@ -31,6 +31,28 @@ pub struct Card<'a> {
 pub fn poster_card<V: 'static>(
     id: impl Into<gpui::ElementId>,
     card: Card,
+    spot: Spot,
+    cx: &mut Context<V>,
+    on_open: impl Fn(&mut V, &ClickEvent, &mut Window, &mut Context<V>) + 'static,
+) -> Stateful<Div> {
+    captioned(id, card, theme::text_secondary(), spot, cx, on_open)
+}
+
+/// La misma tarjeta sobre la foto velada de una ficha: allí solo `text()` llega a 4,5:1 (AD-70).
+pub fn poster_card_over_photo<V: 'static>(
+    id: impl Into<gpui::ElementId>,
+    card: Card,
+    spot: Spot,
+    cx: &mut Context<V>,
+    on_open: impl Fn(&mut V, &ClickEvent, &mut Window, &mut Context<V>) + 'static,
+) -> Stateful<Div> {
+    captioned(id, card, theme::text(), spot, cx, on_open)
+}
+
+fn captioned<V: 'static>(
+    id: impl Into<gpui::ElementId>,
+    card: Card,
+    detail_color: Rgba,
     spot: Spot,
     cx: &mut Context<V>,
     on_open: impl Fn(&mut V, &ClickEvent, &mut Window, &mut Context<V>) + 'static,
@@ -101,7 +123,7 @@ pub fn poster_card<V: 'static>(
                     div()
                         .truncate()
                         .text_xs()
-                        .text_color(theme::text_secondary())
+                        .text_color(detail_color)
                         .child(detail),
                 ),
         );

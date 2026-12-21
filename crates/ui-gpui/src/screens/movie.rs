@@ -7,7 +7,7 @@ use crate::input::{self, Spot};
 use crate::screens::profiles::initial;
 use crate::theme;
 use crate::widgets::button::RING_ROOM;
-use crate::widgets::poster_card::{Card, poster_card};
+use crate::widgets::poster_card::{Card, poster_card_over_photo};
 use crate::widgets::row::scroll_row;
 use application::BrowseCatalog;
 use domain::{Title, TitleDetails, TitleKind};
@@ -286,7 +286,7 @@ impl Detail {
             .map(|(i, title)| {
                 let key = format!("movie/more/{i}");
                 let chosen = title.clone();
-                poster_card(
+                poster_card_over_photo(
                     ("more", i),
                     Card {
                         title,
