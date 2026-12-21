@@ -237,6 +237,14 @@ Cada lista se lee en orden de alta de su fila. Repetir el alta conserva la fila 
 
 **Estado** Implementada en B8. Revisión ponytail aplicada por Claude (2026-12-21): Codex no tiene cuota hasta las 11:02. Se añadió la marca pegajosa `watched`, con prueba de regresión 95/100 a 10/100.
 
+**Integración en GPUI (HU-25, 2026-12-21).** El reproductor captura el perfil y la identidad del título al abrir la reproducción. Guarda el avance cada cinco segundos, al observar por primera vez el umbral de visto y al salir, antes de detener el medio. También guarda al liberar la vista o cerrar la aplicación. El guardado final termina en la misma llamada que sale del reproductor. Se reutiliza `chrono` del workspace para registrar la hora Unix y mostrar la fecha local.
+
+Mi biblioteca tiene Resumen e Historial. Resumen usa una fila reutilizable con tarjetas de texto sobre fondo sólido para permitir que Inicio la monte en HU-15. Favoritos, Pendientes y Colecciones se incorporan cuando tengan contenido funcional. Quitar requiere confirmación y borra el avance y visto de la entrada en las dos pestañas.
+
+Continuar reconstruye la identidad del título o el episodio, consulta HU-17 y pide elegir fuente. El reproductor envía un único salto cuando el medio llega a `Playing` o `Paused`. Da 400 ms al reloj del medio para actualizarse antes de capturar una muestra nueva. «Ver de nuevo» comienza desde el inicio cuando la última posición alcanzó el 90 %. El guardado y la reanudación funcionan también desde la ficha actual de episodios.
+
+**Estado de GPUI.** Implementada, pendiente de revisión cruzada.
+
 ## AD-57: Fichas de películas y series desde TMDB
 
 **Decisión.** La ficha pide los créditos y las recomendaciones junto con el detalle de TMDB mediante `append_to_response`. Las secciones omitidas o nulas se convierten en `None` o listas vacías. La dirección de película se toma de los créditos de dirección de CA-16.2. Para una serie se conserva el número de temporadas informado por TMDB y, si hay duraciones de referencia, se toma la primera positiva. El selector y los episodios mantienen el orden y los nombres alternativos de AD-32. Las recomendaciones usan las tarjetas de AD-17. [Detalle con recursos anexos](https://developer.themoviedb.org/docs/append-to-response).

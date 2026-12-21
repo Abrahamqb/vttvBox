@@ -338,7 +338,7 @@ Cubre: RF-17.1, RNF-11.1. Mockups: 01, 06 y 09.
 8. CA-25.8: Lo guardado es el título, la temporada y el episodio, la posición y la fecha; el almacén no contiene la dirección del stream ni credenciales.
 9. CA-25.9: Los datos son del perfil activo (CA-23.6).
 
-**Estado.** pendiente.
+**Estado.** implementada, pendiente de revisión cruzada. La integración de la fila en Inicio sigue en HU-15.
 
 ## HU-26: Colecciones
 

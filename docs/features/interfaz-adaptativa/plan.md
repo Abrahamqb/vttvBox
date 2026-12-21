@@ -158,7 +158,7 @@ Tamaño de las entregas de pantalla: S = 1, M = 2, L = 3 puntos (revisión: la m
 | 13 | HU-15 Inicio | B5 (HU-16, HU-17, HU-21 hechas) | M |
 | 14 | HU-20 ficha de serie y episodios | B6 | M |
 | 15 | HU-24 favoritos y pendientes | B7 | M |
-| 16 | HU-25 continuar viendo e historial | B8 | M |
+| 16 | HU-25 continuar viendo e historial (**implementada, pendiente de revisión cruzada**) | B8 | M |
 | 17 | HU-26 colecciones | B9 | S |
 | 18 | HU-22 búsqueda y teclado en pantalla | B10 (HU-28, HU-13, HU-21 hechas) | M |
 | Z | verificación transversal | todas | M |
@@ -205,7 +205,7 @@ La observación en pantalla es una por fase, corta, con lista de pasos escrita a
 - **HU-15 (M):** `screens/home.rs`. Destacado con Reproducir hacia HU-17, indicadores sin rotación automática, filas de populares con la tarjeta de HU-21, crédito de TMDB, estado sin conexión que no cierra la aplicación; la fila "Continuar viendo" no se dibuja hasta HU-25.
 - **HU-20 (M):** `screens/series.rs` (reemplaza `series_view.rs`). Selector de temporada, lista de episodios con duración y miniatura solo si TMDB las entrega, pestañas opcionales, Reproducir o Continuar, volver a la misma temporada. Repetir CA-06.1 a CA-06.6.
 - **HU-24 (M):** `screens/library.rs`, `widgets/add_to_panel.rs`. Panel "Agregar a" desde las fichas, pestañas Favoritos y Pendientes con estados vacíos, persistencia tras reinicio.
-- **HU-25 (M):** `widgets/continue_row.rs`, `screens/library_history.rs`. Reanudar con el salto de HU-18 sobre una fuente elegida de nuevo, fila "Continuar viendo" en Inicio, pestaña Historial, quitar elementos, reobservar CA-15.6 y CA-20.5.
+- **HU-25 (M):** `widgets/continue_row.rs`, `screens/library_history.rs`. Reanudar con el salto de HU-18 sobre una fuente elegida de nuevo, fila reutilizable "Continuar viendo" en Mi biblioteca, pestaña Historial y borrado con confirmación. La ficha de serie actual muestra avance y visto por episodio. HU-15 montará la fila en Inicio. Ver [AD-56](decisiones.md#ad-56-progreso-e-historial-por-perfil) y las capturas [Resumen](evidencia/hu25-01-continuar-viendo.png) e [Historial](evidencia/hu25-02-historial.png).
 - **HU-26 (S):** pestaña de colecciones en `screens/library.rs`. Crear, renombrar y eliminar con confirmación, integración en "Agregar a", portada con una sola imagen y velo solo si hace falta (CA-26.6).
 - **HU-22 (M):** `screens/search.rs`, `widgets/osk.rs`. Campo de HU-28 enfocado al abrir (con debounce de unos 300 ms y una sola petición por consulta: la búsqueda descarta respuestas viejas, pero no cancela la red), teclado en pantalla (A a Z, Ñ, "123", Espacio, Borrar) operable con ratón, flechas y mando, chips Todo, Películas y Series, estados, conservar texto y resultados, cerrar CA-10.3.
 
