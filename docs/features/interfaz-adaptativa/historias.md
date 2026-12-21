@@ -77,7 +77,7 @@ Cubre: RF-14.1, RNF-06.1, RNF-07.1. Mockups: todos.
 4. CA-11.4: En un diálogo o panel abierto, el foco queda dentro; al cerrarlo, vuelve al elemento que lo abrió.
 5. CA-11.5: Al abrir la aplicación, cada pantalla tiene un elemento enfocado de partida.
 
-**Estado.** pendiente.
+**Estado.** Cerrada (2026-12-21): la puerta de la fase A se cumplió (registro en `158b670`, `docs/04-calidad.md`). CA-11.3 sigue `blocked` hasta recorrer las 12 pantallas. El desplazamiento de página con el foco está en [AD-69](decisiones.md#ad-69-el-foco-por-teclado-y-mando-desplaza-la-página).
 
 ## HU-12: Ratón
 
@@ -126,7 +126,7 @@ Cubre: RNF-08.1, RNF-07.1. Mockups: todos (corrige 01, 03, 05, 07 a 11).
 5. CA-14.5: Los diálogos y paneles (HU-17, HU-19) conservan el cristal translúcido aprobado cuando flotan sobre contenido. En fondos generales son superficies neutras sólidas. El blur local no se exige hasta verificar su viabilidad; opacidad mayor o superficie sólida deben mantener el contraste mínimo de 4.5:1.
 6. CA-14.6: Ninguna sombra difusa se usa para destacar un elemento.
 
-**Estado.** pendiente.
+**Estado.** Cerrada (2026-12-21): la puerta de la fase A se cumplió (registro en `158b670`, `docs/04-calidad.md`). CA-14.3, CA-14.5 y CA-14.6 siguen `blocked` en ese registro. En las fichas, CA-14.3 queda sustituido en parte por [AD-70](decisiones.md#ad-70-fichas-con-la-foto-a-sangre-completa).
 
 ## HU-15: Inicio
 
@@ -164,7 +164,7 @@ Cubre: RF-01.2, RF-10.1. Mockup: 02.
 7. CA-16.7: La atribución discreta a TMDB se muestra en Inicio (CA-15.7); no se requiere repetirla en cada ficha.
 8. CA-16.8: La foto de fondo cumple CA-14.3.
 
-**Estado.** implementada (2026-12-21), pendiente de revisión ([AD-67](decisiones.md#ad-67-ficha-de-película-de-hu-16)). C-5 aplicada por defecto, pendiente de aprobación.
+**Estado.** implementada (2026-12-21), pendiente de revisión ([AD-67](decisiones.md#ad-67-ficha-de-película-de-hu-16), sustituido en parte por [AD-70](decisiones.md#ad-70-fichas-con-la-foto-a-sangre-completa): foto a sangre completa). C-5 aplicada por defecto, pendiente de aprobación. Captura con TMDB real y arte pixelado: `evidencia/hu16-03-ficha-a-sangre.png`.
 
 ## HU-17: Elegir fuente
 
@@ -243,7 +243,7 @@ Cubre: RF-08.2. Mockup: 06.
 6. CA-20.6: El botón principal dice "Reproducir" y lleva al primer episodio; con progreso dice "Continuar" con temporada y episodio.
 7. CA-20.7: Elegir un episodio abre el diálogo de fuentes de HU-17 (CA-06.3); al volver, se muestra la misma temporada (CA-06.6).
 
-**Estado.** Implementada (2026-12-21), pendiente de revisión cruzada. Capturas con TMDB real: `evidencia/hu20-01-ficha-de-serie.png` y `hu20-02-episodios.png` (esa serie no trae miniaturas, así que no se pintan). `screens/series.rs` reemplaza `series_view.rs` y reutiliza `screens/movie.rs` (fondo, velo, reparto y recomendaciones). Reutiliza CA-06.1 a CA-06.6.
+**Estado.** Implementada (2026-12-21), pendiente de revisión cruzada ([AD-70](decisiones.md#ad-70-fichas-con-la-foto-a-sangre-completa) y [AD-71](decisiones.md#ad-71-ficha-de-serie-tarjetas-de-episodio-foco-de-partida-y-continuar)). Capturas con TMDB real y arte pixelado: `evidencia/hu20-03-ficha-de-serie-a-sangre.png` y `hu20-04-ficha-de-serie-televisor.png`, con progreso de prueba sembrado. `screens/series.rs` reutiliza `screens/movie.rs` (fondo, velo, reparto y recomendaciones). Reutiliza CA-06.1 a CA-06.6.
 
 ## HU-21: Catálogo de películas y de series
 
