@@ -102,3 +102,5 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-44](features/interfaz-adaptativa/decisiones.md#ad-44-acciones-de-navegación-de-hu-11-cuatro-move-sin-tab-una-ventana-foco-inicial) Acciones de navegación de HU-11: cuatro `Move*`, sin Tab, una ventana, foco inicial
 - [AD-45](features/addons-completos/decisiones.md#ad-45-las-capacidades-que-faltan-de-los-addons-van-en-una-feature-nueva-como-propuestas) Las capacidades que faltan de los addons van en una feature nueva, como propuestas
 - [AD-46](features/addons-completos/decisiones.md#ad-46-posible-revisión-de-ad-28-por-hu-36) Posible revisión de AD-28 por HU-36 (propuesta; el texto de AD-28 no está registrado)
+- [AD-47](features/interfaz-adaptativa/decisiones.md#ad-47-el-plan-se-reorganiza-en-una-pista-de-backend-previa-y-una-de-frontend) El plan se reorganiza en una pista de backend previa y una de frontend
+- [AD-47](features/interfaz-adaptativa/decisiones.md#ad-47-soporte-de-pruebas-de-gpui-para-la-navegación) Soporte de pruebas de GPUI para la navegación

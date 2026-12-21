@@ -1,5 +1,5 @@
 > Estado: aprobado
-> Última actualización: 2026-12-20
+> Última actualización: 2026-12-21
 > Modo: new-feature
 
 # Plan: interfaz adaptativa (HU-09 a HU-28)
@@ -8,28 +8,21 @@ Este plan ordena la implementación de las historias aprobables HU-09 a HU-28 de
 
 ## Principios
 
-- **Dos historias en curso como máximo.** Una historia está en curso desde su primera tarea hasta que sus criterios quedan registrados. Cada fase abre un par de historias y no empieza hasta cerrar el par anterior.
-- **Validación separada de implementación.** Quien implementa no revisa ni observa. Cada entrega pasa por una revisión independiente de código (la otra herramienta) y por una observación hecha por quien no la implementó. El sonido, el mando físico y las decisiones son del usuario.
+- **Dos pistas en paralelo, una entrega por pista (AD-47).** Backend (`domain`, `application`, `infra-*`) y frontend (`ui-gpui`) avanzan a la vez, con como máximo una entrega en curso en cada una. Una pantalla solo empieza cuando su backend está cerrado (pruebas en verde y revisión cruzada), para que llegue completa y no cruda. Una entrega está en curso desde su primera tarea hasta que sus criterios quedan registrados.
+- **Validación separada de implementación.** Quien implementa no revisa ni observa. Cada entrega pasa por una revisión independiente de código (la otra herramienta); la observación en pantalla es una por fase y la hace quien no implementó. El sonido, el mando físico y las decisiones son del usuario.
 - **Probar pronto el mando y el vídeo a pantalla completa.** La fase 0 incluye una prueba exploratoria de HU-13 para el mando y una de HU-18 para el vídeo, antes de implementar sus vistas.
 - **AD-38 prevalece.** Los fondos generales son sólidos y neutros. El cristal translúcido se limita a paneles flotantes y bandas de controles del reproductor. V2 mide la viabilidad y el coste del desenfoque local antes de decidir su uso.
 - **Sin atajos de proceso.** Todo código tiene su historia. Toda dependencia nueva y toda decisión que alguien pueda querer revertir se registra en `decisiones.md` antes de mergear. Commits en `develop`, Conventional Commits, sin trailers ni coautores de IA (`AGENTS.md` prevalece sobre cualquier atribución automática).
 
 ## Roles y reparto
 
-- **Orquestador (ventana principal):** planifica, delega, aprueba puertas y no escribe código. Claude trabaja con Sonnet por defecto; subir de modelo solo con una razón anotada en la entrega.
+- **Orquestador (ventana principal):** planifica, delega, aprueba puertas y no escribe código. Claude trabaja con Sonnet por defecto; subir de modelo solo con una razón anotada en la entrega. El orquestador no usa Opus para revisiones ni observaciones (preferencia del usuario por velocidad): usa Sonnet o Haiku.
 - **Implementador:** Claude o Codex según la tabla. Edita solo los archivos propios de su entrega.
 - **Revisor independiente:** la otra herramienta. Recibe el diff, los criterios y este plan, no el razonamiento del implementador. Devuelve hallazgos clasificados (bloqueante, corregir, nota).
-- **Observador:** el revisor o un tercero que no implementó la entrega. Registra en `docs/04-calidad.md` solo lo que observó.
+- **Observador:** un agente ligero (Sonnet o Haiku) o el usuario, que no implementó la fase observada. Registra en `docs/04-calidad.md` solo lo que observó.
 - **Usuario:** confirma de oído el sonido, prueba con un mando físico, aprueba decisiones y cualquier cambio de alcance o criterio.
 
-Tamaño por esfuerzo y coste de implementación: S = 1, M = 2, L = 3 puntos. La revisión cuesta la mitad de la implementación y la hace la otra herramienta, así que el reparto se compensa solo.
-
-| Herramienta | Entregas que implementa | Puntos |
-| --- | --- | --- |
-| Claude | V2, HU-14, HU-23, HU-12, HU-27, HU-17, HU-19, HU-16, HU-20, HU-24, HU-26, Z | 24 |
-| Codex | V1, HU-11, HU-13, HU-09, HU-18, HU-28, HU-10, HU-21, HU-15, HU-25, HU-22 | 24 |
-
-Cada fase empareja una entrega de Claude con una de Codex, de modo que ambos avancen a la vez y cada uno revise lo del otro.
+Tamaño por esfuerzo y coste de implementación: S = 1, M = 2, L = 3 puntos. La revisión cuesta la mitad y la hace la otra herramienta. Por defecto Codex implementa la pista de backend (B1 a B10, 20 puntos) y Claude la de frontend (pantallas y fase Z, 33 puntos aproximados); cada uno revisa la pista del otro. Si una herramienta no está disponible, se registra el desvío como en AD-40.
 
 ## Reglas de archivos compartidos
 
@@ -44,19 +37,13 @@ El árbol de trabajo es uno solo (`develop`, AD-13), así que dos entregas simul
 ## Orden y dependencias
 
 ```
-Fase 0  V1 mando (HU-13) ‖ V2 vídeo a pantalla completa (HU-18)
-Fase A  HU-14 superficies ‖ HU-11 foco y teclado
-Fase B  HU-23 perfiles ‖ HU-13 mando                     (hito M1: mando físico)
-Fase C  HU-09 navegación lateral ‖ HU-12 ratón
-Fase D  HU-18 reproductor ‖ HU-27 configuración          (hito M2: vídeo a pantalla completa)
-Fase E  HU-17 elegir fuente ‖ HU-28 addons con aviso
-Fase F  HU-19 audio y subtítulos ‖ HU-10 modo televisión
-Fase G  HU-16 ficha de película ‖ HU-21 catálogo
-Fase H  HU-15 Inicio ‖ HU-20 ficha de serie
-Fase I  HU-24 favoritos ‖ HU-25 continuar viendo
-Fase J  HU-26 colecciones ‖ HU-22 búsqueda
-Fase Z  verificación transversal y cierre
+Hecho   Fase 0 (V1, V2) y fase A (HU-14, HU-11)
+Backend B1 perfiles > B2 mando > B3 reproductor > B4 modo > B5 catálogo > B6 detalles > B7 favoritos > B8 progreso > B9 colecciones > B10 búsqueda
+Frontend HU-12 > HU-23 > HU-13 (M1) > HU-09 > HU-27 > HU-28 > HU-18 (M2) > HU-17 > HU-19 > HU-10
+         > HU-21 > HU-16 > HU-15 > HU-20 > HU-24 > HU-25 > HU-26 > HU-22 > Z
 ```
+
+Cada pantalla espera al cierre de su backend (tablas siguientes). Mientras el backend de la siguiente pantalla no está cerrado, el frontend toma una historia sin backend (HU-12, HU-27, HU-28) o espera.
 
 | Historia | Depende de | Motivo |
 | --- | --- | --- |
@@ -124,150 +111,87 @@ Cada prueba exploratoria deja su `README.md` con lo medido, las máquinas y el r
 
 **Puerta de la fase A:** CI local verde, revisión cruzada cerrada, CA-11.1, CA-11.2, CA-11.4, CA-11.5, CA-14.1, CA-14.2 y CA-14.4 observados en las vistas disponibles. CA-14.3 queda `blocked` hasta que estén disponibles las tres pantallas que pide el criterio.
 
-## Fase B
+## Pista de backend (entregas B1 a B10)
 
-### HU-23: selector y gestión de perfiles (Claude, L; revisa Codex)
+Cada entrega cierra la parte de `domain`, `application` e `infra-*` que sus pantallas necesitan, con pruebas con dobles y de contrato (`wiremock`, `proptest` en parsers), antes de que la pantalla empiece. Una entrega de backend está cerrada cuando sus pruebas están en verde, `cargo clippy` y `cargo deny`/`cargo audit` (si cambió una dependencia) pasan, y la otra herramienta cerró su revisión. Las entregas se hacen en este orden, una a la vez. Las tareas de pantalla de cada historia están en la pista de frontend.
 
-- Archivos propios: `crates/domain/src/` (entidad `Profile`), `crates/application/src/profiles.rs`, `crates/infra-store/src/{profiles,migrations}.rs`, `crates/ui-gpui/src/screens/profiles.rs`.
-- Tareas: (1) entidad, puerto y casos de uso (crear, renombrar, eliminar con borrado en cascada, elegir) con dobles; (2) migración 002 y tabla de perfiles sin autenticación; (3) pantalla de primer perfil, "¿Quién está viendo?" y "Editar perfiles"; (4) aislamiento: toda consulta de datos del perfil recibe su id.
-- Evidencia: pruebas de aislamiento y borrado, apertura de una base antigua con solo `addons`, capturas de CA-23.1 a CA-23.9 en una instalación limpia.
+| Entrega | Historia | Contenido | Archivos propios | Tamaño | Depende de |
+| --- | --- | --- | --- | --- | --- |
+| B1 | HU-23 | entidad `Profile`, puerto y casos de uso (crear, renombrar, eliminar con borrado en cascada, elegir); mecanismo de migraciones con `PRAGMA user_version` y migración 002; toda consulta de datos del perfil recibe su id | `crates/domain/src/` (perfil), `crates/application/src/profiles.rs`, `crates/infra-store/src/{profiles,migrations}.rs` | L | nada |
+| B2 | HU-13 | lectura del mando según AD-41 (WinMM y XInput con `windows-sys`) en un hilo propio, zona muerta, repetición, conexión y desconexión en caliente, traducción a las acciones de HU-11; sin pantallas | `crates/ui-gpui/src/input/gamepad.rs`, dependencias en `Cargo.toml` (AD-41) | M | HU-11 hecha |
+| B3 | HU-18 | operaciones nuevas del puerto del reproductor (salto a una posición, volumen y silencio) con doble y con libmpv real; el estado de pistas de audio y subtítulos ya existe y HU-19 no pide backend nuevo | `crates/application/src/player.rs`, `crates/infra-player/src/{lib,api}.rs` | M | nada |
+| B4 | HU-10 | preferencia de modo (escritorio o televisión) persistida: caso de uso y migración 003 | `crates/application/src/settings.rs`, `crates/infra-store/src/settings.rs` | S | B1 (migraciones) |
+| B5 | HU-21, HU-15 | partir `infra-meta/src/lib.rs` en módulos (mecánico, primer commit); catálogo con géneros de TMDB, orden por popularidad y carga incremental; populares y destacado para Inicio | `crates/application/src/browse.rs`, `crates/infra-meta/src/{lib,browse}.rs` | M | nada |
+| B6 | HU-16, HU-20 | ampliar metadatos: fondo, géneros, duración, reparto, "Más como esta", temporadas y episodios con duración y miniatura, validados con `serde` tipado y secciones opcionales | `crates/domain/src/` (campos de detalle), `crates/application/src/details.rs`, `crates/infra-meta/src/details.rs` | L | B5 (módulos de `infra-meta`) |
+| B7 | HU-24 | listas por perfil (Favoritos y Pendientes), casos de uso, migración 004, aislamiento por perfil | `crates/application/src/library.rs`, `crates/infra-store/src/library.rs` | M | B1 |
+| B8 | HU-25 | progreso e historial sin dirección de stream ni credenciales (título, temporada, episodio, posición, fecha), umbral de visto al 90 %, migración 005 | `crates/application/src/progress.rs`, `crates/infra-store/src/progress.rs` | M | B1, B3 |
+| B9 | HU-26 | colecciones por perfil (crear, renombrar, eliminar sin tocar Favoritos ni Pendientes), migración 006 | `crates/application/src/collections.rs`, `crates/infra-store/src/collections.rs` | S | B7 |
+| B10 | HU-22 | búsqueda en TMDB con descarte de respuestas desfasadas, sin enviar el nombre del perfil, y estados de error y sin conexión | `crates/application/src/search.rs`, `crates/infra-meta/src/search.rs` | M | B5 (módulos de `infra-meta`) |
 
-### HU-13: mando (Codex, M; revisa Claude)
+Sin backend nuevo: HU-09, HU-11, HU-12, HU-14, HU-17, HU-19, HU-27 y HU-28. Si al implementar una de ellas aparece trabajo de `application` o `infra-*`, se anota y se añade como entrega B antes de continuar. La migración 001 es la tabla `addons` existente; la base con solo esa tabla debe abrir sin pérdida.
 
-- Requiere la decisión de dependencia registrada a partir de V1.
-- Archivos propios: `crates/ui-gpui/src/input/gamepad.rs` y las dependencias en `Cargo.toml`.
-- Tareas: (1) hilo de lectura del mando y traducción a las acciones de HU-11; (2) cruceta y stick con zona muerta y repetición; (3) conexión y desconexión en caliente sin cerrar la aplicación; (4) cuando exista el reproductor, botón principal para pausar y laterales para saltar (CA-13.2 se cierra en HU-18).
-- Evidencia: observación con el mando del usuario sobre el selector de perfiles. Sin mando físico los CA-13.x quedan `blocked`.
+## Pista de frontend
 
-**Puerta de la fase B, hito M1:** el usuario elige perfil y recorre pantallas solo con el mando. Si falla, no se sigue con pantallas nuevas hasta resolverlo.
+Cada pantalla empieza solo cuando su backend está cerrado, de modo que llega completa. El orden de pantallas se mantiene salvo donde una historia no tiene backend y puede adelantarse sin dejarse a medias (HU-12 al inicio, HU-27 y HU-28 antes de HU-18 mientras corren B2 a B4). Quien implementa la pista de backend revisa la de frontend y al revés (Claude implementa la pista de frontend y Codex la de backend por defecto; si una herramienta no está disponible se registra el desvío como en AD-40).
 
-## Fase C
+Tamaño de las entregas de pantalla: S = 1, M = 2, L = 3 puntos (revisión: la mitad). Con el backend separado, las pantallas son más pequeñas que las historias originales.
 
-### HU-09: navegación lateral (Codex, M; revisa Claude)
+| Orden | Historia (pantalla) | Backend previo | Tamaño |
+| --- | --- | --- | --- |
+| 1 | HU-12 ratón | ninguno | S |
+| 2 | HU-23 selector y edición de perfiles | B1 | M |
+| 3 | HU-13 cableado del mando y hito M1 | B2 | S |
+| 4 | HU-09 navegación lateral | B1 | M |
+| 5 | HU-27 configuración por secciones | ninguno | S |
+| 6 | HU-28 addons con aviso previo y campo de texto | ninguno | M |
+| 7 | HU-18 vista y controles del reproductor, hito M2 | B3 | M |
+| 8 | HU-17 elegir fuente | ninguno (HU-18 hecha) | M |
+| 9 | HU-19 audio y subtítulos | ninguno (HU-18 hecha) | M |
+| 10 | HU-10 modo televisión y selector de modo | B4 | M |
+| 11 | HU-21 catálogo y tarjeta de póster | B5 | M |
+| 12 | HU-16 ficha de película | B6 | M |
+| 13 | HU-15 Inicio | B5 (HU-16, HU-17, HU-21 hechas) | M |
+| 14 | HU-20 ficha de serie y episodios | B6 | M |
+| 15 | HU-24 favoritos y pendientes | B7 | M |
+| 16 | HU-25 continuar viendo e historial | B8 | M |
+| 17 | HU-26 colecciones | B9 | S |
+| 18 | HU-22 búsqueda y teclado en pantalla | B10 (HU-28, HU-13, HU-21 hechas) | M |
+| Z | verificación transversal | todas | M |
 
-- Archivos propios: `crates/ui-gpui/src/shell/{mod,sidebar}.rs` y el cableado de rutas en `main.rs`.
-- Tareas: (1) barra con los seis destinos, icono y nombre accesible; (2) destino activo con relleno sólido; (3) avatar arriba a la derecha que abre el cambio de perfil; (4) ocultar la barra en perfiles y reproducción; (5) pila de navegación que restaura el foco al volver (CA-09.6).
-- Evidencia: capturas de cada destino y de Volver con el mismo foco.
+Las dependencias entre historias de la tabla "Orden y dependencias" se mantienen. El orden respeta cada fila de esa tabla: ninguna pantalla aparece antes de las de las que depende.
 
-### HU-12: ratón (Claude, S; revisa Codex)
+### Fases de frontend y observación
 
-- Archivos propios: `crates/ui-gpui/src/widgets/{hover,row}.rs`.
-- Tareas: (1) estilo de resaltado al pasar el ratón; (2) fila desplazable con rueda y botones de avanzar y retroceder; (3) foco de teclado en el elemento clicado; (4) botón de cierre y Volver como piezas reutilizables.
-- Los controles del reproductor (CA-12.4) se observan en HU-18.
+La observación en pantalla es una por fase, corta, con lista de pasos escrita antes, y la hace un agente ligero (Sonnet o Haiku) o el usuario. Lo mecánico (foco, teclado, navegación, estados) lo cubren pruebas automáticas de GPUI en cada entrega.
 
-**Puerta de la fase C:** CA-09.1 a CA-09.6 y CA-12.1 a CA-12.3 y CA-12.5 observados con teclado, ratón y, si hay mando, mando.
+- **Fase B (base de navegación):** pantallas 1 a 5. Hito M1: el usuario elige perfil y recorre pantallas solo con el mando. Si falla, no se sigue con pantallas nuevas. Criterios: CA-09.1 a CA-09.6 (CA-09.4 tras HU-23), CA-12.1 a CA-12.3 y CA-12.5, CA-13.x con mando físico, CA-23.1 a CA-23.9, CA-27.x.
+- **Fase C (addons y reproductor):** pantallas 6 y 7. Hito M2: el usuario oye el audio a pantalla completa con controles (CA-18.2, CA-18.5); CA-12.4 y CA-13.2 se observan aquí. Neutralidad comprobada (`git grep` de direcciones y nombres de proveedores) y CA-28.x.
+- **Fase D (fuentes, pistas y modo TV):** pantallas 8 a 10. CA-17.x, CA-19.x (el cambio audible lo confirma el usuario) y CA-10.x; CA-10.3 queda `blocked` hasta HU-22.
+- **Fase E (catálogo y ficha de película):** pantallas 11 y 12. CA-16.x y CA-21.x; CA-16.6 queda `blocked` hasta HU-24.
+- **Fase F (Inicio y ficha de serie):** pantallas 13 y 14. CA-15.x y CA-20.x; CA-15.6 y CA-20.5 `blocked` hasta HU-25.
+- **Fase G (biblioteca):** pantallas 15 a 17. CA-24.x, CA-25.x y CA-26.x, y se reobservan CA-16.6, CA-15.6 y CA-20.5.
+- **Fase H (búsqueda):** pantalla 18. CA-22.x y cierre de CA-10.3.
 
-## Fase D
+### Tareas de pantalla por historia
 
-### HU-18: controles del reproductor (Codex, L; revisa Claude)
-
-- Archivos propios: `crates/application/src/player.rs`, `crates/infra-player/src/{lib,api}.rs`, `crates/ui-gpui/src/player/{view,controls}.rs`; extrae el reproductor de `movie_view.rs`.
-- Tareas: (1) operaciones nuevas del puerto: salto a una posición y volumen y silencio, con pruebas con doble y con libmpv real; (2) vista de reproducción a pantalla completa con título y Volver; (3) banda de controles de cristal localizada sobre el vídeo; (4) barra de progreso con clic, flechas y arrastre; (5) atajos de teclado, ocultar tras 4 s y reaparecer con entrada; (6) botón de pantalla completa; (7) sin engranaje.
-- Evidencia: HLS, MKV y MP4 a pantalla completa con controles, fotogramas por segundo y CPU registrados con el equipo y el medio; salto de 10 s medido con tolerancia de 1 s.
-
-### HU-27: configuración por secciones (Claude, S; revisa Codex)
-
-- Archivos propios: `crates/ui-gpui/src/settings/mod.rs`.
-- Tareas: menú de secciones General, Perfiles y Addons, que muestra cada sección cuando tiene un control disponible, y conserva la sección elegida durante la sesión. General y Addons se rellenan en HU-10 y HU-28. La ubicación del control del motor de torrents en Privacidad (C-3) y la sección Acerca de (C-2) esperan aprobación.
-- Evidencia: capturas del menú y confirmación de que el control y el aviso de torrents mantienen CA-07.1 a CA-07.5.
-
-**Puerta de la fase D, hito M2:** el usuario oye el audio a pantalla completa con controles (CA-18.2, CA-18.5), y los criterios CA-12.4 y CA-13.2 se observan aquí.
-
-## Fase E
-
-### HU-17: elegir fuente (Claude, M; revisa Codex)
-
-- Archivos propios: `crates/ui-gpui/src/screens/sources.rs` y la zona de fuentes de `movie_view.rs` que se retira.
-- Tareas: (1) diálogo "Elegir fuente" con filas por addon y stream; (2) etiquetas solo si el addon las declara; (3) estados de carga, vacío, error y espera; (4) marca y activación del motor de torrents con el aviso existente; (5) foco dentro del diálogo y regreso a Reproducir; (6) pie con atajos.
-- Evidencia: con el addon de prueba, el addon vacío, el lento y con el motor apagado (CA-17.4 a CA-17.6).
-
-### HU-28: addons con aviso previo (Codex, M; revisa Claude)
-
-- Archivos propios: `crates/ui-gpui/src/settings/addons.rs`, `crates/ui-gpui/src/widgets/text_field.rs`; retira `addons_panel.rs`.
-- Tareas: (1) campo de texto reutilizable con cursor, selección y pegado, y composición IME donde GPUI lo permita; (2) aviso, casilla "Entiendo los riesgos" y botones; (3) error de instalación que conserva la dirección (corrige la observación abierta de HU-02); (4) lista y quitar con el caso de uso existente; (5) ejemplo `.invalid` y ninguna dirección real.
-- Evidencia: repetir CA-02.1 a CA-02.8 en la nueva sección, incluido el rechazo sin cambios, y una búsqueda de direcciones de addons en código y configuración.
-
-**Puerta de la fase E:** neutralidad comprobada (`git grep` de direcciones y nombres de proveedores) y CA-17.x, CA-28.x observados.
-
-## Fase F
-
-### HU-19: audio y subtítulos (Claude, M; revisa Codex)
-
-- Archivos propios: `crates/ui-gpui/src/player/tracks.rs`.
-- Tareas: (1) panel con listas separadas, activa marcada y "Desactivados"; (2) "Pista N" cuando no hay idioma o título; (3) foco dentro y regreso al botón; (4) sin "Ajustar subtítulos" (HU-32 no aprobada).
-- Evidencia: stream multipista del addon de prueba; el cambio audible lo confirma el usuario (CA-19.4).
-
-### HU-10: navegación superior en televisión y selector de modo (Codex, M; revisa Claude)
-
-- Archivos propios: `crates/ui-gpui/src/shell/topbar.rs`, `crates/ui-gpui/src/settings/general.rs`, `crates/application/src/settings.rs`, `crates/infra-store/src/settings.rs` (migración 003).
-- Tareas: (1) preferencia de modo persistida; (2) selector con vista previa; (3) barra superior con cinco destinos y el avatar, sin reiniciar; (4) mismas pantallas y datos en ambos modos, con densidad y objetivos de foco propios. La ruta de Configuración desde el avatar espera aprobación (C-4).
-- Evidencia: capturas en ambos modos, cambio sin reinicio, modo conservado al reabrir y recorrido con mando en televisión.
-
-**Puerta de la fase F:** CA-10.x y CA-19.x observados; CA-10.3 queda `blocked` hasta HU-22.
-
-## Fase G
-
-### HU-21: catálogo (Codex, M; revisa Claude)
-
-- Archivos propios: `crates/ui-gpui/src/screens/catalog.rs`, `crates/ui-gpui/src/widgets/poster_card.rs`, `crates/application/src/browse.rs`, `crates/infra-meta/src/browse.rs`.
-- Tareas: (1) tarjeta de póster con sinopsis al enfocar o pasar el ratón (C-1) como primera tarea, porque la reutilizan HU-16 y HU-15; (2) rejilla virtualizada por filas con carga incremental sin bloquear la interfaz; (3) géneros de TMDB como chips y orden por popularidad; (4) conservar género y posición al volver.
-- Evidencia: medición de memoria y conexiones al recorrer una lista extensa (hoy hay 28 conexiones TLS de imágenes), y captura de sinopsis al enfocar.
-
-### HU-16: ficha de película (Claude, L; revisa Codex)
-
-- Archivos propios: `crates/domain/src/` (campos de fondo, géneros, duración, reparto), `crates/application/src/details.rs`, `crates/infra-meta/src/details.rs`, `crates/ui-gpui/src/screens/movie.rs`.
-- Tareas: (1) partir `infra-meta/src/lib.rs` en módulos (mecánico, commit primero para no chocar con HU-21); (2) detalles de TMDB validados con `serde` tipado; (3) ficha con secciones opcionales que no dejan títulos vacíos; (4) velo local uniforme cuando lo requiera el contraste (CA-14.3); (5) "Más como esta" cuando exista la tarjeta de HU-21; (6) botón "+" sin panel hasta HU-24.
-- Evidencia: tres películas contra TMDB y contraste del texto sobre la imagen. La ubicación de las etiquetas de fuente queda en C-5.
-
-**Puerta de la fase G:** CA-16.x y CA-21.x observados; CA-16.6 queda `blocked` hasta HU-24.
-
-## Fase H
-
-### HU-15: Inicio (Codex, M; revisa Claude)
-
-- Archivos propios: `crates/ui-gpui/src/screens/home.rs`.
-- Tareas: (1) destacado con botón Reproducir hacia HU-17 y velo local uniforme si hace falta contraste; (2) indicadores sin rotación automática; (3) filas de populares con la tarjeta de HU-21; (4) crédito discreto de TMDB en el pie, ya aprobado por el usuario; (5) estado sin conexión que no cierra la aplicación; (6) la fila "Continuar viendo" no se dibuja hasta HU-25.
-- Evidencia: capturas con y sin conexión y medida de contraste del texto sobre la foto.
-
-### HU-20: ficha de serie y episodios (Claude, M; revisa Codex)
-
-- Archivos propios: `crates/ui-gpui/src/screens/series.rs` (reemplaza `series_view.rs`), ampliación de `details.rs` para episodios.
-- Tareas: (1) selector de temporada y lista con número y nombre, y duración y miniatura solo si TMDB las entrega; (2) pestañas de reparto y "Más como esta" opcionales; (3) botón Reproducir o Continuar; (4) volver a la misma temporada.
-- Evidencia: tres episodios al azar contra TMDB y repetición de CA-06.1 a CA-06.6 en la nueva ficha.
-
-**Puerta de la fase H:** CA-15.x y CA-20.x observados; CA-15.6 y CA-20.5 `blocked` hasta HU-25.
-
-## Fase I
-
-### HU-24: favoritos y pendientes (Claude, M; revisa Codex)
-
-- Archivos propios: `crates/application/src/library.rs`, `crates/infra-store/src/library.rs` (migración 004), `crates/ui-gpui/src/screens/library.rs`, `crates/ui-gpui/src/widgets/add_to_panel.rs`.
-- Tareas: (1) listas por perfil con casos de uso y dobles; (2) panel "Agregar a" desde las fichas; (3) pestañas Favoritos y Pendientes con estados vacíos; (4) persistencia tras reinicio.
-- Evidencia: dos perfiles sin mezcla de datos y reinicio.
-
-### HU-25: continuar viendo e historial (Codex, L; revisa Claude)
-
-- Archivos propios: `crates/application/src/progress.rs`, `crates/infra-store/src/progress.rs` (migración 005), `crates/ui-gpui/src/widgets/continue_row.rs`, `crates/ui-gpui/src/screens/library_history.rs`.
-- Tareas: (1) guardar título, temporada, episodio, posición y fecha sin dirección del stream ni credenciales; (2) reanudar con el salto de HU-18 sobre una fuente elegida de nuevo; (3) marcar como visto al 90 %; (4) fila "Continuar viendo" en Inicio y pestaña Historial; (5) quitar elementos; (6) reobservar CA-15.6 y CA-20.5.
-- Evidencia: reproducción de 5 minutos con posición guardada a 10 s o menos de la real, y revisión del almacén sin URL.
-
-**Puerta de la fase I:** CA-24.x y CA-25.x observados y CA-16.6, CA-15.6, CA-20.5 reobservados.
-
-## Fase J
-
-### HU-26: colecciones (Claude, M; revisa Codex)
-
-- Archivos propios: `crates/application/src/collections.rs`, `crates/infra-store/src/collections.rs` (migración 006), pestaña de colecciones en `screens/library.rs`.
-- Tareas: (1) crear, renombrar, eliminar con confirmación sin tocar Favoritos ni Pendientes; (2) integración en "Agregar a"; (3) portada con una sola imagen y velo local únicamente si el texto requiere más contraste (CA-26.6).
-- Evidencia: reinicio y aislamiento por perfil.
-
-### HU-22: búsqueda (Codex, L; revisa Claude)
-
-- Archivos propios: `crates/application/src/search.rs`, `crates/infra-meta/src/search.rs`, `crates/ui-gpui/src/screens/search.rs`, `crates/ui-gpui/src/widgets/osk.rs`.
-- Tareas: (1) operación de búsqueda en TMDB con descarte de respuestas desfasadas, sin enviar el nombre del perfil; (2) campo de HU-28 enfocado al abrir; (3) teclado en pantalla con A a Z, Ñ, "123", Espacio y Borrar operable con ratón, flechas y mando; (4) chips Todo, Películas y Series (sin Personas); (5) estados vacío, error y sin conexión; (6) conservar texto y resultados al volver; (7) cerrar CA-10.3.
-- Evidencia: consulta con acentos y pegado, escritura rápida, y búsqueda completa con mando.
-
-**Puerta de la fase J:** CA-22.x y CA-26.x observados.
+- **HU-12 (S):** archivos `crates/ui-gpui/src/widgets/{hover,row}.rs`. Estilo de resaltado, fila desplazable con rueda y botones de avanzar y retroceder, foco de teclado en el elemento clicado, botón de cierre y Volver reutilizables.
+- **HU-23 (M):** `screens/profiles.rs`. Primer perfil, "¿Quién está viendo?" y "Editar perfiles", con capturas de CA-23.x en una instalación limpia y apertura de una base antigua con solo `addons`.
+- **HU-13 (S):** cableado del mando a las pantallas existentes y observación con el mando del usuario sobre el selector de perfiles. Sin mando físico los CA-13.x quedan `blocked`.
+- **HU-09 (M):** `shell/{mod,sidebar}.rs` y rutas en `main.rs`. Seis destinos, destino activo con relleno sólido, avatar que abre el cambio de perfil, barra oculta en perfiles y reproducción, pila de navegación que restaura el foco (CA-09.6).
+- **HU-27 (S):** `settings/mod.rs`. Menú General, Perfiles y Addons, con la sección elegida conservada en la sesión. Control y aviso de torrents mantienen CA-07.1 a CA-07.5. C-2 y C-3 esperan aprobación.
+- **HU-28 (M):** `settings/addons.rs`, `widgets/text_field.rs`; retira `addons_panel.rs`. Campo de texto con cursor, selección y pegado (IME donde GPUI lo permita), aviso con casilla "Entiendo los riesgos", error de instalación que conserva la dirección, ejemplo `.invalid`. Repetir CA-02.1 a CA-02.8.
+- **HU-18 (M):** `player/{view,controls}.rs`; extrae el reproductor de `movie_view.rs`. Vista a pantalla completa con título y Volver, banda de controles de cristal (AD-42), barra de progreso con clic, flechas y arrastre, atajos, ocultar tras 4 s, botón de pantalla completa, sin engranaje. Evidencia: HLS, MKV y MP4 con fotogramas por segundo y CPU, y salto de 10 s con tolerancia de 1 s.
+- **HU-17 (M):** `screens/sources.rs`; retira la zona de fuentes de `movie_view.rs`. Diálogo "Elegir fuente", etiquetas solo si el addon las declara, estados de carga, vacío, error y espera, marca y activación del motor de torrents, foco y pie con atajos. Corrige D-01 y D-02 si siguen abiertos.
+- **HU-19 (M):** `player/tracks.rs`. Panel con listas separadas, activa marcada, "Desactivados" y "Pista N", sin "Ajustar subtítulos".
+- **HU-10 (M):** `shell/topbar.rs`, `settings/general.rs`. Selector con vista previa, barra superior con cinco destinos y avatar, sin reiniciar, mismas pantallas y datos en ambos modos. C-4 espera aprobación.
+- **HU-21 (M):** `screens/catalog.rs`, `widgets/poster_card.rs`. Tarjeta de póster con sinopsis al enfocar o pasar el ratón (C-1) como primera tarea, rejilla virtualizada por filas, géneros como chips, conservar género y posición. Evidencia: memoria y conexiones al recorrer una lista extensa.
+- **HU-16 (M):** `screens/movie.rs`. Ficha con secciones opcionales sin títulos vacíos, velo local uniforme si el contraste lo pide (CA-14.3), "Más como esta" con la tarjeta de HU-21, botón "+" sin panel hasta HU-24. C-5 espera aprobación.
+- **HU-15 (M):** `screens/home.rs`. Destacado con Reproducir hacia HU-17, indicadores sin rotación automática, filas de populares con la tarjeta de HU-21, crédito de TMDB, estado sin conexión que no cierra la aplicación; la fila "Continuar viendo" no se dibuja hasta HU-25.
+- **HU-20 (M):** `screens/series.rs` (reemplaza `series_view.rs`). Selector de temporada, lista de episodios con duración y miniatura solo si TMDB las entrega, pestañas opcionales, Reproducir o Continuar, volver a la misma temporada. Repetir CA-06.1 a CA-06.6.
+- **HU-24 (M):** `screens/library.rs`, `widgets/add_to_panel.rs`. Panel "Agregar a" desde las fichas, pestañas Favoritos y Pendientes con estados vacíos, persistencia tras reinicio.
+- **HU-25 (M):** `widgets/continue_row.rs`, `screens/library_history.rs`. Reanudar con el salto de HU-18 sobre una fuente elegida de nuevo, fila "Continuar viendo" en Inicio, pestaña Historial, quitar elementos, reobservar CA-15.6 y CA-20.5.
+- **HU-26 (S):** pestaña de colecciones en `screens/library.rs`. Crear, renombrar y eliminar con confirmación, integración en "Agregar a", portada con una sola imagen y velo solo si hace falta (CA-26.6).
+- **HU-22 (M):** `screens/search.rs`, `widgets/osk.rs`. Campo de HU-28 enfocado al abrir, teclado en pantalla (A a Z, Ñ, "123", Espacio, Borrar) operable con ratón, flechas y mando, chips Todo, Películas y Series, estados, conservar texto y resultados, cerrar CA-10.3.
 
 ## Fase Z: verificación transversal (Claude, M; revisa Codex)
 
@@ -277,10 +201,11 @@ Cada prueba exploratoria deja su `README.md` con lo medido, las máquinas y el r
 
 ## Puertas por entrega
 
-1. **Entrada.** La historia está aprobada; la decisión que necesita está registrada (dependencia de mando, desenfoque, nuevas dependencias); los archivos propios no están en uso; hay una fase abierta con menos de dos historias.
-2. **Salida del implementador.** `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings` y `cargo test --workspace` en verde; pruebas nuevas para la lógica con ramas (navegación, estados, casos de uso); sin `unwrap`, `expect` ni `panic!` fuera de pruebas; `cargo deny check advisories bans sources` y `cargo audit` si cambió una dependencia; búsqueda sin degradados en `crates/ui-gpui` sin resultados; sin URLs de stream ni datos personales en `tracing`.
+0. **Cierre de backend (pista de backend).** Pruebas con dobles y de contrato en verde, `cargo fmt`, `clippy`, `test` (y `deny`/`audit` si cambió una dependencia) y la revisión cruzada cerrada, sin observación en pantalla. La entrega se marca cerrada en este plan.
+1. **Entrada.** La historia está aprobada; la decisión que necesita está registrada (dependencia de mando, desenfoque, nuevas dependencias); los archivos propios no están en uso; no hay otra entrega en curso en la misma pista. Una pantalla exige además su backend cerrado.
+2. **Salida del implementador.** `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings` y `cargo test --workspace` en verde; pruebas nuevas para la lógica con ramas (navegación, estados, casos de uso); pruebas automáticas de GPUI (`#[gpui::test]`) para foco, teclado, navegación y estados cuando sean posibles; sin `unwrap`, `expect` ni `panic!` fuera de pruebas; `cargo deny check advisories bans sources` y `cargo audit` si cambió una dependencia; búsqueda sin degradados en `crates/ui-gpui` sin resultados; sin URLs de stream ni datos personales en `tracing`.
 3. **Revisión independiente.** La otra herramienta revisa el diff contra los criterios, AD-38 y la arquitectura hexagonal (la UI solo habla con `application`). Los hallazgos bloqueantes se corrigen con una prueba de regresión antes de seguir.
-4. **Observación.** Compilación limpia en `develop`, `LOCALAPPDATA` temporal, addon de `experiments/test-addon/`, libmpv por `VTTVBOX_LIBMPV`. Capturas en `docs/features/interfaz-adaptativa/evidencia/` con nombre `huNN-NN-descripcion.png`. El observador registra en `docs/04-calidad.md` revisión, binario, equipo y qué observó; lo que no vio queda `blocked`.
+4. **Observación.** Una por fase de frontend, corta, con la lista de pasos escrita antes de empezar y hecha por un agente ligero (Sonnet o Haiku) o por el usuario, nunca por quien implementó. Solo cubre lo que las pruebas automáticas no pueden: aspecto, vídeo, sonido y mando. Lo mecánico (foco, teclado, navegación, estados) se registra con el nombre de la prueba de GPUI que lo cubre. Compilación limpia en `develop`, `LOCALAPPDATA` temporal, addon de `experiments/test-addon/`, libmpv por `VTTVBOX_LIBMPV`. Capturas en `docs/features/interfaz-adaptativa/evidencia/` con nombre `huNN-NN-descripcion.png`. El observador registra en `docs/04-calidad.md` revisión, binario, equipo y qué observó; lo que no vio queda `blocked`.
 5. **Cierre.** Estado de la historia actualizado en `historias.md`, entrega marcada en este plan y siguiente par abierto solo entonces.
 
 Sonido, mando físico y ajuste de las decisiones los confirma el usuario; hasta entonces esos criterios se quedan `blocked`, nunca `pass`.
@@ -291,7 +216,8 @@ Sonido, mando físico y ajuste de las decisiones los confirma el usuario; hasta 
 - **Rendimiento a pantalla completa.** El render de libmpv es por software a 960 × 540. V2 y el hito M2 lo miden antes de invertir en el resto del reproductor.
 - **Desenfoque y contraste del cristal.** V2 comprueba la viabilidad y el coste del desenfoque local. Si el tratamiento no cumple el contraste o perjudica la reproducción, se incrementa la opacidad o se usa una superficie sólida (AD-38).
 - **Conflictos en el árbol único.** Se limitan con archivos propios por entrega, commits por ruta y la numeración de migraciones.
-- **Metadatos de TMDB.** HU-16, HU-20 y HU-21 amplían el mismo adaptador; se separa en módulos desde HU-16.
+- **Metadatos de TMDB.** B5, B6 y B10 amplían el mismo adaptador; B5 lo parte en módulos como primer commit y las tres se hacen en serie en la pista de backend.
+- **Frontend ocioso.** Con el backend primero, el frontend puede esperar. Se mitiga con las historias sin backend (HU-12, HU-27, HU-28) y con el orden de B1 a B4 antes de las pantallas largas.
 - **Memoria e imágenes.** Rejillas largas multiplican la decodificación; HU-21 mide antes de seguir.
 
 ## Preguntas que no bloquean

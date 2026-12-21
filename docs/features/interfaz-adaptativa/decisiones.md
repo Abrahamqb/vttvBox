@@ -93,7 +93,34 @@ Los fondos generales de la interfaz serán sólidos y neutros, sin degradados de
 - Los diálogos viven en una pila con origen propio, y un diálogo sin elementos pintados no atrapa el teclado.
 - Ampliación (2026-12-21, tras la observación de la fase A): los diálogos son modales. Con un diálogo abierto, una capa transparente (`deferred` con `occlude`) absorbe los clics sobre todo lo demás y el diálogo se pinta encima, de modo que un clic fuera no activa elementos de detrás ni abre otro diálogo. El origen de cada diálogo se fija con el foco real del primer fotograma tras abrirlo y no cambia por clics posteriores. Si no hay catálogo, el foco de partida cae en el primer elemento pintado, y si el elemento enfocado deja de pintarse el foco pasa al siguiente (o al anterior si era el último).
 - Corrección tras la re-observación de la fase A (2026-12-21). La pasada que asigna el foco se ejecuta después de que GPUI registre los botones diferidos. Al abrir un diálogo, el foco entra en su opción de partida («No acepto» en ambos avisos). Las flechas, la activación, la herencia del foco y Esc se limitan al diálogo superior. Al cerrarlo, se restaura su origen o el vecino que siga pintado en el ámbito de origen. La raíz despacha la activación sin tomar prestada su entidad para que una fila del catálogo pueda actualizarla.
+- Corrección de D-01 y D-02 (2026-12-21). Cada película o episodio abierto tiene su propio desplazamiento de fuentes. «Volver» es el foco de partida mientras la ficha no tiene fuentes seleccionables. Si completa la carga mientras «Volver» sigue enfocado, el foco se conserva ahí.
 
 **Consecuencias.** Enlazar direcciones desde un archivo de teclas exigiría pasar a una acción con datos. Con varias ventanas habría que mover el estado de foco a la ventana. El anillo usa `.focus` y no `.focus_visible`, porque este último depende de una tecla física y ocultaría el anillo cuando el foco lo mueva el mando.
+
+**Estado** Activa.
+
+
+## AD-47: Soporte de pruebas de GPUI para la navegación
+
+**Fecha** 2026-12-21.
+
+**Decisión.** Activar `test-support` de GPUI 0.3.0 en las dependencias de desarrollo de `ui-gpui`. `TestAppContext` permite probar el despacho de teclas, el foco y los clics con la plataforma de prueba de GPUI.
+
+**Consecuencia.** `Cargo.lock` incorpora las dependencias transitivas de la característica. Las compilaciones de la aplicación sin pruebas conservan su configuración de GPUI.
+
+## AD-47: El plan se reorganiza en una pista de backend previa y una de frontend
+
+**Fecha** 2026-12-21
+
+**Contexto.** El plan pareaba en cada fase una pantalla con otra y construía el backend dentro de la misma historia que la pantalla. El usuario no quiere priorizar algo que llegue crudo.
+
+**Decisión aprobada por el usuario.** "No quiero darle prioridad a algo que llegue crudo; si hay que hacer cosas de backend, hazlas antes de ir al frontend". El plan queda en dos pistas en paralelo, una por herramienta y con una entrega en curso por pista:
+- Backend (B1 a B10: perfiles, mando, puerto del reproductor, modo, catálogo, detalles, favoritos, progreso, colecciones y búsqueda), con migraciones 002 a 006 sin cambiar de dueño de número.
+- Frontend: cada pantalla empieza solo con su backend cerrado (pruebas en verde y revisión cruzada). El orden de pantallas se mantiene salvo HU-12, HU-27 y HU-28, que no tienen backend y se adelantan; HU-13 queda como cableado tras B2.
+- Revisión cruzada: quien implementa una pista revisa la otra. Por defecto Codex hace el backend y Claude el frontend.
+- La observación en pantalla baja a una por fase, corta y con lista de pasos, a cargo de un agente ligero o del usuario. Foco, teclado, navegación y estados se cubren con pruebas automáticas de GPUI.
+- El orquestador no usa Opus para revisiones ni observaciones (preferencia del usuario por velocidad); usa Sonnet o Haiku.
+
+**Consecuencias.** Las letras de fase de B a J del plan anterior dejan de existir y se redefinen (B a H, más Z). El frontend puede esperar al backend, lo que se mitiga con las historias sin backend. Revertir es volver a parear historias por fase.
 
 **Estado** Activa.
