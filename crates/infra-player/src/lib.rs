@@ -24,10 +24,10 @@ use std::time::{Duration, Instant};
 /// Variable de entorno con la ruta completa de la biblioteca libmpv (AD-24).
 pub const LIBRARY_VAR: &str = "VTTVBOX_LIBMPV";
 const SILENT_VAR: &str = "VTTVBOX_TEST_SILENT";
-/// Tamaño del fotograma dibujado; mpv escala el video dentro de él y deja bandas negras.
-// shortcut: tamaño fijo con render por software; la vía por GPU y el tamaño según la
-// ventana quedan para después, o si una pantalla mayor que 1080p o un video a 60 fps lo
-// piden (AD-11, AD-72).
+/// Tope del fotograma dibujado: un video menor se dibuja a su tamaño (AD-72).
+// shortcut: render por software con tope fijo; la vía por GPU y el tamaño según la ventana
+// quedan para después, o si una pantalla mayor que 1080p o un video a 60 fps lo piden
+// (AD-11, AD-72).
 const FRAME_WIDTH: u32 = 1920;
 const FRAME_HEIGHT: u32 = 1080;
 /// Cada cuánto se leen la posición y el audio, y cuánto espera el hilo sin avisos.
@@ -530,15 +530,30 @@ fn add_to_mpv(core: &Core, subtitle: &ExternalSubtitle) {
     }
 }
 
+/// El tamaño al que se ve el video (ya con su proporción), reducido si pasa del tope. Ampliarlo
+/// al dibujar gasta CPU sin ganar nitidez. Sin tamaño conocido, el tope.
+fn frame_size(video: Option<(u32, u32)>) -> (u32, u32) {
+    let Some((width, height)) = video.filter(|&(w, h)| w > 0 && h > 0) else {
+        return (FRAME_WIDTH, FRAME_HEIGHT);
+    };
+    let scale = (f64::from(FRAME_WIDTH) / f64::from(width))
+        .min(f64::from(FRAME_HEIGHT) / f64::from(height))
+        .min(1.0);
+    let side = |pixels: u32| (f64::from(pixels) * scale).round().max(1.0) as u32;
+    (side(width), side(height))
+}
+
 fn draw(core: &Core, shared: &Shared) {
-    let mut bgra = vec![0u8; FRAME_WIDTH as usize * FRAME_HEIGHT as usize * 4];
-    if let Err(why) = core.render_bgra(FRAME_WIDTH, FRAME_HEIGHT, &mut bgra) {
+    let number = |name| core.property(name).and_then(|v| v.parse::<u32>().ok());
+    let (width, height) = frame_size(number("dwidth").zip(number("dheight")));
+    let mut bgra = vec![0u8; width as usize * height as usize * 4];
+    if let Err(why) = core.render_bgra(width, height, &mut bgra) {
         tracing::warn!(%why, "no se pudo dibujar un fotograma");
         return;
     }
     *lock(&shared.frame) = Some(VideoFrame {
-        width: FRAME_WIDTH,
-        height: FRAME_HEIGHT,
+        width,
+        height,
         bgra,
     });
     if let Some(notify) = lock(&shared.notify).as_ref() {
@@ -763,6 +778,17 @@ mod tests {
             ])),
             Some(0)
         );
+    }
+
+    #[test]
+    fn the_frame_follows_the_video_up_to_1080p_keeping_its_shape() {
+        assert_eq!(frame_size(Some((854, 480))), (854, 480));
+        assert_eq!(frame_size(Some((1920, 800))), (1920, 800));
+        assert_eq!(frame_size(Some((3840, 2160))), (1920, 1080));
+        assert_eq!(frame_size(Some((3840, 1600))), (1920, 800));
+        assert_eq!(frame_size(Some((1080, 1920))), (608, 1080));
+        assert_eq!(frame_size(Some((0, 480))), (1920, 1080));
+        assert_eq!(frame_size(None), (1920, 1080));
     }
 
     #[test]

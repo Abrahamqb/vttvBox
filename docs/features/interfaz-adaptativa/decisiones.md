@@ -567,3 +567,14 @@ La entrega media fue la del medio en las ejecuciones contadas (24 o 30 fps), sal
 - La medición de conexión de la aplicación (33 a 41 Mbps) queda muy por debajo de la descarga real del registro del usuario (unos 360 Mbps). No se cambia aquí.
 
 **Estado** Activa. El tamaño del búfer, pendiente de la confirmación del usuario.
+
+**Actualización (2026-12-21): dibujo al tamaño del video.** El fotograma se dibuja al tamaño al que se ve el video (`dwidth` y `dheight` de mpv, ya con su proporción), reducido si pasa de 1920 × 1080. Resuelve la primera consecuencia. Sin tamaño conocido se usa el tope.
+
+Medido en el mismo equipo, sin ventana (libmpv real y un consumidor que recoge los fotogramas), medio sintético de `ffmpeg` con audio mudo, tres ejecuciones de 25 s por celda. CPU en % de un núcleo. No incluye la subida de la imagen a GPUI, que también crece con el tamaño.
+
+| Medio | Antes (siempre 1920 × 1080) | Ahora |
+| ----- | --------------------------- | ----- |
+| H.264 480p, 30 fps | 61 a 66 | 21 a 31 (854 × 480) |
+| H.264 1080p, 24 fps | 23 a 45 | 30 a 52 (mismo tamaño y código; es la dispersión del equipo) |
+
+Consecuencias: los subtítulos se dibujan al tamaño del video, así que en un video de poca resolución se amplían con él y se ven menos nítidos; y en un video más ancho que 16:9 caen sobre la imagen y no en una banda negra [inferido, sin observar en la ventana].
