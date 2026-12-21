@@ -226,3 +226,11 @@ Cada lista se lee en orden de alta de su fila. Repetir el alta conserva la fila 
 `ManageProgress` recibe la posición y la duración en segundos, como el puerto del reproductor, junto con la fecha de captura en milisegundos Unix. La actualización conserva una sola fila y descarta capturas anteriores a la guardada. La duración admite ausencia. El historial incluye las entradas cuya posición guardada alcanza el 90 % de la duración. Las demás aparecen en «Continuar viendo». Ambas listas se ordenan por fecha descendente y comparten la operación de eliminación. Los datos de reproducción guardados son la posición, la duración y la fecha.
 
 **Estado** Implementada en B8, pendiente de revisión cruzada.
+
+## AD-57: Fichas de películas y series desde TMDB
+
+**Decisión.** La ficha pide los créditos y las recomendaciones junto con el detalle de TMDB mediante `append_to_response`. Las secciones omitidas o nulas se convierten en `None` o listas vacías. La dirección de película se toma de los créditos de dirección de CA-16.2. Para una serie se conserva el número de temporadas informado por TMDB y, si hay duraciones de referencia, se toma la primera positiva. El selector y los episodios mantienen el orden y los nombres alternativos de AD-32. Las recomendaciones usan las tarjetas de AD-17. [Detalle con recursos anexos](https://developer.themoviedb.org/docs/append-to-response).
+
+El fondo, los retratos del reparto y las miniaturas de episodios usan rutas de imagen validadas y los tamaños `w780`, `w185` y `w300`, respectivamente. Las consultas reutilizan el tiempo de espera, el límite de tamaño y los reintentos del cliente de B5. [Rutas de imágenes en TMDB](https://developer.themoviedb.org/docs/image-basics), [detalle de temporada](https://developer.themoviedb.org/reference/tv-season-details).
+
+**Estado** Implementada en B6, pendiente de revisión cruzada.

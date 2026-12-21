@@ -19,6 +19,8 @@ Cada atributo sale de un requisito no funcional de `docs/02-requisitos.md`, con 
 
 - B5, 2026-12-21: en Windows y con TMDB real se observaron las listas de géneros y dos páginas filtradas para películas y series, las dos filas de populares y un destacado con año. Los criterios de HU-15 y HU-21 siguen `blocked` hasta observar sus pantallas.
 
+- B6, 2026-12-21. Con TMDB real, el adaptador obtuvo año, fondo, duración, géneros, dirección, reparto y recomendaciones en tres películas. Se observaron el fondo, reparto, recomendaciones y lista de temporadas de una serie, y el número, nombre, duración y referencia de miniatura de tres episodios. CA-16.x y CA-20.x permanecen `blocked` hasta observar las pantallas.
+
 ## Registro de verificación
 
 Resultados con un único valor por criterio (`pass`, `fail` o `blocked`), como exige `AGENTS.md`. Las pruebas automáticas con servidores falsos no cuentan como observación.
