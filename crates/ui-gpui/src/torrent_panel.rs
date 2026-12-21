@@ -4,7 +4,8 @@
 use crate::input::{self, Spot};
 use crate::theme;
 use crate::widgets::button::button;
-use application::{TORRENT_WARNING, TorrentError, Torrents};
+use crate::widgets::selectable::selectable;
+use application::{CACHE_CHOICES_GB, TORRENT_WARNING, TorrentError, Torrents};
 use gpui::{ClickEvent, Context, Div, FontWeight, SharedString, Window, div, prelude::*, px};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -155,7 +156,45 @@ impl TorrentPanel {
             )),
             _ => line,
         };
-        line.text_sm()
+        let panel = div().flex().flex_col().gap_2().text_sm().child(line);
+        let Ok(service) = &self.service else {
+            return panel;
+        };
+        let chosen = service.cache_gb();
+        let choices = CACHE_CHOICES_GB.map(|gb| {
+            input::clickable(
+                selectable(
+                    format!("torrents-space-{gb}"),
+                    format!("{gb} GB"),
+                    gb == chosen,
+                ),
+                Spot::new(format!("torrents/space/{gb}")),
+                cx,
+                move |panel, _: &ClickEvent, _, cx| panel.choose_space(gb, cx),
+            )
+        });
+        panel
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child("Espacio para streaming")
+                    .children(choices),
+            )
+            .child(div().text_color(theme::text_secondary()).child(
+                "Disco que ocupa como máximo un torrent mientras lo ves. Vale desde la próxima \
+                 reproducción.",
+            ))
+    }
+
+    fn choose_space(&mut self, gb: u32, cx: &mut Context<Self>) {
+        if let Ok(service) = &self.service
+            && let Err(error) = service.set_cache_gb(gb)
+        {
+            tracing::warn!(%error, "no se pudo guardar el espacio para streaming");
+        }
+        cx.notify();
     }
 }
 

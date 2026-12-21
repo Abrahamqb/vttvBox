@@ -1,8 +1,13 @@
 //! Motor de torrents integrado (HU-07, HU-08, AD-34): puerto y caso de uso.
 
-use crate::MediaSource;
+use crate::{ManageSettings, MediaSource, SettingsError};
 use domain::TorrentFile;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+/// Tamaños de disco que se ofrecen para ver torrents, en GB (HU-43).
+pub const CACHE_CHOICES_GB: [u32; 4] = [2, 4, 8, 16];
+const DEFAULT_CACHE_GB: u32 = 4;
 
 /// Aviso que se muestra antes de activar el motor (CA-07.1).
 pub const TORRENT_WARNING: &str = "El motor de torrents se conectará a redes de torrents y, mientras \
@@ -26,6 +31,8 @@ pub trait TorrentEngine: Send + Sync {
     fn turn_on(&self) -> Result<(), TorrentError>;
     /// Lo apaga: cierra todas las conexiones y borra los datos descargados (CA-07.3).
     fn turn_off(&self);
+    /// Disco que puede ocupar cada torrent que se abra después.
+    fn set_cache_limit(&self, _bytes: u64) {}
     /// Abre un archivo del torrent para leerlo mientras se descarga. Bloquea hasta conocer
     /// el contenido del torrent.
     fn open(&self, file: &TorrentFile) -> Result<Box<dyn MediaSource>, TorrentError>;
@@ -35,11 +42,46 @@ pub trait TorrentEngine: Send + Sync {
 #[derive(Clone)]
 pub struct Torrents {
     engine: Arc<dyn TorrentEngine>,
+    /// Espacio elegido, en GB; lo comparten las copias.
+    space: Arc<AtomicU32>,
+    settings: Option<ManageSettings>,
 }
 
 impl Torrents {
     pub fn new(engine: Arc<dyn TorrentEngine>) -> Self {
-        Self { engine }
+        Self {
+            engine,
+            space: Arc::new(AtomicU32::new(DEFAULT_CACHE_GB)),
+            settings: None,
+        }
+    }
+
+    /// Guarda el espacio elegido en las preferencias del dispositivo y aplica el guardado.
+    pub fn remembering(mut self, settings: ManageSettings) -> Self {
+        if let Ok(Some(gb)) = settings.cache_gb()
+            && CACHE_CHOICES_GB.contains(&gb)
+        {
+            self.apply_space(gb);
+        }
+        self.settings = Some(settings);
+        self
+    }
+
+    pub fn cache_gb(&self) -> u32 {
+        self.space.load(Ordering::Relaxed)
+    }
+
+    /// Vale para lo que se abra después, aunque no se pueda guardar.
+    pub fn set_cache_gb(&self, gb: u32) -> Result<(), SettingsError> {
+        self.apply_space(gb);
+        self.settings
+            .as_ref()
+            .map_or(Ok(()), |settings| settings.set_cache_gb(gb))
+    }
+
+    fn apply_space(&self, gb: u32) {
+        self.space.store(gb, Ordering::Relaxed);
+        self.engine.set_cache_limit(u64::from(gb) << 30);
     }
 
     pub fn is_on(&self) -> bool {

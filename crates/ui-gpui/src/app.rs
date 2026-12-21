@@ -128,7 +128,7 @@ mod tests {
     mod gamepad {
         use super::*;
         use crate::input::gamepad::{
-            Command::{Activate, Back, Down, Left, Right},
+            Command::{Activate, Back, Down, Left, Right, Up},
             connect_for_test,
         };
         use application::{BrowseCatalog, MetadataError, MetadataProvider};
@@ -209,6 +209,27 @@ mod tests {
             focused("series/back", cx);
             send(Back, cx);
             focused("catalog/series/0", cx);
+        }
+
+        #[gpui::test]
+        fn the_streaming_space_is_chosen_with_mouse_and_gamepad(cx: &mut TestAppContext) {
+            let torrents = Torrents::new(Arc::new(Engine::default()));
+            let mut services = services(&["Ana"]);
+            services.torrents = Ok(torrents.clone());
+            let (_app, cx) = open(services, cx);
+            let mut send = connect_for_test(cx);
+            send(Activate, cx);
+            click("shell/settings", cx);
+            click("settings/privacy", cx);
+            assert_eq!(torrents.cache_gb(), 4);
+            click("torrents/space/8", cx);
+            assert_eq!(torrents.cache_gb(), 8);
+            send(Right, cx);
+            focused("torrents/space/16", cx);
+            send(Activate, cx);
+            assert_eq!(torrents.cache_gb(), 16);
+            send(Up, cx);
+            focused("torrents/on", cx);
         }
 
         #[gpui::test]

@@ -144,6 +144,7 @@ Decision: A (propuesta del asistente sobre el objetivo aprobado por el usuario e
 - Tolerancia sobre el límite: 8 piezas.
 - Espacio libre: se deja 1 GiB sin usar. La ventana es el menor entre el ajuste y el espacio libre menos esa reserva; el mínimo es el mayor entre 256 MiB y 32 piezas (o el video entero, si es menor), y sin ese mínimo el torrent no se abre y se dice. Si el disco se llena durante la reproducción, el anillo deja de crecer.
 - El archivo del anillo se abre en Windows con borrado al cerrar, así que un cierre brusco no deja datos. En otros sistemas lo borra el siguiente arranque, como hasta ahora.
+- El tamaño se elige en Configuración → Privacidad, junto al motor (2, 4, 8 o 16 GB, contados en potencias de 1024). Se guarda por dispositivo con `ManageSettings` (AD-52), lo aplica el caso de uso `Torrents` y vale desde la siguiente apertura.
 - Conexiones: con la ventana llena no hay nada que pedir y el par calla. `librqbit` cortaba a los 10 s y reintentaba tras 10 s, 60 s y 6 min; en una prueba local, un salto tras 12 s de pausa tardó 12 s. El motor pide por la API pública 150 s de espera y una señal de vida cada 5 s. Un par que deja de responder a mitad de una pieza tarda ahora hasta 150 s en cortarse; sus piezas las roban los demás.
 - Carrera corregida de `librqbit`: mientras se comprobaba el hash de una pieza se podía volver a reservar, y la reserva huérfana se descargaba una y otra vez.
 - Dependencia nueva: `fs4` (mantenida, solo para consultar el espacio libre; `std` no lo ofrece).

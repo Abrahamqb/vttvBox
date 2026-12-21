@@ -71,11 +71,6 @@ impl RqbitEngine {
             test_peers: Vec::new(),
         }
     }
-
-    /// Cambia el límite de disco; vale para los torrents que se abran después.
-    pub fn set_cache_limit(&self, bytes: u64) {
-        self.cache_limit.store(bytes, Ordering::Relaxed);
-    }
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -121,6 +116,10 @@ fn session_options() -> SessionOptions {
 }
 
 impl TorrentEngine for RqbitEngine {
+    fn set_cache_limit(&self, bytes: u64) {
+        self.cache_limit.store(bytes, Ordering::Relaxed);
+    }
+
     fn is_on(&self) -> bool {
         lock(&self.running).is_some()
     }

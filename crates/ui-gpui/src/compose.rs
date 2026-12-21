@@ -80,6 +80,11 @@ pub fn compose() -> (Services, Result<ManageLibrary, String>, OpenStore) {
         Ok((store, library)) => (Ok(store), Ok(library)),
         Err(error) => (Err(error.clone()), Err(error)),
     };
+    // El espacio para ver torrents se recuerda en el almacén, si abrió (HU-43).
+    let torrents = torrents.map(|torrents| match &store {
+        Ok(store) => torrents.remembering(store.settings.clone()),
+        Err(_) => torrents,
+    });
     let services = Services {
         catalog,
         discover,

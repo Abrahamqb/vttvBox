@@ -44,4 +44,4 @@ pub use streams::{
     AddonStreams, Connection, FoundSubtitle, ListStreams, StreamError, StreamProvider,
     StreamTarget, StreamsError, StreamsReport, SubtitleFinder,
 };
-pub use torrents::{TORRENT_WARNING, TorrentEngine, TorrentError, Torrents};
+pub use torrents::{CACHE_CHOICES_GB, TORRENT_WARNING, TorrentEngine, TorrentError, Torrents};

@@ -6,6 +6,7 @@ use rusqlite::OptionalExtension;
 use rusqlite::types::ValueRef;
 
 const DISPLAY_MODE: &str = "display_mode";
+const CACHE_GB: &str = "torrent_cache_gb";
 
 fn error(e: impl std::fmt::Display) -> SettingsError {
     SettingsError::Storage(e.to_string())
@@ -37,12 +38,43 @@ impl SettingsStore for SqliteStore {
             DisplayMode::Desktop => "desktop",
             DisplayMode::Television => "television",
         };
+        self.save_setting(DISPLAY_MODE, value)
+    }
+
+    fn cache_gb(&self) -> Result<Option<u32>, SettingsError> {
+        let gb = self
+            .conn()
+            .map_err(error)?
+            .query_row(
+                "SELECT value FROM settings WHERE key = ?1",
+                [CACHE_GB],
+                |row| {
+                    Ok(match row.get_ref(0)? {
+                        ValueRef::Text(text) => std::str::from_utf8(text)
+                            .ok()
+                            .and_then(|text| text.parse().ok()),
+                        _ => None,
+                    })
+                },
+            )
+            .optional()
+            .map_err(error)?;
+        Ok(gb.flatten())
+    }
+
+    fn set_cache_gb(&self, gb: u32) -> Result<(), SettingsError> {
+        self.save_setting(CACHE_GB, &gb.to_string())
+    }
+}
+
+impl SqliteStore {
+    fn save_setting(&self, key: &str, value: &str) -> Result<(), SettingsError> {
         self.conn()
             .map_err(error)?
             .execute(
                 "INSERT INTO settings (key, value) VALUES (?1, ?2)
                  ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                (DISPLAY_MODE, value),
+                (key, value),
             )
             .map_err(error)?;
         Ok(())
@@ -63,9 +95,13 @@ mod tests {
             assert_eq!(settings.display_mode(), Ok(DisplayMode::Desktop));
             settings.set_display_mode(DisplayMode::Desktop).unwrap();
             settings.set_display_mode(DisplayMode::Television).unwrap();
+            assert_eq!(settings.cache_gb(), Ok(None));
+            settings.set_cache_gb(16).unwrap();
+            settings.set_cache_gb(8).unwrap();
             drop(settings);
             let settings = ManageSettings::new(Arc::new(SqliteStore::open(path).unwrap()));
             assert_eq!(settings.display_mode(), Ok(DisplayMode::Television));
+            assert_eq!(settings.cache_gb(), Ok(Some(8)));
         });
     }
 
