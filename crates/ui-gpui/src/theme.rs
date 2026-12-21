@@ -50,10 +50,26 @@ pub fn scrim() -> Rgba {
 pub const HERO_HEIGHT: f32 = 0.66;
 /// Opacidad del oscurecido bajo el texto: llega a 4,5:1 aunque la foto sea blanca.
 const SHADE_ALPHA: f32 = 0.72;
-/// Tramo del ancho en el que el oscurecido lateral se aclara hasta dejar la foto limpia.
-const SHADE_FADE: f32 = 0.35;
-/// Abajo la foto se funde con la página: opaco hasta el primer valor y limpio desde el segundo.
-const SHADE_FOOT: (f32, f32) = (0.02, 0.45);
+/// Tramo máximo del ancho en el que el oscurecido lateral se aclara hasta dejar la foto limpia.
+const SHADE_FADE: f32 = 0.45;
+/// Capas que se relevan para aclararlo: GPUI solo da dos paradas por degradado, y con una sola
+/// capa se veía una línea donde empezaba a aclarar.
+const SHADE_STEPS: usize = 4;
+
+/// Opacidad, inicio y fin de cada capa lateral. Juntas dan `SHADE_ALPHA` hasta `edge`.
+fn side_shade(edge: f32) -> [(f32, f32, f32); SHADE_STEPS] {
+    let alpha = 1. - (1. - SHADE_ALPHA).powf(1. / SHADE_STEPS as f32);
+    let span = SHADE_FADE.min(1. - edge);
+    let step = span / (2. * SHADE_STEPS as f32);
+    std::array::from_fn(|i| {
+        let start = edge + step * i as f32;
+        (alpha, start, start + span - step * (SHADE_STEPS - 1) as f32)
+    })
+}
+/// Abajo la foto se funde con la página: opaco hasta `SHADE_SOLID` y, por encima, capas cada vez
+/// más débiles y más altas (opacidad y dónde queda limpia), para que no empiece en una línea.
+const SHADE_SOLID: f32 = 0.02;
+const SHADE_FOOT: [(f32, f32); 4] = [(1., 0.27), (0.5, 0.36), (0.3, 0.45), (0.2, 0.55)];
 
 /// Lo que tarda la página en pasar al tono de otra foto.
 const TINT_FADE: Duration = Duration::from_millis(250);
@@ -186,7 +202,7 @@ pub fn text_edge(window: &Window) -> f32 {
 
 /// Oscurecido funcional sobre una foto (AD-38): denso a la izquierda hasta `edge`, donde va el
 /// texto, y abajo, donde la foto se funde con la página, que es del color `color`.
-pub fn photo_shade(color: Rgba, edge: f32) -> [Div; 2] {
+pub fn photo_shade(color: Rgba, edge: f32) -> Vec<Div> {
     let clear = Rgba { a: 0., ..color };
     let layer = |angle, from: (Rgba, f32), to: (Rgba, f32)| {
         div()
@@ -200,24 +216,31 @@ pub fn photo_shade(color: Rgba, edge: f32) -> [Div; 2] {
                 linear_color_stop(to.0, to.1),
             ))
     };
-    let dense = Rgba {
-        a: SHADE_ALPHA,
-        ..color
-    };
-    [
-        layer(90., (dense, edge), (clear, (edge + SHADE_FADE).min(1.))),
-        layer(0., (color, SHADE_FOOT.0), (clear, SHADE_FOOT.1)),
-    ]
+    side_shade(edge)
+        .map(|(a, start, end)| layer(90., (Rgba { a, ..color }, start), (clear, end)))
+        .into_iter()
+        .chain(
+            SHADE_FOOT.map(|(a, end)| layer(0., (Rgba { a, ..color }, SHADE_SOLID), (clear, end))),
+        )
+        .collect()
 }
 
 /// Opacidad que dejan las dos capas de `photo_shade` en `x` (desde la izquierda) y `foot` (desde
 /// abajo), ambos en fracción de la banda.
 #[cfg(test)]
 fn shade_alpha(x: f32, foot: f32, edge: f32) -> f32 {
-    let end = (edge + SHADE_FADE).min(1.);
-    let side = SHADE_ALPHA * (1. - ((x - edge) / (end - edge)).clamp(0., 1.));
-    let (solid, clear) = SHADE_FOOT;
-    let under = 1. - ((foot - solid) / (clear - solid)).clamp(0., 1.);
+    let side = 1.
+        - side_shade(edge)
+            .iter()
+            .map(|(a, start, end)| 1. - a * (1. - ((x - start) / (end - start)).clamp(0., 1.)))
+            .product::<f32>();
+    let under = 1.
+        - SHADE_FOOT
+            .iter()
+            .map(|(a, end)| {
+                1. - a * (1. - ((foot - SHADE_SOLID) / (end - SHADE_SOLID)).clamp(0., 1.))
+            })
+            .product::<f32>();
     1. - (1. - side) * (1. - under)
 }
 /// Indicador de un destacado que no se muestra: 3:1 sobre la portada velada.
@@ -380,12 +403,19 @@ mod tests {
                     assert!(ratio >= 4.5, "{edge} {x} {foot}: {ratio:.2}:1 < 4,5:1");
                 }
             }
-            assert_eq!(shade_alpha(1., 1., edge), 0., "arriba a la derecha, limpia");
+            assert!(
+                shade_alpha(1., 1., edge) < 1e-4,
+                "arriba a la derecha, limpia"
+            );
             assert_eq!(
                 shade_alpha(1., 0., edge),
                 1.,
                 "abajo se funde con la página"
             );
+            let onset = shade_alpha(edge, 1., edge) - shade_alpha(edge + 0.03, 1., edge);
+            assert!(onset < 0.03, "empieza a aclarar sin quiebro: {onset}");
+            let onset = shade_alpha(1., 0.52, edge) - shade_alpha(1., 0.55, edge);
+            assert!(onset < 0.02, "el pie empieza sin quiebro: {onset}");
         }
     }
 

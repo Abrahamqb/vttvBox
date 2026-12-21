@@ -177,6 +177,7 @@ impl Library {
         &self,
         art: continue_row::ArtOf,
         width: gpui::Rems,
+        window: &gpui::Window,
         cx: &mut Context<CatalogView>,
     ) -> (Option<Div>, Option<gpui::AnyElement>) {
         let row = continue_row::row(
@@ -184,9 +185,9 @@ impl Library {
             &self.home_scroll,
             art,
             width,
+            window,
             cx,
-            CatalogView::resume,
-            Self::request_remove,
+            (CatalogView::resume, Self::request_remove),
         );
         (
             row,
@@ -258,7 +259,12 @@ impl Library {
         cx.notify();
     }
 
-    pub fn render(&mut self, cx: &mut Context<CatalogView>, open: OpenTitle) -> Div {
+    pub fn render(
+        &mut self,
+        window: &gpui::Window,
+        cx: &mut Context<CatalogView>,
+        open: OpenTitle,
+    ) -> Div {
         let tabs = [Tab::Summary]
             .into_iter()
             .chain(SavedList::ALL.map(Tab::Saved))
@@ -306,9 +312,9 @@ impl Library {
                     self.posters.get(url)?.clone()
                 },
                 rems(18.),
+                window,
                 cx,
-                CatalogView::resume,
-                Self::request_remove,
+                (CatalogView::resume, Self::request_remove),
             )
             .unwrap_or_else(|| {
                 div()

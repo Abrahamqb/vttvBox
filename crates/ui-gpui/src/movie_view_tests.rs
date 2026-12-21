@@ -470,3 +470,38 @@ fn play_opens_the_sources_dialog_and_a_recommendation_asks_for_its_own_page(
     click(sources::TRIGGER, cx);
     assert!(movie.read_with(cx, |movie, _| movie.sources_open));
 }
+
+#[gpui::test]
+fn a_long_synopsis_is_cut_and_read_more_shows_it_whole(cx: &mut TestAppContext) {
+    let (page, cx, _) = movie_page(cx);
+    cx.run_until_parked();
+    let painted = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| input::is_painted_for_test("sheet/synopsis-more", cx))
+    };
+    let height =
+        |cx: &mut VisualTestContext| cx.debug_bounds("sheet-synopsis").unwrap().size.height;
+    let set = |text: String, cx: &mut VisualTestContext| {
+        let movie = page.read_with(cx, |page, _| page.movie.clone());
+        movie.update(cx, |movie, cx| {
+            let Watch::Movie(title) = &mut movie.watch else {
+                unreachable!()
+            };
+            title.synopsis = text;
+            cx.notify();
+        });
+        cx.run_until_parked();
+    };
+
+    set("Una sinopsis corta.".into(), cx);
+    assert!(!painted(cx), "si cabe no hay «Leer más»");
+
+    set("palabra ".repeat(200), cx);
+    assert!(painted(cx));
+    let cut = height(cx);
+    click("sheet/synopsis-more", cx);
+    cx.run_until_parked();
+    assert!(height(cx) > cut, "entera");
+    click("sheet/synopsis-more", cx);
+    cx.run_until_parked();
+    assert_eq!(height(cx), cut);
+}

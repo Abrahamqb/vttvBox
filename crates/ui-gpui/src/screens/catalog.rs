@@ -17,6 +17,7 @@ use crate::settings::{self, Section, TMDB_NOTICE};
 use crate::shell::{self, Destination};
 use crate::theme;
 use crate::torrent_panel::{self, Engine, TorrentPanel};
+use crate::widgets::add_to_panel::AddToPanel;
 use application::ProgressEntry;
 use application::{
     BrowseCatalog, Catalog, DiscoverCatalog, DisplayMode, Home, ListStreams, ManageSettings,
@@ -77,6 +78,8 @@ pub struct CatalogView {
     destination: Destination,
     pub(super) library: Library,
     pub(super) search: Search,
+    /// «Agregar a» del destacado de Inicio (HU-24).
+    add_to: AddToPanel,
     /// Sección de Configuración, conservada durante la sesión (CA-27.7).
     section: Section,
     /// Modo de pantalla (HU-10), leído al abrir y cambiado sin reiniciar.
@@ -138,6 +141,7 @@ impl CatalogView {
         let mut view = Self {
             library: Library::new(progress, profile.id),
             search: Search::new(search, cx),
+            add_to: AddToPanel::default(),
             profile,
             service,
             state,
@@ -514,7 +518,9 @@ impl Render for CatalogView {
                 },
                 |this, cx| this.switch_profile(cx),
             ))],
-            (None, Destination::Library) => vec![fill().child(self.library.render(cx, Self::open))],
+            (None, Destination::Library) => {
+                vec![fill().child(self.library.render(window, cx, Self::open))]
+            }
             (None, Destination::Movies) => {
                 vec![fill().child(self.browse(TitleKind::Movie, window, cx))]
             }

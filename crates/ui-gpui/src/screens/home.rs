@@ -62,6 +62,7 @@ impl CatalogView {
         let (resume, confirm) = self.library.home_row(
             &|entry| backdrop(art, images, entry.title.kind, entry.title.id),
             width,
+            window,
             cx,
         );
         let rows = || {
@@ -75,6 +76,7 @@ impl CatalogView {
                 .pb_4()
         };
         let mut body = div().relative().flex().flex_col();
+        let mut add_dialog = None;
         match &self.state {
             State::Loading => {
                 body = body.child(
@@ -101,7 +103,9 @@ impl CatalogView {
                     let height = px(f32::from(viewport.height) * theme::HERO_HEIGHT);
                     let wide = f32::from(viewport.width) >= 1500.;
                     let edge = theme::text_edge(window);
-                    self.hero(&title, (left, edge), height, wide, cx)
+                    let (add, dialog) = self.add_to.render(&title, cx, |view| &mut view.add_to);
+                    add_dialog = dialog;
+                    self.hero(&title, (left, edge), height, wide, add, cx)
                 });
                 let top = if hero.is_some() { rems(1.25) } else { rems(6.) };
                 body = body.children(hero).child(
@@ -144,6 +148,7 @@ impl CatalogView {
                 page.child(body)
             }))
             .children(confirm)
+            .children(add_dialog)
             .into_any_element()
     }
 
@@ -250,6 +255,7 @@ impl CatalogView {
         (left, edge): (gpui::Rems, f32),
         height: gpui::Pixels,
         wide: bool,
+        add: gpui::Stateful<Div>,
         cx: &mut Context<Self>,
     ) -> Div {
         let (play, info) = (title.clone(), title.clone());
@@ -287,6 +293,10 @@ impl CatalogView {
                 .children(theme::photo_shade(theme::page_color(cx), edge))
         });
         let text = if wide { rems(1.25) } else { rems(1.) };
+        let big = if wide { 4.5 } else { 3. };
+        // `line_clamp` recorta a la caja, más baja que las letras: el relleno deja ver los
+        // descendentes y el margen negativo lo descuenta de la disposición.
+        let descent = rems(big * 0.2);
         div()
             .debug_selector(|| "home-hero".into())
             .relative()
@@ -316,8 +326,10 @@ impl CatalogView {
                             .debug_selector(|| "home-title".into())
                             .max_w(rems(48.))
                             .line_clamp(2)
-                            .text_size(if wide { rems(4.5) } else { rems(3.) })
+                            .text_size(rems(big))
                             .line_height(gpui::relative(1.1))
+                            .pb(descent)
+                            .mb(-descent)
                             .font_weight(FontWeight::BOLD)
                             .child(SharedString::from(title.name.clone())),
                     )
@@ -336,7 +348,8 @@ impl CatalogView {
                             .pt_2()
                             .ml(px(-RING_ROOM))
                             .child(play)
-                            .child(info),
+                            .child(info)
+                            .child(add),
                     ),
             )
             .children(dots)

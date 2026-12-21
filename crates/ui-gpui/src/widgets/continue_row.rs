@@ -1,9 +1,11 @@
 //! Fila de títulos con avance.
 
 use crate::input::{self, Spot};
+use crate::screens::movie::runtime;
 use crate::theme;
 use crate::widgets::{button::button, row::scroll_row};
 use application::ProgressEntry;
+use gpui::SharedString;
 use gpui::{
     Context, Div, FontWeight, Image, ObjectFit, Rems, ScrollHandle, Window, div, img, prelude::*,
     px, relative, rems,
@@ -20,9 +22,9 @@ pub(crate) fn row<V: 'static>(
     scroll: &ScrollHandle,
     art: ArtOf,
     width: Rems,
+    window: &Window,
     cx: &mut Context<V>,
-    resume: EntryAction<V>,
-    remove: EntryAction<V>,
+    (resume, remove): (EntryAction<V>, EntryAction<V>),
 ) -> Option<Div> {
     if entries.is_empty() {
         return None;
@@ -71,15 +73,27 @@ pub(crate) fn row<V: 'static>(
                 move |view, _, window, cx| resume(view, chosen.clone(), window, cx),
             );
             let chosen = entry.clone();
+            // «Quitar» solo se ve con el puntero o el foco en su tarjeta; se sigue pintando
+            // para que las flechas y el mando lleguen a él.
+            let group = SharedString::from(key.clone());
+            let out = format!("{key}/remove");
+            let shown = input::is_focused(&key, window, cx) || input::is_focused(&out, window, cx);
             let remove = input::clickable(
                 button(("remove", index), "Quitar", theme::bg())
                     .text_xs()
-                    .text_color(theme::text_secondary()),
-                Spot::new(format!("{key}/remove")).in_list(scroll, index),
+                    .text_color(theme::text_secondary())
+                    .debug_selector(move || {
+                        let state = if shown { "shown" } else { "hidden" };
+                        format!("remove-{index}-{state}")
+                    })
+                    .when(!shown, |remove| remove.opacity(0.))
+                    .group_hover(group.clone(), |style| style.opacity(1.)),
+                Spot::new(out).in_list(scroll, index),
                 cx,
                 move |view, _, window, cx| remove(view, chosen.clone(), window, cx),
             );
             div()
+                .group(group)
                 .w(rems(width.0 + 0.5))
                 .flex_shrink_0()
                 .flex()
@@ -104,7 +118,7 @@ pub(crate) fn row<V: 'static>(
                                         .child(title(entry)),
                                 )
                                 .child(div().text_xs().text_color(theme::text_secondary()).child(
-                                    format!("Continuar · {}", elapsed(entry.position_secs)),
+                                    progress_text(entry.position_secs, entry.duration_secs),
                                 )),
                         )
                         .child(remove),
@@ -158,7 +172,34 @@ pub(crate) fn bar(entry: &ProgressEntry) -> Option<Div> {
     )
 }
 
-fn elapsed(position: f64) -> String {
-    let seconds = position as u64;
-    format!("{}:{:02}", seconds / 60, seconds % 60)
+/// Lo que falta si se conoce la duración; si no, hasta dónde se llegó.
+fn progress_text(position: f64, duration: Option<f64>) -> String {
+    match duration.filter(|duration| *duration > position) {
+        Some(duration) => {
+            let left = runtime(((duration - position) / 60.).ceil() as u16);
+            let verb = if left == "1 min" || left == "1 h" {
+                "Queda"
+            } else {
+                "Quedan"
+            };
+            format!("{verb} {left}")
+        }
+        None => format!("Visto hasta {}", runtime((position / 60.).max(1.) as u16)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::progress_text;
+
+    #[test]
+    fn progress_reads_as_time_left_or_time_seen() {
+        assert_eq!(progress_text(6100., Some(8800.)), "Quedan 45 min");
+        assert_eq!(progress_text(100., Some(4000.)), "Quedan 1 h 5 min");
+        assert_eq!(progress_text(100., Some(3700.)), "Queda 1 h");
+        assert_eq!(progress_text(590., Some(600.)), "Queda 1 min");
+        assert_eq!(progress_text(6100., None), "Visto hasta 1 h 41 min");
+        assert_eq!(progress_text(20., None), "Visto hasta 1 min");
+        assert_eq!(progress_text(700., Some(600.)), "Visto hasta 11 min");
+    }
 }

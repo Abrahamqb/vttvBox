@@ -3,8 +3,9 @@
 
 use super::{Destination, avatar};
 use crate::theme;
+use crate::widgets::button::RING_ROOM;
 use domain::Profile;
-use gpui::{ClickEvent, Context, Div, Window, div, prelude::*};
+use gpui::{ClickEvent, Context, Div, Window, div, prelude::*, px};
 
 /// Orden de la barra (CA-10.2). «Mi lista» es la Biblioteca.
 pub const DESTINATIONS: [Destination; 5] = [
@@ -22,6 +23,8 @@ fn label(destination: Destination) -> &'static str {
     }
 }
 
+const GROUP: &str = "topbar-item";
+
 pub fn topbar<V: 'static>(
     active: Destination,
     profile: &Profile,
@@ -31,16 +34,28 @@ pub fn topbar<V: 'static>(
 ) -> Div {
     let items = DESTINATIONS.map(|destination| {
         let on = destination == active;
+        // El activo es una píldora marfil, como en la lateral; el aire de alrededor es el del
+        // anillo de foco, que sobre el marfil no se vería.
+        let face = div()
+            .px_4()
+            .py_1()
+            .rounded_full()
+            .map(|face| {
+                if on {
+                    face.bg(theme::ivory()).text_color(theme::on_ivory())
+                } else {
+                    face.group_hover(GROUP, |style| style.bg(theme::hover()))
+                }
+            })
+            .child(label(destination));
         let item = div()
             .id(destination.key())
-            .px_4()
-            .py_2()
+            .p(px(RING_ROOM))
             .rounded_full()
+            .group(GROUP)
+            .when(!on, |item| item.cursor_pointer())
             .text_lg()
-            .when(on, |el| el.bg(theme::accent()).text_color(theme::bg()))
-            .child(label(destination));
-        // El activo conserva su relleno al pasar el ratón.
-        let item = if on { item } else { theme::pointer(item) };
+            .child(face);
         super::nav_item(destination, label(destination), item, cx, select.clone())
     });
     div()
@@ -51,8 +66,6 @@ pub fn topbar<V: 'static>(
             div()
                 .flex()
                 .items_center()
-                .gap_1()
-                .p_1()
                 .rounded_full()
                 .bg(theme::surface_color())
                 .border_1()

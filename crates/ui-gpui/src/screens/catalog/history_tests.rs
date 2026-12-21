@@ -431,6 +431,19 @@ fn history_retains_watched_on_rewatch_and_both_tabs_confirm_removal(cx: &mut Tes
         catalog.read_with(cx, |view, _| view.library.poster_requested("poster-4")),
         "el Resumen pide el póster de cada tarjeta"
     );
+    assert!(
+        cx.debug_bounds("remove-0-hidden").is_some(),
+        "sin foco no se ve"
+    );
+    cx.update(|window, cx| input::focus_for_test("continue/0", window, cx));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("remove-0-shown").is_some());
+    cx.simulate_keystrokes("down");
+    cx.update(|window, cx| assert!(input::is_focused("continue/0/remove", window, cx)));
+    assert!(
+        cx.debug_bounds("remove-0-shown").is_some(),
+        "con su foco se ve"
+    );
     click("continue/0/remove", cx);
     click("library/confirm", cx);
     assert!(!visible("continue/0", cx));
@@ -462,6 +475,27 @@ fn home_shows_continue_watching_only_with_progress_and_play_opens_the_sources(
     cx.run_until_parked();
     assert!(cx.debug_bounds("home-hero").is_some());
     assert!(visible("home/info", cx) && visible("home/dot/1", cx));
+    click("add-to/open", cx);
+    assert!(cx.update(|_, cx| input::has_dialog_for_test("add-to", cx)));
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(!cx.update(|_, cx| input::has_dialog_for_test("add-to", cx)));
+
+    // La caja del título, que es la que recorta, deja sitio a los descendentes (1,215 em).
+    for name in ["gjpqyÇ", "gjpqyÇ gjpqyÇ gjpqyÇ gjpqyÇ gjpqyÇ"] {
+        catalog.update(cx, |view, cx| {
+            view.featured[0].name = name.into();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let height = f32::from(cx.debug_bounds("home-title").unwrap().size.height);
+        let size = 48.;
+        let lines = ((height - size * 0.2) / (size * 1.1)).round();
+        assert!(
+            height >= size * (1.1 * (lines - 1.) + 1.215),
+            "{name}: {height}"
+        );
+    }
     click("home/dot/1", cx);
     assert_eq!(catalog.read_with(cx, |view, _| view.featured_at), 1);
     click("home/dot/0", cx);

@@ -11,15 +11,21 @@ use crate::widgets::row::scroll_row;
 use application::BrowseCatalog;
 use domain::{Title, TitleDetails, TitleKind};
 use gpui::{
-    AnyElement, ClickEvent, Context, Div, FontWeight, Image, ImageFormat, ObjectFit, Pixels, Rgba,
-    ScrollHandle, SharedString, Stateful, Window, div, img, prelude::*, px, relative, rems,
+    AnyElement, ClickEvent, Context, Div, FontWeight, Image, ImageFormat, IndentAdjustment,
+    LineFragment, ObjectFit, Pixels, Rgba, ScrollHandle, SharedString, Stateful, Window, div, img,
+    prelude::*, px, relative, rems,
 };
+use std::cell::Cell;
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::Arc;
 
 /// Tarjetas de «Más como esta» y personas del reparto que se muestran.
 const MAX_MORE: usize = 12;
 const MAX_CAST: usize = 6;
+/// Líneas de sinopsis antes de «Leer más», y su ancho máximo en rem.
+const SYNOPSIS_LINES: usize = 4;
+const SYNOPSIS_WIDTH: f32 = 40.;
 
 /// Acción de abrir otro título de «Más como esta».
 pub(crate) type OpenTitle<V> = fn(&mut V, Title, &mut Window, &mut Context<V>);
@@ -55,6 +61,8 @@ pub(crate) struct Detail {
     images: HashMap<String, Arc<Image>>,
     more: ScrollHandle,
     page: ScrollHandle,
+    /// La sinopsis larga se está mostrando entera.
+    expanded: Rc<Cell<bool>>,
 }
 
 impl Detail {
@@ -66,6 +74,7 @@ impl Detail {
             images: HashMap::new(),
             more: ScrollHandle::new(),
             page: ScrollHandle::new(),
+            expanded: Rc::default(),
         }
     }
 
@@ -219,7 +228,9 @@ impl Detail {
             .overflow_y_scroll()
             .flex()
             .flex_col();
-        let hero = self.hero(title, details, controls, window, theme::page_color(cx));
+        let synopsis = self.synopsis(&title.synopsis, window, cx);
+        let color = theme::page_color(cx);
+        let hero = self.hero(header(title, details, synopsis, controls), window, color);
         let rows = div()
             .flex()
             .flex_col()
@@ -248,14 +259,7 @@ impl Detail {
     }
 
     /// La banda con la foto, bajo el oscurecido, y la cabecera del título encima.
-    fn hero(
-        &self,
-        title: &Title,
-        details: Option<&TitleDetails>,
-        controls: Controls,
-        window: &Window,
-        color: Rgba,
-    ) -> Div {
+    fn hero(&self, header: Div, window: &Window, color: Rgba) -> Div {
         let edge = theme::text_edge(window);
         let full = || div().absolute().top_0().left_0().size_full();
         let photo = self.backdrop.clone().map(|image| {
@@ -275,7 +279,7 @@ impl Detail {
             .justify_end()
             .children(photo)
             .child(
-                header(title, details, controls)
+                header
                     .relative()
                     .w(relative(edge))
                     .pl(theme::content_left(window))
@@ -283,6 +287,69 @@ impl Detail {
                     .pt(rems(5.5))
                     .pb_4(),
             )
+    }
+
+    /// La sinopsis en cuatro líneas como mucho; si no cabe, con «Leer más» para verla entera.
+    fn synopsis<V: 'static>(
+        &self,
+        text: &str,
+        window: &Window,
+        cx: &mut Context<V>,
+    ) -> Option<Div> {
+        if text.is_empty() {
+            return None;
+        }
+        let rem = window.rem_size();
+        let column = window.viewport_size().width * theme::text_edge(window)
+            - theme::content_left(window).to_pixels(rem);
+        let width = column.min(rems(SYNOPSIS_WIDTH).to_pixels(rem));
+        let cut = cut_at(
+            text,
+            cx.text_system()
+                .line_wrapper(window.text_style().font(), rem)
+                .wrap_line(
+                    &[LineFragment::text(text)],
+                    width,
+                    IndentAdjustment::NoIndent,
+                )
+                .nth(SYNOPSIS_LINES - 1)
+                .map(|boundary| boundary.ix),
+        );
+        let long = cut.is_some();
+        let expanded = self.expanded.get();
+        let shown = cut.filter(|_| !expanded).unwrap_or_else(|| text.to_owned());
+        let more = long.then(|| {
+            let flag = self.expanded.clone();
+            input::clickable(
+                theme::pointer(div().id("synopsis-more"))
+                    .px_2()
+                    .py_1()
+                    .ml(rems(-0.5))
+                    .rounded_md()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(if expanded { "Leer menos" } else { "Leer más" }),
+                Spot::new("sheet/synopsis-more"),
+                cx,
+                move |_, _, _, cx| {
+                    flag.set(!flag.get());
+                    cx.notify();
+                },
+            )
+        });
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .items_start()
+                .child(
+                    div()
+                        .debug_selector(|| "sheet-synopsis".into())
+                        .w(width)
+                        .when(!expanded, |text| text.line_clamp(SYNOPSIS_LINES))
+                        .child(SharedString::from(shown)),
+                )
+                .children(more),
+        )
     }
 
     fn cast(&self, details: &TitleDetails, headed: bool) -> Option<Div> {
@@ -398,7 +465,25 @@ pub(crate) fn back_link() -> Stateful<Div> {
         .child("Volver")
 }
 
-fn header(title: &Title, details: Option<&TitleDetails>, controls: Controls) -> Div {
+/// El principio de `text` hasta donde empieza la línea que ya no cabe (`end`), sin la última
+/// palabra para dejar sitio a los puntos suspensivos. `None` si cabe entero.
+fn cut_at(text: &str, end: Option<usize>) -> Option<String> {
+    let head = text.get(..end?)?.trim_end();
+    let words = head
+        .rfind(char::is_whitespace)
+        .map_or(head, |at| &head[..at]);
+    Some(format!(
+        "{}…",
+        words.trim_end_matches([',', ';', ':', '.', ' ', '\n'])
+    ))
+}
+
+fn header(
+    title: &Title,
+    details: Option<&TitleDetails>,
+    synopsis: Option<Div>,
+    controls: Controls,
+) -> Div {
     let mut facts = vec![];
     facts.extend(title.year.map(|year| year.to_string()));
     match details.and_then(|d| d.season_count) {
@@ -430,12 +515,7 @@ fn header(title: &Title, details: Option<&TitleDetails>, controls: Controls) -> 
                 .text_lg()
                 .child(SharedString::from(facts.join("  ·  ")))
         }))
-        .children((!title.synopsis.is_empty()).then(|| {
-            div()
-                .debug_selector(|| "sheet-synopsis".into())
-                .max_w(rems(40.))
-                .child(SharedString::from(title.synopsis.clone()))
-        }))
+        .children(synopsis)
         .children((!directors.is_empty()).then(|| {
             div()
                 .flex()
@@ -495,6 +575,15 @@ pub(crate) fn runtime(minutes: u16) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_long_synopsis_is_cut_between_words() {
+        assert_eq!(cut_at("Corta.", None), None);
+        assert_eq!(
+            cut_at("uno dos, tres cuatro", Some(14)),
+            Some("uno dos…".into())
+        );
+    }
 
     #[test]
     fn runtime_reads_as_hours_and_minutes() {
