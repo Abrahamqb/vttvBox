@@ -106,3 +106,4 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-48](features/interfaz-adaptativa/decisiones.md#ad-48-soporte-de-pruebas-de-gpui-para-la-navegación) Soporte de pruebas de GPUI para la navegación
 - [AD-49](features/interfaz-adaptativa/decisiones.md#ad-49-perfiles-locales-y-migraciones-sqlite) Perfiles locales y migraciones SQLite
 - [AD-50](features/interfaz-adaptativa/decisiones.md#ad-50-convenciones-de-ratón-de-hu-12-resaltado-único-fila-con-botones-solo-para-el-ratón) Convenciones de ratón de HU-12
+- [AD-51](features/interfaz-adaptativa/decisiones.md#ad-51-saltos-precisos-y-controles-de-audio-en-el-puerto-del-reproductor) Saltos precisos y controles de audio en el puerto del reproductor

@@ -10,6 +10,25 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
+fn wait_for(
+    player: &dyn Player,
+    what: &str,
+    ready: impl Fn(&PlaybackInfo) -> bool,
+) -> PlaybackInfo {
+    let started = Instant::now();
+    loop {
+        let info = player.info();
+        if ready(&info) {
+            return info;
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(15),
+            "{what}: {info:?}"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
 #[test]
 fn plays_every_test_stream_with_picture_and_audio() {
     let Some(urls) = std::env::var("VTTVBOX_TEST_STREAM_URLS").ok() else {
@@ -64,6 +83,73 @@ fn plays_every_test_stream_with_picture_and_audio() {
     }
 }
 
+/// B3 con los medios sintéticos de 30 s de `VTTVBOX_TEST_STREAM_URLS`.
+#[test]
+fn seeks_and_reads_back_volume_and_mute() {
+    let Ok(urls) = std::env::var("VTTVBOX_TEST_STREAM_URLS") else {
+        return;
+    };
+    assert!(!urls.trim().is_empty());
+    let player = MpvPlayer::open_default().unwrap();
+    player.seek_to(1.0);
+    player.set_volume(-10.0);
+    let idle = wait_for(&player, "volumen limitado", |i| {
+        i.volume_percent == Some(0.0)
+    });
+    assert_eq!(idle.state, PlaybackState::Idle);
+
+    for url in urls.split_whitespace() {
+        let format = url.rsplit('/').next().unwrap();
+        player.load(url).unwrap();
+        let playing = wait_for(&player, format, |i| {
+            i.state == PlaybackState::Playing && i.duration_secs.is_some()
+        });
+        let duration = playing.duration_secs.unwrap();
+        assert!((duration - 30.0).abs() <= 1.0, "{format}: {duration:.3} s");
+        player.set_paused(true);
+        wait_for(&player, "pausa", |i| i.state == PlaybackState::Paused);
+
+        let position_at = |target: f64| {
+            wait_for(&player, "posición tras el salto", |i| {
+                i.position_secs
+                    .is_some_and(|position| (position - target).abs() <= 1.0)
+            })
+            .position_secs
+            .unwrap()
+        };
+        player.seek_to(7.5);
+        let absolute = position_at(7.5);
+        player.seek_by(10.0);
+        let forward = position_at(absolute + 10.0);
+        player.seek_by(-10.0);
+        let backward = position_at(forward - 10.0);
+        eprintln!(
+            "{format}: duración {duration:.3} s, absoluto {absolute:.3} s, avance {:+.3} s, retroceso {:+.3} s",
+            forward - absolute,
+            backward - forward
+        );
+
+        player.set_volume(35.5);
+        let volume = wait_for(&player, "volumen", |i| i.volume_percent == Some(35.5));
+        for muted in [true, false] {
+            player.set_muted(muted);
+            let info = wait_for(&player, "silencio", |i| i.muted == muted);
+            assert_eq!(info.volume_percent, volume.volume_percent);
+            eprintln!(
+                "{format}: volumen {:?} %, silencio {}",
+                info.volume_percent, info.muted
+            );
+        }
+        player.stop();
+        player.set_paused(false);
+        wait_for(&player, "medio descartado", |i| i.position_secs.is_none());
+        player.set_volume(100.0);
+        wait_for(&player, "volumen restablecido", |i| {
+            i.volume_percent == Some(100.0)
+        });
+    }
+}
+
 /// HU-04 y HU-05 contra la libmpv real, con `multi.mkv` (dos audios y dos subtítulos
 /// embebidos) y un `.srt` externo. Solo corre si `VTTVBOX_TEST_MULTI_URL` (dirección del
 /// MKV) y `VTTVBOX_TEST_SUB_FILE` (ruta del `.srt`) están definidas.
@@ -85,21 +171,7 @@ fn lists_and_switches_audio_and_subtitle_tracks() {
     player.load(&video).unwrap();
     // Llega antes de que el medio termine de cargar: espera en la cola del reproductor.
     player.add_subtitle(external);
-    let wait_for = |what: &str, ok: &dyn Fn(&PlaybackInfo) -> bool| {
-        let started = Instant::now();
-        loop {
-            let info = player.info();
-            if ok(&info) {
-                return info;
-            }
-            assert!(
-                started.elapsed() < Duration::from_secs(15),
-                "{what}: {info:?}"
-            );
-            std::thread::sleep(Duration::from_millis(50));
-        }
-    };
-    let info = wait_for("pistas", &|i| {
+    let info = wait_for(&player, "pistas", |i| {
         i.audio_tracks.len() == 2 && i.subtitle_tracks.len() == 3
     });
     eprintln!(
@@ -116,7 +188,7 @@ fn lists_and_switches_audio_and_subtitle_tracks() {
     std::thread::sleep(Duration::from_secs(3));
     let before = player.info().position_secs.unwrap();
     player.select_audio(2);
-    let info = wait_for("audio 2", &|i| {
+    let info = wait_for(&player, "audio 2", |i| {
         i.audio_tracks.iter().any(|t| t.id == 2 && t.selected)
     });
     let after = info.position_secs.unwrap();
@@ -127,11 +199,11 @@ fn lists_and_switches_audio_and_subtitle_tracks() {
     );
 
     player.select_subtitle(Some(2));
-    wait_for("sub 2", &|i| {
+    wait_for(&player, "sub 2", |i| {
         i.subtitle_tracks.iter().any(|t| t.id == 2 && t.selected)
     });
     player.select_subtitle(Some(3));
-    let info = wait_for("sub 3", &|i| {
+    let info = wait_for(&player, "sub 3", |i| {
         i.subtitle_tracks.iter().any(|t| t.id == 3 && t.selected)
     });
     assert_eq!(
@@ -139,7 +211,7 @@ fn lists_and_switches_audio_and_subtitle_tracks() {
         1
     );
     player.select_subtitle(None);
-    wait_for("sin subtítulos", &|i| {
+    wait_for(&player, "sin subtítulos", |i| {
         i.subtitle_tracks.iter().all(|t| !t.selected)
     });
 
@@ -147,7 +219,7 @@ fn lists_and_switches_audio_and_subtitle_tracks() {
     player.select_audio(2);
     player.select_subtitle(Some(1));
     player.load(&video).unwrap();
-    let info = wait_for("segunda carga", &|i| {
+    let info = wait_for(&player, "segunda carga", |i| {
         i.audio_tracks.len() == 2 && i.state == PlaybackState::Playing
     });
     assert!(

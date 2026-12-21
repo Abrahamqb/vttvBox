@@ -1,4 +1,4 @@
-//! Puerto del reproductor (HU-03, AD-11). Sin dependencias de interfaz ni de libmpv.
+//! Puerto del reproductor (HU-03, HU-18). Sin dependencias de interfaz ni de libmpv.
 
 /// Error del reproductor, sin detalles del backend concreto.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -67,6 +67,9 @@ pub struct PlaybackInfo {
     pub state: PlaybackState,
     pub position_secs: Option<f64>,
     pub duration_secs: Option<f64>,
+    /// Volumen de 0 a 100, independiente del silencio. `None` hasta conocerlo.
+    pub volume_percent: Option<f64>,
+    pub muted: bool,
     /// `None` si el medio no tiene audio o la salida aún no se abrió.
     pub audio: Option<AudioInfo>,
     /// Pistas de audio del medio, vacío mientras no se sepan.
@@ -105,6 +108,16 @@ pub trait Player: Send + Sync {
     fn select_subtitle(&self, id: Option<u32>);
     /// Pausa o reanuda. No hace nada si no hay reproducción.
     fn set_paused(&self, paused: bool);
+    /// Salta a `position_secs` desde el inicio, si el medio admite saltos.
+    /// Ignora valores negativos o no finitos.
+    fn seek_to(&self, position_secs: f64);
+    /// Salta desde la posición actual del reproductor, si el medio lo admite.
+    /// Un valor negativo retrocede. Ignora valores no finitos.
+    fn seek_by(&self, offset_secs: f64);
+    /// Ajusta el volumen entre 0 y 100. Limita los valores finitos al rango e ignora el resto.
+    fn set_volume(&self, percent: f64);
+    /// Activa o desactiva el silencio conservando el volumen.
+    fn set_muted(&self, muted: bool);
     /// Detiene y descarta el medio actual.
     fn stop(&self);
     fn info(&self) -> PlaybackInfo;
@@ -114,4 +127,81 @@ pub trait Player: Send + Sync {
     /// reproductor y debe ser rápido; el dibujo se sincroniza con él, no con un
     /// temporizador (AD-11).
     fn on_frame(&self, notify: Box<dyn Fn() + Send + Sync>);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    struct PlayerDouble(Mutex<PlaybackInfo>);
+
+    impl Player for PlayerDouble {
+        fn load(&self, _: &str) -> Result<(), PlayerError> {
+            unimplemented!()
+        }
+
+        fn load_source(&self, _: Box<dyn MediaSource>) -> Result<(), PlayerError> {
+            unimplemented!()
+        }
+
+        fn add_subtitle(&self, _: ExternalSubtitle) {}
+        fn select_audio(&self, _: u32) {}
+        fn select_subtitle(&self, _: Option<u32>) {}
+        fn set_paused(&self, _: bool) {}
+
+        fn seek_to(&self, position_secs: f64) {
+            self.0.lock().unwrap().position_secs = Some(position_secs);
+        }
+
+        fn seek_by(&self, offset_secs: f64) {
+            let mut info = self.0.lock().unwrap();
+            info.position_secs = info.position_secs.map(|position| position + offset_secs);
+        }
+
+        fn set_volume(&self, percent: f64) {
+            self.0.lock().unwrap().volume_percent = Some(percent);
+        }
+
+        fn set_muted(&self, muted: bool) {
+            self.0.lock().unwrap().muted = muted;
+        }
+
+        fn stop(&self) {}
+
+        fn info(&self) -> PlaybackInfo {
+            self.0.lock().unwrap().clone()
+        }
+
+        fn take_frame(&self) -> Option<VideoFrame> {
+            None
+        }
+
+        fn on_frame(&self, _: Box<dyn Fn() + Send + Sync>) {}
+    }
+
+    #[test]
+    fn controls_and_reads_playback_through_the_port() {
+        let double = PlayerDouble(Mutex::new(PlaybackInfo {
+            duration_secs: Some(30.0),
+            ..PlaybackInfo::default()
+        }));
+        let player: &dyn Player = &double;
+        player.seek_to(12.5);
+        let info = player.info();
+        assert_eq!(info.position_secs, Some(12.5));
+        assert_eq!(info.duration_secs, Some(30.0));
+        player.seek_by(10.0);
+        assert_eq!(player.info().position_secs, Some(22.5));
+        player.seek_by(-10.0);
+        assert_eq!(player.info().position_secs, Some(12.5));
+
+        player.set_volume(35.0);
+        for muted in [true, false] {
+            player.set_muted(muted);
+            let info = player.info();
+            assert_eq!(info.volume_percent, Some(35.0));
+            assert_eq!(info.muted, muted);
+        }
+    }
 }

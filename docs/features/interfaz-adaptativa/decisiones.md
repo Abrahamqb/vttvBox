@@ -156,3 +156,15 @@ Elegir un perfil solo comprueba que su identificador existe en la lista. El perf
 **Consecuencias.** El aspecto del resaltado se observa al final de la fase B. Cambiar el color es tocar un token. Si las flechas de la fila deben ser alcanzables con teclado o mando, hay que registrarlas como elementos enfocables y aceptar que entren en el recorrido.
 
 **Estado** Implementada en HU-12; revisión cruzada aplicada (repintado al revelar un elemento oculto, ancho máximo por elemento, flechas deshabilitadas).
+
+## AD-51: Saltos precisos y controles de audio en el puerto del reproductor
+
+**Fecha** 2026-12-21.
+
+**Contexto.** B3 prepara HU-18 y reutiliza la cola de órdenes y el hilo de reproducción de AD-24. El salto de 10 s de CA-18.4 admite 1 s de tolerancia.
+
+**Decisión.** `Player` admite saltos absolutos y relativos en segundos. El adaptador pide saltos precisos con `seek` en libmpv (`absolute+exact` y `relative+exact`). Así el salto relativo parte de la posición del reproductor al ejecutar la orden, sin calcularla a partir de la última lectura de la interfaz. [Manual de mpv](https://mpv.io/manual/stable/#playback-control)
+
+`PlaybackInfo` reutiliza posición y duración y expone el volumen de 0 a 100 y el silencio por separado. El adaptador lee y escribe `volume` y `mute` en el mismo hilo, de modo que silenciar y restaurar conserva el volumen. Ignora valores no finitos y posiciones absolutas negativas, y limita el volumen al rango. El rechazo de un control se registra sin pasar la reproducción a `Failed`.
+
+**Estado** Implementada en B3, pendiente de revisión cruzada.

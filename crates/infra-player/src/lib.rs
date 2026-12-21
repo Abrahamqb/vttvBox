@@ -86,6 +86,12 @@ enum Command {
     SelectAudio(u32),
     SelectSubtitle(Option<u32>),
     Pause(bool),
+    Seek {
+        seconds: f64,
+        relative: bool,
+    },
+    Volume(f64),
+    Mute(bool),
     Stop,
     Quit,
 }
@@ -240,6 +246,42 @@ impl Player for MpvPlayer {
             .send(|s| s.commands.push_back(Command::Pause(paused)));
     }
 
+    fn seek_to(&self, position_secs: f64) {
+        if position_secs.is_finite() && position_secs >= 0.0 {
+            self.shared.send(|s| {
+                s.commands.push_back(Command::Seek {
+                    seconds: position_secs,
+                    relative: false,
+                });
+            });
+        }
+    }
+
+    fn seek_by(&self, offset_secs: f64) {
+        if offset_secs.is_finite() {
+            self.shared.send(|s| {
+                s.commands.push_back(Command::Seek {
+                    seconds: offset_secs,
+                    relative: true,
+                });
+            });
+        }
+    }
+
+    fn set_volume(&self, percent: f64) {
+        if percent.is_finite() {
+            self.shared.send(|s| {
+                s.commands
+                    .push_back(Command::Volume(percent.clamp(0.0, 100.0)))
+            });
+        }
+    }
+
+    fn set_muted(&self, muted: bool) {
+        self.shared
+            .send(|s| s.commands.push_back(Command::Mute(muted)));
+    }
+
     fn stop(&self) {
         *lock(&self.shared.frame) = None;
         self.shared.set_state(PlaybackState::Idle);
@@ -353,6 +395,20 @@ fn apply(core: &Core, shared: &Shared, command: Command, subtitles: &mut Subtitl
             }
             result
         }
+        Command::Seek { seconds, relative } => {
+            let flags = if relative {
+                "relative+exact"
+            } else {
+                "absolute+exact"
+            };
+            return warn_control_error(core.command(&["seek", &seconds.to_string(), flags]));
+        }
+        Command::Volume(percent) => {
+            return warn_control_error(core.set_property("volume", &percent.to_string()));
+        }
+        Command::Mute(muted) => {
+            return warn_control_error(core.set_property("mute", if muted { "yes" } else { "no" }));
+        }
         Command::AddSubtitle(subtitle) => {
             subtitles.add(core, subtitle);
             Ok(())
@@ -367,6 +423,12 @@ fn apply(core: &Core, shared: &Shared, command: Command, subtitles: &mut Subtitl
     if let Err(why) = result {
         tracing::warn!(%why, "mpv rechazó una orden");
         shared.set_state(PlaybackState::Failed(why));
+    }
+}
+
+fn warn_control_error(result: Result<(), String>) {
+    if let Err(why) = result {
+        tracing::warn!(%why, "mpv rechazó un ajuste de posición o audio");
     }
 }
 
@@ -474,6 +536,8 @@ fn refresh_info(core: &Core, shared: &Shared) {
     let number = |name| core.property(name).and_then(|v| v.parse::<f64>().ok());
     let position = number("time-pos");
     let duration = number("duration");
+    let volume = number("volume");
+    let muted = core.property("mute").as_deref() == Some("yes");
     let audio = core.property("current-ao").map(|output| AudioInfo {
         output,
         clock_secs: number("audio-pts"),
@@ -482,6 +546,8 @@ fn refresh_info(core: &Core, shared: &Shared) {
     let mut info = lock(&shared.info);
     info.position_secs = position;
     info.duration_secs = duration;
+    info.volume_percent = volume;
+    info.muted = muted;
     info.audio = audio;
     info.audio_tracks = audio_tracks;
     info.subtitle_tracks = subtitle_tracks;
