@@ -298,22 +298,27 @@ El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal co
 - **Contradicciones, registradas y seguidas sin esperar:** CA-27.2 prohíbe una sección sin control, pero CA-27.1 y la petición piden General; General muestra «Aún no hay ajustes en esta sección.» hasta que HU-10 añada el selector de modo. CA-27.6 dice que Acerca de no se implementa sin aprobación; la aprobación de TMDB de AD-39 y la petición del usuario la cubren, y los apartados legales son provisionales.
 - Perfiles lleva a la gestión de HU-23 con «Cambiar de perfil» (el mismo cierre ordenado del motor que el avatar). Addons reutiliza el panel actual hasta HU-28.
 
-**Estado.** Implementada en HU-27, pendiente de revisión cruzada.
+- **Excepción explícita a CA-27.2 (revisión cruzada, 2026-12-21).** «Acerca de» no tiene controles: es la página informativa que aloja la atribución de TMDB y los apartados legales provisionales. Se conserva, porque AD-39 aprobó la atribución en la aplicación y AGENTS.md §6 exige los términos antes de distribuir. Es la única sección exenta; Perfiles, Addons, Privacidad y General conservan al menos un control. Si el usuario retira la aprobación, se quita la sección, no se le inventa un control.
+
+**Estado.** Implementada en HU-27 y revisada: la excepción de «Acerca de» queda registrada.
 
 ## AD-64: Addons con aviso previo y campo de texto de HU-28
 
 **Fecha** 2026-12-21.
 
 **Decisión.**
-- `widgets/text_field.rs` es el campo de texto único: una entidad con cursor, selección (Mayús, Ctrl+A y ratón), copiar, cortar, pegar en una línea y entrada del sistema por `EntityInputHandler` (IME). Sustituye al campo mínimo de `addons_panel::edit_text` y al del nombre de perfil de HU-23, que ahora usa el mismo. Límites por carácter y no por grafema (anotado con `shortcut:` en el código).
+- `widgets/text_field.rs` es el campo de texto único: una entidad con cursor, selección (Mayús, Ctrl+A y ratón), copiar, cortar, pegar en una línea y entrada del sistema por `EntityInputHandler` (IME). Sustituye al campo mínimo de `addons_panel::edit_text` y al del nombre de perfil de HU-23, que ahora usa el mismo. Mueve y borra por grafema (`unicode-segmentation`, ver más abajo).
 - `settings/addons.rs` reemplaza a `addons_panel.rs`: campo con ejemplo `https://ejemplo.invalid/manifest.json`, aviso «Antes de instalar» con la casilla «Entiendo los riesgos», Cancelar e Instalar, y «Addons instalados». Instalar no se pinta como botón activo ni es alcanzable hasta marcar la casilla y escribir una dirección. Un error conserva la dirección, el borde del campo pasa a error y la casilla sigue marcada. Quitar pide confirmación en un diálogo cuyo foco de partida es Cancelar.
 - **El panel ya no está en Inicio.** Addons se gestiona solo en Configuración, Addons. Los avisos de HU-11 (diálogo `addons`) ahora son la confirmación de quitar.
 - **Contradicción resuelta con B11.** HU-28 se planificó sin backend. La ampliación aprobada toma la versión, los nombres de los recursos y los tipos globales del manifiesto validado por `stremio-core`. La migración 008 añade esos campos y conserva las filas y su orden. Los recursos y tipos se guardan como listas JSON con `serde_json` del workspace. La lista omite los campos vacíos y volver a instalar la misma dirección los actualiza en su fila.
-- `addons_panel.rs` queda como reexporte de `button` y `plain_button`, porque `player/` (HU-19) aún los importa de allí; los botones viven en `widgets/button.rs`. Borrar el archivo cuando `player/` migre.
+- `addons_panel.rs` se borró con la revisión cruzada: `player/` (HU-19) importa los botones de `widgets/button.rs`.
 - CA-28.10, mando y teclado: operables con las mismas acciones que el mando (flechas y Activar), probado con ellas; el teclado en pantalla de televisión llega con HU-22 y por eso el pie «en televisión se escribe con el teclado en pantalla» queda `blocked`.
 - Corrección durante la observación: pulsar en un campo vacío colocaba el cursor dentro del marcador de posición y escribir abortaba la aplicación. La línea de mouse solo se usa si corresponde al texto actual; prueba de regresión `clicking_the_empty_field_does_not_land_inside_the_placeholder`.
 
-**Estado.** Cerrada en HU-28 con la ampliación B11. La observación de los campos en la aplicación se registra en CA-28.11.
+- **Revisión cruzada (2026-12-21).** Una edición ordinaria cierra la composición (`marked`): Ctrl+A y Cortar con IME activo dejaba un rango fuera del texto. El pegado y la composición comparten una regla: se recorta a 4096 caracteres antes de normalizar y cada salto de línea, CRLF incluido, pasa a un espacio. Pruebas de regresión `an_edit_ends_the_composition_so_no_range_is_left_outside_the_text` y `paste_and_composition_share_the_one_line_rule_and_the_size_limit`.
+- **Dependencia nueva: `unicode-segmentation` 1.** Sin ella, `ñ` descompuesta, `🙂` y `👩‍💻` (varios puntos de código) pedirían varios pasos para moverse o borrarse, y los límites por carácter son un error de usabilidad del campo de texto libre (prueba `moves_and_deletes_by_grapheme`). Ya estaba en `Cargo.lock` en la versión 1.14.0 como dependencia de `gpui`, así que no suma código nuevo al binario; solo pasa a ser directa de `ui-gpui`. Mantenimiento activo (crate de la organización `unicode-rs`), licencia MIT o Apache-2.0 (AD-35: no limita).
+
+**Estado.** Cerrada en HU-28 con la ampliación B11 y la revisión cruzada aplicada. `blocked`: composición con un IME nativo real (solo se probó el contrato de `EntityInputHandler`). La observación de los campos en la aplicación se registra en CA-28.11.
 
 ## AD-63: Modo televisión y selector de modo de HU-10
 
@@ -329,5 +334,7 @@ El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal co
 - **Contradicción, registrada y seguida sin esperar:** CA-09.4 y CA-23.5 dicen que el avatar abre el cambio de perfil; CA-10.4 (propuesta C-4) lo manda a Configuración en televisión. Se prefiere C-4 solo en ese modo.
 - **No implementado:** el escalado de objetivos de foco por pantalla fuera del rem (medidas en px de pantallas existentes) y el margen seguro del 5 % de diseno.md; llegan con la revisión de las 12 pantallas de la fase Z. CA-10.3 espera a HU-22.
 
-**Estado.** Implementada en HU-10, pendiente de revisión cruzada.
+- **Revisión cruzada (2026-12-21).** Prueba `enter_switches_the_mode_in_both_directions_and_keeps_the_focus` (`settings/general.rs`). El contenedor lateral vacío en televisión vive en `catalog.rs`: queda anotado en el plan para HU-21.
+
+**Estado.** Cerrada en HU-10. `blocked`: mando físico (CA-10.3 espera a HU-22).
 
