@@ -12,6 +12,18 @@ use gpui::{
     px, relative, size,
 };
 use std::ops::Range;
+use unicode_segmentation::UnicodeSegmentation;
+
+/// Tope de caracteres por inserción (pegado o composición): una dirección de manifiesto cabe
+/// de sobra y un portapapeles enorme no se copia ni se normaliza entero.
+const MAX_INSERT: usize = 4096;
+
+/// Texto de una línea: recorta al tope antes de normalizar y cada salto (CRLF incluido) pasa a
+/// un solo espacio. La misma regla para el pegado y la composición.
+fn one_line(text: &str) -> String {
+    let head: String = text.chars().take(MAX_INSERT).collect();
+    head.replace("\r\n", " ").replace(['\r', '\n'], " ")
+}
 
 /// Enter dentro del campo.
 pub struct Submit;
@@ -78,14 +90,13 @@ impl TextField {
         }
     }
 
-    // shortcut: límites por carácter y no por grafema; un emoji compuesto necesita dos pasos
-    // para borrarse. Pasar a `unicode-segmentation` si un campo de texto libre lo exige.
+    /// Mueve y borra por grafema: `ñ`, `🙂` y `👩‍💻` son un solo paso.
     fn previous(&self, at: usize) -> usize {
-        (self.content[..at].char_indices().next_back()).map_or(0, |(i, _)| i)
+        (self.content[..at].grapheme_indices(true).next_back()).map_or(0, |(i, _)| i)
     }
 
     fn next(&self, at: usize) -> usize {
-        (self.content[at..].chars().next()).map_or(at, |c| at + c.len_utf8())
+        (self.content[at..].graphemes(true).next()).map_or(at, |g| at + g.len())
     }
 
     fn move_to(&mut self, at: usize, cx: &mut Context<Self>) {
@@ -123,6 +134,8 @@ impl TextField {
     fn replace(&mut self, text: &str, cx: &mut Context<Self>) {
         let at = self.selection.start;
         self.content.replace_range(self.selection.clone(), text);
+        // Una edición ordinaria cierra la composición: su rango ya no es del texto.
+        self.marked = None;
         self.move_to(at + text.len(), cx);
     }
 
@@ -166,7 +179,7 @@ impl TextField {
             }
             (true, "v") => {
                 if let Some(clip) = cx.read_from_clipboard().and_then(|item| item.text()) {
-                    self.replace(&clip.trim().replace(['\r', '\n'], " "), cx);
+                    self.replace(one_line(&clip).trim(), cx);
                 }
             }
             _ => return,
@@ -261,7 +274,7 @@ impl EntityInputHandler for TextField {
             .or(self.marked.take())
             .unwrap_or(self.selection.clone());
         self.selection = range;
-        self.replace(&text.replace(['\r', '\n'], " "), cx);
+        self.replace(&one_line(text), cx);
     }
 
     fn replace_and_mark_text_in_range(
@@ -275,6 +288,8 @@ impl EntityInputHandler for TextField {
         let range = (range.as_ref().map(|r| self.utf8_range(r)))
             .or(self.marked.take())
             .unwrap_or(self.selection.clone());
+        let text = one_line(text);
+        let text = text.as_str();
         let start = range.start;
         self.content.replace_range(range, text);
         self.marked = (!text.is_empty()).then(|| start..start + text.len());
@@ -629,5 +644,55 @@ mod tests {
         cx.simulate_click(at, gpui::Modifiers::default());
         cx.simulate_input("ab");
         assert_eq!(state(&field, cx), ("ab".into(), 2..2));
+    }
+
+    #[gpui::test]
+    fn moves_and_deletes_by_grapheme(cx: &mut TestAppContext) {
+        let (field, cx) = page(cx);
+        for text in ["n\u{303}", "🙂", "👩\u{200d}💻"] {
+            cx.update(|_, cx| field.update(cx, |f, cx| f.set_text(&format!("a{text}"), cx)));
+            cx.simulate_keystrokes("left");
+            assert_eq!(state(&field, cx).1, 1..1, "{text:?}");
+            cx.simulate_keystrokes("right backspace");
+            assert_eq!(state(&field, cx).0, "a", "{text:?}");
+        }
+    }
+
+    #[gpui::test]
+    fn an_edit_ends_the_composition_so_no_range_is_left_outside_the_text(cx: &mut TestAppContext) {
+        let (field, cx) = page(cx);
+        cx.simulate_input("hola ");
+        cx.update(|window, cx| {
+            field.update(cx, |f, cx| {
+                f.replace_and_mark_text_in_range(None, "かん", None, window, cx)
+            })
+        });
+        assert_eq!(field.read_with(cx, |f, _| f.marked.clone()), Some(5..11));
+        cx.simulate_keystrokes("ctrl-a ctrl-x");
+        assert_eq!(state(&field, cx).0, "");
+        assert_eq!(field.read_with(cx, |f, _| f.marked.clone()), None);
+        // Repintar con el estado nuevo no debe salirse del texto.
+        cx.simulate_input("x");
+        assert_eq!(state(&field, cx).0, "x");
+    }
+
+    #[gpui::test]
+    fn paste_and_composition_share_the_one_line_rule_and_the_size_limit(cx: &mut TestAppContext) {
+        let (field, cx) = page(cx);
+        cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_string("a\r\nb".into())));
+        cx.simulate_keystrokes("ctrl-v");
+        assert_eq!(state(&field, cx).0, "a b");
+
+        cx.update(|window, cx| {
+            field.update(cx, |f, cx| {
+                f.replace_and_mark_text_in_range(None, "c\r\nd", None, window, cx)
+            })
+        });
+        assert_eq!(state(&field, cx).0, "a bc d");
+
+        let big = "z".repeat(MAX_INSERT * 3);
+        cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_string(big)));
+        cx.simulate_keystrokes("ctrl-a ctrl-v");
+        assert_eq!(state(&field, cx).0.len(), MAX_INSERT);
     }
 }
