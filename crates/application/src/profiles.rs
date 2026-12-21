@@ -9,7 +9,10 @@ pub enum ProfileError {
     EmptyName,
     #[error("el nombre del perfil contiene caracteres de control")]
     InvalidName,
-    #[error("el nombre del perfil admite hasta 24 caracteres")]
+    #[error(
+        "el nombre del perfil admite hasta {} caracteres",
+        domain::NAME_MAX_CHARS
+    )]
     NameTooLong,
     #[error("ya existe un perfil con ese nombre")]
     DuplicateName,

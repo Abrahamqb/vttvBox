@@ -3,7 +3,7 @@
 
 mod profiles;
 
-pub use profiles::{Profile, ProfileId, ProfileNameError, validate_profile_name};
+pub use profiles::{NAME_MAX_CHARS, Profile, ProfileId, ProfileNameError, validate_profile_name};
 
 /// Tipo de título del catálogo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

@@ -16,6 +16,9 @@ pub enum ProfileNameError {
     TooLong,
 }
 
+/// Máximo de caracteres de un nombre de perfil o de colección (AD-49).
+pub const NAME_MAX_CHARS: usize = 24;
+
 /// Valida el nombre y devuelve el texto sin espacios exteriores (AD-49).
 pub fn validate_profile_name(name: &str) -> Result<&str, ProfileNameError> {
     // shortcut: Sin normalización Unicode (NFC/NFD) ni filtrado de caracteres de ancho cero,
@@ -27,7 +30,7 @@ pub fn validate_profile_name(name: &str) -> Result<&str, ProfileNameError> {
     if name.is_empty() {
         return Err(ProfileNameError::Empty);
     }
-    if name.chars().count() > 24 {
+    if name.chars().count() > NAME_MAX_CHARS {
         return Err(ProfileNameError::TooLong);
     }
     Ok(name)

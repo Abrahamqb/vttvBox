@@ -20,7 +20,10 @@ pub enum CollectionError {
     EmptyName,
     #[error("el nombre de la colección contiene caracteres de control")]
     InvalidName,
-    #[error("el nombre de la colección admite hasta 24 caracteres")]
+    #[error(
+        "el nombre de la colección admite hasta {} caracteres",
+        domain::NAME_MAX_CHARS
+    )]
     NameTooLong,
     #[error("ya existe una colección con ese nombre en el perfil")]
     DuplicateName,
