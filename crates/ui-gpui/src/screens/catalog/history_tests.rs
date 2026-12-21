@@ -100,6 +100,7 @@ fn open(
     );
     let services = Services {
         catalog: Err("sin catálogo".into()),
+        discover: Err("sin catálogo".into()),
         store: Ok(StoreServices {
             addons: ManageAddons::new(Arc::new(infra_addons::StremioAddons), store.clone()),
             profiles,
