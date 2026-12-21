@@ -292,3 +292,96 @@ fn reopening_sources_starts_the_list_at_the_top(cx: &mut TestAppContext) {
     });
     focus_is("sources/row/0", cx);
 }
+
+fn torrent_stream() -> Stream {
+    stream(StreamSource::Torrent(TorrentFile {
+        info_hash: "a".repeat(40),
+        file_index: None,
+        trackers: vec![],
+    }))
+}
+
+#[gpui::test]
+fn accepting_the_consent_starts_the_chosen_torrent(cx: &mut TestAppContext) {
+    let (page, cx, _) = movie_page(cx);
+    click(sources::TRIGGER, cx);
+    update_sources(&page, ready(vec![torrent_stream()]), cx);
+    click("sources/row/0", cx);
+    focus_is("torrents/reject", cx);
+    page.read_with(cx, |page, cx| {
+        assert!(page.movie.read(cx).playback().is_none())
+    });
+    // El doble del motor pasa a On al aceptar; abrir el archivo falla, pero la reproducción empieza.
+    click("torrents/accept", cx);
+    cx.run_until_parked();
+    page.read_with(cx, |page, cx| {
+        let movie = page.movie.read(cx);
+        assert_eq!(movie.torrents.read(cx).engine(), &Engine::On);
+        assert!(movie.playback().is_some());
+        assert!(movie.waiting.is_none());
+    });
+    assert!(cx.debug_bounds("player-back").is_some());
+}
+
+#[gpui::test]
+fn closing_the_dialog_drops_the_lookup_in_flight(cx: &mut TestAppContext) {
+    let (page, cx, _) = movie_page(cx);
+    cx.simulate_keystrokes("enter");
+    let movie = page.read_with(cx, |page, _| page.movie.clone());
+    movie.update(cx, |movie, cx| {
+        movie.streams = StreamsState::Loading;
+        movie.source_lookup = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_secs(1))
+                .await;
+            this.update(cx, |movie, _| movie.streams = ready(vec![http()]))
+                .ok();
+        }));
+    });
+    cx.simulate_keystrokes("escape");
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(2));
+    cx.run_until_parked();
+    movie.read_with(cx, |movie, _| {
+        assert!(movie.source_lookup.is_none());
+        assert!(matches!(movie.streams, StreamsState::Loading));
+        assert!(!movie.sources_open);
+    });
+    cx.update(|_, cx| assert_eq!(input::top_dialog(cx), None));
+    focus_is(sources::TRIGGER, cx);
+}
+
+#[gpui::test]
+fn a_double_enter_on_a_source_starts_one_playback(cx: &mut TestAppContext) {
+    let (page, cx, player) = movie_page(cx);
+    cx.simulate_keystrokes("enter");
+    update_sources(&page, ready(vec![http()]), cx);
+    cx.simulate_keystrokes("enter enter");
+    assert_eq!(*player.calls.lock().unwrap(), [Call::Load]);
+}
+
+#[cfg(target_os = "windows")]
+#[gpui::test]
+fn gamepad_chooses_a_source_and_backs_out_of_the_player(cx: &mut TestAppContext) {
+    use crate::input::gamepad::{Command as Pad, connect_for_test};
+    let (page, cx, player) = movie_page(cx);
+    let mut send = connect_for_test(cx);
+    send(Pad::Activate, cx);
+    update_sources(&page, ready(vec![http(), http()]), cx);
+    focus_is("sources/row/0", cx);
+    send(Pad::Down, cx);
+    focus_is("sources/row/1", cx);
+    send(Pad::Up, cx);
+    send(Pad::Down, cx);
+    send(Pad::Activate, cx);
+    assert_eq!(*player.calls.lock().unwrap(), [Call::Load]);
+    page.read_with(cx, |page, cx| {
+        assert!(page.movie.read(cx).playback().is_some())
+    });
+    send(Pad::Back, cx);
+    assert_eq!(*player.calls.lock().unwrap(), [Call::Load, Call::Stop]);
+    cx.update(|_, cx| assert_eq!(input::top_dialog(cx), Some(sources::DIALOG)));
+    send(Pad::Back, cx);
+    cx.update(|_, cx| assert_eq!(input::top_dialog(cx), None));
+    focus_is(sources::TRIGGER, cx);
+}
