@@ -210,3 +210,11 @@ Codex aplicó las correcciones de la revisión por la cuota disponible de Claude
 Inicio reutiliza las dos listas de populares de AD-16. El destacado es la primera película de su fila que cumple AD-17 y tiene año, para que pueda abrir directamente la elección de fuentes. Si ninguna cumple, el destacado queda ausente. Las llamadas reutilizan el cliente, su tiempo de espera, el límite de tamaño y los reintentos con backoff para fallos transitorios, incluido HTTP 429. [Límites de uso de TMDB](https://developer.themoviedb.org/docs/rate-limiting).
 
 **Estado** Implementada en B5, pendiente de revisión cruzada.
+
+## AD-55: Favoritos y pendientes por perfil
+
+**Decisión.** `ManageLibrary` recibe el perfil y la lista en cada operación. La migración 004 crea `library_entries` con borrado en cascada desde `profiles` (AD-49). La combinación de perfil, lista, tipo de título e ID de TMDB es única. El ID de TMDB se guarda como texto decimal para conservar todo el rango de `u64`.
+
+Cada lista se lee en orden de alta de su fila. Repetir el alta conserva la fila original y quitar y volver a añadir coloca el título al final. La tarjeta guarda el nombre y la referencia opcional al póster, de modo que se puede listar localmente sin pedir de nuevo los metadatos del título.
+
+**Estado** Implementada en B7, pendiente de revisión cruzada.

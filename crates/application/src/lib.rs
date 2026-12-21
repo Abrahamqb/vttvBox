@@ -3,6 +3,7 @@
 
 mod addons;
 mod browse;
+mod library;
 mod link;
 mod player;
 mod profiles;
@@ -16,6 +17,7 @@ pub use browse::{
     Home,
 };
 use domain::{Episode, Season, Title, TitleKind};
+pub use library::{LibraryError, LibraryList, LibraryStore, ManageLibrary, SavedTitle};
 pub use link::{
     ConnectionMonitor, LinkProbe, MIN_SAMPLE_BYTES, SAMPLE_BYTES, SLOW_AT_OR_BELOW_MBPS,
     SpeedSample,

@@ -1,5 +1,6 @@
 //! Persistencia local en SQLite, en el directorio de datos del usuario (AD-21).
 
+mod library;
 mod migrations;
 mod profiles;
 mod settings;
@@ -184,10 +185,10 @@ mod tests {
     }
 
     #[test]
-    fn new_database_has_version_three_and_no_profiles() {
+    fn new_database_has_version_four_and_no_profiles() {
         with_temp_db("profile-schema", |path| {
             let store = Arc::new(SqliteStore::open(path).unwrap());
-            assert_eq!(schema_version(&store.conn().unwrap()), 3);
+            assert_eq!(schema_version(&store.conn().unwrap()), 4);
             assert!(ManageProfiles::new(store).list().unwrap().is_empty());
         });
     }
@@ -207,7 +208,7 @@ mod tests {
 
             for _ in 0..2 {
                 let store = SqliteStore::open(path).unwrap();
-                assert_eq!(schema_version(&store.conn().unwrap()), 3);
+                assert_eq!(schema_version(&store.conn().unwrap()), 4);
                 assert_eq!(
                     store.list().unwrap(),
                     [
@@ -226,14 +227,14 @@ mod tests {
             store
                 .conn()
                 .unwrap()
-                .pragma_update(None, "user_version", 4)
+                .pragma_update(None, "user_version", 5)
                 .unwrap();
             drop(store);
 
             assert!(
-                matches!(SqliteStore::open(path), Err(AddonError::Storage(message)) if message.contains("no compatible: 4"))
+                matches!(SqliteStore::open(path), Err(AddonError::Storage(message)) if message.contains("no compatible: 5"))
             );
-            assert_eq!(schema_version(&Connection::open(path).unwrap()), 4);
+            assert_eq!(schema_version(&Connection::open(path).unwrap()), 5);
         });
     }
 
@@ -309,46 +310,6 @@ mod tests {
             assert_eq!(manage.rename(alvaro.id, "ÁLVARO").unwrap().name, "ÁLVARO");
             manage.create("Straße").unwrap();
             assert_eq!(manage.create("STRASSE"), Err(ProfileError::DuplicateName));
-        });
-    }
-
-    #[test]
-    fn deleting_profile_cascades_to_its_own_rows_after_reopening() {
-        with_temp_db("profile-cascade", |path| {
-            let store = Arc::new(SqliteStore::open(path).unwrap());
-            let manage = ManageProfiles::new(store.clone());
-            let ana = manage.create("Ana").unwrap();
-            let luis = manage.create("Luis").unwrap();
-            {
-                let conn = store.conn().unwrap();
-                conn.execute_batch(
-                    "CREATE TABLE test_child (
-                        profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE
-                    );",
-                )
-                .unwrap();
-                conn.execute(
-                    "INSERT INTO test_child (profile_id) VALUES (?1), (?2)",
-                    (ana.id.0, luis.id.0),
-                )
-                .unwrap();
-            }
-            drop(manage);
-            drop(store);
-
-            let store = Arc::new(SqliteStore::open(path).unwrap());
-            let manage = ManageProfiles::new(store.clone());
-            manage.delete(ana.id).unwrap();
-            let luis_id = luis.id.0;
-            assert_eq!(manage.list().unwrap(), [luis]);
-            let conn = store.conn().unwrap();
-            let mut stmt = conn.prepare("SELECT profile_id FROM test_child").unwrap();
-            let remaining: Vec<i64> = stmt
-                .query_map([], |row| row.get(0))
-                .unwrap()
-                .collect::<Result<_, _>>()
-                .unwrap();
-            assert_eq!(remaining, [luis_id]);
         });
     }
 }

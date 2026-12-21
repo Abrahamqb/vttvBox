@@ -45,7 +45,7 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - **`infra-streaming`:** motor de torrents con `librqbit` dentro del proceso (AD-34): lo enciende y apaga, abre el archivo de un torrent y lo entrega como fuente de lectura con salto. Sin servidor HTTP ni puertos de escucha.
 - **`infra-meta`:** adaptador de TMDB.
 - **`infra-player`:** puerto del reproductor con backend libmpv. Único lugar, junto con las integraciones nativas de la interfaz, donde se permite `unsafe`.
-- **`infra-store`:** persistencia local de perfiles y addons.
+- **`infra-store`:** persistencia local de perfiles, addons, preferencias del dispositivo y listas por perfil.
 - **`ui-gpui`:** interfaz y raíz de composición. No contiene lógica de negocio.
 
 ## Convenciones
@@ -110,3 +110,4 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-52](features/interfaz-adaptativa/decisiones.md#ad-52-modo-de-pantalla-como-preferencia-del-dispositivo) Modo de pantalla como preferencia del dispositivo
 - [AD-53](features/interfaz-adaptativa/decisiones.md#ad-53-selector-de-perfiles-de-hu-23-raíz-de-la-ventana-avatares-y-flujo) Selector de perfiles de HU-23: raíz de la ventana, avatares y flujo
 - [AD-54](features/interfaz-adaptativa/decisiones.md#ad-54-géneros-paginación-y-destacado-de-tmdb) Géneros, paginación y destacado de TMDB
+- [AD-55](features/interfaz-adaptativa/decisiones.md#ad-55-favoritos-y-pendientes-por-perfil) Favoritos y pendientes por perfil
