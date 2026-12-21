@@ -162,7 +162,11 @@ mod tests {
             focused("catalog/movie/0", cx);
 
             send(Activate, cx);
-            focused("movie/back", cx);
+            focused(crate::screens::sources::TRIGGER, cx);
+            send(Activate, cx);
+            focused("sources/close", cx);
+            send(Back, cx);
+            focused(crate::screens::sources::TRIGGER, cx);
             send(Back, cx);
             focused("catalog/movie/0", cx);
 

@@ -477,6 +477,15 @@ pub fn reset(cx: &mut App) {
 /// Se abre un diálogo: el foco entra en él y no sale hasta cerrarlo. Cada diálogo guarda su
 /// propio origen, sin mezclarse con el de las pantallas.
 pub fn open_dialog(name: &'static str, cx: &mut App) {
+    push_dialog(name, None, cx);
+}
+
+/// Restaura un diálogo cuyo botón de origen se volverá a pintar en el próximo fotograma.
+pub fn restore_dialog(name: &'static str, trigger: &'static str, cx: &mut App) {
+    push_dialog(name, Some(trigger.into()), cx);
+}
+
+fn push_dialog(name: &'static str, origin: Option<SharedString>, cx: &mut App) {
     let nav = cx.default_global::<Nav>();
     if nav.dialogs.iter().any(|d| d.name == name) {
         return;
@@ -486,7 +495,11 @@ pub fn open_dialog(name: &'static str, cx: &mut App) {
         .into_iter()
         .map(|i| nav.items[i].spot.key.clone())
         .collect();
-    nav.dialogs.push(nav::Dialog::new(name, previous));
+    let mut dialog = nav::Dialog::new(name, previous);
+    if let Some(origin) = origin {
+        dialog.set_origin(Some(origin));
+    }
+    nav.dialogs.push(dialog);
     nav.pending = Some(Pending::Initial { landed: None });
 }
 

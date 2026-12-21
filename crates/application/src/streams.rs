@@ -178,12 +178,19 @@ impl ListStreams {
         target: impl FnOnce(String) -> StreamTarget,
     ) -> Result<StreamsReport, StreamsError> {
         let (connection, mbps) = self.monitor.refresh(title.poster.as_deref());
+        let addons = self.addons.list()?;
+        if addons.is_empty() {
+            return Ok(StreamsReport {
+                addons: vec![],
+                connection,
+                mbps,
+            });
+        }
         let imdb_id = self
             .metadata
             .imdb_id(title.kind, title.id)?
             .ok_or(StreamsError::NoImdbId)?;
         let target = target(imdb_id);
-        let addons = self.addons.list()?;
         let wait = connection.addon_wait();
         let results = std::thread::scope(|scope| {
             let jobs: Vec<_> = addons
@@ -305,6 +312,7 @@ mod tests {
             addon: addon.into(),
             name: "HLS".into(),
             description: String::new(),
+            size_bytes: None,
             source: domain::StreamSource::Url(url.into()),
             subtitles: vec![],
         }
@@ -505,7 +513,7 @@ mod tests {
 
     #[test]
     fn no_addons_gives_an_empty_report() {
-        let (service, _) = service(Some("tt1"), &[], FakeProvider::default());
+        let (service, _) = service(None, &[], FakeProvider::default());
         let report = service.for_movie(&movie()).unwrap();
         assert!(report.addons.is_empty());
     }

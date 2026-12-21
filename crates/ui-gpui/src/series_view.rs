@@ -154,6 +154,7 @@ impl SeriesView {
             cx.emit(PlaybackChanged)
         })
         .detach();
+        view.update(cx, MovieView::open_sources);
         self.episode = Some(view);
         cx.notify();
     }

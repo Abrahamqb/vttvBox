@@ -115,3 +115,4 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-57](features/interfaz-adaptativa/decisiones.md#ad-57-fichas-de-películas-y-series-desde-tmdb) Fichas de películas y series desde TMDB
 - [AD-58](features/interfaz-adaptativa/decisiones.md#ad-58-colecciones-por-perfil) Colecciones por perfil
 - [AD-59](features/interfaz-adaptativa/decisiones.md#ad-59-búsqueda-de-títulos-en-tmdb) Búsqueda de títulos en TMDB
+- [AD-60](features/interfaz-adaptativa/decisiones.md#ad-60-diálogo-de-fuentes-sobre-la-ficha) Diálogo de fuentes sobre la ficha

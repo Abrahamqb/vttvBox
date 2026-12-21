@@ -5,6 +5,7 @@ use crate::compose::Services;
 use crate::input::{self, Spot, actions::GoBack};
 use crate::movie_view::{Back, MovieView, PlaybackChanged, Watch};
 use crate::screens::profiles::initial;
+use crate::screens::sources;
 use crate::series_view::SeriesView;
 use crate::theme;
 use crate::torrent_panel::{self, Engine, TorrentPanel};
@@ -137,14 +138,14 @@ impl CatalogView {
         match input::top_dialog(cx) {
             Some(addons_panel::DIALOG) => self.addons.update(cx, |panel, cx| panel.decline(cx)),
             Some(torrent_panel::DIALOG) => self.torrents.update(cx, |panel, cx| panel.reject(cx)),
-            Some(_) => cx.propagate(),
-            None => match self.opened.clone() {
+            Some(sources::DIALOG) | None => match self.opened.clone() {
                 Some(Opened::Movie(movie)) => movie.update(cx, |view, cx| view.back(window, cx)),
                 Some(Opened::Series(series)) => {
                     series.update(cx, |view, cx| view.back(window, cx));
                 }
                 None => cx.propagate(),
             },
+            Some(_) => cx.propagate(),
         }
     }
 

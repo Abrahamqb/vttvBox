@@ -2,3 +2,4 @@
 
 pub mod catalog;
 pub mod profiles;
+pub mod sources;

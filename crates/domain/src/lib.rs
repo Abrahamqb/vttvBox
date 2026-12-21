@@ -66,6 +66,8 @@ pub struct Stream {
     /// Nombre que le da el addon (calidad, formato, etc.); puede venir vacío.
     pub name: String,
     pub description: String,
+    /// Tamaño del vídeo en bytes, cuando el addon lo declara.
+    pub size_bytes: Option<u64>,
     /// De dónde se lee el medio.
     pub source: StreamSource,
     /// Subtítulos externos que el addon ofrece junto con este stream (RF-07.1).

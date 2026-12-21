@@ -82,6 +82,11 @@ impl<K> Dialog<K> {
             claimed: false,
         }
     }
+
+    pub fn set_origin(&mut self, origin: Option<K>) {
+        self.origin = origin;
+        self.claimed = true;
+    }
 }
 
 /// Fija el origen de los diálogos recién abiertos con el foco real `live`, que solo se
@@ -92,8 +97,7 @@ pub fn claim<K: Clone>(stack: &mut [Dialog<K>], live: impl FnOnce() -> Option<K>
     }
     let live = live();
     for dialog in stack.iter_mut().filter(|d| !d.claimed) {
-        dialog.origin = live.clone();
-        dialog.claimed = true;
+        dialog.set_origin(live.clone());
     }
 }
 

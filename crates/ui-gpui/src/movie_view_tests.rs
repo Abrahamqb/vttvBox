@@ -1,0 +1,294 @@
+use super::*;
+use crate::input::actions::GoBack;
+use crate::player::view::tests::{Call, FakePlayer};
+use crate::torrent_panel;
+use application::{
+    AddonStreams, Connection, MediaSource, PlaybackState, StreamsReport, TorrentEngine,
+    TorrentError,
+};
+use gpui::{Modifiers, TestAppContext, VisualTestContext, point};
+
+struct TestEngine;
+
+impl TorrentEngine for TestEngine {
+    fn is_on(&self) -> bool {
+        false
+    }
+
+    fn turn_on(&self) -> Result<(), TorrentError> {
+        Ok(())
+    }
+
+    fn turn_off(&self) {}
+
+    fn open(&self, _: &TorrentFile) -> Result<Box<dyn MediaSource>, TorrentError> {
+        Err(TorrentError::Off)
+    }
+}
+
+struct MoviePage {
+    movie: Entity<MovieView>,
+    consent_requested: bool,
+    went_back: bool,
+}
+
+impl Render for MoviePage {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let movie = self.movie.read(cx);
+        if let Some(playback) = movie.playback() {
+            return div().size_full().child(playback.clone());
+        }
+        let torrents = movie.torrents.clone();
+        let activate = input::clickable(
+            button("activate", "Activar", theme::selection_fill()),
+            Spot::new("page/activate"),
+            cx,
+            |page, _, _, _| page.consent_requested = true,
+        );
+        input::root(
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .on_action(cx.listener(|page, _: &GoBack, window, cx| {
+                    if input::top_dialog(cx) == Some(torrent_panel::DIALOG) {
+                        let torrents = page.movie.read(cx).torrents.clone();
+                        torrents.update(cx, TorrentPanel::reject);
+                    } else {
+                        page.movie.update(cx, |movie, cx| movie.back(window, cx));
+                    }
+                }))
+                .child(activate)
+                .child(torrents)
+                .child(div().flex_1().min_h_0().child(self.movie.clone())),
+            cx,
+        )
+    }
+}
+
+fn movie_page(
+    cx: &mut TestAppContext,
+) -> (Entity<MoviePage>, &mut VisualTestContext, Arc<FakePlayer>) {
+    let player = Arc::new(FakePlayer::default());
+    cx.update(|cx| {
+        cx.bind_keys(input::actions::bindings());
+        cx.bind_keys(crate::player::controls::bindings());
+    });
+    let (page, cx) = cx.add_window_view(|window, cx| {
+        let watch = Watch::Movie(Title {
+            id: 1,
+            kind: domain::TitleKind::Movie,
+            name: "Película de prueba".into(),
+            year: Some(2026),
+            synopsis: String::new(),
+            poster: None,
+        });
+        let torrents = cx.new(|_| TorrentPanel::new(Ok(Torrents::new(Arc::new(TestEngine)))));
+        let movie = cx.new(|cx| {
+            MovieView::new(
+                watch,
+                Err("sin fuentes".into()),
+                Ok(player.clone()),
+                torrents,
+                window,
+                cx,
+            )
+        });
+        cx.subscribe(&movie, |page: &mut MoviePage, _, _: &Back, _| {
+            page.went_back = true
+        })
+        .detach();
+        MoviePage {
+            movie,
+            consent_requested: false,
+            went_back: false,
+        }
+    });
+    (page, cx, player)
+}
+
+fn update_sources(page: &Entity<MoviePage>, state: StreamsState, cx: &mut VisualTestContext) {
+    let movie = page.read_with(cx, |page, _| page.movie.clone());
+    movie.update(cx, |movie, cx| {
+        movie.streams = state;
+        cx.notify();
+    });
+    cx.run_until_parked();
+}
+
+fn focus_is(key: &str, cx: &mut VisualTestContext) {
+    cx.update(|window, cx| {
+        assert!(
+            input::is_focused_for_test(key, window, cx),
+            "foco esperado en {key}"
+        )
+    });
+}
+
+fn click(key: &str, cx: &mut VisualTestContext) {
+    let at = cx.update(|_, cx| input::center_for_test(key, cx));
+    cx.simulate_click(at, Modifiers::default());
+}
+
+fn stream(source: StreamSource) -> Stream {
+    Stream {
+        addon: "Prueba".into(),
+        name: "Fuente de prueba".into(),
+        description: String::new(),
+        size_bytes: None,
+        source,
+        subtitles: vec![],
+    }
+}
+
+fn http() -> Stream {
+    stream(StreamSource::Url("http://127.0.0.1/prueba.mp4".into()))
+}
+
+fn report(addons: Vec<AddonStreams>) -> StreamsState {
+    StreamsState::Ready(StreamsReport {
+        addons,
+        connection: Connection::Stable,
+        mbps: None,
+    })
+}
+
+fn ready(streams: Vec<Stream>) -> StreamsState {
+    report(vec![AddonStreams {
+        addon: "Prueba".into(),
+        result: Ok(streams),
+    }])
+}
+
+#[gpui::test]
+fn loading_empty_and_failed_render_inside_the_modal(cx: &mut TestAppContext) {
+    let (page, cx, _) = movie_page(cx);
+    click(sources::TRIGGER, cx);
+    update_sources(&page, StreamsState::Loading, cx);
+    assert!(cx.debug_bounds("sources-loading").is_some());
+    focus_is("sources/close", cx);
+    click("page/activate", cx);
+    page.read_with(cx, |page, cx| {
+        assert!(!page.consent_requested);
+        assert_eq!(page.movie.read(cx).torrents.read(cx).engine(), &Engine::Off);
+    });
+    update_sources(&page, report(vec![]), cx);
+    assert!(cx.debug_bounds("sources-empty").is_some());
+    update_sources(&page, ready(vec![]), cx);
+    assert!(cx.debug_bounds("sources-unavailable").is_some());
+    update_sources(
+        &page,
+        report(vec![AddonStreams {
+            addon: "Prueba".into(),
+            result: Err(StreamError::TimedOut),
+        }]),
+        cx,
+    );
+    assert!(cx.debug_bounds("sources-error").is_some());
+    cx.simulate_keystrokes("escape");
+    cx.update(|_, cx| assert_eq!(input::top_dialog(cx), None));
+    focus_is(sources::TRIGGER, cx);
+}
+
+#[gpui::test]
+fn enter_while_loading_closes_without_requesting_consent(cx: &mut TestAppContext) {
+    let (page, cx, player) = movie_page(cx);
+    cx.simulate_keystrokes("enter");
+    update_sources(&page, StreamsState::Loading, cx);
+    cx.simulate_keystrokes("enter");
+    focus_is(sources::TRIGGER, cx);
+    assert!(player.calls.lock().unwrap().is_empty());
+    page.read_with(cx, |page, cx| {
+        assert_eq!(page.movie.read(cx).torrents.read(cx).engine(), &Engine::Off);
+    });
+}
+
+#[gpui::test]
+fn arrows_enter_and_replay_use_the_player_and_escape_restores_the_trigger(cx: &mut TestAppContext) {
+    let (page, cx, player) = movie_page(cx);
+    cx.simulate_keystrokes("enter");
+    let mut declared = http();
+    declared.size_bytes = Some(1000);
+    declared.subtitles.push(Subtitle {
+        url: "http://127.0.0.1/prueba.srt".into(),
+        lang: "spa".into(),
+    });
+    update_sources(&page, ready(vec![http(), declared]), cx);
+    focus_is("sources/row/0", cx);
+    assert!(cx.debug_bounds("source-subtitles-0").is_none());
+    assert!(cx.debug_bounds("source-size-0").is_none());
+    assert!(cx.debug_bounds("source-subtitles-1").is_some());
+    assert!(cx.debug_bounds("source-size-1").is_some());
+    cx.simulate_keystrokes("down");
+    focus_is("sources/row/1", cx);
+    cx.simulate_keystrokes("enter");
+    assert_eq!(*player.calls.lock().unwrap(), [Call::Load]);
+    page.read_with(cx, |page, cx| {
+        assert!(page.movie.read(cx).playback().is_some())
+    });
+
+    player.info.lock().unwrap().state = PlaybackState::Ended;
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(200));
+    cx.simulate_keystrokes("left right");
+    let replay = cx.debug_bounds("player-pause").unwrap().center();
+    cx.simulate_click(replay, Modifiers::default());
+    assert_eq!(*player.calls.lock().unwrap(), [Call::Load, Call::Load]);
+    let back = cx.debug_bounds("player-back").unwrap().center();
+    cx.simulate_click(back, Modifiers::default());
+    assert_eq!(
+        *player.calls.lock().unwrap(),
+        [Call::Load, Call::Load, Call::Stop]
+    );
+    cx.update(|_, cx| assert_eq!(input::top_dialog(cx), Some(sources::DIALOG)));
+    cx.simulate_keystrokes("escape");
+    focus_is(sources::TRIGGER, cx);
+    click("movie/back", cx);
+    page.read_with(cx, |page, _| assert!(page.went_back));
+}
+
+#[gpui::test]
+fn clicking_torrent_requests_consent_and_escape_restores_the_row(cx: &mut TestAppContext) {
+    let (page, cx, player) = movie_page(cx);
+    click(sources::TRIGGER, cx);
+    update_sources(
+        &page,
+        ready(vec![stream(StreamSource::Torrent(TorrentFile {
+            info_hash: "a".repeat(40),
+            file_index: None,
+            trackers: vec![],
+        }))]),
+        cx,
+    );
+    click("sources/row/0", cx);
+    cx.update(|_, cx| assert_eq!(input::top_dialog(cx), Some(torrent_panel::DIALOG)));
+    focus_is("torrents/reject", cx);
+    assert!(cx.debug_bounds("sources-waiting").is_some());
+    assert!(player.calls.lock().unwrap().is_empty());
+    cx.simulate_keystrokes("escape");
+    cx.update(|_, cx| assert_eq!(input::top_dialog(cx), Some(sources::DIALOG)));
+    focus_is("sources/row/0", cx);
+    assert!(cx.debug_bounds("sources-waiting").is_none());
+    click("sources/close", cx);
+    focus_is(sources::TRIGGER, cx);
+}
+
+#[gpui::test]
+fn reopening_sources_starts_the_list_at_the_top(cx: &mut TestAppContext) {
+    let (page, cx, _) = movie_page(cx);
+    cx.simulate_keystrokes("enter");
+    update_sources(&page, ready(vec![http(); 30]), cx);
+    let scroll = page.read_with(cx, |page, cx| page.movie.read(cx).streams_scroll.clone());
+    let offset = point(px(0.), -scroll.max_offset().y);
+    assert!(offset.y < px(0.));
+    scroll.set_offset(offset);
+    cx.simulate_keystrokes("escape enter");
+    update_sources(&page, ready(vec![http(); 30]), cx);
+    page.read_with(cx, |page, cx| {
+        assert_eq!(
+            page.movie.read(cx).streams_scroll.offset(),
+            point(px(0.), px(0.))
+        );
+    });
+    focus_is("sources/row/0", cx);
+}

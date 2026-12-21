@@ -32,6 +32,13 @@ pub fn pointer(el: Stateful<Div>) -> Stateful<Div> {
 pub fn scrim() -> Rgba {
     rgba(0x111315D9)
 }
+/// Cristal de los paneles flotantes (AD-38).
+pub fn glass_panel() -> Rgba {
+    Rgba {
+        a: 0.88,
+        ..rgb(0x171A1D)
+    }
+}
 /// Tinte uniforme para superponer los controles al vídeo (AD-42).
 pub fn video_glass() -> Rgba {
     Rgba { a: 0.72, ..bg() }
@@ -94,6 +101,13 @@ mod tests {
 
     #[test]
     fn text_tokens_reach_4_5_on_every_surface() {
+        let glass = glass_panel();
+        let over_white = Rgba {
+            r: glass.r * glass.a + 1. - glass.a,
+            g: glass.g * glass.a + 1. - glass.a,
+            b: glass.b * glass.a + 1. - glass.a,
+            a: 1.,
+        };
         let check = |name: &str, fg: Rgba, on: &str, surface: Rgba| {
             let ratio = contrast(fg, surface);
             assert!(ratio >= 4.5, "{name} sobre {on}: {ratio:.2}:1 < 4,5:1");
@@ -103,6 +117,7 @@ mod tests {
                 ("bg", bg()),
                 ("surface", surface_color()),
                 ("surface_2", surface_2()),
+                ("glass_panel sobre blanco", over_white),
                 ("selection_fill", selection_fill()),
                 ("hover", hover()),
             ] {

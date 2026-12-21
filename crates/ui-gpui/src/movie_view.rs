@@ -3,15 +3,14 @@
 use crate::addons_panel::button;
 use crate::input::{self, Spot};
 use crate::player::view::{PlayerAction, PlayerView};
+use crate::screens::sources::{self, StreamsState, describe_error};
 use crate::theme;
 use crate::torrent_panel::{Engine, TorrentPanel};
-use application::{
-    Connection, ExternalSubtitle, ListStreams, Player, StreamError, StreamsReport, Torrents,
-};
+use application::{ExternalSubtitle, ListStreams, Player, StreamError, Torrents};
 use domain::{Episode, Stream, StreamSource, Subtitle, Title, TorrentFile};
 use gpui::{
-    ClickEvent, Context, Entity, EventEmitter, FontWeight, ScrollHandle, SharedString, Window, div,
-    prelude::*,
+    ClickEvent, Context, Entity, EventEmitter, FontWeight, ScrollHandle, SharedString, Task,
+    Window, div, prelude::*, px,
 };
 use std::sync::Arc;
 
@@ -28,14 +27,16 @@ pub enum Watch {
 impl Watch {
     fn heading(&self) -> String {
         match self {
-            Self::Movie(movie) => match movie.year {
-                Some(year) => format!("{} ({year})", movie.name),
-                None => movie.name.clone(),
-            },
-            Self::Episode(series, episode) => format!(
-                "{} · T{}E{} · {}",
-                series.name, episode.season, episode.number, episode.name
-            ),
+            Self::Movie(movie) => title_heading(movie),
+            Self::Episode(series, episode) => {
+                format!(
+                    "{} · T{}E{} · {}",
+                    title_heading(series),
+                    episode.season,
+                    episode.number,
+                    episode.name
+                )
+            }
         }
     }
 
@@ -46,6 +47,19 @@ impl Watch {
             Self::Episode(..) => "este episodio",
         }
     }
+
+    const fn title(&self) -> &Title {
+        match self {
+            Self::Movie(title) | Self::Episode(title, _) => title,
+        }
+    }
+}
+
+fn title_heading(title: &Title) -> String {
+    match title.year {
+        Some(year) => format!("{} ({year})", title.name),
+        None => title.name.clone(),
+    }
 }
 
 impl EventEmitter<Back> for MovieView {}
@@ -54,16 +68,12 @@ pub(crate) struct PlaybackChanged;
 
 impl EventEmitter<PlaybackChanged> for MovieView {}
 
-enum StreamsState {
-    Loading,
-    Failed(String),
-    Ready(StreamsReport),
-}
-
 pub struct MovieView {
     watch: Watch,
     service: Result<ListStreams, String>,
     streams: StreamsState,
+    source_lookup: Option<Task<()>>,
+    sources_open: bool,
     streams_scroll: ScrollHandle,
     player: Result<Arc<dyn Player>, String>,
     playing: Option<Entity<PlayerView>>,
@@ -76,9 +86,6 @@ pub struct MovieView {
     /// (CA-08.3).
     waiting: Option<Stream>,
 }
-
-const NEEDS_ENGINE: &str = "Este stream necesita el motor de torrents. Para reproducirlo, acepta \
-el aviso de arriba; si no lo aceptas, el motor sigue apagado.";
 
 impl MovieView {
     pub fn new(
@@ -93,10 +100,30 @@ impl MovieView {
             view.engine_changed(&panel, window, cx);
         })
         .detach();
-        let streams = match service.clone() {
+        Self {
+            watch,
+            service,
+            streams: StreamsState::Loading,
+            source_lookup: None,
+            sources_open: false,
+            streams_scroll: ScrollHandle::new(),
+            player,
+            playing: None,
+            message: None,
+            play_id: 0,
+            torrents,
+            waiting: None,
+        }
+    }
+
+    pub(crate) fn open_sources(&mut self, cx: &mut Context<Self>) {
+        input::open_dialog(sources::DIALOG, cx);
+        self.sources_open = true;
+        self.streams_scroll = ScrollHandle::new();
+        self.streams = match self.service.clone() {
             Ok(service) => {
-                let wanted = watch.clone();
-                cx.spawn(async move |this, cx| {
+                let wanted = self.watch.clone();
+                self.source_lookup = Some(cx.spawn(async move |this, cx| {
                     // La consulta mide la conexión y decide cuánto esperar a cada addon (AD-25).
                     let result = cx
                         .background_executor()
@@ -122,23 +149,27 @@ impl MovieView {
                         cx.notify();
                     })
                     .ok();
-                })
-                .detach();
+                }));
                 StreamsState::Loading
             }
             Err(message) => StreamsState::Failed(message),
         };
-        Self {
-            watch,
-            service,
-            streams,
-            streams_scroll: ScrollHandle::new(),
-            player,
-            playing: None,
-            message: None,
-            play_id: 0,
-            torrents,
-            waiting: None,
+        cx.notify();
+    }
+
+    fn close_sources(&mut self, cx: &mut Context<Self>) {
+        input::close_dialog(sources::DIALOG, cx);
+        self.sources_open = false;
+        self.source_lookup = None;
+        self.waiting = None;
+        self.message = None;
+        cx.notify();
+    }
+
+    pub(crate) fn dismiss_sources(&mut self, cx: &mut Context<Self>) {
+        self.close_sources(cx);
+        if matches!(self.watch, Watch::Episode(..)) {
+            cx.emit(Back);
         }
     }
 
@@ -156,17 +187,21 @@ impl MovieView {
                     self.play(&stream, window, cx);
                 }
             }
-            Engine::Asking | Engine::Starting => {}
-            Engine::Off | Engine::Stopping | Engine::Failed(_) => {
+            Engine::Asking | Engine::Starting | Engine::Stopping => {}
+            Engine::Off => {
+                self.waiting = None;
+            }
+            Engine::Failed(why) => {
                 if self.waiting.take().is_some() {
-                    self.message = None;
+                    self.message = Some(format!("No se pudo activar el motor de torrents: {why}"));
                 }
             }
         }
         cx.notify();
     }
 
-    fn play(&mut self, stream: &Stream, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn play(&mut self, stream: &Stream, window: &mut Window, cx: &mut Context<Self>) {
+        self.waiting = None;
         let player = match &self.player {
             Ok(player) => player,
             Err(why) => {
@@ -203,9 +238,14 @@ impl MovieView {
                         playback.update(cx, PlayerView::wait_for_source);
                         self.open_torrent(torrents, file.clone(), stream.clone(), player, cx);
                     }
-                    _ => {
+                    (Engine::Stopping, _) => {
+                        self.message = Some("El motor de torrents se está apagando. Inténtalo de nuevo en unos instantes.".into());
+                    }
+                    (_, None) => {
+                        self.message = Some("El motor de torrents no está disponible.".into());
+                    }
+                    (_, Some(_)) => {
                         self.waiting = Some(stream.clone());
-                        self.message = Some(NEEDS_ENGINE.into());
                         self.torrents.update(cx, |panel, cx| panel.ask(cx));
                     }
                 }
@@ -226,6 +266,7 @@ impl MovieView {
             view.update(cx, |view, cx| view.restart(window, cx));
             return view.clone();
         }
+        self.close_sources(cx);
         input::open_screen(window, cx);
         let view = cx.new(|cx| PlayerView::new(self.watch.heading(), player.clone(), window, cx));
         let stream = stream.clone();
@@ -363,6 +404,10 @@ impl MovieView {
         self.stop(window, cx);
         if matches!(self.watch, Watch::Episode(..)) {
             cx.emit(Back);
+        } else {
+            input::restore_dialog(sources::DIALOG, sources::TRIGGER, cx);
+            self.sources_open = true;
+            cx.notify();
         }
     }
 
@@ -376,171 +421,62 @@ impl MovieView {
     }
 
     pub(crate) fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.sources_open {
+            self.dismiss_sources(cx);
+            return;
+        }
         self.stop(window, cx);
         cx.emit(Back);
-    }
-
-    fn streams_area(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
-        let report = match &self.streams {
-            StreamsState::Loading => {
-                return div()
-                    .child("Pidiendo streams a los addons…")
-                    .into_any_element();
-            }
-            StreamsState::Failed(message) => return error_box(message.clone()).into_any_element(),
-            StreamsState::Ready(report) => report,
-        };
-        let mut rows: Vec<gpui::AnyElement> = Vec::new();
-        let scroll = &self.streams_scroll;
-        let engine_on = *self.torrents.read(cx).engine() == Engine::On;
-        for (i, stream) in report.streams().enumerate() {
-            let chosen = stream.clone();
-            let torrent = matches!(stream.source, StreamSource::Torrent(_));
-            let action = if torrent && !engine_on {
-                "Necesita el motor de torrents"
-            } else {
-                "Reproducir"
-            };
-            // Tras el título y la línea de conexión: la fila es el hijo `i + 2` de la lista.
-            let spot = Spot::new(format!("movie/stream/{i}")).in_list(scroll, i + 2);
-            let row = theme::pointer(div().id(("stream", i)))
-                .flex()
-                .gap_2()
-                .items_center()
-                .p_2()
-                .rounded_md()
-                .bg(theme::surface_color())
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .child(
-                            div()
-                                .font_weight(FontWeight::BOLD)
-                                .child(SharedString::from(stream_label(stream))),
-                        )
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(theme::text_secondary())
-                                .child(SharedString::from(origin(stream))),
-                        ),
-                )
-                .child(
-                    div()
-                        .px_3()
-                        .py_1()
-                        .rounded_md()
-                        .bg(if action == "Reproducir" {
-                            theme::selection_fill()
-                        } else {
-                            theme::surface_2()
-                        })
-                        .border_1()
-                        .border_color(if action == "Reproducir" {
-                            theme::border()
-                        } else {
-                            theme::warning()
-                        })
-                        .child(action),
-                );
-            rows.push(
-                input::clickable(
-                    row,
-                    if i == 0 { spot.initial() } else { spot },
-                    cx,
-                    move |view, _: &ClickEvent, window, cx| view.play(&chosen, window, cx),
-                )
-                .into_any_element(),
-            );
-        }
-        let mut notes: Vec<gpui::AnyElement> = Vec::new();
-        if report.addons.is_empty() {
-            notes.push(
-                div()
-                    .child("No hay addons instalados, así que no hay streams para mostrar.")
-                    .into_any_element(),
-            );
-        } else if rows.is_empty() {
-            notes.push(
-                div()
-                    .child(SharedString::from(format!(
-                        "Ningún addon instalado ofrece streams para {}.",
-                        self.watch.this()
-                    )))
-                    .into_any_element(),
-            );
-        }
-        for (addon, error) in report.failures() {
-            notes.push(error_box(format!("{addon}: {}", describe_error(error))).into_any_element());
-        }
-        div()
-            .id("streams")
-            .track_scroll(scroll)
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .child(
-                div()
-                    .text_lg()
-                    .font_weight(FontWeight::BOLD)
-                    .child("Streams"),
-            )
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(theme::text_secondary())
-                    .child(SharedString::from(connection_line(report))),
-            )
-            .children(rows)
-            .children(notes)
-            .into_any_element()
     }
 }
 
 impl Render for MovieView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let name = self.watch.heading();
-        let body = self.streams_area(cx);
-        let back = Spot::new("movie/back");
-        let back = match &self.streams {
-            StreamsState::Ready(report) if report.streams().next().is_some() => back,
-            _ => back.initial(),
-        };
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let dialog = self.sources_open.then(|| {
+            sources::Panel {
+                title: self.watch.heading(),
+                subject: self.watch.this(),
+                state: &self.streams,
+                scroll: &self.streams_scroll,
+                engine_on: self.torrents.read(cx).engine() == &Engine::On,
+                waiting: self.waiting.is_some(),
+                error: self.message.as_deref(),
+            }
+            .render(cx)
+        });
         div()
             .size_full()
+            .relative()
             .flex()
             .flex_col()
-            .gap_3()
+            .items_start()
+            .gap_4()
+            .child(input::clickable(
+                button("back", "Volver", theme::surface_2()),
+                Spot::new("movie/back"),
+                cx,
+                |view, _: &ClickEvent, window, cx| view.back(window, cx),
+            ))
             .child(
                 div()
-                    .flex()
-                    .items_center()
-                    .gap_3()
-                    .child(input::clickable(
-                        button("back", "Volver", theme::surface_2()),
-                        back,
-                        cx,
-                        |view, _: &ClickEvent, window, cx| view.back(window, cx),
-                    ))
-                    .child(
-                        div()
-                            .text_xl()
-                            .font_weight(FontWeight::BOLD)
-                            .child(SharedString::from(name)),
-                    ),
+                    .text_xl()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(self.watch.heading()),
             )
-            .children(
-                self.message
-                    .clone()
-                    .map(|message| error_box(message).into_any_element()),
+            .child(
+                div()
+                    .max_w(px(640.))
+                    .text_color(theme::text_secondary())
+                    .line_clamp(6)
+                    .child(self.watch.title().synopsis.clone()),
             )
-            .child(body)
+            .child(input::clickable(
+                button("movie-play", "Reproducir", theme::selection_fill()),
+                Spot::new(sources::TRIGGER).initial(),
+                cx,
+                |view, _, _, cx| view.open_sources(cx),
+            ))
+            .children(dialog)
     }
 }
 
@@ -573,302 +509,6 @@ pub fn selectable(
         .child(SharedString::from(label))
 }
 
-/// Qué conexión se midió y cuánto se espera por ello a cada addon (AD-25).
-fn connection_line(report: &StreamsReport) -> String {
-    let speed = match report.mbps {
-        Some(mbps) => format!("{mbps:.0} Mbps medidos"),
-        None => "sin medida".to_owned(),
-    };
-    let kind = match report.connection {
-        Connection::Stable => "estable",
-        Connection::Slow => "lenta o con caídas",
-    };
-    format!(
-        "Conexión {kind} ({speed}): se espera hasta {} s a cada addon.",
-        report.connection.addon_wait().as_secs()
-    )
-}
-
-fn error_box(message: String) -> gpui::Div {
-    div()
-        .p_2()
-        .rounded_md()
-        .bg(theme::surface_2())
-        .border_1()
-        .border_color(theme::error())
-        .child(SharedString::from(message))
-}
-
-fn stream_label(stream: &Stream) -> String {
-    match (stream.name.is_empty(), stream.description.is_empty()) {
-        (false, false) => format!("{}: {}", stream.name, stream.description),
-        (false, true) => stream.name.clone(),
-        (true, false) => stream.description.clone(),
-        (true, true) => "Stream sin nombre".into(),
-    }
-}
-
-/// Addon que ofrece el stream y, si es un torrent, que lo es (CA-08.2).
-fn origin(stream: &Stream) -> String {
-    match stream.source {
-        StreamSource::Url(_) => format!("Addon: {}", stream.addon),
-        StreamSource::Torrent(_) => format!("Addon: {} · Torrent", stream.addon),
-    }
-}
-
-fn describe_error(error: &StreamError) -> String {
-    match error {
-        StreamError::TimedOut => "no respondió a tiempo; se dejó de esperar".into(),
-        other => format!("falló: {other}"),
-    }
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::player::view::tests::{Call, FakePlayer};
-    use application::AddonStreams;
-    use gpui::{TestAppContext, point, px};
-
-    fn movie(
-        id: u64,
-        state: StreamsState,
-        window: &mut Window,
-        cx: &mut Context<MovieView>,
-    ) -> MovieView {
-        let watch = Watch::Movie(Title {
-            id,
-            kind: domain::TitleKind::Movie,
-            name: format!("Película {id}"),
-            year: None,
-            synopsis: String::new(),
-            poster: None,
-        });
-        let torrents = cx.new(|_| TorrentPanel::new(Err("sin motor".into())));
-        let mut view = MovieView::new(
-            watch,
-            Err("sin fuentes".into()),
-            Err("sin reproductor".into()),
-            torrents,
-            window,
-            cx,
-        );
-        view.streams = state;
-        view
-    }
-
-    struct MoviePage {
-        movie: Entity<MovieView>,
-        consent_requested: bool,
-        went_back: bool,
-    }
-
-    impl Render for MoviePage {
-        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-            if let Some(playback) = self.movie.read(cx).playback() {
-                return div().size_full().child(playback.clone());
-            }
-            let activate = input::clickable(
-                button("activate", "Activar", theme::selection_fill()),
-                Spot::new("torrents/on"),
-                cx,
-                |page, _, _, _| page.consent_requested = true,
-            );
-            input::root(div().child(activate).child(self.movie.clone()), cx)
-        }
-    }
-
-    #[gpui::test]
-    fn replay_reopens_the_source_and_back_stops_and_restores_the_movie(cx: &mut TestAppContext) {
-        use application::PlaybackState;
-
-        let player = Arc::new(FakePlayer::default());
-        cx.update(|cx| {
-            cx.bind_keys(input::actions::bindings());
-            cx.bind_keys(crate::player::controls::bindings());
-        });
-        let (page, cx) = cx.add_window_view(|window, cx| {
-            let movie = cx.new(|cx| {
-                let mut movie = movie(1, StreamsState::Loading, window, cx);
-                movie.player = Ok(player.clone());
-                movie.play(
-                    &Stream {
-                        addon: "Prueba".into(),
-                        name: "Prueba".into(),
-                        description: String::new(),
-                        source: StreamSource::Url("http://127.0.0.1/prueba.mp4".into()),
-                        subtitles: vec![],
-                    },
-                    window,
-                    cx,
-                );
-                movie
-            });
-            MoviePage {
-                movie,
-                consent_requested: false,
-                went_back: false,
-            }
-        });
-        player.info.lock().unwrap().state = PlaybackState::Ended;
-        cx.executor()
-            .advance_clock(std::time::Duration::from_millis(200));
-        cx.simulate_keystrokes("left right");
-        let replay = cx.debug_bounds("player-pause").unwrap().center();
-        cx.simulate_click(replay, gpui::Modifiers::default());
-        assert_eq!(*player.calls.lock().unwrap(), [Call::Load, Call::Load]);
-
-        let back = cx.debug_bounds("player-back").unwrap().center();
-        cx.simulate_click(back, gpui::Modifiers::default());
-        assert_eq!(
-            *player.calls.lock().unwrap(),
-            [Call::Load, Call::Load, Call::Stop]
-        );
-        page.read_with(cx, |page, cx| {
-            assert!(page.movie.read(cx).playback().is_none())
-        });
-    }
-
-    #[gpui::test]
-    fn enter_while_streams_load_goes_back_without_requesting_torrent_consent(
-        cx: &mut TestAppContext,
-    ) {
-        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
-        let (page, cx) = cx.add_window_view(|window, cx| {
-            let movie = cx.new(|cx| movie(1, StreamsState::Loading, window, cx));
-            cx.subscribe(&movie, |page: &mut MoviePage, _, _: &Back, _| {
-                page.went_back = true
-            })
-            .detach();
-            MoviePage {
-                movie,
-                consent_requested: false,
-                went_back: false,
-            }
-        });
-
-        cx.simulate_keystrokes("enter");
-
-        page.read_with(cx, |page, _| {
-            assert!(page.went_back);
-            assert!(!page.consent_requested);
-        });
-    }
-
-    #[gpui::test]
-    fn clicking_back_leaves_the_movie(cx: &mut TestAppContext) {
-        let (page, cx) = cx.add_window_view(|window, cx| {
-            let movie = cx.new(|cx| movie(1, StreamsState::Loading, window, cx));
-            cx.subscribe(&movie, |page: &mut MoviePage, _, _: &Back, _| {
-                page.went_back = true
-            })
-            .detach();
-            MoviePage {
-                movie,
-                consent_requested: false,
-                went_back: false,
-            }
-        });
-        let at = cx.update(|_, cx| input::center_for_test("movie/back", cx));
-
-        cx.simulate_click(at, gpui::Modifiers::default());
-
-        page.read_with(cx, |page, _| assert!(page.went_back));
-    }
-
-    #[gpui::test]
-    fn a_new_movie_starts_at_the_top_of_its_stream_list(cx: &mut TestAppContext) {
-        let report = StreamsReport {
-            addons: vec![AddonStreams {
-                addon: "Prueba".into(),
-                result: Ok(vec![
-                    Stream {
-                        addon: "Prueba".into(),
-                        name: "Fuente de prueba".into(),
-                        description: String::new(),
-                        source: StreamSource::Url("https://example.invalid/video.mp4".into()),
-                        subtitles: vec![],
-                    };
-                    30
-                ]),
-            }],
-            connection: Connection::Stable,
-            mbps: None,
-        };
-        let (page, cx) = cx.add_window_view(|window, cx| MoviePage {
-            movie: cx.new(|cx| movie(1, StreamsState::Ready(report.clone()), window, cx)),
-            consent_requested: false,
-            went_back: false,
-        });
-        let first_scroll =
-            page.read_with(cx, |page, cx| page.movie.read(cx).streams_scroll.clone());
-        let offset = point(px(0.), -first_scroll.max_offset().y);
-        assert!(offset.y < px(0.));
-        first_scroll.set_offset(offset);
-
-        cx.update(|window, cx| {
-            page.update(cx, |page, cx| {
-                page.movie = cx.new(|cx| movie(2, StreamsState::Ready(report), window, cx));
-                cx.notify();
-            });
-        });
-        cx.run_until_parked();
-
-        page.read_with(cx, |page, cx| {
-            assert_eq!(
-                page.movie.read(cx).streams_scroll.offset(),
-                point(px(0.), px(0.))
-            );
-        });
-        assert_eq!(first_scroll.offset(), offset);
-    }
-
-    #[test]
-    fn the_connection_line_says_what_was_measured_and_how_long_it_waits() {
-        let report = |connection, mbps| StreamsReport {
-            addons: vec![],
-            connection,
-            mbps,
-        };
-        assert_eq!(
-            connection_line(&report(Connection::Stable, Some(83.6))),
-            "Conexión estable (84 Mbps medidos): se espera hasta 10 s a cada addon."
-        );
-        assert_eq!(
-            connection_line(&report(Connection::Slow, None)),
-            "Conexión lenta o con caídas (sin medida): se espera hasta 45 s a cada addon."
-        );
-    }
-
-    #[test]
-    fn stream_labels_cope_with_missing_names() {
-        let stream = |name: &str, description: &str| Stream {
-            addon: "A".into(),
-            name: name.into(),
-            description: description.into(),
-            source: StreamSource::Url(String::new()),
-            subtitles: vec![],
-        };
-        assert_eq!(stream_label(&stream("HLS", "alta")), "HLS: alta");
-        assert_eq!(stream_label(&stream("", "alta")), "alta");
-        assert_eq!(stream_label(&stream("", "")), "Stream sin nombre");
-    }
-
-    #[test]
-    fn torrent_streams_say_so() {
-        let mut stream = Stream {
-            addon: "A".into(),
-            name: String::new(),
-            description: String::new(),
-            source: StreamSource::Url(String::new()),
-            subtitles: vec![],
-        };
-        assert_eq!(origin(&stream), "Addon: A");
-        stream.source = StreamSource::Torrent(TorrentFile {
-            info_hash: "a".repeat(40),
-            file_index: None,
-            trackers: vec![],
-        });
-        assert_eq!(origin(&stream), "Addon: A · Torrent");
-    }
-}
+#[path = "movie_view_tests.rs"]
+mod tests;

@@ -254,3 +254,13 @@ La migración 006 crea `collections` y `collection_titles`. Borrar el perfil bor
 El caso de uso registra un identificador por consulta antes de ejecutar la petición en segundo plano. La pantalla aplica la respuesta solo si su identificador sigue vigente. Borrar el texto invalida la búsqueda anterior y evita otra llamada. Los fallos de conexión y el tiempo de espera agotado se informan por separado de los errores HTTP o de respuesta. Se reutilizan los límites y reintentos de B5.
 
 **Estado.** Implementada en B10, pendiente de revisión cruzada.
+
+## AD-60: Diálogo de fuentes sobre la ficha
+
+**Decisión.** HU-17 inicia la consulta al abrir «Elegir fuente» y crea un desplazamiento nuevo cada vez. La consulta conserva la medición, el paralelismo y los plazos de AD-25. Con cero addons, el resultado queda vacío aunque el título carezca de identificador de IMDb.
+
+El panel de cristal de AD-38 conserva el foco dentro del diálogo. Durante la carga, «Cerrar» es la única acción del diálogo. Si llegan fuentes, el foco inicial pasa a la primera fila. Esc devuelve el foco a «Reproducir». Elegir un episodio abre sus fuentes directamente y cerrarlas devuelve el foco a la temporada. El reproductor conserva el retorno de AD-42.
+
+El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal como los addons los declaran en el nombre o la descripción. Del protocolo también muestra el tamaño positivo de `behaviorHints.videoSize` y los idiomas de los subtítulos declarados. Para los torrents, la selección conserva el aviso de AD-34 como diálogo superior y la reproducción espera a que arranque el motor. Cerrar el selector cancela la selección pendiente.
+
+**Estado.** Implementada en HU-17, pendiente de revisión cruzada.
