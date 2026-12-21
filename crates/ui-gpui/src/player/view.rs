@@ -17,6 +17,9 @@ use std::{
 
 const HIDE_AFTER: Duration = Duration::from_secs(4);
 const REFRESH_INFO: Duration = Duration::from_millis(200);
+/// Mantener izquierda o derecha repite la acción cada 120 ms: con saltos de 10 s serían 80 s por
+/// segundo. Entre dos saltos de teclado o mando hace falta esta pausa; los botones no la usan.
+const SEEK_COOLDOWN: Duration = Duration::from_millis(500);
 
 pub(crate) enum PlayerAction {
     Back,
@@ -53,6 +56,7 @@ pub(crate) struct PlayerView {
     was_fullscreen: bool,
     visible: bool,
     last_input: Instant,
+    last_seek: Option<Instant>,
     hide: Option<Task<()>>,
     pub(super) tracks: Tracks,
     drag: Option<Drag>,
@@ -103,6 +107,7 @@ impl PlayerView {
             was_fullscreen: window.is_fullscreen(),
             visible: true,
             last_input: cx.background_executor().now(),
+            last_seek: None,
             hide: None,
             tracks: Tracks::default(),
             drag: None,
@@ -147,9 +152,15 @@ impl PlayerView {
                 .duration_secs
                 .or(info.position_secs)
                 .or(self.info.position_secs);
-            if self.info.state != PlaybackState::Ended {
-                self.activity(cx);
-            }
+        }
+        // Terminar o fallar devuelve la banda: un error o el final no pueden quedar ocultos.
+        let ends = |state: &PlaybackState| {
+            matches!(state, PlaybackState::Ended | PlaybackState::Failed(_))
+        };
+        if ends(&info.state)
+            && std::mem::discriminant(&info.state) != std::mem::discriminant(&self.info.state)
+        {
+            self.activity(cx);
         }
         if self.info != info {
             self.info = info;
@@ -227,7 +238,12 @@ impl PlayerView {
     }
 
     fn hide_if_idle(&mut self, cx: &mut Context<Self>) -> Option<Duration> {
-        if self.tracks.open || self.drag.is_some() {
+        // Una espera o un error siguen visibles: solo se oculta mientras se reproduce o termina.
+        let settled = matches!(
+            self.info.state,
+            PlaybackState::Playing | PlaybackState::Paused | PlaybackState::Ended
+        );
+        if self.tracks.open || self.drag.is_some() || !settled {
             return Some(HIDE_AFTER);
         }
         let remaining = (self.last_input + HIDE_AFTER)
@@ -278,6 +294,22 @@ impl PlayerView {
             Command::Tracks => {}
         }
         cx.notify();
+    }
+
+    fn key_seek(&mut self, offset: f64, window: &mut Window, cx: &mut Context<Self>) {
+        let now = cx.background_executor().now();
+        // Con el diálogo de pistas abierto las flechas lo recorren: no cuentan como salto.
+        if !self.tracks.open {
+            if self
+                .last_seek
+                .is_some_and(|last| now.duration_since(last) < SEEK_COOLDOWN)
+            {
+                self.activity(cx);
+                return;
+            }
+            self.last_seek = Some(now);
+        }
+        self.perform(Command::Seek(offset), window, cx);
     }
 
     fn toggle_pause(&mut self, cx: &mut Context<Self>) {
@@ -444,12 +476,8 @@ impl Render for PlayerView {
             .key_context(controls::CONTEXT)
             .on_key_down(cx.listener(|this, _: &gpui::KeyDownEvent, _, cx| this.activity(cx)))
             .on_action(cx.listener(|this, _: &Activate, w, cx| this.perform(Command::Pause, w, cx)))
-            .on_action(
-                cx.listener(|this, _: &MoveLeft, w, cx| this.perform(Command::Seek(-10.), w, cx)),
-            )
-            .on_action(
-                cx.listener(|this, _: &MoveRight, w, cx| this.perform(Command::Seek(10.), w, cx)),
-            )
+            .on_action(cx.listener(|this, _: &MoveLeft, w, cx| this.key_seek(-10., w, cx)))
+            .on_action(cx.listener(|this, _: &MoveRight, w, cx| this.key_seek(10., w, cx)))
             .on_action(
                 cx.listener(|this, _: &MoveUp, w, cx| this.perform(Command::Volume(5.), w, cx)),
             )
@@ -483,10 +511,7 @@ impl Render for PlayerView {
                 .child(deferred(
                     controls::header(self.title.clone(), message, cx).occlude(),
                 ))
-                .child(deferred(controls::band(self, window, cx).occlude()));
-        }
-        if self.tracks.open {
-            player = player.child(controls::tracks_panel(self, cx));
+                .child(controls::band(self, window, cx));
         }
         input::root(div().size_full().child(player), cx)
     }

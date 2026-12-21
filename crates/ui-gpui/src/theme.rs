@@ -143,4 +143,21 @@ mod tests {
         }
         assert_eq!(avatar(-1), avatar(5));
     }
+
+    #[test]
+    fn band_text_reaches_4_5_over_pure_white_video() {
+        let glass = video_glass();
+        let blend = |c: f32, below: f32| c * glass.a + below * (1. - glass.a);
+        let over_white = Rgba {
+            r: blend(glass.r, 1.),
+            g: blend(glass.g, 1.),
+            b: blend(glass.b, 1.),
+            a: 1.,
+        };
+        let ratio = contrast(text(), over_white);
+        assert!(
+            ratio >= 4.5,
+            "text sobre video_glass y blanco: {ratio:.2}:1 < 4,5:1"
+        );
+    }
 }

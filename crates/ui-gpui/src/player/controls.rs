@@ -1,12 +1,12 @@
 use super::view::PlayerView;
 use crate::addons_panel::{button, plain_button};
 use crate::input::{self, Spot, actions::Activate};
-use crate::movie_view::selectable;
 use crate::theme;
+use crate::widgets::selectable::selectable;
 use application::{PlaybackState, Track};
 use gpui::{
     AnyElement, ClickEvent, Context, Div, FontWeight, KeyBinding, MouseButton, ScrollHandle,
-    SharedString, Stateful, Window, actions, canvas, div, prelude::*, px, relative,
+    SharedString, Stateful, Window, actions, canvas, deferred, div, prelude::*, px, relative,
 };
 use std::{cell::Cell, rc::Rc};
 
@@ -150,16 +150,14 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
         "Silenciar"
     };
 
-    div()
-        .absolute()
-        .bottom_0()
-        .left_0()
+    let body = div()
         .w_full()
         .bg(theme::video_glass())
         .px_6()
         .py_3()
         .flex()
         .flex_col()
+        .debug_selector(|| "player-band".to_owned())
         .child(
             div()
                 .flex()
@@ -224,7 +222,21 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
                             cx,
                         )),
                 ),
-        )
+        );
+    // El panel de pistas va sobre la banda en el mismo contenedor: sigue su altura si la banda
+    // se parte en filas. Cada capa diferida cuelga directamente de un padre sin diferir, para
+    // que el foco del diálogo siga dentro del reproductor.
+    div()
+        .absolute()
+        .bottom_0()
+        .left_0()
+        .w_full()
+        .flex()
+        .flex_col()
+        .when(view.tracks.open, |dock| {
+            dock.child(tracks_panel(view, window, cx))
+        })
+        .child(deferred(body.occlude()))
 }
 
 fn disabled(id: &'static str, label: &'static str) -> Stateful<Div> {
@@ -313,7 +325,7 @@ fn slider(
 }
 
 /// Pistas de audio y de subtítulos del medio en reproducción (HU-04, HU-05).
-pub(super) fn tracks_panel(view: &PlayerView, cx: &mut Context<PlayerView>) -> AnyElement {
+fn tracks_panel(view: &PlayerView, window: &Window, cx: &mut Context<PlayerView>) -> AnyElement {
     let heading = |text: &'static str| div().font_weight(FontWeight::BOLD).child(text);
     let note = |text: &str| {
         div()
@@ -400,11 +412,12 @@ pub(super) fn tracks_panel(view: &PlayerView, cx: &mut Context<PlayerView>) -> A
     input::dialog(
         TRACKS,
         div()
-            .absolute()
-            .right(px(24.))
-            .bottom(px(132.))
+            .self_end()
+            .mr_6()
+            .flex_shrink_0()
             .w(px(320.))
-            .max_h(relative(0.6))
+            .max_h(window.viewport_size().height * 0.6)
+            .debug_selector(|| "player-tracks-panel".to_owned())
             .bg(theme::video_glass())
             .p_4()
             .flex()

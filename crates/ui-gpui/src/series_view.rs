@@ -6,11 +6,12 @@
 
 use crate::addons_panel::button;
 use crate::input::{self, Spot};
-use crate::movie_view::{Back, MovieView, PlaybackChanged, Watch, selectable};
+use crate::movie_view::{Back, MovieView, PlaybackChanged, Watch};
 use crate::player::view::PlayerView;
 use crate::theme;
 use crate::torrent_panel::TorrentPanel;
 use crate::widgets::row::scroll_row;
+use crate::widgets::selectable::selectable;
 use application::{BrowseCatalog, ListStreams, MetadataError, Player};
 use domain::{Episode, Season, Title};
 use gpui::{

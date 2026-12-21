@@ -1,6 +1,7 @@
 use super::*;
+use application::Track;
 use application::{ExternalSubtitle, MediaSource, PlayerError, VideoFrame};
-use gpui::{Modifiers, TestAppContext, VisualTestContext, point, px};
+use gpui::{Modifiers, TestAppContext, VisualTestContext, point, px, size};
 use std::sync::Mutex;
 
 #[derive(Debug, PartialEq)]
@@ -119,7 +120,9 @@ fn shortcuts_pause_seek_and_accumulate_volume_even_before_the_player_confirms(
     cx: &mut TestAppContext,
 ) {
     let (_, player, cx) = open(cx);
-    cx.simulate_keystrokes("space space left right down down up m m");
+    cx.simulate_keystrokes("space space left");
+    cx.executor().advance_clock(SEEK_COOLDOWN);
+    cx.simulate_keystrokes("right down down up m m");
 
     assert_eq!(
         *player.calls.lock().unwrap(),
@@ -167,6 +170,7 @@ fn controls_hide_after_four_seconds_and_return_for_mouse_key_and_gamepad(cx: &mu
     cx.dispatch_action(Activate);
     assert!(visible(cx));
     cx.dispatch_action(MoveLeft);
+    cx.executor().advance_clock(SEEK_COOLDOWN);
     cx.dispatch_action(MoveRight);
     assert_eq!(
         *player.calls.lock().unwrap(),
@@ -221,4 +225,165 @@ fn completed_video_keeps_its_duration_when_the_player_discards_it(cx: &mut TestA
         assert_eq!(view.info.position_secs, Some(60.));
         assert!(!view.can_seek());
     });
+}
+
+fn visible(view: &gpui::Entity<PlayerView>, cx: &mut VisualTestContext) -> bool {
+    view.read_with(cx, |view, _| view.visible)
+}
+
+fn with_tracks(player: &FakePlayer) {
+    let track = |id| Track {
+        id,
+        lang: None,
+        title: None,
+        selected: id == 1,
+        external: false,
+    };
+    player.info.lock().unwrap().audio_tracks = vec![track(1), track(2)];
+}
+
+#[gpui::test]
+fn waiting_and_errors_keep_the_band_and_a_new_failure_brings_it_back(cx: &mut TestAppContext) {
+    let (view, player, cx) = open(cx);
+    player.info.lock().unwrap().state = PlaybackState::Loading;
+    cx.executor().advance_clock(REFRESH_INFO);
+    cx.executor().advance_clock(HIDE_AFTER * 3);
+    assert!(visible(&view, cx), "la espera no debe ocultar la banda");
+
+    player.info.lock().unwrap().state = PlaybackState::Playing;
+    cx.executor().advance_clock(REFRESH_INFO);
+    cx.executor().advance_clock(HIDE_AFTER * 2);
+    assert!(!visible(&view, cx));
+
+    player.info.lock().unwrap().state = PlaybackState::Failed("sin red".into());
+    cx.executor().advance_clock(REFRESH_INFO);
+    assert!(visible(&view, cx), "el error devuelve la banda");
+    cx.executor().advance_clock(HIDE_AFTER * 3);
+    assert!(visible(&view, cx), "el error no se oculta");
+}
+
+#[gpui::test]
+fn open_track_dialog_and_dragging_keep_the_band(cx: &mut TestAppContext) {
+    let (view, player, cx) = open(cx);
+    with_tracks(&player);
+    cx.executor().advance_clock(REFRESH_INFO);
+    cx.simulate_keystrokes("t");
+    cx.executor().advance_clock(HIDE_AFTER * 3);
+    assert!(
+        visible(&view, &mut *cx),
+        "con Pistas abierto la banda se queda"
+    );
+    cx.simulate_keystrokes("escape");
+    cx.executor().advance_clock(HIDE_AFTER * 2);
+    assert!(!visible(&view, cx));
+
+    cx.simulate_event(MouseMoveEvent {
+        position: point(px(1.), px(1.)),
+        pressed_button: None,
+        modifiers: Modifiers::default(),
+    });
+    let at = cx.debug_bounds("player-progress").unwrap().center();
+    cx.simulate_event(MouseDownEvent {
+        button: MouseButton::Left,
+        position: at,
+        modifiers: Modifiers::default(),
+        click_count: 1,
+        first_mouse: false,
+    });
+    cx.executor().advance_clock(HIDE_AFTER * 3);
+    assert!(visible(&view, cx), "arrastrar la barra mantiene la banda");
+}
+
+#[gpui::test]
+fn volume_stops_at_zero_and_one_hundred(cx: &mut TestAppContext) {
+    let (view, player, cx) = open(cx);
+    cx.simulate_keystrokes("down");
+    for _ in 0..20 {
+        cx.simulate_keystrokes("down");
+    }
+    assert_eq!(view.read_with(cx, |view, _| view.volume()), 0.);
+    for _ in 0..25 {
+        cx.simulate_keystrokes("up");
+    }
+    assert_eq!(view.read_with(cx, |view, _| view.volume()), 100.);
+    let calls = player.calls.lock().unwrap();
+    let mut volumes = calls.iter().filter_map(|call| match call {
+        Call::Volume(v) => Some(*v),
+        _ => None,
+    });
+    assert!(volumes.clone().all(|v| (0. ..=100.).contains(&v)));
+    assert_eq!(volumes.next_back(), Some(100.));
+}
+
+#[gpui::test]
+fn track_panel_stays_above_a_band_that_wraps_into_two_rows(cx: &mut TestAppContext) {
+    let (_, player, cx) = open(cx);
+    with_tracks(&player);
+    cx.executor().advance_clock(REFRESH_INFO);
+    for width in [1200., 360.] {
+        cx.simulate_resize(size(px(width), px(700.)));
+        cx.simulate_keystrokes("t");
+        let band = cx.debug_bounds("player-band").unwrap();
+        let panel = cx.debug_bounds("player-tracks-panel").unwrap();
+        assert!(
+            panel.bottom() <= band.top(),
+            "{width}: {panel:?} sobre {band:?}"
+        );
+        cx.simulate_keystrokes("escape");
+    }
+    let narrow = cx.debug_bounds("player-band").unwrap().size.height;
+    cx.simulate_resize(size(px(1200.), px(700.)));
+    assert!(narrow > cx.debug_bounds("player-band").unwrap().size.height);
+}
+
+#[gpui::test]
+fn holding_left_or_right_jumps_once_per_cooldown_but_the_track_dialog_still_moves(
+    cx: &mut TestAppContext,
+) {
+    let (_, player, cx) = open(cx);
+    with_tracks(&player);
+    cx.executor().advance_clock(REFRESH_INFO);
+    cx.simulate_keystrokes("right right right");
+    cx.executor().advance_clock(SEEK_COOLDOWN);
+    cx.simulate_keystrokes("right right");
+    assert_eq!(
+        *player.calls.lock().unwrap(),
+        [Call::Jump(10.), Call::Jump(10.)]
+    );
+    player.calls.lock().unwrap().clear();
+    cx.simulate_keystrokes("t right left");
+    assert!(player.calls.lock().unwrap().is_empty());
+}
+
+#[cfg(target_os = "windows")]
+#[gpui::test]
+fn gamepad_pauses_seeks_changes_volume_and_navigates_the_track_dialog(cx: &mut TestAppContext) {
+    use crate::input::gamepad::{Command as Pad, connect_for_test};
+    let (view, player, cx) = open(cx);
+    with_tracks(&player);
+    cx.executor().advance_clock(REFRESH_INFO);
+    let mut send = connect_for_test(cx);
+    send(Pad::Activate, cx);
+    send(Pad::Right, cx);
+    send(Pad::Right, cx); // repetición al mantener: no salta otra vez
+    send(Pad::Up, cx);
+    send(Pad::Down, cx);
+    assert_eq!(
+        *player.calls.lock().unwrap(),
+        [
+            Call::Pause(true),
+            Call::Jump(10.),
+            Call::Volume(85.),
+            Call::Volume(80.)
+        ]
+    );
+    player.calls.lock().unwrap().clear();
+    cx.simulate_keystrokes("t");
+    send(Pad::Right, cx); // con el diálogo abierto no salta
+    send(Pad::Down, cx);
+    send(Pad::Activate, cx); // elige una pista, no pausa ni salta
+    assert!(player.calls.lock().unwrap().is_empty());
+    assert!(view.read_with(cx, |view, _| view.tracks.open));
+    send(Pad::Back, cx);
+    assert!(!view.read_with(cx, |view, _| view.tracks.open));
 }
