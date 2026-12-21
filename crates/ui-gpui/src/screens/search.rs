@@ -81,6 +81,12 @@ impl Search {
         }
         search.query = query;
         search.wait += 1;
+        // Desde que se edita, ni la petición en vuelo ni los resultados a la vista valen.
+        if let Ok(engine) = &mut search.engine {
+            engine.start("", search.filter);
+            search.state = State::Loading;
+            cx.notify();
+        }
         if search.query.is_empty() {
             return search.run(cx);
         }
@@ -500,6 +506,32 @@ mod tests {
     }
 
     #[gpui::test]
+    fn editing_drops_the_request_in_flight_and_hides_the_old_results(cx: &mut TestAppContext) {
+        let fake = Arc::new(Fake::default());
+        let (catalog, cx) = open(&fake, cx);
+        cx.simulate_input("mar");
+        wait(cx, 300);
+        let in_flight = catalog.update(cx, |view, _| {
+            let Ok(engine) = &mut view.search.engine else {
+                panic!("sin motor")
+            };
+            engine.start("mar", SearchFilter::All).run()
+        });
+        cx.simulate_input("te");
+        assert!(
+            !painted("search/result/0", cx),
+            "resultados de «mar» a la vista"
+        );
+        catalog.update(cx, |view, cx| {
+            view.search.finish(in_flight, cx);
+            assert!(matches!(view.search.state, State::Loading));
+        });
+        wait(cx, 300);
+        assert!(painted("search/result/0", cx));
+        assert_eq!(fake.calls().last().unwrap().0, "marte");
+    }
+
+    #[gpui::test]
     fn chips_filter_and_without_matches_the_text_is_named(cx: &mut TestAppContext) {
         let fake = Arc::new(Fake::default());
         let (catalog, cx) = open(&fake, cx);
@@ -587,25 +619,43 @@ mod tests {
 
     #[cfg(target_os = "windows")]
     #[gpui::test]
-    fn the_gamepad_walks_the_keyboard_and_opens_a_result(cx: &mut TestAppContext) {
-        use crate::input::gamepad::{Command, connect_for_test};
+    fn the_gamepad_alone_walks_field_filters_keyboard_and_result(cx: &mut TestAppContext) {
+        use crate::input::gamepad::Command::{self, Activate, Back, Down, Left, Right};
+        use crate::input::gamepad::connect_for_test;
         let fake = Arc::new(Fake::default());
         let (catalog, cx) = open(&fake, cx);
         let mut send = connect_for_test(cx);
-        send(Command::Down, cx);
-        let still_in_field = cx.update(|window, cx| input::is_focused("search/field", window, cx));
-        assert!(!still_in_field, "el foco sale del campo hacia el teclado");
-        cx.update(|window, cx| input::focus_for_test("osk/M", window, cx));
-        send(Command::Activate, cx);
-        send(Command::Right, cx);
-        send(Command::Activate, cx);
-        assert_eq!(text(&catalog, cx), "mn");
+        let mut walk = |steps: &[(Command, &str)], cx: &mut Cx| {
+            for &(command, key) in steps {
+                send(command, cx);
+                focused(key, cx);
+            }
+        };
+        focused("search/field", cx);
+        walk(
+            &[
+                (Right, "search/clear"),
+                (Right, "search/chip/all"),
+                (Right, "search/chip/movies"),
+                (Activate, "search/chip/movies"),
+                (Left, "search/chip/all"),
+                (Left, "search/clear"),
+                (Down, "osk/I"),
+                (Activate, "osk/I"),
+            ],
+            cx,
+        );
+        assert_eq!(text(&catalog, cx), "i");
         wait(cx, 300);
-        cx.update(|window, cx| input::focus_for_test("search/result/0", window, cx));
-        send(Command::Activate, cx);
+        walk(
+            &[(Right, "search/result/0"), (Right, "search/result/1")],
+            cx,
+        );
+        send(Activate, cx);
         assert!(!painted("search/result/0", cx));
-        send(Command::Back, cx);
-        focused("search/result/0", cx);
+        send(Back, cx);
+        focused("search/result/1", cx);
+        assert_eq!(fake.calls(), [("i".into(), SearchFilter::Movies)]);
     }
 
     #[gpui::test]
