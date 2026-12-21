@@ -2,7 +2,6 @@
 //! con relleno sólido, y el avatar al final. Sin Configuración propia: se llega desde el avatar (C-4).
 
 use super::{Destination, avatar};
-use crate::input::{self, Spot};
 use crate::theme;
 use domain::Profile;
 use gpui::{ClickEvent, Context, Div, Window, div, prelude::*};
@@ -42,13 +41,7 @@ pub fn topbar<V: 'static>(
             .child(label(destination));
         // El activo conserva su relleno al pasar el ratón.
         let item = if on { item } else { theme::pointer(item) };
-        let select = select.clone();
-        input::clickable(
-            item,
-            Spot::new(format!("shell/{}", destination.key())),
-            cx,
-            move |this, _: &ClickEvent, window, cx| select(this, destination, window, cx),
-        )
+        super::nav_item(destination, label(destination), item, cx, select.clone())
     });
     div()
         .flex()

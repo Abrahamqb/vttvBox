@@ -2,9 +2,8 @@
 //! el activo con relleno sólido. Sin expandir: la versión de 208 px no tiene historia aún.
 
 use super::Destination;
-use crate::input::{self, Spot};
 use crate::theme;
-use gpui::{ClickEvent, Context, Div, Window, div, prelude::*, px, svg};
+use gpui::{Context, Div, Window, div, prelude::*, px, svg};
 
 /// Nombre accesible al pasar el ratón o enfocar con el puntero (CA-09.1).
 struct Hint(&'static str);
@@ -84,13 +83,7 @@ pub fn sidebar<V: 'static>(
             );
         // El activo conserva su relleno al pasar el ratón.
         let item = if on { item } else { theme::pointer(item) };
-        let select = select.clone();
-        input::clickable(
-            item,
-            Spot::new(format!("shell/{}", destination.key())),
-            cx,
-            move |this, _: &ClickEvent, window, cx| select(this, destination, window, cx),
-        )
+        super::nav_item(destination, name, item, cx, select.clone())
     });
     div()
         .flex()
