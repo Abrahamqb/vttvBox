@@ -1,5 +1,5 @@
 use crate::{MetadataError, MetadataProvider};
-use domain::{Episode, Season, Title, TitleKind};
+use domain::{Title, TitleKind};
 use std::num::NonZeroU16;
 use std::sync::Arc;
 
@@ -13,7 +13,7 @@ pub struct Catalog {
 /// Caso de uso de HU-01: obtener las listas de películas y de series.
 #[derive(Clone)]
 pub struct BrowseCatalog {
-    provider: Arc<dyn MetadataProvider>,
+    pub(super) provider: Arc<dyn MetadataProvider>,
 }
 
 impl BrowseCatalog {
@@ -46,31 +46,6 @@ impl BrowseCatalog {
         self.provider.poster(poster)
     }
 
-    /// Temporadas de una serie para elegir (CA-06.1, AD-32): sin las que aún no tienen
-    /// episodios y con los especiales (temporada 0) al final.
-    pub fn seasons(&self, series: &Title) -> Result<Vec<Season>, MetadataError> {
-        let mut seasons = self.provider.seasons(series.id)?;
-        seasons.retain(|s| s.episode_count > 0);
-        seasons.sort_by_key(|s| (s.number == 0, s.number));
-        Ok(seasons)
-    }
-
-    /// Episodios de una temporada, por número. Un episodio sin nombre se llama
-    /// "Episodio <n>" (AD-32).
-    pub fn episodes(&self, series: &Title, season: u16) -> Result<Vec<Episode>, MetadataError> {
-        let mut episodes = self.provider.episodes(series.id, season)?;
-        for episode in &mut episodes {
-            let name = episode.name.trim();
-            episode.name = if name.is_empty() {
-                format!("Episodio {}", episode.number)
-            } else {
-                name.to_owned()
-            };
-        }
-        episodes.sort_by_key(|e| e.number);
-        Ok(episodes)
-    }
-
     fn list(&self, kind: TitleKind) -> Result<Vec<Title>, MetadataError> {
         let mut titles = self.provider.list(kind)?;
         titles.retain(has_card_metadata);
@@ -78,7 +53,7 @@ impl BrowseCatalog {
     }
 }
 
-fn has_card_metadata(title: &Title) -> bool {
+pub(super) fn has_card_metadata(title: &Title) -> bool {
     title.poster.is_some() && !title.name.trim().is_empty() && !title.synopsis.trim().is_empty()
 }
 
@@ -151,9 +126,11 @@ impl DiscoverCatalog {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use domain::{CastMember, Episode, Season, TitleDetails};
 
     struct FakeProvider {
         result: Result<Vec<Title>, MetadataError>,
+        details: Result<TitleDetails, MetadataError>,
     }
 
     fn season(number: u16, episode_count: u16) -> Season {
@@ -169,6 +146,8 @@ mod tests {
             season: 1,
             number,
             name: name.into(),
+            runtime_minutes: Some(42),
+            thumbnail: Some("miniatura".into()),
         }
     }
 
@@ -185,6 +164,11 @@ mod tests {
 
         fn imdb_id(&self, _: TitleKind, _: u64) -> Result<Option<String>, MetadataError> {
             Ok(None)
+        }
+
+        fn details(&self, kind: TitleKind, id: u64) -> Result<TitleDetails, MetadataError> {
+            assert_eq!((kind, id), (TitleKind::Series, 7));
+            self.details.clone()
         }
 
         fn seasons(&self, _: u64) -> Result<Vec<Season>, MetadataError> {
@@ -213,7 +197,10 @@ mod tests {
     }
 
     fn service(result: Result<Vec<Title>, MetadataError>) -> BrowseCatalog {
-        BrowseCatalog::new(Arc::new(FakeProvider { result }))
+        BrowseCatalog::new(Arc::new(FakeProvider {
+            result,
+            details: Err(MetadataError::Unauthorized),
+        }))
     }
 
     #[test]
@@ -272,6 +259,56 @@ mod tests {
             .map(|e| (e.number, e.name.as_str()))
             .collect();
         assert_eq!(names, [(1, "Episodio 1"), (2, "Segundo")]);
+        assert_eq!(episodes[0].runtime_minutes, Some(42));
+        assert_eq!(episodes[0].thumbnail.as_deref(), Some("miniatura"));
+    }
+
+    #[test]
+    fn details_keep_metadata_and_prepare_seasons_and_recommendations() {
+        let series = Title {
+            id: 7,
+            kind: TitleKind::Series,
+            ..title("Serie", "Sinopsis", Some("p"))
+        };
+        let recommendation = title("Recomendada", "Sinopsis", Some("p"));
+        let details = TitleDetails {
+            title: series,
+            backdrop: Some("fondo".into()),
+            genres: vec!["Drama".into()],
+            runtime_minutes: Some(42),
+            directors: vec![],
+            cast: vec![CastMember {
+                name: "Intérprete".into(),
+                character: None,
+                portrait: None,
+            }],
+            recommendations: vec![
+                title("Sin póster", "Sinopsis", None),
+                recommendation.clone(),
+            ],
+            season_count: Some(3),
+            seasons: vec![season(0, 3), season(2, 0), season(1, 8)],
+        };
+        let service = BrowseCatalog::new(Arc::new(FakeProvider {
+            result: Ok(vec![]),
+            details: Ok(details.clone()),
+        }));
+        assert_eq!(
+            service.details(TitleKind::Series, 7).unwrap(),
+            TitleDetails {
+                recommendations: vec![recommendation],
+                seasons: vec![season(1, 8), season(0, 3)],
+                ..details
+            }
+        );
+    }
+
+    #[test]
+    fn details_propagate_provider_failure() {
+        assert_eq!(
+            service(Ok(vec![])).details(TitleKind::Series, 7),
+            Err(MetadataError::Unauthorized)
+        );
     }
 
     #[test]

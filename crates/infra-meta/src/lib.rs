@@ -9,7 +9,7 @@ mod http;
 mod images;
 
 use application::{MetadataError, MetadataProvider};
-use domain::{Episode, Season, Title, TitleKind};
+use domain::{Episode, Season, Title, TitleDetails, TitleKind};
 use reqwest::blocking::Client;
 use std::time::Duration;
 
@@ -44,8 +44,8 @@ pub struct TmdbClient {
     http: Client,
     api_base: String,
     image_base: String,
-    /// Mismo servidor y ruta con el tamaño `original`, que da pósters de más de 1 MiB (AD-25).
-    original_base: String,
+    /// Base común de las imágenes de TMDB, sin el segmento de tamaño.
+    image_root: String,
     auth: Auth,
 }
 
@@ -75,16 +75,15 @@ impl TmdbClient {
             .build()
             .map_err(|e| ConfigError::Client(e.without_url().to_string()))?;
         let image_base = image_base.trim_end_matches('/').to_owned();
-        // `…/t/p/w342` pasa a `…/t/p/original`: se cambia el último segmento, que es el tamaño.
-        let original_base = image_base.rsplit_once('/').map_or_else(
-            || image_base.clone(),
-            |(root, _)| format!("{root}/original"),
-        );
+        let image_root = image_base
+            .rsplit_once('/')
+            .map_or(image_base.as_str(), |(root, _)| root)
+            .to_owned();
         Ok(Self {
             http,
             api_base: api_base.trim_end_matches('/').to_owned(),
             image_base,
-            original_base,
+            image_root,
             auth,
         })
     }
@@ -101,6 +100,10 @@ impl MetadataProvider for TmdbClient {
 
     fn imdb_id(&self, kind: TitleKind, tmdb_id: u64) -> Result<Option<String>, MetadataError> {
         self.imdb_id_for(kind, tmdb_id)
+    }
+
+    fn details(&self, kind: TitleKind, id: u64) -> Result<TitleDetails, MetadataError> {
+        self.title_details(kind, id)
     }
 
     fn seasons(&self, series_id: u64) -> Result<Vec<Season>, MetadataError> {

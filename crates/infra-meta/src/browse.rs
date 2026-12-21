@@ -1,4 +1,4 @@
-use super::{TmdbClient, images::is_poster_path, kind_path};
+use super::{TmdbClient, images::is_image_path, kind_path};
 use application::{CatalogEntry, CatalogPage, CatalogProvider, Genre, MetadataError};
 use domain::{Title, TitleKind};
 use serde::Deserialize;
@@ -102,7 +102,7 @@ impl TmdbClient {
         Ok(CatalogPage { entries, next_page })
     }
 
-    fn title(&self, kind: TitleKind, item: Item) -> Title {
+    pub(super) fn title(&self, kind: TitleKind, item: Item) -> Title {
         Title {
             id: item.id,
             kind,
@@ -111,7 +111,7 @@ impl TmdbClient {
             synopsis: item.overview.unwrap_or_default().trim().to_owned(),
             poster: item
                 .poster_path
-                .filter(|p| is_poster_path(p))
+                .filter(|p| is_image_path(p))
                 .map(|p| format!("{}{p}", self.image_base)),
         }
     }
@@ -150,7 +150,7 @@ struct DiscoverPage<T> {
 }
 
 #[derive(Deserialize)]
-struct MovieItem {
+pub(super) struct MovieItem {
     id: u64,
     title: String,
     release_date: Option<String>,
@@ -160,7 +160,7 @@ struct MovieItem {
 }
 
 #[derive(Deserialize)]
-struct ShowItem {
+pub(super) struct ShowItem {
     id: u64,
     name: String,
     first_air_date: Option<String>,
@@ -170,7 +170,7 @@ struct ShowItem {
 }
 
 /// Forma común de película y serie antes de pasar al dominio.
-struct Item {
+pub(super) struct Item {
     id: u64,
     name: String,
     date: Option<String>,

@@ -4,11 +4,16 @@ use std::io::Read;
 use std::time::Instant;
 
 impl TmdbClient {
+    pub(super) fn sized_image_url(&self, path: Option<String>, size: &str) -> Option<String> {
+        path.filter(|path| is_image_path(path))
+            .map(|path| format!("{}/{size}{path}", self.image_root))
+    }
+
     pub(super) fn poster_bytes(&self, poster: &str) -> Result<Vec<u8>, MetadataError> {
         // Solo se descargan imágenes del servidor de TMDB, y sin enviarle la clave.
         let path = poster
             .strip_prefix(&self.image_base)
-            .filter(|p| is_poster_path(p))
+            .filter(|p| is_image_path(p))
             .ok_or_else(|| {
                 MetadataError::InvalidResponse("dirección de póster no reconocida".into())
             })?;
@@ -24,13 +29,13 @@ impl LinkProbe for TmdbClient {
     fn sample(&self, poster: &str) -> Result<SpeedSample, MetadataError> {
         let path = poster
             .strip_prefix(&self.image_base)
-            .filter(|p| is_poster_path(p))
+            .filter(|p| is_image_path(p))
             .ok_or_else(|| {
                 MetadataError::InvalidResponse("dirección de póster no reconocida".into())
             })?;
         let response = self
             .http
-            .get(format!("{}{path}", self.original_base))
+            .get(format!("{}/original{path}", self.image_root))
             .send()
             .map_err(|e| MetadataError::Unavailable(e.without_url().to_string()))?;
         if !response.status().is_success() {
@@ -53,10 +58,10 @@ impl LinkProbe for TmdbClient {
     }
 }
 
-/// Ruta de póster de TMDB, como `/abc123.jpg`.
-pub(super) fn is_poster_path(path: &str) -> bool {
+/// Ruta de imagen de TMDB, como `/abc123.jpg`.
+pub(super) fn is_image_path(path: &str) -> bool {
     path.strip_prefix('/').is_some_and(|rest| {
-        !rest.is_empty()
+        !matches!(rest, "" | "." | "..")
             && rest
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
@@ -70,17 +75,19 @@ mod tests {
 
     #[test]
     fn poster_paths_are_validated() {
-        assert!(is_poster_path("/abc_1-2.jpg"));
-        assert!(!is_poster_path("abc.jpg"));
-        assert!(!is_poster_path("/"));
-        assert!(!is_poster_path("/../x.jpg/"));
-        assert!(!is_poster_path("/a?b=c"));
+        assert!(is_image_path("/abc_1-2.jpg"));
+        assert!(!is_image_path("abc.jpg"));
+        assert!(!is_image_path("/"));
+        assert!(!is_image_path("/."));
+        assert!(!is_image_path("/.."));
+        assert!(!is_image_path("/../x.jpg/"));
+        assert!(!is_image_path("/a?b=c"));
     }
 
     proptest! {
         #[test]
         fn poster_path_never_panics(s in ".*") {
-            let _ = is_poster_path(&s);
+            let _ = is_image_path(&s);
         }
     }
 }

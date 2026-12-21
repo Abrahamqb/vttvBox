@@ -30,7 +30,14 @@ impl TmdbClient {
             Auth::Bearer(token) => self.http.get(url.clone()).bearer_auth(token),
             Auth::Query(_) => self.http.get(url.clone()),
         })?;
-        serde_json::from_slice(&body).map_err(|e| MetadataError::InvalidResponse(e.to_string()))
+        // Serde puede incluir en el error el valor recibido, que viene de un tercero.
+        serde_json::from_slice(&body).map_err(|error| {
+            MetadataError::InvalidResponse(format!(
+                "JSON inválido en la línea {}, columna {}",
+                error.line(),
+                error.column()
+            ))
+        })
     }
 
     pub(super) fn get_with_retries(

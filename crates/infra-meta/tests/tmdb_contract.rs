@@ -6,7 +6,7 @@ use application::{
     CatalogPage, CatalogProvider, LinkProbe, MetadataError, MetadataProvider, SAMPLE_BYTES,
     SpeedSample,
 };
-use domain::{Title, TitleKind};
+use domain::{CastMember, Title, TitleDetails, TitleKind};
 use infra_meta::TmdbClient;
 use serde_json::json;
 use std::num::NonZeroU16;
@@ -451,6 +451,180 @@ async fn seasons_come_from_tv_details() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn movie_details_include_credits_and_recommendations_in_one_request() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/movie/42"))
+        .and(query_param("language", "es-ES"))
+        .and(query_param("append_to_response", "credits,recommendations"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "id": 42, "title": " Película ", "release_date": "2024-03-01",
+            "overview": " Sinopsis ", "poster_path": "/poster.jpg",
+            "backdrop_path": "/fondo.jpg", "runtime": 98, "genres": [{"id": 18, "name": "Drama"}],
+            "credits": {
+                "cast": [{"name": " Intérprete ", "character": " Papel ", "profile_path": "/foto.jpg"}],
+                "crew": [{"name": "Dirección", "job": "Director"}, {"name": "Guion", "job": "Writer"}]
+            },
+            "recommendations": {
+                "results": [{"id": 9, "title": "Similar", "release_date": "2020-01-01",
+                             "poster_path": "/similar.jpg", "overview": "Otra sinopsis"}]
+            }
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let details = details(&server, TitleKind::Movie).await.unwrap();
+    let images = format!("{}/t/p", server.uri());
+    assert_eq!(
+        details,
+        TitleDetails {
+            title: Title {
+                id: 42,
+                kind: TitleKind::Movie,
+                name: "Película".into(),
+                year: Some(2024),
+                synopsis: "Sinopsis".into(),
+                poster: Some(format!("{images}/w342/poster.jpg")),
+            },
+            backdrop: Some(format!("{images}/w780/fondo.jpg")),
+            genres: vec!["Drama".into()],
+            runtime_minutes: Some(98),
+            directors: vec!["Dirección".into()],
+            cast: vec![CastMember {
+                name: "Intérprete".into(),
+                character: Some("Papel".into()),
+                portrait: Some(format!("{images}/w185/foto.jpg")),
+            }],
+            recommendations: vec![Title {
+                id: 9,
+                kind: TitleKind::Movie,
+                name: "Similar".into(),
+                year: Some(2020),
+                synopsis: "Otra sinopsis".into(),
+                poster: Some(format!("{images}/w342/similar.jpg")),
+            }],
+            season_count: None,
+            seasons: vec![],
+        }
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn series_details_use_tv_names_and_include_seasons() {
+    let server = MockServer::start().await;
+    Mock::given(path("/tv/42"))
+        .and(query_param("append_to_response", "credits,recommendations"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "id": 42, "name": "Serie", "first_air_date": "2024-03-01",
+            "episode_run_time": [0, null, 45, 50], "number_of_seasons": 2,
+            "seasons": [{"season_number": 1, "name": "Temporada 1", "episode_count": 8}],
+            "credits": {"cast": [{"name": "Intérprete", "character": null, "profile_path": null}]},
+            "recommendations": {"results": [{"id": 4, "name": "Otra serie", "first_air_date": "2020-02-02"}]}
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let details = details(&server, TitleKind::Series).await.unwrap();
+    assert_eq!(details.title.name, "Serie");
+    assert_eq!(details.title.year, Some(2024));
+    assert_eq!(details.runtime_minutes, Some(45));
+    assert_eq!(details.season_count, Some(2));
+    assert_eq!(details.seasons[0].number, 1);
+    assert_eq!(details.seasons[0].name, "Temporada 1");
+    assert_eq!(details.seasons[0].episode_count, 8);
+    assert_eq!(
+        details.cast,
+        [CastMember {
+            name: "Intérprete".into(),
+            character: None,
+            portrait: None,
+        }]
+    );
+    assert_eq!(details.recommendations[0].kind, TitleKind::Series);
+    assert_eq!(details.recommendations[0].name, "Otra serie");
+    assert_eq!(details.recommendations[0].year, Some(2020));
+}
+
+async fn details(server: &MockServer, kind: TitleKind) -> Result<TitleDetails, MetadataError> {
+    blocking(server.uri(), image_base(server), V3_KEY, move |c| {
+        c.details(kind, 42)
+    })
+    .await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn missing_and_null_detail_sections_are_empty() {
+    for body in [
+        json!({"id": 42, "name": "Serie"}),
+        json!({
+            "id": 42, "name": "Serie", "backdrop_path": null, "episode_run_time": null,
+            "genres": null, "credits": null, "recommendations": null, "seasons": null,
+            "number_of_seasons": null
+        }),
+        json!({
+            "id": 42, "name": "Serie", "backdrop_path": "/..", "episode_run_time": [],
+            "genres": [{"name": null}], "credits": {"cast": null, "crew": null},
+            "recommendations": {"results": null}, "seasons": []
+        }),
+    ] {
+        let server = MockServer::start().await;
+        Mock::given(path("/tv/42"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let details = details(&server, TitleKind::Series).await.unwrap();
+        assert_eq!(details.backdrop, None);
+        assert_eq!(details.runtime_minutes, None);
+        assert_eq!(details.season_count, None);
+        assert!(details.genres.is_empty());
+        assert!(details.directors.is_empty());
+        assert!(details.cast.is_empty());
+        assert!(details.recommendations.is_empty());
+        assert!(details.seasons.is_empty());
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn detail_requests_report_http_and_response_errors() {
+    for (template, expected) in [
+        (
+            ResponseTemplate::new(404),
+            MetadataError::Unavailable("estado HTTP 404".into()),
+        ),
+        (
+            ResponseTemplate::new(200).set_body_bytes(vec![b' '; 2 * 1024 * 1024 + 1]),
+            MetadataError::InvalidResponse("la respuesta supera el límite de tamaño".into()),
+        ),
+    ] {
+        let server = MockServer::start().await;
+        Mock::given(path("/movie/42"))
+            .respond_with(template)
+            .expect(1)
+            .mount(&server)
+            .await;
+        assert_eq!(details(&server, TitleKind::Movie).await, Err(expected));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_detail_section_with_the_wrong_type_is_invalid() {
+    let server = MockServer::start().await;
+    Mock::given(path("/movie/42"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "id": 42, "title": "Película", "credits": {"cast": "no es una lista"}
+        })))
+        .mount(&server)
+        .await;
+    let error = details(&server, TitleKind::Movie).await.unwrap_err();
+    assert!(matches!(error, MetadataError::InvalidResponse(_)));
+    assert!(!error.to_string().contains("no es una lista"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn episodes_come_from_the_season_and_keep_its_number() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
@@ -458,8 +632,9 @@ async fn episodes_come_from_the_season_and_keep_its_number() {
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
             "season_number": 2,
             "episodes": [
-                {"episode_number": 1, "name": " Piloto ", "air_date": "2008-01-20"},
-                {"episode_number": 2, "name": null}
+                {"episode_number": 1, "name": " Piloto ", "air_date": "2008-01-20",
+                 "runtime": 45, "still_path": "/miniatura.jpg"},
+                {"episode_number": 2, "name": null, "runtime": null, "still_path": null}
             ]
         })))
         .expect(1)
@@ -475,6 +650,29 @@ async fn episodes_come_from_the_season_and_keep_its_number() {
         .map(|e| (e.season, e.number, e.name.as_str()))
         .collect();
     assert_eq!(got, [(2, 1, "Piloto"), (2, 2, "")]);
+    let thumbnail = format!("{}/t/p/w300/miniatura.jpg", server.uri());
+    assert_eq!(episodes[0].runtime_minutes, Some(45));
+    assert_eq!(episodes[0].thumbnail.as_deref(), Some(thumbnail.as_str()));
+    assert_eq!(episodes[1].runtime_minutes, None);
+    assert_eq!(episodes[1].thumbnail, None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn missing_and_null_episode_lists_are_empty() {
+    for body in [json!({}), json!({"episodes": null})] {
+        let server = MockServer::start().await;
+        Mock::given(path("/tv/7/season/2"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let episodes = blocking(server.uri(), image_base(&server), V3_KEY, |c| {
+            c.episodes(7, 2)
+        })
+        .await
+        .unwrap();
+        assert!(episodes.is_empty());
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -579,4 +777,37 @@ async fn the_probe_does_not_retry_and_refuses_foreign_posters() {
     })
     .await;
     assert!(matches!(result, Err(MetadataError::InvalidResponse(_))));
+}
+
+#[test]
+#[ignore = "requiere TMDB_API_KEY y acceso a TMDB"]
+fn real_tmdb_details() {
+    let client = TmdbClient::from_env().unwrap();
+    for id in [11, 13, 550] {
+        let details = client.details(TitleKind::Movie, id).unwrap();
+        assert_eq!(details.title.id, id);
+        assert!(!details.title.name.is_empty());
+        assert!(details.title.year.is_some());
+        assert!(details.backdrop.is_some());
+        assert!(details.runtime_minutes.is_some());
+        assert!(!details.genres.is_empty());
+        assert!(!details.directors.is_empty());
+        assert!(!details.cast.is_empty());
+        assert!(!details.recommendations.is_empty());
+    }
+
+    let series = client.details(TitleKind::Series, 1396).unwrap();
+    assert!(series.backdrop.is_some());
+    assert!(series.season_count.is_some());
+    assert!(!series.cast.is_empty());
+    assert!(!series.recommendations.is_empty());
+    assert!(series.seasons.iter().any(|season| season.number == 1));
+    let episodes = client.episodes(series.title.id, 1).unwrap();
+    assert!(episodes.len() >= 3);
+    for (episode, number) in episodes.iter().zip(1..=3) {
+        assert_eq!(episode.number, number);
+        assert!(!episode.name.is_empty());
+        assert!(episode.runtime_minutes.is_some());
+        assert!(episode.thumbnail.is_some());
+    }
 }

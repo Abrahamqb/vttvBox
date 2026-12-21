@@ -219,7 +219,7 @@ impl ListStreams {
 mod tests {
     use super::*;
     use crate::{LinkProbe, SAMPLE_BYTES, SpeedSample};
-    use domain::{Season, TitleKind};
+    use domain::{Season, TitleDetails, TitleKind};
     use std::collections::HashMap;
     use std::sync::Mutex;
     use std::time::Instant;
@@ -239,6 +239,9 @@ mod tests {
                 TitleKind::Movie => id,
                 TitleKind::Series => format!("{id}9"),
             }))
+        }
+        fn details(&self, _: TitleKind, _: u64) -> Result<TitleDetails, MetadataError> {
+            Err(MetadataError::Unauthorized)
         }
         fn seasons(&self, _: u64) -> Result<Vec<Season>, MetadataError> {
             Ok(vec![])
@@ -415,6 +418,8 @@ mod tests {
             season: 2,
             number: 5,
             name: "E".into(),
+            runtime_minutes: None,
+            thumbnail: None,
         };
         service.for_episode(&series, &episode).unwrap();
         assert_eq!(

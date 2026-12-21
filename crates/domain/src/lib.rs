@@ -26,6 +26,28 @@ pub struct Title {
     pub poster: Option<String>,
 }
 
+/// Metadatos de una ficha de película o serie (RF-01.2, RF-08.2).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TitleDetails {
+    pub title: Title,
+    pub backdrop: Option<String>,
+    pub genres: Vec<String>,
+    pub runtime_minutes: Option<u16>,
+    pub directors: Vec<String>,
+    pub cast: Vec<CastMember>,
+    pub recommendations: Vec<Title>,
+    /// Número de temporadas declarado por el proveedor, para una serie.
+    pub season_count: Option<u16>,
+    pub seasons: Vec<Season>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CastMember {
+    pub name: String,
+    pub character: Option<String>,
+    pub portrait: Option<String>,
+}
+
 /// Addon instalado por el usuario. Se identifica por la dirección de su manifiesto.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Addon {
@@ -98,4 +120,6 @@ pub struct Episode {
     pub number: u16,
     /// Nombre del episodio; puede venir vacío.
     pub name: String,
+    pub runtime_minutes: Option<u16>,
+    pub thumbnail: Option<String>,
 }

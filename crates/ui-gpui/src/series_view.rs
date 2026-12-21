@@ -313,6 +313,7 @@ fn error_box(message: String) -> gpui::AnyElement {
 mod tests {
     use super::*;
     use application::MetadataProvider;
+    use domain::TitleDetails;
     use domain::TitleKind;
     use gpui::{TestAppContext, point, px};
 
@@ -329,6 +330,9 @@ mod tests {
         fn imdb_id(&self, _: TitleKind, _: u64) -> Result<Option<String>, MetadataError> {
             Ok(None)
         }
+        fn details(&self, _: domain::TitleKind, _: u64) -> Result<TitleDetails, MetadataError> {
+            Err(MetadataError::Unauthorized)
+        }
         fn seasons(&self, _: u64) -> Result<Vec<Season>, MetadataError> {
             self.0.clone()
         }
@@ -338,6 +342,8 @@ mod tests {
                     season,
                     number,
                     name: format!("Episodio {number}"),
+                    runtime_minutes: None,
+                    thumbnail: None,
                 })
                 .collect())
         }
@@ -487,6 +493,8 @@ mod tests {
             season: 1,
             number: 4,
             name: "Piloto".into(),
+            runtime_minutes: None,
+            thumbnail: None,
         };
         assert_eq!(episode_label(&episode), "4. Piloto");
     }
