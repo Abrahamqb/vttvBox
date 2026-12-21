@@ -300,6 +300,21 @@ El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal co
 
 **Estado.** Implementada en HU-27, pendiente de revisión cruzada.
 
+## AD-64: Addons con aviso previo y campo de texto de HU-28
+
+**Fecha** 2026-12-21.
+
+**Decisión.**
+- `widgets/text_field.rs` es el campo de texto único: una entidad con cursor, selección (Mayús, Ctrl+A y ratón), copiar, cortar, pegar en una línea y entrada del sistema por `EntityInputHandler` (IME). Sustituye al campo mínimo de `addons_panel::edit_text` y al del nombre de perfil de HU-23, que ahora usa el mismo. Límites por carácter y no por grafema (anotado con `shortcut:` en el código).
+- `settings/addons.rs` reemplaza a `addons_panel.rs`: campo con ejemplo `https://ejemplo.invalid/manifest.json`, aviso «Antes de instalar» con la casilla «Entiendo los riesgos», Cancelar e Instalar, y «Addons instalados». Instalar no se pinta como botón activo ni es alcanzable hasta marcar la casilla y escribir una dirección. Un error conserva la dirección, el borde del campo pasa a error y la casilla sigue marcada. Quitar pide confirmación en un diálogo cuyo foco de partida es Cancelar.
+- **El panel ya no está en Inicio.** Addons se gestiona solo en Configuración, Addons. Los avisos de HU-11 (diálogo `addons`) ahora son la confirmación de quitar.
+- **Contradicción, registrada y seguida sin esperar.** La petición pide mostrar versión y capacidades de cada addon, pero `domain::Addon` solo guarda nombre y dirección del manifiesto; mostrarlas exige ampliar dominio, puerto y almacén (trabajo de backend que el plan descarta para HU-28). Por ahora la lista muestra nombre y dirección. Pendiente: decidir si se añade esa entrega B.
+- `addons_panel.rs` queda como reexporte de `button` y `plain_button`, porque `player/` (HU-19) aún los importa de allí; los botones viven en `widgets/button.rs`. Borrar el archivo cuando `player/` migre.
+- CA-28.10, mando y teclado: operables con las mismas acciones que el mando (flechas y Activar), probado con ellas; el teclado en pantalla de televisión llega con HU-22 y por eso el pie «en televisión se escribe con el teclado en pantalla» queda `blocked`.
+- Corrección durante la observación: pulsar en un campo vacío colocaba el cursor dentro del marcador de posición y escribir abortaba la aplicación. La línea de mouse solo se usa si corresponde al texto actual; prueba de regresión `clicking_the_empty_field_does_not_land_inside_the_placeholder`.
+
+**Estado.** Implementada en HU-28, pendiente de revisión cruzada.
+
 ## AD-63: Modo televisión y selector de modo de HU-10
 
 **Fecha** 2026-12-21.

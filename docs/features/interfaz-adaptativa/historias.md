@@ -395,7 +395,7 @@ Cubre: RF-03.2, RF-12.1, RNF-02.2. Mockup: 12.
 9. CA-28.9: El ejemplo del campo es un dominio reservado `.invalid` y ninguna dirección real está en el código ni en la configuración por defecto (CA-02.2).
 10. CA-28.10: Funciona con teclado, ratón y mando, y en televisión se escribe la dirección con el teclado en pantalla.
 
-**Estado.** pendiente. Reubica la gestión de HU-02; se mantienen CA-02.1, CA-02.5 y CA-02.9.
+**Estado.** Implementada (2026-12-21), pendiente de revisión cruzada. Reubica la gestión de HU-02; se mantienen CA-02.1, CA-02.5 y CA-02.9. Decisión [AD-64](decisiones.md#ad-64-addons-con-aviso-previo-y-campo-de-texto-de-hu-28). Capturas `evidencia/hu28-0N-*.png`.
 
 ## HU-29: Cambio automático de modo (propuesta)
 
