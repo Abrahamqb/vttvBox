@@ -392,7 +392,7 @@ El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal co
 - **No se muestran** «Filtros» ni otros órdenes (CA-21.3). Inicio conserva sus dos listas hasta HU-15; se quitó `Destination::has_screen`, que ya no se usa.
 
 **Límites conocidos (aceptados).**
-- Un póster liberado de la rejilla se vuelve a descargar al volver a verlo. Los de Inicio no se liberan (se cargan fuera de la rejilla, como antes).
+- Un póster liberado de la rejilla se vuelve a descargar al volver a verlo. Los de Inicio no se liberan (se cargan fuera de la rejilla, como antes). Sus fotos de fondo sí: ver AD-68.
 - En televisión, el contenedor lateral vacío que dejó HU-10 sigue en `catalog.rs`, anotado para la revisión de la fase Z.
 
 **Evidencia (Windows, versión release, TMDB real, ventana de 1100 por 760).**
@@ -422,6 +422,8 @@ El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal co
 **No incluido.** Chip Personas (HU-31), búsquedas recientes del mockup 08, atajo Ctrl+K (ninguna historia lo pide), paginación de resultados (solo la primera página, AD-59).
 
 **Evidencia (Windows, TMDB real, ventana de 1100 por 760 y 1500 por 840).** `evidencia/hu22-01-escritorio-acentos.png` (escritorio, «acción» con teclado físico) y `evidencia/hu22-02-television-teclado-en-pantalla.png` (televisión, «mar» con el teclado en pantalla y ratón), con los pósters pixelados (neutralidad, regla 6). El pegado de « órbita » llegó recortado a TMDB.
+
+**2026-12-21, después (revisión de Codex).** Editar el texto invalida en el acto la petición en vuelo y quita los resultados anteriores («Buscando…»): antes, la respuesta de la consulta vieja se aceptaba durante la pausa de 300 ms y se podía abrir un título equivocado.
 
 **Estado.** Implementada, pendiente de revisión cruzada. `blocked`: mando físico.
 
@@ -462,6 +464,8 @@ El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal co
 
 **2026-12-21, después.** El velo uniforme de la portada pasa a ser el oscurecido funcional de AD-70 (`theme::photo_shade`); lo que sigue sobre el velo queda superado.
 
+**2026-12-21, memoria (revisión de Codex).** Inicio solo conserva las fotos de fondo de los destacados y de las ocho primeras entradas de «Continuar viendo». La que sale suelta los bytes, el tono, la imagen decodificada y su textura, y se vuelve a pedir si regresa.
+
 **Contradicciones con lo registrado.** El velo (`theme::photo_veil`, el de AD-70) cubre toda la foto, cuando CA-14.3 y `diseno.md` (pantalla 1) piden limitarlo al área del texto; manda la petición del usuario y AD-38 se cumple (un solo color y opacidad, sin degradados). Sin degradado, la portada termina en un borde recto, a diferencia del mockup.
 
 **Diferencias con el mockup 01.** Título en la familia del sistema, sin logotipo de la marca ni foto de perfil, y tarjetas de «Continuar viendo» con nombre y «Quitar» debajo.
@@ -478,7 +482,7 @@ Capturas con TMDB real y el arte pixelado: [portada a 1920](evidencia/hu15-03-in
 - El contenedor vertical se marca con `input::page`; todo lo que se pinta dentro lo desplaza al recibir el foco, sin que filas ni tarjetas cambien.
 - El desplazamiento se calcula con el rectángulo del elemento, no con el índice de la sección: lo mínimo para verlo con 3 rem de margen (el título de su sección) y, si cabe sin desplazar, la página vuelve arriba.
 - En vertical se busca vecino primero en la lista, luego en la página. Sin vecino, la página avanza el 80 % (así se llega a lo que no toma el foco, como el reparto). Por abajo no se sale de la página; por arriba, solo estando arriba del todo.
-- En horizontal, fuera de la propia fila no se salta a algo que no se ve.
+- En horizontal, fuera de la propia fila no se salta a algo que no se ve, incluido lo que quedó fuera de la ventana, como la cabecera que sube con la página.
 
 **Consecuencias.** `home.rs` y `catalog.rs` reciben el cambio mínimo (un `ScrollHandle` y `input::page`).
 
@@ -519,7 +523,10 @@ Capturas con TMDB real y el arte pixelado: [portada a 1920](evidencia/hu15-03-in
 - El foco de partida es el botón principal. Mientras no está, espera en «Volver» (`Spot::meanwhile`) y pasa a él al aparecer si la persona no lo movió. Sin episodio posible se queda en «Volver».
 - «Continuar» parte del último episodio visto: a medias, ese; terminado, el siguiente, pasando a la temporada siguiente (nunca a los especiales). Con la serie terminada vuelve a «Reproducir». La ficha se abre en la temporada por la que se va. Antes, los terminados se ignoraban (amplía CA-20.6).
 
-**Límite conocido.** Si la temporada siguiente no está cargada se supone que empieza en el episodio 1 (`shortcut:` en `series.rs`).
+**2026-12-21, después (revisión de Codex; sustituye al límite conocido anterior).**
+- «Continuar» y «Reproducir» solo eligen episodios que TMDB lista y que ya se emitieron. `Episode.aired` lo calcula `infra-meta` con `air_date` y la fecha UTC de hoy (`chrono`, que ya usaba el proyecto, ahora también en ese crate). Sin fecha, o con una mal formada, cuenta como no emitido. Sin ningún episodio posible no hay botón y el foco empieza en «Volver».
+- La ficha se abre en la temporada del último visto y, si ya no queda nada después, carga la siguiente. Ya no se supone que empieza en el episodio 1. Lo mismo al volver del último episodio de una temporada.
+- Con la serie terminada, o si lo que sigue aún no se emitió y es de otra temporada, «Reproducir» apunta a la primera temporada regular. Sin progreso, la ficha abre en la primera regular y no en los especiales.
 
 **Diferencias con el mockup 06.** Sin «Ver tráiler»; el desplegable es un diálogo centrado y la fila conserva sus flechas de ratón (CA-12.2).
 

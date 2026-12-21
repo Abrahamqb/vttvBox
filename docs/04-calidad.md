@@ -360,3 +360,17 @@ No cambia el resultado de ningún criterio: lo observado no completa ningún cri
 ### Observación de HU-17 con el addon local (2026-12-21)
 
 Se usaron el catálogo, la ficha y el reproductor de producción en una ventana GPUI de 1100 × 820 en Windows, con perfil y ficha de prueba en una base SQLite temporal. Una ejecución instrumentada despachó las acciones de navegación de GPUI y guardó los fotogramas del renderizador nativo. El servidor de `experiments/test-addon/` ofreció `/prueba`, `/vacio` y `/lento`. Una variante temporal devolvió HTTP 503 para `stream`. `/lento` demoró 15 s en la pasada estable y 50 s en la pasada limitada. La reproducción observada usó solamente el MP4 sintético local. El aviso del torrent de prueba se cerró por la opción de rechazo.
+
+## Revisión de Codex sobre la interfaz (2026-12-21)
+
+Pruebas automáticas en Windows; cada una se vio fallar quitando su arreglo. No se observó en la aplicación con TMDB real ni con mando físico.
+
+| Comprobación | Resultado | Evidencia |
+| --- | --- | --- |
+| Editar la búsqueda descarta la respuesta vieja y sus resultados | pass | `editing_drops_the_request_in_flight_and_hides_the_old_results` |
+| «Continuar» solo ofrece episodios listados y emitidos (amplía CA-20.6) | pass | `continue_never_offers_an_episode_that_is_not_listed_or_aired` |
+| Serie terminada: «Reproducir» va a la primera temporada regular | pass | `reopening_a_finished_series_plays_the_first_regular_season` |
+| De lado no se llega a lo que salió de la ventana (CA-11.2) | pass | `moving_sideways_never_reaches_what_left_the_window` |
+| La foto que sale de Inicio se libera | pass | `art_that_leaves_home_frees_its_photo_texture_and_tint` |
+| Texto sobre foto blanca a 4,5:1 (CA-14.3) | pass en color calculado | `text_over_a_photo_stays_inside_the_dense_shade`; GPUI no deja leer píxeles en las pruebas |
+| Recorrido de Buscar solo con mando | pass con mando simulado | `the_gamepad_alone_walks_field_filters_keyboard_and_result`; `blocked` con mando físico |
