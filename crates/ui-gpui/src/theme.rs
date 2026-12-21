@@ -2,7 +2,7 @@
 //! Solo se declara lo que alguien usa; los valores aún sin consumidor (radios, escala de 4 px,
 //! cristal) viven en diseno.md y AD-42, y cada historia los añade cuando los necesite.
 
-use gpui::{Div, Rgba, Stateful, prelude::*, rgb};
+use gpui::{Div, Rgba, Stateful, prelude::*, rgb, rgba};
 
 // Superficies.
 pub fn bg() -> Rgba {
@@ -26,6 +26,11 @@ pub fn hover() -> Rgba {
 /// seleccionado que quiere conservar su color no lo usa.
 pub fn pointer(el: Stateful<Div>) -> Stateful<Div> {
     el.cursor_pointer().hover(|el| el.bg(hover()))
+}
+/// Velo plano y uniforme (no degradado) detrás de un diálogo modal: el fondo se lee, pero no
+/// compite con el panel.
+pub fn scrim() -> Rgba {
+    rgba(0x111315D9)
 }
 pub fn border() -> Rgba {
     rgb(0x3A4045)
@@ -55,6 +60,12 @@ pub fn warning() -> Rgba {
 /// Relleno de la selección; va con borde de acento.
 pub fn selection_fill() -> Rgba {
     rgb(0x293746)
+}
+/// Fondo sólido del avatar de un perfil (CA-23.7): uno de seis tonos apagados según su id, con
+/// la inicial en `text()`.
+pub fn avatar(id: i64) -> Rgba {
+    const TONES: [u32; 6] = [0x3B5B8C, 0x6B4A8F, 0x2F6F5E, 0x8A4B3A, 0x7A5F1F, 0x56606B];
+    rgb(TONES[id.rem_euclid(6) as usize])
 }
 
 #[cfg(test)]
@@ -103,5 +114,14 @@ mod tests {
             check(n, fg, "hover", hover());
         }
         check("text_disabled", text_disabled(), "bg", bg());
+    }
+
+    #[test]
+    fn the_initial_reaches_4_5_on_every_avatar_tone() {
+        for id in 0..6 {
+            let ratio = contrast(text(), avatar(id));
+            assert!(ratio >= 4.5, "avatar {id}: {ratio:.2}:1 < 4,5:1");
+        }
+        assert_eq!(avatar(-1), avatar(5));
     }
 }

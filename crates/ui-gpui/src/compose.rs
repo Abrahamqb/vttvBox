@@ -1,6 +1,8 @@
 //! Raíz de composición: elige los adaptadores concretos de cada puerto.
 
-use application::{BrowseCatalog, ConnectionMonitor, ListStreams, ManageAddons, Player, Torrents};
+use application::{
+    BrowseCatalog, ConnectionMonitor, ListStreams, ManageAddons, ManageProfiles, Player, Torrents,
+};
 use infra_addons::StremioAddons;
 use infra_meta::TmdbClient;
 use infra_player::MpvPlayer;
@@ -9,9 +11,11 @@ use infra_streaming::RqbitEngine;
 use std::sync::Arc;
 
 /// Servicios que arma la raíz de composición y que la interfaz reparte a sus vistas.
+#[derive(Clone)]
 pub struct Services {
     pub catalog: Result<BrowseCatalog, String>,
     pub addons: Result<ManageAddons, String>,
+    pub profiles: Result<ManageProfiles, String>,
     pub streams: Result<ListStreams, String>,
     pub player: Result<Arc<dyn Player>, String>,
     pub torrents: Result<Torrents, String>,
@@ -28,8 +32,8 @@ pub fn compose() -> Services {
         .and_then(|path| SqliteStore::open(&path).map_err(|error| error.to_string()))
         .map(Arc::new)
         .map_err(|error| {
-            tracing::error!(%error, "no se pudo abrir el almacén de addons");
-            format!("No se pudo abrir la lista de addons: {error}")
+            tracing::error!(%error, "no se pudo abrir el almacén local");
+            format!("No se pudo abrir el almacén local: {error}")
         });
     // Sin la biblioteca el resto de la aplicación sigue; el error sale al reproducir.
     let player = MpvPlayer::open_default()
@@ -50,6 +54,7 @@ pub fn compose() -> Services {
         addons: store
             .clone()
             .map(|store| ManageAddons::new(Arc::new(StremioAddons), store)),
+        profiles: store.clone().map(|store| ManageProfiles::new(store)),
         streams: metadata.and_then(|metadata| {
             store.map(|store| {
                 let monitor = Arc::new(ConnectionMonitor::new(metadata.clone()));

@@ -2,6 +2,7 @@
 //! `application` y los dibuja.
 
 mod addons_panel;
+mod app;
 mod compose;
 mod input;
 mod movie_view;
@@ -11,9 +12,9 @@ mod theme;
 mod torrent_panel;
 mod widgets;
 
+use app::AppRoot;
 use compose::compose;
 use gpui::{App, AppContext, Bounds, TitlebarOptions, WindowBounds, WindowOptions, px, size};
-use screens::catalog::CatalogView;
 
 fn main() {
     // Máximo INFO: dependencias de red registran URIs en DEBUG, y la clave v3 va en la URL (AD-18).
@@ -48,7 +49,7 @@ fn main() {
         let window = cx.open_window(options, |_window, cx| {
             #[cfg(target_os = "windows")]
             input::gamepad::start(_window, cx);
-            cx.new(|cx| CatalogView::new(services, cx))
+            cx.new(|cx| AppRoot::new(services, cx))
         });
         cx.spawn(async move |cx| {
             if let Err(error) = window.await {

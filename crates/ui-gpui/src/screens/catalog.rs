@@ -4,14 +4,15 @@ use crate::addons_panel::{self, AddonsPanel};
 use crate::compose::Services;
 use crate::input::{self, Spot, actions::GoBack};
 use crate::movie_view::{Back, MovieView, Watch};
+use crate::screens::profiles::initial;
 use crate::series_view::SeriesView;
 use crate::theme;
 use crate::torrent_panel::{self, TorrentPanel};
 use application::{BrowseCatalog, Catalog, ListStreams, MetadataError, Player};
-use domain::{Title, TitleKind};
+use domain::{Profile, Title, TitleKind};
 use gpui::{
-    ClickEvent, Context, Entity, FontWeight, Image, ImageFormat, ScrollHandle, SharedString,
-    Window, div, img, prelude::*, px,
+    ClickEvent, Context, Entity, EventEmitter, FontWeight, Image, ImageFormat, ScrollHandle,
+    SharedString, Window, div, img, prelude::*, px,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -26,7 +27,13 @@ enum State {
     Ready(Catalog),
 }
 
+/// La persona pidió cambiar de perfil desde su avatar (CA-23.5).
+pub struct SwitchProfile;
+
+impl EventEmitter<SwitchProfile> for CatalogView {}
+
 pub struct CatalogView {
+    profile: Profile,
     service: Option<BrowseCatalog>,
     state: State,
     posters: HashMap<String, Arc<Image>>,
@@ -48,13 +55,14 @@ enum Opened {
 }
 
 impl CatalogView {
-    pub fn new(services: Services, cx: &mut Context<Self>) -> Self {
+    pub fn new(services: Services, profile: Profile, cx: &mut Context<Self>) -> Self {
         let Services {
             catalog: service,
             addons,
             streams,
             player,
             torrents,
+            ..
         } = services;
         let addons = cx.new(|cx| AddonsPanel::new(addons, cx));
         let torrents = cx.new(|_| TorrentPanel::new(torrents));
@@ -73,6 +81,7 @@ impl CatalogView {
             .detach();
         }
         Self {
+            profile,
             service,
             state,
             posters: HashMap::new(),
@@ -339,6 +348,34 @@ impl CatalogView {
     }
 }
 
+impl CatalogView {
+    #[cfg(test)]
+    pub(crate) fn profile_name(&self) -> &str {
+        &self.profile.name
+    }
+
+    /// Avatar del perfil activo, arriba a la derecha. Provisional hasta la barra de HU-09.
+    fn avatar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let circle = div()
+            .id("avatar")
+            .w(px(40.))
+            .h(px(40.))
+            .rounded_full()
+            .bg(theme::avatar(self.profile.id.0))
+            .flex()
+            .items_center()
+            .justify_center()
+            .font_weight(FontWeight::BOLD)
+            .child(initial(&self.profile.name));
+        input::clickable(
+            circle.cursor_pointer(),
+            Spot::new("catalog/avatar"),
+            cx,
+            |_, _: &ClickEvent, _, cx| cx.emit(SwitchProfile),
+        )
+    }
+}
+
 impl Render for CatalogView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let fill = || div().flex_1().min_w_0().min_h_0();
@@ -371,7 +408,8 @@ impl Render for CatalogView {
                             .font_weight(FontWeight::BOLD)
                             .child("vttvBox"),
                     )
-                    .child(self.torrents.clone()),
+                    .child(self.torrents.clone())
+                    .child(self.avatar(cx)),
             )
             .child(div().flex_1().min_h_0().flex().gap_4().children(screen))
             .child(
@@ -407,11 +445,16 @@ mod tests {
             let services = Services {
                 catalog: Err("sin catálogo".into()),
                 addons: Err("sin almacén".into()),
+                profiles: Err("sin perfiles".into()),
                 streams: Err("sin fuentes".into()),
                 player: Err("sin reproductor".into()),
                 torrents: Err("sin motor".into()),
             };
-            let mut view = CatalogView::new(services, cx);
+            let profile = Profile {
+                id: domain::ProfileId(1),
+                name: "Ana".into(),
+            };
+            let mut view = CatalogView::new(services, profile, cx);
             view.state = State::Ready(Catalog {
                 movies: (0..movies).map(title).collect(),
                 series: Vec::new(),

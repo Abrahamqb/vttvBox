@@ -468,6 +468,12 @@ pub fn close_screen(cx: &mut App) {
     });
 }
 
+/// Cambio de pantalla raíz (perfiles a catálogo y al revés): olvida diálogos y orígenes, y pide
+/// el foco de partida de la pantalla nueva.
+pub fn reset(cx: &mut App) {
+    cx.set_global(Nav::default());
+}
+
 /// Se abre un diálogo: el foco entra en él y no sale hasta cerrarlo. Cada diálogo guarda su
 /// propio origen, sin mezclarse con el de las pantallas.
 pub fn open_dialog(name: &'static str, cx: &mut App) {

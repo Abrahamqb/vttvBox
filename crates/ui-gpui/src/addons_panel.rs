@@ -6,8 +6,8 @@ use crate::theme;
 use application::{ADDON_WARNING, AddonError, ManageAddons};
 use domain::Addon;
 use gpui::{
-    ClickEvent, Context, FocusHandle, FontWeight, KeyDownEvent, ScrollHandle, SharedString, Window,
-    div, prelude::*, px,
+    App, ClickEvent, Context, FocusHandle, FontWeight, KeyDownEvent, ScrollHandle, SharedString,
+    Window, div, prelude::*, px,
 };
 
 /// Nombre del diálogo del aviso, para contener el foco en él.
@@ -113,31 +113,14 @@ impl AddonsPanel {
         }
     }
 
-    // shortcut: campo de texto mínimo (teclas, retroceso y pegar), sin cursor ni IME;
-    // pasar a un `EntityInputHandler` como `examples/input.rs` de gpui si hace falta editar.
     fn on_key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         if input::top_dialog(cx).is_some() {
             return;
         }
-        let keystroke = &event.keystroke;
-        let mods = &keystroke.modifiers;
-        match keystroke.key.as_str() {
+        match event.keystroke.key.as_str() {
             "enter" => self.request_add(cx),
             _ if self.pending.is_some() || self.busy => {}
-            "backspace" => {
-                self.input.pop();
-            }
-            "v" if mods.control || mods.platform => {
-                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-                    self.input.push_str(text.trim());
-                }
-            }
-            _ if mods.control || mods.platform => {}
-            _ => {
-                if let Some(text) = &keystroke.key_char {
-                    self.input.push_str(text);
-                }
-            }
+            _ => edit_text(&mut self.input, event, cx),
         }
         cx.notify();
     }
@@ -186,6 +169,29 @@ impl AddonsPanel {
                     panel.run(cx, move |service| service.remove(&url));
                 },
             ))
+    }
+}
+
+// shortcut: campo de texto mínimo (teclas, retroceso y pegar), sin cursor ni IME; HU-28 lo
+// reemplaza por el campo reutilizable (`EntityInputHandler`, como `examples/input.rs` de gpui).
+pub(crate) fn edit_text(text: &mut String, event: &KeyDownEvent, cx: &mut App) {
+    let keystroke = &event.keystroke;
+    let mods = &keystroke.modifiers;
+    match keystroke.key.as_str() {
+        "backspace" => {
+            text.pop();
+        }
+        "v" if mods.control || mods.platform => {
+            if let Some(clip) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                text.push_str(clip.trim());
+            }
+        }
+        _ if mods.control || mods.platform => {}
+        _ => {
+            if let Some(typed) = &keystroke.key_char {
+                text.push_str(typed);
+            }
+        }
     }
 }
 
