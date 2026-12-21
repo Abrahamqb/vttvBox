@@ -230,6 +230,7 @@ mod tests {
     fn services(names: &[&str]) -> Services {
         Services {
             catalog: Err("sin catálogo".into()),
+            discover: Err("sin catálogo".into()),
             store: Ok(store(names)),
             player: Err("sin reproductor".into()),
             torrents: Err("sin motor".into()),

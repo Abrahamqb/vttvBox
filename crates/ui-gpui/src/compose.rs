@@ -2,8 +2,8 @@
 
 use application::ManageProgress;
 use application::{
-    BrowseCatalog, ConnectionMonitor, ListStreams, ManageAddons, ManageProfiles, ManageSettings,
-    Player, Torrents,
+    BrowseCatalog, ConnectionMonitor, DiscoverCatalog, ListStreams, ManageAddons, ManageProfiles,
+    ManageSettings, Player, Torrents,
 };
 use infra_addons::StremioAddons;
 use infra_meta::TmdbClient;
@@ -16,6 +16,8 @@ use std::sync::Arc;
 #[derive(Clone)]
 pub struct Services {
     pub catalog: Result<BrowseCatalog, String>,
+    /// Géneros y páginas de Películas y Series (HU-21).
+    pub discover: Result<DiscoverCatalog, String>,
     pub store: Result<StoreServices, String>,
     pub player: Result<Arc<dyn Player>, String>,
     pub torrents: Result<Torrents, String>,
@@ -30,6 +32,9 @@ pub fn compose() -> (Services, OpenStore) {
     let catalog = metadata
         .clone()
         .map(|metadata| BrowseCatalog::new(metadata));
+    let discover = metadata
+        .clone()
+        .map(|metadata| DiscoverCatalog::new(metadata));
     let open_store: OpenStore = Arc::new(move || {
         let store = infra_store::default_database_path()
             .ok_or_else(|| "no se encontró el directorio de datos del usuario".to_owned())
@@ -64,6 +69,7 @@ pub fn compose() -> (Services, OpenStore) {
         .ok_or_else(|| "no se encontró el directorio de datos del usuario".to_owned());
     let services = Services {
         catalog,
+        discover,
         store: open_store(),
         player,
         torrents,

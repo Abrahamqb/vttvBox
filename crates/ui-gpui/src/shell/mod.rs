@@ -61,11 +61,6 @@ impl Destination {
     pub(crate) fn spot_key(self) -> String {
         format!("shell/{}", self.key())
     }
-
-    /// Destinos que ya tienen pantalla: el resto muestra `empty_state`.
-    pub fn has_screen(self) -> bool {
-        matches!(self, Self::Home | Self::Movies | Self::Series)
-    }
 }
 
 /// Un destino de navegación, común a la barra lateral y a la superior: botón accesible con

@@ -1,5 +1,8 @@
 //! Pantalla principal: listas de películas y series, y la ficha abierta.
 
+mod browse;
+
+use self::browse::Browse;
 use crate::compose::Services;
 use crate::input::{self, Spot, actions::GoBack};
 use crate::movie_view::{Back, MovieView, PlaybackChanged, Watch};
@@ -13,14 +16,15 @@ use crate::theme;
 use crate::torrent_panel::{self, Engine, TorrentPanel};
 use application::ProgressEntry;
 use application::{
-    BrowseCatalog, Catalog, DisplayMode, ListStreams, ManageSettings, MetadataError, Player,
+    BrowseCatalog, Catalog, DiscoverCatalog, DisplayMode, ListStreams, ManageSettings,
+    MetadataError, Player,
 };
 use domain::{Profile, Title, TitleKind};
 use gpui::{
     ClickEvent, Context, Entity, EventEmitter, FontWeight, Image, ImageFormat, ScrollHandle,
     SharedString, Window, div, img, prelude::*, px,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
 enum State {
@@ -39,6 +43,14 @@ pub struct CatalogView {
     service: Option<BrowseCatalog>,
     state: State,
     posters: HashMap<String, Arc<Image>>,
+    /// Pósters que pidió la rejilla, del más antiguo al más nuevo, para liberar los viejos.
+    poster_order: VecDeque<String>,
+    requested: HashSet<String>,
+    inflight: usize,
+    /// Películas y Series: género, títulos cargados y posición (HU-21).
+    movies: Browse,
+    series: Browse,
+    discover: Result<DiscoverCatalog, String>,
     addons: Entity<AddonsPanel>,
     movies_scroll: ScrollHandle,
     series_scroll: ScrollHandle,
@@ -67,6 +79,7 @@ impl CatalogView {
     pub fn new(services: Services, profile: Profile, cx: &mut Context<Self>) -> Self {
         let Services {
             catalog: service,
+            discover,
             store,
             player,
             torrents,
@@ -112,6 +125,12 @@ impl CatalogView {
             service,
             state,
             posters: HashMap::new(),
+            poster_order: VecDeque::new(),
+            requested: HashSet::new(),
+            inflight: 0,
+            movies: Browse::new(),
+            series: Browse::new(),
+            discover,
             addons,
             movies_scroll: ScrollHandle::new(),
             series_scroll: ScrollHandle::new(),
@@ -421,7 +440,7 @@ impl CatalogView {
 }
 
 impl CatalogView {
-    /// Las dos listas (o su estado de carga). Solo se construye si no hay una ficha abierta.
+    /// Las dos listas de Inicio (o su estado de carga), hasta que HU-15 las reemplace.
     fn lists(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
         match &self.state {
             State::Loading => div().child("Cargando títulos…").into_any_element(),
@@ -433,31 +452,20 @@ impl CatalogView {
                 .border_color(theme::error())
                 .child(message.clone())
                 .into_any_element(),
-            State::Ready(catalog) => {
-                let (home, dest) = (Destination::Home, self.destination);
-                let movies = (dest == home || dest == Destination::Movies).then(|| {
-                    self.column(
-                        "movies",
-                        "Películas",
-                        &catalog.movies,
-                        &self.movies_scroll,
-                        cx,
-                    )
-                    .into_any_element()
-                });
-                let series = (dest == home || dest == Destination::Series).then(|| {
-                    self.column("series", "Series", &catalog.series, &self.series_scroll, cx)
-                        .into_any_element()
-                });
-                div()
-                    .flex()
-                    .gap_4()
-                    .size_full()
-                    .min_h_0()
-                    .children(movies)
-                    .children(series)
-                    .into_any_element()
-            }
+            State::Ready(catalog) => div()
+                .flex()
+                .gap_4()
+                .size_full()
+                .min_h_0()
+                .child(self.column(
+                    "movies",
+                    "Películas",
+                    &catalog.movies,
+                    &self.movies_scroll,
+                    cx,
+                ))
+                .child(self.column("series", "Series", &catalog.series, &self.series_scroll, cx))
+                .into_any_element(),
         }
     }
 }
@@ -526,9 +534,13 @@ impl Render for CatalogView {
                 |this, cx| this.switch_profile(cx),
             ))],
             (None, Destination::Library) => vec![fill().child(self.library.render(cx))],
-            (None, destination) if destination.has_screen() => {
-                vec![fill().child(self.lists(cx))]
+            (None, Destination::Movies) => {
+                vec![fill().child(self.browse(TitleKind::Movie, window, cx))]
             }
+            (None, Destination::Series) => {
+                vec![fill().child(self.browse(TitleKind::Series, window, cx))]
+            }
+            (None, Destination::Home) => vec![fill().child(self.lists(cx))],
             (None, destination) => vec![fill().child(shell::empty_state(destination))],
         };
         let page = div()
@@ -608,6 +620,7 @@ mod history_tests;
 
 #[cfg(test)]
 mod tests {
+    use super::browse::fake;
     use super::*;
     use domain::Addon;
     use gpui::{Modifiers, ScrollDelta, ScrollEvent, TestAppContext, point};
@@ -628,6 +641,7 @@ mod tests {
         move |_, cx| {
             let services = Services {
                 catalog: Err("sin catálogo".into()),
+                discover: Ok(fake::Fake::new(movies).discover()),
                 store: Err("sin almacén".into()),
                 player: Err("sin reproductor".into()),
                 torrents: Err("sin motor".into()),
@@ -685,6 +699,7 @@ mod tests {
         cx.update(|_, cx| assert!(input::is_painted_for_test("shell/home", cx)));
 
         click("shell/movies", cx);
+        cx.run_until_parked();
         cx.update(|_, cx| assert!(input::is_painted_for_test("catalog/movie/0", cx)));
 
         // Con el foco en la barra, Enter elige el destino.
@@ -720,6 +735,7 @@ mod tests {
         cx.update(|cx| cx.bind_keys(input::actions::bindings()));
         let (catalog, cx) = cx.add_window_view(catalog(2));
         click("shell/movies", cx);
+        cx.run_until_parked();
         click("catalog/movie/1", cx);
         assert!(catalog.read_with(cx, |view, _| view.opened.is_some()));
 
@@ -741,6 +757,7 @@ mod tests {
         focused("shell/series", cx);
         // Una ficha nueva vuelve a su propia fila.
         click("shell/movies", cx);
+        cx.run_until_parked();
         click("catalog/movie/0", cx);
         cx.simulate_keystrokes("escape");
         focused("catalog/movie/0", cx);
@@ -911,6 +928,7 @@ mod tests {
             };
             let services = Services {
                 catalog: Err("sin catálogo".into()),
+                discover: Err("sin catálogo".into()),
                 store: Ok(store),
                 player: Err("sin reproductor".into()),
                 torrents: Err("sin motor".into()),
