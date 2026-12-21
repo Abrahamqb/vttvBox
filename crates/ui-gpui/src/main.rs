@@ -9,6 +9,7 @@ mod screens;
 mod series_view;
 mod theme;
 mod torrent_panel;
+mod widgets;
 
 use compose::compose;
 use gpui::{App, AppContext, Bounds, TitlebarOptions, WindowBounds, WindowOptions, px, size};

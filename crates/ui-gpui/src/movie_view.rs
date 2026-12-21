@@ -6,6 +6,7 @@ use crate::addons_panel::button;
 use crate::input::{self, Spot};
 use crate::theme;
 use crate::torrent_panel::{Engine, TorrentPanel};
+use crate::widgets::hover;
 use application::{
     Connection, ExternalSubtitle, ListStreams, PlaybackInfo, PlaybackState, Player, StreamError,
     StreamsReport, Torrents, Track,
@@ -451,16 +452,13 @@ impl MovieView {
             };
             // Tras el título y la línea de conexión: la fila es el hijo `i + 2` de la lista.
             let spot = Spot::new(format!("movie/stream/{i}")).in_list(scroll, i + 2);
-            let row = div()
-                .id(("stream", i))
+            let row = hover::pointer(div().id(("stream", i)))
                 .flex()
                 .gap_2()
                 .items_center()
                 .p_2()
                 .rounded_md()
                 .bg(theme::surface_color())
-                .cursor_pointer()
-                .hover(|row| row.bg(theme::surface_2()))
                 .child(
                     div()
                         .flex_1()
@@ -770,7 +768,7 @@ pub fn selectable(
         })
         .cursor_pointer()
         // La fila en uso conserva su color aunque el puntero esté encima.
-        .when(!selected, |row| row.hover(|row| row.bg(theme::surface_2())))
+        .when(!selected, |row| row.hover(|row| row.bg(theme::hover())))
         .text_sm()
         .child(SharedString::from(label))
 }
@@ -960,6 +958,27 @@ mod tests {
             assert!(page.went_back);
             assert!(!page.consent_requested);
         });
+    }
+
+    #[gpui::test]
+    fn clicking_back_leaves_the_movie(cx: &mut TestAppContext) {
+        let (page, cx) = cx.add_window_view(|window, cx| {
+            let movie = cx.new(|cx| movie(1, StreamsState::Loading, window, cx));
+            cx.subscribe(&movie, |page: &mut MoviePage, _, _: &Back, _| {
+                page.went_back = true
+            })
+            .detach();
+            MoviePage {
+                movie,
+                consent_requested: false,
+                went_back: false,
+            }
+        });
+        let at = cx.update(|_, cx| input::center_for_test("movie/back", cx));
+
+        cx.simulate_click(at, gpui::Modifiers::default());
+
+        page.read_with(cx, |page, _| assert!(page.went_back));
     }
 
     #[gpui::test]

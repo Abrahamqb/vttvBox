@@ -7,6 +7,7 @@ use crate::movie_view::{Back, MovieView, Watch};
 use crate::series_view::SeriesView;
 use crate::theme;
 use crate::torrent_panel::{self, TorrentPanel};
+use crate::widgets::hover;
 use application::{BrowseCatalog, Catalog, ListStreams, MetadataError, Player};
 use domain::{Title, TitleKind};
 use gpui::{
@@ -275,16 +276,13 @@ impl CatalogView {
         // La primera película es el foco de partida de la pantalla (CA-11.5).
         let first_movie = index == 0 && title.kind == TitleKind::Movie;
         let spot = Spot::new(format!("catalog/{id}/{index}")).in_list(scroll, index);
-        let row = div()
-            .id((id, index))
+        let row = hover::pointer(div().id((id, index)))
             .flex()
             .flex_shrink_0()
             .gap_3()
             .p_2()
             .rounded_md()
             .bg(theme::surface_color())
-            .cursor_pointer()
-            .hover(|row| row.bg(theme::surface_2()))
             .child(picture)
             .child(
                 div()
@@ -391,7 +389,7 @@ impl Render for CatalogView {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::{Modifiers, TestAppContext, point};
+    use gpui::{Modifiers, ScrollDelta, ScrollEvent, TestAppContext, point};
 
     fn title(id: u64) -> Title {
         Title {
@@ -494,6 +492,44 @@ mod tests {
         cx.update(|window, cx| {
             assert!(input::is_focused_for_test("catalog/movie/1", window, cx));
         });
+    }
+
+    #[gpui::test]
+    fn the_wheel_scrolls_a_vertical_list(cx: &mut TestAppContext) {
+        let (catalog, cx) = cx.add_window_view(catalog(30));
+        let scroll = catalog.read_with(cx, |view, _| view.movies_scroll.clone());
+        cx.update(|window, _| window.refresh());
+        assert_eq!(scroll.offset().y, px(0.));
+
+        cx.simulate_event(ScrollEvent {
+            position: point(px(150.), px(180.)),
+            delta: ScrollDelta::Pixels(point(px(0.), px(-200.))),
+            ..ScrollEvent::default()
+        });
+
+        assert!(scroll.offset().y < px(0.));
+    }
+
+    #[gpui::test]
+    fn the_notices_close_with_a_click_on_their_visible_button(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let (catalog, cx) = cx.add_window_view(catalog(1));
+        cx.update(|window, cx| input::focus_for_test("addons/field", window, cx));
+        cx.simulate_keystrokes("x enter");
+        let torrents = catalog.read_with(cx, |view, _| view.torrents.clone());
+        torrents.update(cx, TorrentPanel::ask);
+        cx.run_until_parked();
+        cx.update(|_, cx| assert_eq!(input::top_dialog(cx), Some("torrents")));
+
+        // El aviso de arriba se cierra primero; el de debajo queda a la vista.
+        for (button, next) in [
+            ("torrents/reject", Some("addons")),
+            ("addons/decline", None),
+        ] {
+            let at = cx.update(|_, cx| input::center_for_test(button, cx));
+            cx.simulate_click(at, Modifiers::default());
+            cx.update(|_, cx| assert_eq!(input::top_dialog(cx), next, "tras {button}"));
+        }
     }
 
     #[gpui::test]

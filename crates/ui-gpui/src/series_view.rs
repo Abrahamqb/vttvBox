@@ -9,6 +9,7 @@ use crate::input::{self, Spot};
 use crate::movie_view::{Back, MovieView, Watch, selectable};
 use crate::theme;
 use crate::torrent_panel::TorrentPanel;
+use crate::widgets::{hover, row::scroll_row};
 use application::{BrowseCatalog, ListStreams, MetadataError, Player};
 use domain::{Episode, Season, Title};
 use gpui::{
@@ -35,6 +36,7 @@ pub struct SeriesView {
     /// Temporada elegida y sus episodios.
     season: Option<u16>,
     episodes: Load<Vec<Episode>>,
+    seasons_scroll: ScrollHandle,
     /// Desplazamiento de los episodios; se renueva con cada temporada para empezar arriba.
     episodes_scroll: ScrollHandle,
     /// Episodio abierto, que ocupa el lugar de temporadas y episodios.
@@ -69,6 +71,7 @@ impl SeriesView {
             seasons: Load::Loading,
             season: None,
             episodes: Load::Loading,
+            seasons_scroll: ScrollHandle::new(),
             episodes_scroll: ScrollHandle::new(),
             episode: None,
         }
@@ -160,24 +163,22 @@ impl SeriesView {
             }
             Load::Ready(seasons) => seasons,
         };
-        div()
-            .flex()
-            .flex_wrap()
-            .gap_2()
-            .children(seasons.iter().map(|season| {
-                let number = season.number;
-                input::clickable(
-                    selectable(
-                        ("season", usize::from(number)),
-                        season_label(season),
-                        self.season == Some(number),
-                    ),
-                    Spot::new(format!("series/season/{number}")),
-                    cx,
-                    move |view, _: &ClickEvent, _, cx| view.pick_season(number, cx),
-                )
-            }))
+        let items = seasons.iter().enumerate().map(|(ix, season)| {
+            let number = season.number;
+            input::clickable(
+                selectable(
+                    ("season", usize::from(number)),
+                    season_label(season),
+                    self.season == Some(number),
+                ),
+                Spot::new(format!("series/season/{number}")).in_list(&self.seasons_scroll, ix),
+                cx,
+                move |view, _: &ClickEvent, _, cx| view.pick_season(number, cx),
+            )
+            .flex_shrink_0()
             .into_any_element()
+        });
+        scroll_row("seasons", &self.seasons_scroll, items).into_any_element()
     }
 
     fn episodes_list(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
@@ -207,14 +208,11 @@ impl SeriesView {
             .children(episodes.iter().enumerate().map(|(i, episode)| {
                 let opened = episode.clone();
                 let spot = Spot::new(format!("series/episode/{i}")).in_list(&scroll, i);
-                let row = div()
-                    .id(("episode", i))
+                let row = hover::pointer(div().id(("episode", i)))
                     .flex_shrink_0()
                     .p_2()
                     .rounded_md()
                     .bg(theme::surface_color())
-                    .cursor_pointer()
-                    .hover(|row| row.bg(theme::surface_2()))
                     .child(SharedString::from(episode_label(episode)));
                 input::clickable(
                     row,
@@ -422,6 +420,17 @@ mod tests {
             assert!(page.went_back);
             assert!(!page.consent_requested);
         });
+    }
+
+    #[gpui::test]
+    fn clicking_back_leaves_the_series(cx: &mut TestAppContext) {
+        let (page, cx) = cx.add_window_view(series_page(Ok(vec![season(1)])));
+        cx.run_until_parked();
+        let at = cx.update(|_, cx| input::center_for_test("series/back", cx));
+
+        cx.simulate_click(at, gpui::Modifiers::default());
+
+        page.read_with(cx, |page, _| assert!(page.went_back));
     }
 
     #[gpui::test]

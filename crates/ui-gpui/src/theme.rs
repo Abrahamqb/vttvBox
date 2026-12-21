@@ -18,6 +18,10 @@ pub fn surface_2() -> Rgba {
 pub fn video_bg() -> Rgba {
     rgb(0x000000)
 }
+/// Fondo de un elemento activable bajo el puntero (CA-12.1).
+pub fn hover() -> Rgba {
+    rgb(0x32373C)
+}
 pub fn border() -> Rgba {
     rgb(0x3A4045)
 }
@@ -80,6 +84,7 @@ mod tests {
                 ("surface", surface_color()),
                 ("surface_2", surface_2()),
                 ("selection_fill", selection_fill()),
+                ("hover", hover()),
             ] {
                 check(n, fg, on, s);
             }
@@ -90,6 +95,7 @@ mod tests {
             ("accent", accent()),
         ] {
             check(n, fg, "surface_2", surface_2());
+            check(n, fg, "hover", hover());
         }
         check("text_disabled", text_disabled(), "bg", bg());
     }
