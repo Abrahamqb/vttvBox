@@ -16,10 +16,10 @@ Este plan ordena la implementación de las historias aprobables HU-09 a HU-28 de
 
 ## Roles y reparto
 
-- **Orquestador (ventana principal):** planifica, delega, aprueba puertas y no escribe código. Claude trabaja con Sonnet por defecto; subir de modelo solo con una razón anotada en la entrega. El orquestador no usa Opus para revisiones ni observaciones (preferencia del usuario por velocidad): usa Sonnet o Haiku.
+- **Orquestador (ventana principal):** planifica, delega, aprueba puertas y no escribe código. Claude trabaja con Sonnet por defecto; subir de modelo solo con una razón anotada en la entrega. El modelo se elige por la complejidad real de la tarea: Opus vale para revisiones o depuración difíciles. Lo que se evita es el desperdicio: observaciones largas paso a paso en pantalla, rondas repetidas e informes largos.
 - **Implementador:** Claude o Codex según la tabla. Edita solo los archivos propios de su entrega.
 - **Revisor independiente:** la otra herramienta. Recibe el diff, los criterios y este plan, no el razonamiento del implementador. Devuelve hallazgos clasificados (bloqueante, corregir, nota).
-- **Observador:** un agente ligero (Sonnet o Haiku) o el usuario, que no implementó la fase observada. Registra en `docs/04-calidad.md` solo lo que observó.
+- **Observador:** un agente o el usuario, que no implementó la fase observada. Registra en `docs/04-calidad.md` solo lo que observó.
 - **Usuario:** confirma de oído el sonido, prueba con un mando físico, aprueba decisiones y cualquier cambio de alcance o criterio.
 
 Tamaño por esfuerzo y coste de implementación: S = 1, M = 2, L = 3 puntos. La revisión cuesta la mitad y la hace la otra herramienta. Por defecto Codex implementa la pista de backend (B1 a B10, 20 puntos) y Claude la de frontend (pantallas y fase Z, 33 puntos aproximados); cada uno revisa la pista del otro. Si una herramienta no está disponible, se registra el desvío como en AD-40.
@@ -162,7 +162,7 @@ Las dependencias entre historias de la tabla "Orden y dependencias" se mantienen
 
 ### Fases de frontend y observación
 
-La observación en pantalla es una por fase, corta, con lista de pasos escrita antes, y la hace un agente ligero (Sonnet o Haiku) o el usuario. Lo mecánico (foco, teclado, navegación, estados) lo cubren pruebas automáticas de GPUI en cada entrega.
+La observación en pantalla es una por fase, corta, con lista de pasos escrita antes, y la hace un agente o el usuario. Lo mecánico (foco, teclado, navegación, estados) lo cubren pruebas automáticas de GPUI en cada entrega.
 
 - **Fase B (base de navegación):** pantallas 1 a 5. Hito M1: el usuario elige perfil y recorre pantallas solo con el mando. Si falla, no se sigue con pantallas nuevas. Criterios: CA-09.1 a CA-09.6 (CA-09.4 tras HU-23), CA-12.1 a CA-12.3 y CA-12.5, CA-13.x con mando físico, CA-23.1 a CA-23.9, CA-27.x.
 - **Fase C (addons y reproductor):** pantallas 6 y 7. Hito M2: el usuario oye el audio a pantalla completa con controles (CA-18.2, CA-18.5); CA-12.4 y CA-13.2 se observan aquí. Neutralidad comprobada (`git grep` de direcciones y nombres de proveedores) y CA-28.x.

@@ -109,8 +109,8 @@ Los fondos generales de la interfaz serán sólidos y neutros, sin degradados de
 - Backend (B1 a B10: perfiles, mando, puerto del reproductor, modo, catálogo, detalles, favoritos, progreso, colecciones y búsqueda), con migraciones 002 a 006 sin cambiar de dueño de número.
 - Frontend: cada pantalla empieza solo con su backend cerrado (pruebas en verde y revisión cruzada). El orden de pantallas se mantiene salvo HU-12, HU-27 y HU-28, que no tienen backend y se adelantan; HU-13 queda como cableado tras B2.
 - Revisión cruzada: quien implementa una pista revisa la otra. Por defecto Codex hace el backend y Claude el frontend.
-- La observación en pantalla baja a una por fase, corta y con lista de pasos, a cargo de un agente ligero o del usuario. Foco, teclado, navegación y estados se cubren con pruebas automáticas de GPUI.
-- El orquestador no usa Opus para revisiones ni observaciones (preferencia del usuario por velocidad); usa Sonnet o Haiku.
+- La observación en pantalla baja a una por fase, corta y con lista de pasos, a cargo de un agente o del usuario. Foco, teclado, navegación y estados se cubren con pruebas automáticas de GPUI.
+- El modelo se elige por la complejidad real de la tarea: Opus vale para revisiones o depuración difíciles (corrección del usuario del 2026-12-21: no forzar modelos débiles para ganar tiempo). Lo que se evita es el desperdicio: observaciones largas paso a paso en pantalla, rondas repetidas e informes largos.
 
 **Consecuencias.** Las letras de fase de B a J del plan anterior dejan de existir y se redefinen (B a H, más Z). El frontend puede esperar al backend, lo que se mitiga con las historias sin backend. Revertir es volver a parear historias por fase.
 
