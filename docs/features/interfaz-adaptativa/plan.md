@@ -130,6 +130,8 @@ Cada entrega cierra la parte de `domain`, `application` e `infra-*` que sus pant
 
 Sin backend nuevo: HU-09, HU-11, HU-12, HU-14, HU-17, HU-19, HU-27 y HU-28. Si al implementar una de ellas aparece trabajo de `application` o `infra-*`, se anota y se añade como entrega B antes de continuar. La migración 001 es la tabla `addons` existente; la base con solo esa tabla debe abrir sin pérdida.
 
+**B1 implementada (2026-12-21), pendiente de revisión cruzada.** Decisión [AD-49](decisiones.md#ad-49-perfiles-locales-y-migraciones-sqlite).
+
 ## Pista de frontend
 
 Cada pantalla empieza solo cuando su backend está cerrado, de modo que llega completa. El orden de pantallas se mantiene salvo donde una historia no tiene backend y puede adelantarse sin dejarse a medias (HU-12 al inicio, HU-27 y HU-28 antes de HU-18 mientras corren B2 a B4). Quien implementa la pista de backend revisa la de frontend y al revés (Claude implementa la pista de frontend y Codex la de backend por defecto; si una herramienta no está disponible se registra el desvío como en AD-40).
