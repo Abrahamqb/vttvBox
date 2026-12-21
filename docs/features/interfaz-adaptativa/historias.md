@@ -204,8 +204,9 @@ Cubre: RF-05.2. Mockup: 04.
 8. CA-18.8: Atajos de teclado: Espacio pausa, flechas izquierda y derecha saltan 10 segundos, flechas arriba y abajo cambian el volumen, F alterna pantalla completa y Esc vuelve.
 9. CA-18.9: Volver detiene la reproducción y regresa a la ficha; desde un episodio, a la lista de episodios de la misma temporada (CA-06.6).
 10. CA-18.10: El engranaje del mockup no se muestra hasta definir su contenido.
+11. CA-18.11: Mientras el reproductor espera datos (al empezar, al saltar o a mitad), lo dice con «Cargando…» y el porcentaje o los segundos transcurridos, y los controles no se ocultan.
 
-**Estado.** Implementada (2026-12-21), revisión cruzada aplicada, cerrada; pendiente del hito M2 con confirmación de oído y mando físico. Reutiliza CA-03.2 a CA-03.4.
+**Estado.** Implementada (2026-12-21), revisión cruzada aplicada, cerrada; pendiente del hito M2 con confirmación de oído y mando físico. Reutiliza CA-03.2 a CA-03.4. CA-18.11 se añadió el 2026-12-21 (AD-72).
 
 ## HU-19: Menú de audio y subtítulos
 

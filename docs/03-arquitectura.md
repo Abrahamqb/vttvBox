@@ -127,3 +127,4 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-69](features/interfaz-adaptativa/decisiones.md#ad-69-el-foco-por-teclado-y-mando-desplaza-la-página) El foco por teclado y mando desplaza la página
 - [AD-70](features/interfaz-adaptativa/decisiones.md#ad-70-fichas-con-la-foto-a-sangre-completa) Fichas con la foto a sangre completa
 - [AD-71](features/interfaz-adaptativa/decisiones.md#ad-71-ficha-de-serie-tarjetas-de-episodio-foco-de-partida-y-continuar) Ficha de serie: tarjetas de episodio, foco de partida y «Continuar»
+- [AD-72](features/interfaz-adaptativa/decisiones.md#ad-72-reproducción-que-espera-datos-lectura-por-adelantado-aviso-de-carga-gpu-y-1080p) Reproducción que espera datos: lectura por adelantado, aviso de carga, GPU y 1080p

@@ -62,6 +62,8 @@ Status: active
 
 Al apagar el motor se avisa a todas las aperturas, lecturas y saltos pendientes, aunque mpv aún no haya pedido cancelar. El apagado y el borrado de la sesión siguen en segundo plano.
 
+**Actualización (2026-12-21).** Antes de añadir el torrent se listan sus archivos; solo se abre un video y los programas se avisan (AD-72, en interfaz adaptativa).
+
 ## AD-37: `librqbit-utp` fijado temporalmente a un commit corregido de upstream
 
 Date: 2026-12-20

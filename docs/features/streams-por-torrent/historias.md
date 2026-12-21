@@ -33,5 +33,6 @@ Cubre: RF-11.2
 1. CA-08.1: Con el motor activo y el addon de prueba que ofrece un torrent de contenido de licencia libre, ese stream aparece en la lista y, al elegirlo, se reproducen imagen y sonido sin intervención adicional.
 2. CA-08.2: Con el motor apagado, los streams de torrent aparecen en la lista marcados como que necesitan el motor de torrents, en lugar de desaparecer.
 3. CA-08.3: Al elegir un stream de torrent con el motor apagado, se ofrece activarlo con el aviso de CA-07.1. Si el usuario lo rechaza, el motor sigue apagado y la lista sigue igual.
+4. CA-08.4: Del torrent solo se abre un archivo de video; si el pedido no lo es, se dice. Si el torrent trae programas, se avisa de que la fuente es sospechosa y la reproducción espera en pausa a que el usuario la reanude.
 
-**Estado.** en progreso (2026-12-20): implementada según AD-34 y AD-36. CA-08.2 y CA-08.3 en `pass`; CA-08.1 en `blocked` hasta que el usuario confirme el sonido de oído (ver `docs/04-calidad.md`).
+**Estado.** en progreso (2026-12-20): implementada según AD-34 y AD-36. CA-08.2 y CA-08.3 en `pass`; CA-08.1 en `blocked` hasta que el usuario confirme el sonido de oído (ver `docs/04-calidad.md`). CA-08.4 se añadió el 2026-12-21 (AD-72), en `blocked`.

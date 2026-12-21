@@ -87,6 +87,8 @@ Los fondos generales de la interfaz serán sólidos y neutros, sin degradados de
 
 **Integración de HU-18 (2026-12-21).** Una sola ventana mantiene la ficha en memoria y dedica todo el área de contenido a `PlayerView` mientras reproduce. Pantalla completa alterna el modo nativo de GPUI y Volver restaura el modo previo. La película vuelve a sus fuentes y el episodio a la temporada que lo abrió. El título y la banda se pintan con `deferred` y `occlude`. Las teclas y las acciones del mando comparten saltos de 10 s y pasos de volumen de 5 puntos porcentuales. El arrastre previsualiza la posición y ejecuta un salto al soltar. «Ver de nuevo» vuelve a abrir la misma fuente, incluidos los subtítulos externos, porque el puerto ignora los saltos en `Ended` (AD-51).
 
+**Actualización (2026-12-21).** El búfer pasa a 1920 × 1080 con decodificación por GPU (AD-72), pendiente de la confirmación del usuario. La banda sin desenfoque no cambia.
+
 La selección de pistas que ofrecía la vista anterior se conserva en un diálogo de la banda para medios con varias pistas de audio o con subtítulos. Las flechas recorren sus opciones mientras está abierto (AD-44, AD-50). La banda también admite M para silenciar y T para abrir o cerrar Pistas. HU-19 completará la pantalla de pistas.
 
 **Revisión de HU-18, HU-17 y HU-13 (2026-12-21).** La corrigió Claude Sonnet porque Codex no tiene cuota hasta las 11:02 (mismo desvío que AD-40). La banda solo se oculta en `Playing`, `Paused` o `Ended`: una espera o un error la mantienen, y un fallo nuevo la devuelve. El panel de pistas se apila sobre la banda dentro del mismo contenedor y sigue su altura si se parte en dos filas. `selectable` pasó a `widgets/selectable.rs`, con lo que `player` ya no depende de `movie_view`. Mantener izquierda o derecha repetiría el salto de 10 s cada 120 ms (80 s por segundo); decisión: entre dos saltos de teclado o mando hay 500 ms de pausa (unos dos saltos por segundo al mantener), sin pausa en los botones ni en el diálogo de pistas. Si se quiere otro valor, es `SEEK_COOLDOWN` en `player/view.rs`.
@@ -511,3 +513,41 @@ Capturas con TMDB real y el arte pixelado: [portada a 1920](evidencia/hu15-03-in
 **Límite conocido.** Si la temporada siguiente no está cargada se supone que empieza en el episodio 1 (`shortcut:` en `series.rs`).
 
 **Diferencias con el mockup 06.** Sin «Ver tráiler»; el desplegable es un diálogo centrado y la fila conserva sus flechas de ratón (CA-12.2).
+
+## AD-72: Reproducción que espera datos: lectura por adelantado, aviso de carga, GPU y 1080p
+
+**Fecha** 2026-12-21
+
+**Contexto.** El usuario vio torrents reales quedarse en un fotograma con el botón en «Pausar», y la imagen borrosa a pantalla completa. Se probó con medios sintéticos de `ffmpeg`, un sembrador local y Sintel (Creative Commons).
+
+- **Observado.** Un torrent se lee por `vttvbox://`, que mpv no trata como red: leía 1,1 s por adelantado, así que cualquier pausa de datos dejaba la imagen quieta con el estado en «reproduciendo». Volvía sola al llegar datos.
+- **Observado con dos sembradores.** Si el par que tiene la pieza en el punto de lectura deja de responder, la lectura se bloquea unos 10 u 11 s hasta que librqbit lo descarta. A mitad de reproducción, con la descarga muy por delante, no se notó.
+- **No reproducido.** Un bloqueo permanente, ni la causa de que el enjambre del usuario dejara de entregar. El guardado de progreso cada 5 s (HU-18, HU-25) no se ejercitó en estas pruebas.
+
+**Decisión.**
+
+- `cache=yes`: mpv lee por adelantado también los torrents (hasta 150 MiB). Con un corte de 12 s a 33 Mbps y el búfer lleno no se perdió imagen.
+- El puerto entrega `PlaybackInfo.buffering`; la vista dice «Cargando… N %» (o los segundos transcurridos al arrancar) y la banda no se oculta.
+- Del torrent solo se abre un archivo con extensión de video; la lista de archivos se mira antes de descargar o crear nada. Si trae programas, `PlaybackInfo.warning` lo avisa y la reproducción espera en pausa.
+- `hwdec=auto-copy-safe`: la GPU decodifica y copia el fotograma a memoria (compatible con el render por software); si no puede, mpv usa la CPU. Sustituye a `hwdec=no` de AD-24.
+- El búfer sube de 960 × 540 a 1920 × 1080. **Contradice AD-42, que el usuario aprobó; queda pendiente de su confirmación.** Se aplica porque el usuario ve la película borrosa y 1080p con GPU mantiene la entrega. Para revertirlo basta cambiar `FRAME_WIDTH` y `FRAME_HEIGHT`.
+
+**Evidencia.** i5-10300H y GTX 1650 Ti, medios sintéticos servidos por HTTP, ejecuciones de unos 30 s en la ventana real. CPU en % de un núcleo, rango de una a cuatro ejecuciones por celda. La dispersión es grande (el equipo no estaba aislado), así que valen el orden de magnitud y no la cifra. Los fps cuentan fotogramas entregados a la vista, no presentados.
+
+| Medio | 960 × 540, CPU (antes) | 960 × 540, GPU | 1920 × 1080, CPU | 1920 × 1080, GPU (ahora) |
+| ----- | ---------------------- | -------------- | ---------------- | ------------------------ |
+| H.264 480p, 30 fps | 26 a 28 | 28 a 33 | sin medir | 62 a 67 |
+| H.264 1080p, 8 Mbps, 24 fps | 22 a 63 | 12 a 45 | 34 a 41 | 16 a 46 |
+| HEVC 10 bits 2160p, 20 Mbps, 24 fps | 130 a 165 | 80 a 115 | 170 a 225 | 170 a 172 |
+| HEVC 10 bits 2160p, 60 Mbps, 24 fps | 232 | 83 | 376 | 173 |
+
+La entrega media fue la del medio en las ejecuciones contadas (24 o 30 fps), salvo dos de 480p con GPU en la primera tanda (26 y 27) que en la segunda dieron 30. En el reproductor sin ventana los fotogramas perdidos fueron de 0 a 6 por ejecución, salvo el 4K de 60 Mbps a 1080p sin GPU (17).
+
+**Consecuencias.**
+
+- El tamaño tiene dos costes: un medio de 480p usa más del doble de CPU sin ganar nitidez (es la razón que dio AD-42) y el 4K de 20 Mbps usa algo más que antes. Dibujar al tamaño del video, con 1080p como tope, evitaría el primero; no se hace aquí.
+- Sin medir: 60 fps, presentación en el monitor y una pantalla mayor que 1080p.
+- Para la ventana de caché acotada que sigue: mpv va hasta 150 MiB por delante de lo que se ve (y guarda 50 MiB detrás), librqbit prioriza 32 MiB más allá de la lectura, el índice de MKV o MP4 puede estar al final del archivo, y librqbit crea en disco un archivo vacío por cada entrada no elegida.
+- La medición de conexión de la aplicación (33 a 41 Mbps) queda muy por debajo de la descarga real del registro del usuario (unos 360 Mbps). No se cambia aquí.
+
+**Estado** Activa. El tamaño del búfer, pendiente de la confirmación del usuario.
