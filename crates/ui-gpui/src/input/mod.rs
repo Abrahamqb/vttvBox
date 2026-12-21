@@ -10,8 +10,9 @@ pub mod nav;
 
 use actions::{Activate, MoveDown, MoveLeft, MoveRight, MoveUp};
 use gpui::{
-    AnyElement, App, BoxShadow, ClickEvent, Context, Div, FocusHandle, Global, ScrollHandle,
-    SharedString, Stateful, StyleRefinement, Window, canvas, deferred, div, point, prelude::*, px,
+    AnyElement, App, Bounds, BoxShadow, ClickEvent, Context, Div, FocusHandle, Global, Pixels,
+    Point, ScrollHandle, SharedString, Size, Stateful, StyleRefinement, Window, canvas, deferred,
+    div, point, prelude::*, px,
 };
 use nav::{Dir, Rect};
 use std::collections::{HashMap, HashSet};
@@ -56,12 +57,16 @@ impl Item {
         }
     }
 
-    /// Elemento de una lista o de una página cuyo centro quedó fuera del área visible.
-    fn hidden(&self) -> bool {
-        let centre = point(
+    fn centre(&self) -> Point<Pixels> {
+        point(
             px(self.rect.x + self.rect.w / 2.),
             px(self.rect.y + self.rect.h / 2.),
-        );
+        )
+    }
+
+    /// Elemento de una lista o de una página cuyo centro quedó fuera del área visible.
+    fn hidden(&self) -> bool {
+        let centre = self.centre();
         let list = self.spot.list.as_ref().map(|(list, _)| list);
         list.into_iter()
             .chain(&self.page)
@@ -200,7 +205,13 @@ impl Nav {
     /// Vecino de `pool[at]` en `dir`. Primero en su lista con desplazamiento: con tarjetas
     /// altas, uno de fuera (los géneros sobre la rejilla) queda geométricamente más cerca que
     /// la fila oculta y atraparía las flechas. En vertical, después en su página.
-    fn neighbour(&self, pool: &[usize], at: usize, dir: Dir) -> Option<usize> {
+    fn neighbour(
+        &self,
+        pool: &[usize],
+        at: usize,
+        dir: Dir,
+        window: Size<Pixels>,
+    ) -> Option<usize> {
         let item = |p: usize| &self.items[pool[p]];
         let within = |scope: fn(&Item) -> Option<&ScrollHandle>| {
             let area = scope(item(at))?.bounds();
@@ -223,9 +234,15 @@ impl Nav {
                 return found;
             }
         }
-        // A los lados no se salta a algo que no se ve, como una tarjeta oculta de otra fila.
+        // A los lados no se salta a algo que no se ve, como una tarjeta oculta de otra fila o la
+        // cabecera que ya subió con la página.
+        let window = Bounds::new(Point::default(), window);
         let reach: Vec<usize> = (0..pool.len())
-            .filter(|&p| p == at || matches!(dir, Dir::Up | Dir::Down) || !item(p).hidden())
+            .filter(|&p| {
+                p == at
+                    || matches!(dir, Dir::Up | Dir::Down)
+                    || (!item(p).hidden() && window.contains(&item(p).centre()))
+            })
             .collect();
         let rects: Vec<Rect> = reach.iter().map(|&p| item(p).rect).collect();
         let from = reach.iter().position(|&p| p == at)?;
@@ -570,7 +587,7 @@ fn move_focus(dir: Dir, window: &mut Window, cx: &mut App) {
         nav.pending = None;
         let to = match nav.focused(&pool, window) {
             Some(at) => {
-                let to = nav.neighbour(&pool, at, dir);
+                let to = nav.neighbour(&pool, at, dir, window.viewport_size());
                 // Sin vecino, la página avanza sola: así se llega a lo que no toma el foco.
                 let page = nav.items[pool[at]].page.as_ref();
                 if let (None, Some(page), Dir::Up | Dir::Down) = (to, page, dir) {
@@ -727,6 +744,41 @@ pub(crate) fn has_dialog_for_test(name: &str, cx: &mut App) -> bool {
 mod tests {
     use super::*;
     use gpui::{Modifiers, TestAppContext};
+
+    /// Una cabecera que subió fuera de la ventana, como al desplazar una ficha, y debajo una
+    /// tarjeta sola.
+    struct Scrolled;
+
+    impl gpui::Render for Scrolled {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl gpui::IntoElement {
+            let mut card = |key: &'static str, x: f32, y: f32| {
+                clickable(
+                    div()
+                        .id(key)
+                        .absolute()
+                        .left(px(x))
+                        .top(px(y))
+                        .size(px(40.)),
+                    Spot::new(key),
+                    cx,
+                    |_, _, _, _| {},
+                )
+            };
+            let (header, only) = (card("header", 300., -200.), card("only", 0., 100.));
+            root(div().size_full().relative().child(header).child(only), cx)
+        }
+    }
+
+    #[gpui::test]
+    fn moving_sideways_never_reaches_what_left_the_window(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(actions::bindings()));
+        let (_, cx) = cx.add_window_view(|_, _| Scrolled);
+        cx.update(|window, cx| focus_for_test("only", window, cx));
+
+        cx.simulate_keystrokes("right");
+
+        cx.update(|window, cx| assert!(is_focused("only", window, cx)));
+    }
 
     #[derive(Default)]
     struct ClickCounter(usize);
