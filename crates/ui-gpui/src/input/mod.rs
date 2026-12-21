@@ -43,7 +43,8 @@ struct Nav {
     items: Vec<Item>,
     handles: HashMap<SharedString, FocusHandle>,
     scrolls: HashMap<&'static str, ScrollHandle>,
-    dialog: Option<&'static str>,
+    /// Pila de diálogos abiertos, cada uno con el elemento que lo abrió.
+    dialogs: Vec<(&'static str, Option<SharedString>)>,
     pending: Option<Pending>,
     /// Elemento con foco en el último fotograma: el origen de la próxima pantalla o diálogo.
     focus_key: Option<SharedString>,
@@ -53,10 +54,16 @@ struct Nav {
 impl Global for Nav {}
 
 impl Nav {
-    /// Elementos alcanzables: dentro de un diálogo abierto, solo los suyos (CA-11.4).
+    fn active_dialog(&self) -> Option<&'static str> {
+        let names: Vec<_> = self.dialogs.iter().map(|d| d.0).collect();
+        nav::active_dialog(&names, |n| self.items.iter().any(|i| i.dialog == Some(n)))
+    }
+
+    /// Elementos alcanzables: dentro de un diálogo pintado, solo los suyos (CA-11.4).
     fn pool(&self) -> Vec<usize> {
+        let dialog = self.active_dialog();
         (0..self.items.len())
-            .filter(|&i| self.dialog.is_none() || self.items[i].dialog == self.dialog)
+            .filter(|&i| dialog.is_none() || self.items[i].dialog == dialog)
             .collect()
     }
 
@@ -71,11 +78,22 @@ impl Nav {
     }
 
     /// Decide a qué elemento mover el foco tras pintar, si procede.
-    fn resolve(&mut self, window: &Window) -> Option<FocusHandle> {
+    fn resolve(&mut self, window: &Window) -> Option<(FocusHandle, Option<(ScrollHandle, usize)>)> {
+        let target = self.resolve_handle(window)?;
+        let list = self
+            .items
+            .iter()
+            .find(|i| i.handle == target)
+            .and_then(|i| i.list.clone());
+        Some((target, list))
+    }
+
+    fn resolve_handle(&mut self, window: &Window) -> Option<FocusHandle> {
         let pool = self.pool();
         let focused = self.focused(&pool, window);
         self.focus_key = focused.map(|i| self.items[i].key.clone());
-        if self.dialog.is_some() && focused.is_none() && self.pending.is_none() {
+        // También con un diálogo abierto pero sin pintar: el foco quedó en un handle ausente.
+        if !self.dialogs.is_empty() && focused.is_none() && self.pending.is_none() {
             self.pending = Some(Pending::Initial { landed: None });
         }
         match self.pending.take()? {
@@ -200,6 +218,9 @@ fn register(
     )
     .absolute()
     .size_full();
+    // shortcut: `.focus` y no `.focus_visible`, que solo pinta tras una tecla física del
+    // teclado; el foco movido por acciones sintéticas (mando, `dispatch_action`) no la cambia
+    // y el anillo desaparecería. Revisar si GPUI deja marcar la modalidad por programa.
     el.track_focus(&handle).focus(ring).child(probe)
 }
 
@@ -260,8 +281,11 @@ pub fn root<V: 'static>(el: Div, cx: &mut Context<V>) -> Div {
     let settle = canvas(
         |_, window, cx| {
             let target = cx.default_global::<Nav>().resolve(window);
-            if let Some(handle) = target {
+            if let Some((handle, list)) = target {
                 window.focus(&handle, cx);
+                if let Some((scroll, ix)) = list {
+                    scroll.scroll_to_item(ix);
+                }
             }
         },
         |_, _, _, _| {},
@@ -328,15 +352,36 @@ pub fn close_screen(cx: &mut App) {
     });
 }
 
-/// Se abre un diálogo: el foco entra en él y no sale hasta cerrarlo.
+/// Se abre un diálogo: el foco entra en él y no sale hasta cerrarlo. Cada diálogo guarda su
+/// propio origen, sin mezclarse con el de las pantallas.
 pub fn open_dialog(name: &'static str, cx: &mut App) {
-    open_screen(cx);
-    cx.default_global::<Nav>().dialog = Some(name);
+    let nav = cx.default_global::<Nav>();
+    if nav.dialogs.iter().any(|d| d.0 == name) {
+        return;
+    }
+    nav.dialogs.push((name, nav.focus_key.clone()));
+    nav.pending = Some(Pending::Initial { landed: None });
 }
 
-pub fn close_dialog(cx: &mut App) {
-    cx.default_global::<Nav>().dialog = None;
-    close_screen(cx);
+/// Cierra el diálogo `name`; el foco vuelve a su origen solo si era el de arriba.
+pub fn close_dialog(name: &'static str, cx: &mut App) {
+    let nav = cx.default_global::<Nav>();
+    let Some(at) = nav.dialogs.iter().rposition(|d| d.0 == name) else {
+        return;
+    };
+    let was_top = at + 1 == nav.dialogs.len();
+    let (_, origin) = nav.dialogs.remove(at);
+    if was_top {
+        nav.pending = Some(match origin {
+            Some(key) => Pending::Key(key),
+            None => Pending::Initial { landed: None },
+        });
+    }
+}
+
+/// Diálogo que tiene el foco ahora, si hay alguno pintado.
+pub fn top_dialog(cx: &mut App) -> Option<&'static str> {
+    cx.default_global::<Nav>().active_dialog()
 }
 
 #[cfg(test)]

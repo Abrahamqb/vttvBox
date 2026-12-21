@@ -52,8 +52,8 @@ impl TorrentPanel {
         }
     }
 
-    fn reject(&mut self, cx: &mut Context<Self>) {
-        input::close_dialog(cx);
+    pub(crate) fn reject(&mut self, cx: &mut Context<Self>) {
+        input::close_dialog(DIALOG, cx);
         self.engine = Engine::Off;
         cx.notify();
     }
@@ -62,7 +62,7 @@ impl TorrentPanel {
         let Ok(service) = self.service.clone() else {
             return;
         };
-        input::close_dialog(cx);
+        input::close_dialog(DIALOG, cx);
         self.engine = Engine::Starting;
         cx.notify();
         cx.spawn(async move |this, cx| {

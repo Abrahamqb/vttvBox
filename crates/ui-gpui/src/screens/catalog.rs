@@ -2,7 +2,7 @@
 
 use crate::addons_panel::AddonsPanel;
 use crate::compose::Services;
-use crate::input::{self, Spot};
+use crate::input::{self, Spot, actions::Back as BackAction};
 use crate::movie_view::{Back, MovieView, Watch};
 use crate::series_view::SeriesView;
 use crate::theme;
@@ -39,6 +39,7 @@ pub struct CatalogView {
 }
 
 /// Lo que ocupa el lugar de las listas al elegir un título.
+#[derive(Clone)]
 enum Opened {
     Movie(Entity<MovieView>),
     Series(Entity<SeriesView>),
@@ -109,6 +110,22 @@ impl CatalogView {
         };
         self.opened = Some(opened);
         cx.notify();
+    }
+
+    /// Escape con el foco fuera de la ficha: cierra el diálogo abierto o, si no hay, la ficha
+    /// por el mismo camino que su botón de volver (que detiene la reproducción).
+    fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match input::top_dialog(cx) {
+            Some("addons") => self.addons.update(cx, |panel, cx| panel.decline(cx)),
+            Some(_) => self.torrents.update(cx, |panel, cx| panel.reject(cx)),
+            None => match self.opened.clone() {
+                Some(Opened::Movie(movie)) => movie.update(cx, |view, cx| view.back(window, cx)),
+                Some(Opened::Series(series)) => {
+                    series.update(cx, |view, cx| view.back(window, cx));
+                }
+                None => cx.propagate(),
+            },
+        }
     }
 
     fn close(&mut self, cx: &mut Context<Self>) {
@@ -312,6 +329,7 @@ impl Render for CatalogView {
         };
         let page = div()
             .size_full()
+            .on_action(cx.listener(|this, _: &BackAction, window, cx| this.back(window, cx)))
             .flex()
             .flex_col()
             .gap_3()

@@ -78,3 +78,20 @@ Los fondos generales de la interfaz serán sólidos y neutros, sin degradados de
 **Consecuencias.** Hasta entonces la estructura es mixta. La revisión de Codex, cuando esté disponible, prevalece si discrepa.
 
 **Estado** Activa.
+
+## AD-44: Acciones de navegación de HU-11 (cuatro `Move*`, sin Tab, una ventana, foco inicial)
+
+**Fecha** 2026-12-21
+
+**Contexto.** La revisión independiente de HU-11 dejó cuatro puntos de diseño que conviene poder revertir.
+
+**Decisión aprobada por el usuario.**
+- El movimiento se expresa con cuatro acciones unitarias (`MoveUp`, `MoveDown`, `MoveLeft`, `MoveRight`) y no con `Move(dir)`, porque una acción con datos obliga a añadir `serde` y `schemars` a `ui-gpui`.
+- No se enlazan Tab ni Shift+Tab por ahora: `diseno.md` las menciona, pero ningún CA-11.x las exige.
+- Se supone una sola ventana: el estado de foco es un global único.
+- `AddonsPanel` ya no se enfoca solo al arrancar: el foco inicial es la primera película (CA-11.5).
+- Los diálogos viven en una pila con origen propio, y un diálogo sin elementos pintados no atrapa el teclado.
+
+**Consecuencias.** Enlazar direcciones desde un archivo de teclas exigiría pasar a una acción con datos. Con varias ventanas habría que mover el estado de foco a la ventana. El anillo usa `.focus` y no `.focus_visible`, porque este último depende de una tecla física y ocultaría el anillo cuando el foco lo mueva el mando.
+
+**Estado** Activa.

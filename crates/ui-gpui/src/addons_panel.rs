@@ -101,15 +101,15 @@ impl AddonsPanel {
         let Some(url) = self.pending.take() else {
             return;
         };
-        input::close_dialog(cx);
+        input::close_dialog(DIALOG, cx);
         self.input.clear();
         self.run(cx, move |service| service.add(&url, true));
         cx.notify();
     }
 
-    fn decline(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn decline(&mut self, cx: &mut Context<Self>) {
         if self.pending.take().is_some() {
-            input::close_dialog(cx);
+            input::close_dialog(DIALOG, cx);
             self.message = Some("No se agregó el addon: no se aceptó el aviso.".into());
             cx.notify();
         }

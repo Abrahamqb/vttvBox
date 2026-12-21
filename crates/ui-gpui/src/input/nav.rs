@@ -51,10 +51,79 @@ pub fn next(rects: &[Rect], from: usize, dir: Dir) -> Option<usize> {
     best.map(|(i, _)| i)
 }
 
+/// Diálogo que contiene el foco: el más reciente de la pila que tiene algún elemento pintado
+/// en el fotograma. Un diálogo cuya vista ya no se pinta (p. ej. una ficha que lo desmontó)
+/// no atrapa el teclado.
+pub fn active_dialog(
+    stack: &[&'static str],
+    painted: impl Fn(&str) -> bool,
+) -> Option<&'static str> {
+    stack.iter().rev().copied().find(|name| painted(name))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    #[test]
+    fn an_unpainted_dialog_does_not_trap_the_keyboard() {
+        let stack = ["addons", "torrents"];
+        assert_eq!(active_dialog(&stack, |n| n == "addons"), Some("addons"));
+        assert_eq!(active_dialog(&stack, |_| true), Some("torrents"));
+        assert_eq!(active_dialog(&stack, |_| false), None);
+        assert_eq!(active_dialog(&[], |_| true), None);
+    }
+
+    #[test]
+    fn a_tie_goes_to_the_lowest_index() {
+        // Dos celdas simétricas debajo del origen: gana la de menor índice.
+        let r = |x| Rect {
+            x,
+            y: 60.,
+            w: 100.,
+            h: 50.,
+        };
+        let cells = [
+            Rect {
+                x: 110.,
+                y: 0.,
+                w: 100.,
+                h: 50.,
+            },
+            r(0.),
+            r(220.),
+        ];
+        assert_eq!(next(&cells, 0, Dir::Down), Some(1));
+    }
+
+    #[test]
+    fn rows_of_different_heights_still_resolve_by_centre() {
+        let cells = [
+            Rect {
+                x: 0.,
+                y: 0.,
+                w: 100.,
+                h: 50.,
+            },
+            Rect {
+                x: 0.,
+                y: 60.,
+                w: 100.,
+                h: 200.,
+            },
+            Rect {
+                x: 110.,
+                y: 60.,
+                w: 100.,
+                h: 50.,
+            },
+        ];
+        assert_eq!(next(&cells, 0, Dir::Down), Some(1));
+        assert_eq!(next(&cells, 1, Dir::Up), Some(0));
+        assert_eq!(next(&cells, 1, Dir::Right), Some(2));
+        assert_eq!(next(&cells, 0, Dir::Right), Some(2));
+    }
 
     /// Rejilla de `rows` x `cols` celdas de 100 x 50 con 10 de separación, por filas.
     fn grid(rows: usize, cols: usize) -> Vec<Rect> {

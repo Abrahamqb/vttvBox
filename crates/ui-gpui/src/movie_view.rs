@@ -417,7 +417,7 @@ impl MovieView {
         cx.notify();
     }
 
-    fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.stop(window, cx);
         cx.emit(Back);
     }

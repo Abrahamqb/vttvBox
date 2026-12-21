@@ -120,6 +120,14 @@ impl SeriesView {
         cx.notify();
     }
 
+    /// Vuelve un paso: cierra el episodio abierto (deteniéndolo) o la serie.
+    pub(crate) fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.episode.clone() {
+            Some(episode) => episode.update(cx, |view, cx| view.back(window, cx)),
+            None => cx.emit(Back),
+        }
+    }
+
     fn open_episode(&mut self, episode: Episode, window: &mut Window, cx: &mut Context<Self>) {
         input::open_screen(cx);
         let watch = Watch::Episode(self.series.clone(), episode);
