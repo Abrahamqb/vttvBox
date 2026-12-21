@@ -22,6 +22,7 @@ const POLL: Duration = Duration::from_millis(8);
 const SEARCH: Duration = Duration::from_millis(250);
 const REPEAT_DELAY: Duration = Duration::from_millis(320);
 const REPEAT_INTERVAL: Duration = Duration::from_millis(120);
+const WINMM_BUTTONS: [u32; 2] = [1, 2];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Command {
@@ -89,17 +90,29 @@ fn listen(window: &Window, cx: &App, mut receiver: mpsc::Receiver<Commands>) {
 fn poll(mut sender: mpsc::Sender<Commands>) {
     let mut input = Input::default();
     let mut winmm = WinMm::default();
+    let mut pending = [None; 3];
     while !sender.is_closed() {
         let commands = input.sample(Instant::now(), winmm_slots, |slot| match slot {
             Slot::XInput(id) => xinput(id),
             Slot::WinMm(id) => winmm.read(id),
         });
-        if commands.iter().any(Option::is_some) {
-            // Si GPUI aún tiene una muestra pendiente, se descarta la nueva.
-            let _ = sender.try_send(commands);
-        }
+        pending = send_sample(&mut sender, commands, pending);
         thread::sleep(if input.slot.is_some() { POLL } else { SEARCH });
     }
+}
+
+fn send_sample(
+    sender: &mut mpsc::Sender<Commands>,
+    sample: Commands,
+    pending: Commands,
+) -> Commands {
+    let commands = std::array::from_fn(|i| sample[i].or(pending[i]));
+    if commands.iter().any(Option::is_some)
+        && let Err(error) = sender.try_send(commands)
+    {
+        return error.into_inner();
+    }
+    [None; 3]
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -149,6 +162,7 @@ impl Input {
             .or_else(|| (0..winmm_slots()).map(Slot::WinMm).find_map(probe))?;
         tracing::debug!(?slot, "mando conectado");
         self.slot = Some(slot);
+        self.buttons = pad.wButtons;
         Some(pad)
     }
 
@@ -256,12 +270,12 @@ impl WinMm {
         let status = unsafe { joyGetPosEx(slot, &mut state) };
         let state = read_if_ok(status, state)?;
         self.caps = Some((slot, caps));
-        // Las posiciones 1 y 2 se observaron únicamente con el mando genérico de V1.
-        Some(winmm_pad(&caps, state, [1, 2]))
+        Some(winmm_pad(&caps, state))
     }
 }
 
-fn winmm_pad(caps: &JOYCAPSW, state: JOYINFOEX, [activate, back]: [u32; 2]) -> XINPUT_GAMEPAD {
+fn winmm_pad(caps: &JOYCAPSW, state: JOYINFOEX) -> XINPUT_GAMEPAD {
+    let [activate, back] = WINMM_BUTTONS;
     let mut buttons = 0;
     if state.dwButtons & activate != 0 {
         buttons |= XINPUT_GAMEPAD_A;
@@ -361,7 +375,7 @@ mod tests {
                 ..Default::default()
             };
             assert_eq!(
-                dpad_direction(winmm_pad(&caps, state, [1, 2]).wButtons),
+                dpad_direction(winmm_pad(&caps, state).wButtons),
                 Some(expected)
             );
             assert_eq!(dpad_direction(horizontal | vertical), Some(expected));
@@ -370,14 +384,11 @@ mod tests {
             dwPOV: 65_535,
             ..Default::default()
         };
-        assert_eq!(
-            dpad_direction(winmm_pad(&caps, centered, [1, 2]).wButtons),
-            None
-        );
+        assert_eq!(dpad_direction(winmm_pad(&caps, centered).wButtons), None);
     }
 
     #[test]
-    fn winmm_normalizes_axes_and_uses_the_supplied_button_positions() {
+    fn winmm_normalizes_axes_and_maps_the_first_button() {
         let caps = JOYCAPSW {
             wXmin: 100,
             wXmax: 200,
@@ -391,11 +402,31 @@ mod tests {
             dwButtons: 1,
             ..Default::default()
         };
-        let pad = winmm_pad(&caps, state, [1, 2]);
+        let pad = winmm_pad(&caps, state);
         assert_eq!(pad.sThumbLX, 0);
         assert_eq!(pad.sThumbLY, -32_767);
         assert_eq!(pad.wButtons, XINPUT_GAMEPAD_A);
-        assert_eq!(winmm_pad(&caps, state, [2, 1]).wButtons, XINPUT_GAMEPAD_B);
+    }
+
+    #[test]
+    fn a_full_channel_preserves_activate_and_merges_the_next_sample() {
+        let (mut sender, mut receiver) = mpsc::channel(0);
+        let right = [Some(Command::Right), None, None];
+        let activate = [None, Some(Command::Activate), None];
+        let left_and_back = [Some(Command::Left), None, Some(Command::Back)];
+        assert_eq!(send_sample(&mut sender, right, [None; 3]), [None; 3]);
+        let pending = send_sample(&mut sender, activate, [None; 3]);
+        assert_eq!(pending, activate);
+        assert_eq!(receiver.try_recv(), Ok(right));
+        assert_eq!(send_sample(&mut sender, left_and_back, pending), [None; 3]);
+        assert_eq!(
+            receiver.try_recv(),
+            Ok([
+                Some(Command::Left),
+                Some(Command::Activate),
+                Some(Command::Back)
+            ])
+        );
     }
 
     #[test]
@@ -440,10 +471,7 @@ mod tests {
             reads.push(slot);
             Some(pad)
         };
-        assert_eq!(
-            input.sample(start, || 1, &mut read),
-            [None, Some(Command::Activate), None]
-        );
+        assert_eq!(input.sample(start, || 1, &mut read), [None; 3]);
         assert_eq!(input.sample(start + POLL, || 1, read), [None; 3]);
         assert_eq!(reads, [Slot::XInput(0), Slot::XInput(0)]);
     }
@@ -451,7 +479,7 @@ mod tests {
     #[test]
     fn read_errors_are_disconnections_and_the_next_search_can_reconnect() {
         let pad = XINPUT_GAMEPAD {
-            wButtons: XINPUT_GAMEPAD_DPAD_DOWN | XINPUT_GAMEPAD_A,
+            wButtons: XINPUT_GAMEPAD_DPAD_DOWN,
             ..Default::default()
         };
         for status in [
@@ -465,7 +493,7 @@ mod tests {
             let mut input = Input::default();
             let start = Instant::now();
             let mut read = |slot| (slot == Slot::WinMm(0)).then_some(pad);
-            let actions = [Some(Command::Down), Some(Command::Activate), None];
+            let actions = [Some(Command::Down), None, None];
             assert_eq!(input.sample(start, || 1, &mut read), actions);
             assert_eq!(input.slot, Some(Slot::WinMm(0)));
             assert_eq!(
@@ -480,6 +508,25 @@ mod tests {
                 [None; 3]
             );
         }
+    }
+
+    #[test]
+    fn reconnecting_with_buttons_held_requires_a_new_press() {
+        let mut input = Input::default();
+        let now = Instant::now();
+        let released = XINPUT_GAMEPAD::default();
+        let held = XINPUT_GAMEPAD {
+            wButtons: XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_B,
+            ..released
+        };
+        input.sample(now, || 0, |_| Some(released));
+        input.sample(now + POLL, || 0, |_| None);
+        assert_eq!(input.sample(now + SEARCH, || 0, |_| Some(held)), [None; 3]);
+        input.sample(now + SEARCH + POLL, || 0, |_| Some(released));
+        assert_eq!(
+            input.sample(now + SEARCH + POLL * 2, || 0, |_| Some(held)),
+            [None, Some(Command::Activate), Some(Command::Back)]
+        );
     }
 
     struct Pair;
@@ -526,5 +573,40 @@ mod tests {
             .unwrap();
         cx.run_until_parked();
         cx.update(|window, cx| assert!(input::is_focused_for_test("second", window, cx)));
+    }
+
+    #[gpui::test]
+    fn gamepad_ignores_samples_while_the_window_is_inactive(cx: &mut TestAppContext) {
+        let (_, cx) = cx.add_window_view(|_, _| Pair);
+        let (mut sender, receiver) = mpsc::channel(0);
+        cx.update(|window, cx| {
+            window.activate_window();
+            listen(window, cx, receiver);
+            assert!(input::is_focused_for_test("first", window, cx));
+        });
+        cx.deactivate_window();
+        let right = [Some(Command::Right), None, None];
+        sender.try_send(right).unwrap();
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            assert!(!window.is_window_active());
+            assert!(input::is_focused_for_test("first", window, cx));
+            window.activate_window();
+        });
+        sender.try_send(right).unwrap();
+        cx.run_until_parked();
+        cx.update(|window, cx| assert!(input::is_focused_for_test("second", window, cx)));
+    }
+
+    #[gpui::test]
+    fn closing_the_window_closes_the_poll_channel(cx: &mut TestAppContext) {
+        let (_, cx) = cx.add_window_view(|_, _| Pair);
+        let (sender, receiver) = mpsc::channel(0);
+        cx.update(|window, cx| listen(window, cx, receiver));
+        cx.run_until_parked();
+        assert!(!sender.is_closed());
+        cx.update(|window, _| window.remove_window());
+        cx.run_until_parked();
+        assert!(sender.is_closed());
     }
 }

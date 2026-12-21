@@ -132,7 +132,7 @@ Sin backend nuevo: HU-09, HU-11, HU-12, HU-14, HU-17, HU-19, HU-27 y HU-28. Si a
 
 **B1 implementada (2026-12-21), pendiente de revisión cruzada.** Decisión [AD-49](decisiones.md#ad-49-perfiles-locales-y-migraciones-sqlite).
 
-**B2 implementada (2026-12-21), pendiente de revisión cruzada.** El sondeo entrega las acciones de HU-11 a la ventana. Los CA-13.x siguen `blocked` hasta la observación con mando físico desde M1. Decisión [AD-41](decisiones.md#ad-41-vía-del-mando-para-hu-13-winmm-y-xinput-con-windows-sys).
+**B2 cerrada (2026-12-21).** Revisión cruzada aplicada y formato, Clippy y pruebas del workspace en verde. El sondeo entrega las acciones de HU-11 a la ventana activa. Los CA-13.x siguen `blocked` hasta la observación con mando físico desde M1. Decisión [AD-41](decisiones.md#ad-41-vía-del-mando-para-hu-13-winmm-y-xinput-con-windows-sys).
 
 ## Pista de frontend
 
