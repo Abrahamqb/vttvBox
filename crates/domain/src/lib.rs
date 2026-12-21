@@ -1,6 +1,10 @@
 //! Entidades del producto, sin I/O.
 #![forbid(unsafe_code)]
 
+mod profiles;
+
+pub use profiles::{Profile, ProfileId, ProfileNameError, validate_profile_name};
+
 /// Tipo de título del catálogo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TitleKind {

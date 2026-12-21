@@ -4,6 +4,7 @@
 mod addons;
 mod link;
 mod player;
+mod profiles;
 mod streams;
 mod torrents;
 
@@ -17,6 +18,7 @@ pub use player::{
     AudioInfo, ExternalSubtitle, MediaSource, PlaybackInfo, PlaybackState, Player, PlayerError,
     Track, VideoFrame,
 };
+pub use profiles::{ManageProfiles, ProfileError, ProfileStore};
 use std::sync::Arc;
 pub use streams::{
     AddonStreams, Connection, ListStreams, StreamError, StreamProvider, StreamTarget, StreamsError,

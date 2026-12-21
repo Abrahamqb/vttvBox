@@ -1,0 +1,68 @@
+/// Identificador local de un perfil.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ProfileId(pub i64);
+
+/// Perfil local del espectador (HU-23).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Profile {
+    pub id: ProfileId,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProfileNameError {
+    Empty,
+    ControlCharacter,
+    TooLong,
+}
+
+/// Valida el nombre y devuelve el texto sin espacios exteriores (AD-49).
+pub fn validate_profile_name(name: &str) -> Result<&str, ProfileNameError> {
+    if name.chars().any(char::is_control) {
+        return Err(ProfileNameError::ControlCharacter);
+    }
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(ProfileNameError::Empty);
+    }
+    if name.chars().count() > 24 {
+        return Err(ProfileNameError::TooLong);
+    }
+    Ok(name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trims_outer_spaces_and_preserves_unicode_and_inner_spaces() {
+        assert_eq!(
+            validate_profile_name(" \u{2003}Ángela 李  "),
+            Ok("Ángela 李")
+        );
+    }
+
+    #[test]
+    fn rejects_empty_names_and_control_characters() {
+        for name in ["", " \u{2003} "] {
+            assert_eq!(validate_profile_name(name), Err(ProfileNameError::Empty));
+        }
+        for name in ["Ana\0María", "\tAna", "Ana\u{0085}"] {
+            assert_eq!(
+                validate_profile_name(name),
+                Err(ProfileNameError::ControlCharacter)
+            );
+        }
+    }
+
+    #[test]
+    fn counts_unicode_characters_instead_of_bytes() {
+        let limit = "á".repeat(24);
+        assert_eq!(validate_profile_name(&limit), Ok(limit.as_str()));
+        assert_eq!(
+            validate_profile_name(&format!("{limit}🦀")),
+            Err(ProfileNameError::TooLong)
+        );
+    }
+}
