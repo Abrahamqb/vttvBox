@@ -161,6 +161,11 @@ impl Library {
             .unwrap_or_default();
     }
 
+    #[cfg(test)]
+    pub fn poster_requested(&self, url: &str) -> bool {
+        self.posters.contains_key(url)
+    }
+
     /// Entradas de «Continuar viendo» de Inicio.
     pub fn home_entries(&self) -> &[ProgressEntry] {
         &self.home
@@ -279,6 +284,15 @@ impl Library {
                 )
             });
         let tabs: Vec<_> = tabs.collect();
+        if self.tab == Tab::Summary
+            && let Ok(entries) = &self.entries
+        {
+            let urls: Vec<_> = entries
+                .iter()
+                .filter_map(|e| e.title.poster.clone())
+                .collect();
+            self.load_posters(urls, cx);
+        }
         let body = match (self.tab, &self.entries) {
             (Tab::Collections, _) => self.render_collections(cx),
             (Tab::Saved(list), _) => self.saved_list(list, open, cx),

@@ -5,6 +5,7 @@ use crate::player::{
     controls,
     view::tests::{Call, FakePlayer},
 };
+use crate::screens::library::{ActiveLibrary, LibrarySession};
 use application::{
     AddonStore, ConnectionMonitor, LinkProbe, ManageAddons, ManageProfiles, ManageProgress,
     MetadataProvider, PlaybackInfo, PlaybackState, SavedTitle, SpeedSample, StreamError,
@@ -332,7 +333,7 @@ fn history_retains_watched_on_rewatch_and_both_tabs_confirm_removal(cx: &mut Tes
                     kind: TitleKind::Series,
                     id: 4,
                     name: "Serie de prueba".into(),
-                    poster: None,
+                    poster: Some("poster-4".into()),
                 },
                 season: Some(0),
                 episode: Some(2),
@@ -343,8 +344,21 @@ fn history_retains_watched_on_rewatch_and_both_tabs_confirm_removal(cx: &mut Tes
             },
         )
         .unwrap();
+    // Sin AppRoot no hay sesión de biblioteca: se pone la que da los pósteres.
+    cx.update(|_, cx| {
+        cx.set_global(ActiveLibrary(Some(LibrarySession {
+            profile,
+            service: Err("sin listas".into()),
+            collections: Err("sin colecciones".into()),
+            catalog: Some(BrowseCatalog::new(Arc::new(Sources))),
+        })));
+    });
     click("library/summary", cx);
     assert!(visible("continue/0", cx));
+    assert!(
+        catalog.read_with(cx, |view, _| view.library.poster_requested("poster-4")),
+        "el Resumen pide el póster de cada tarjeta"
+    );
     click("continue/0/remove", cx);
     click("library/confirm", cx);
     assert!(!visible("continue/0", cx));
