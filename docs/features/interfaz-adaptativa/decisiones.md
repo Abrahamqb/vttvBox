@@ -378,3 +378,23 @@ El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal co
 - Comparación con el mockup 07: encabezado, chips con flechas ‹ ›, rejilla de cinco columnas y pie «año · género» coinciden. Difieren la ausencia del botón «Filtros» y del orden (CA-21.3) y el ancho sobrante a la derecha, vacío.
 
 **Estado.** Implementada, pendiente de revisión cruzada. `blocked`: mando físico y modo televisión observados en pantalla.
+
+## AD-66: Pantalla de búsqueda y teclado en pantalla de HU-22
+
+**Fecha** 2026-12-21.
+
+**Decisión.**
+- **Dónde vive.** `screens/search.rs` guarda el estado (`Search`, un campo de `CatalogView`, como `Library`) y pinta la pantalla; `widgets/osk.rs` es el teclado, sin lógica de búsqueda. El texto, el filtro y los resultados viven en `CatalogView`, así que sobreviven a abrir una ficha y a cambiar de destino (CA-22.7). La búsqueda usa `SearchTitles` de B10 (AD-59): `Services.search` lleva el `SearchProvider` (el mismo `TmdbClient`).
+- **Una sola petición por consulta.** El campo se observa y, tras 300 ms sin cambios, se lanza la consulta recortada. Un texto que no cambia la consulta recortada no pide nada, y vaciar el campo invalida la anterior y no llama a la red. Cambiar de chip busca al instante. La respuesta vigente la decide `SearchTitles::accept`; la red no se cancela, como dice AD-59.
+- **Teclado en pantalla.** Letras de la A a la Z y la Ñ, «123» (cambia a 1 a 0 y la tecla pasa a «ABC»), Espacio y Borrar. Cada tecla es un elemento enfocable (`osk/<tecla>`), así que flechas, ratón y mando la recorren con la misma navegación. Escribe en minúsculas, en el cursor del campo (`TextField::insert` y `backspace`, que respetan la selección y el grafema). Está siempre visible, en escritorio y en televisión: la historia permite ocultarlo en escritorio y no se añadió el interruptor.
+- **Foco.** Al elegir Buscar, `input::focus_initial` pide el foco de partida y el campo es el elemento inicial (CA-22.1). Esto cambia la prueba de la barra superior, que esperaba el foco en la barra. «✕» vacía el campo y le devuelve el foco.
+- **Resultados.** La tarjeta de HU-21 con «año · Película» o «año · Serie», en una rejilla que se ajusta al ancho con su propio desplazamiento. Los pósters pasan por el mismo cupo de descargas que el catálogo (`fetch_posters`).
+- **Estados.** Vacío («Escribe el nombre…»), «Buscando…», sin resultados con el texto buscado, y error con «Reintentar» (sin conexión o respuesta inválida). La barra sigue operativa en todos.
+- **Se quitó** `shell::empty_state`: con Buscar ya no queda destino sin pantalla.
+- **Identificador de los chips.** El identificador de elemento de los chips es `search-chip-<clave>`: con `movies` y `series` a secas chocaba con los de la barra lateral y el clic del chip no llegaba.
+
+**No incluido.** Chip Personas (HU-31), búsquedas recientes del mockup 08, atajo Ctrl+K (ninguna historia lo pide), paginación de resultados (solo la primera página, AD-59).
+
+**Evidencia (Windows, TMDB real, ventana de 1100 por 760 y 1500 por 840).** `evidencia/hu22-01-escritorio-acentos.png` (escritorio, «acción» con teclado físico) y `evidencia/hu22-02-television-teclado-en-pantalla.png` (televisión, «mar» con el teclado en pantalla y ratón), con los pósters pixelados (neutralidad, regla 6). El pegado de « órbita » llegó recortado a TMDB.
+
+**Estado.** Implementada, pendiente de revisión cruzada. `blocked`: mando físico.

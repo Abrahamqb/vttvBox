@@ -61,7 +61,7 @@ Cubre: RF-13.2, RF-13.3. Mockups: 11 (vista previa y barra superior).
 5. CA-10.5: Tras cerrar y volver a abrir la aplicación, el modo elegido se conserva.
 6. CA-10.6: Cada destino muestra las mismas pantallas y datos en los dos modos.
 
-**Estado.** Implementada (2026-12-21), pendiente de revisión cruzada. Decisión [AD-63](decisiones.md#ad-63-modo-televisión-y-selector-de-modo-de-hu-10). Capturas `evidencia/hu10-0N-*.png`. CA-10.3 queda `blocked` hasta HU-22: «Mi lista» abre la Biblioteca (aún sin pantalla propia) y Buscar su destino, sin teclado en pantalla.
+**Estado.** Implementada (2026-12-21), pendiente de revisión cruzada. Decisión [AD-63](decisiones.md#ad-63-modo-televisión-y-selector-de-modo-de-hu-10). Capturas `evidencia/hu10-0N-*.png`. CA-10.3 cerrado con HU-22: «Buscar» abre la búsqueda con teclado en pantalla.
 
 ## HU-11: Foco y navegación con teclado
 
@@ -281,7 +281,7 @@ Cubre: RF-15.1, RNF-09.1. Mockup: 08.
 8. CA-22.8: Sin conexión, se muestra un mensaje de error y la aplicación sigue funcionando.
 9. CA-22.9: La solicitud a TMDB no contiene el nombre del perfil (RNF-11.1).
 
-**Estado.** pendiente.
+**Estado.** Implementada (2026-12-21), pendiente de revisión cruzada. Decisión [AD-66](decisiones.md#ad-66-pantalla-de-búsqueda-y-teclado-en-pantalla-de-hu-22). Capturas `evidencia/hu22-0N-*.png`. El mando físico queda `blocked` (CA-22.2, CA-13.4).
 
 ## HU-23: Selector y gestión de perfiles
 

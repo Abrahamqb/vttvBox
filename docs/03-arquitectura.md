@@ -120,3 +120,4 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-62](features/interfaz-adaptativa/decisiones.md#ad-62-configuración-por-secciones-de-hu-27) Configuración por secciones de HU-27
 - [AD-64](features/interfaz-adaptativa/decisiones.md#ad-64-addons-con-aviso-previo-y-campo-de-texto-de-hu-28) Addons con aviso previo y campo de texto de HU-28
 - [AD-65](features/interfaz-adaptativa/decisiones.md#ad-65-catálogo-de-películas-y-series-y-tarjeta-de-póster-de-hu-21) Catálogo de Películas y Series y tarjeta de póster de HU-21
+- [AD-66](features/interfaz-adaptativa/decisiones.md#ad-66-pantalla-de-búsqueda-y-teclado-en-pantalla-de-hu-22) Pantalla de búsqueda y teclado en pantalla de HU-22
