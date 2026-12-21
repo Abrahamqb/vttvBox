@@ -485,7 +485,7 @@ impl MovieView {
                         })
                         .border_1()
                         .border_color(if action == "Reproducir" {
-                            theme::accent()
+                            theme::border()
                         } else {
                             theme::warning()
                         })
@@ -559,7 +559,7 @@ impl MovieView {
                 .flex()
                 .items_center()
                 .justify_center()
-                .bg(theme::bg())
+                .bg(theme::video_bg())
                 .child("Cargando…")
                 .into_any_element(),
         };
