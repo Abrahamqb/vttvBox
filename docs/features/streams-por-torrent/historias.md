@@ -20,7 +20,7 @@ Cubre: RF-11.1, RNF-05.1
 4. CA-07.4: Con el motor activo, la aplicación no tiene ningún puerto TCP en escucha.
 5. CA-07.5: Al reiniciar la aplicación, el motor está apagado.
 
-**Estado.** pendiente
+**Estado.** en progreso (2026-12-20): implementada según AD-34 y AD-36. Los cinco criterios en `pass` (ver `docs/04-calidad.md`); falta que el pull request a `main` pase el CI.
 
 ## HU-08: Reproducir un stream de torrent
 
@@ -34,4 +34,4 @@ Cubre: RF-11.2
 2. CA-08.2: Con el motor apagado, los streams de torrent aparecen en la lista marcados como que necesitan el motor de torrents, en lugar de desaparecer.
 3. CA-08.3: Al elegir un stream de torrent con el motor apagado, se ofrece activarlo con el aviso de CA-07.1. Si el usuario lo rechaza, el motor sigue apagado y la lista sigue igual.
 
-**Estado.** pendiente
+**Estado.** en progreso (2026-12-20): implementada según AD-34 y AD-36. CA-08.2 y CA-08.3 en `pass`; CA-08.1 en `blocked` hasta que el usuario confirme el sonido de oído (ver `docs/04-calidad.md`).
