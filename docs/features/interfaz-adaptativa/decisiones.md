@@ -35,6 +35,8 @@ Los fondos generales de la interfaz serán sólidos y neutros, sin degradados de
 
 **2026-12-21, HU-27.** C-3 (torrents en Privacidad) y C-2 en Acerca de aplicadas por defecto, pendientes de aprobación del usuario ([AD-62](#ad-62-configuración-por-secciones-de-hu-27)). El logotipo de TMDB no se incluye: no se pudo leer la licencia de sus recursos.
 
+**2026-12-21, HU-10.** C-6 (solo elección manual de modo, sin cambio automático) y C-4 (Configuración desde el avatar en televisión) aplicadas por defecto, pendientes de aprobación del usuario ([AD-63](#ad-63-modo-televisión-y-selector-de-modo-de-hu-10)).
+
 ## AD-40: Revisión independiente de V2 hecha por Claude Sonnet en lugar de Codex
 
 **Fecha** 2026-12-20
@@ -297,3 +299,20 @@ El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal co
 - Perfiles lleva a la gestión de HU-23 con «Cambiar de perfil» (el mismo cierre ordenado del motor que el avatar). Addons reutiliza el panel actual hasta HU-28.
 
 **Estado.** Implementada en HU-27, pendiente de revisión cruzada.
+
+## AD-63: Modo televisión y selector de modo de HU-10
+
+**Fecha** 2026-12-21.
+
+**Decisión.**
+- `CatalogView` lee el modo con `ManageSettings` (AD-52) al abrirse, así que cada perfil que entra lo recupera, y lo cambia sin reiniciar: guarda y repinta en el mismo gesto. Si no se puede guardar, rige durante la sesión y se registra una advertencia. `ManageSettings` llega por `StoreServices`.
+- Selector en Configuración, General (`settings/general.rs`): dos tarjetas con una maqueta de la disposición (columna lateral o barra arriba), la activa con relleno de selección, borde de acento y la palabra «Activo». Se alcanza con teclado, ratón y mando como el resto.
+- Barra superior (`shell/topbar.rs`): Inicio, Películas, Series, Mi lista (la Biblioteca), Buscar y el avatar, con el nombre en texto. Sustituye a la lateral y comparte con ella las mismas claves de foco y las mismas pantallas, por eso CA-10.6 se cumple sin duplicar nada.
+- Escala de televisión: un solo factor (`theme::scale`, 1,25) sobre el rem de la ventana. Todo lo medido en rem (texto, márgenes, controles) crece a la vez; no hay tokens duplicados. El avatar pasó de 40 px a `size_10` (2,5 rem), idéntico en escritorio.
+- **C-6 aplicada por defecto, pendiente de aprobación.** Solo elección manual; el cambio automático por dispositivo no se implementa (falta criterio de detección, RF-23).
+- **C-4 aplicada por defecto, pendiente de aprobación.** En televisión el avatar abre Configuración, porque sin ese acceso la persona no podría volver a Escritorio. El cambio de perfil se alcanza desde Configuración, Perfiles. En escritorio el avatar sigue abriendo el selector de perfiles (CA-23.5).
+- **Contradicción, registrada y seguida sin esperar:** CA-09.4 y CA-23.5 dicen que el avatar abre el cambio de perfil; CA-10.4 (propuesta C-4) lo manda a Configuración en televisión. Se prefiere C-4 solo en ese modo.
+- **No implementado:** el escalado de objetivos de foco por pantalla fuera del rem (medidas en px de pantallas existentes) y el margen seguro del 5 % de diseno.md; llegan con la revisión de las 12 pantallas de la fase Z. CA-10.3 espera a HU-22.
+
+**Estado.** Implementada en HU-10, pendiente de revisión cruzada.
+

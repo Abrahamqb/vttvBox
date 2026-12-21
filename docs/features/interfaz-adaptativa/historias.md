@@ -61,7 +61,7 @@ Cubre: RF-13.2, RF-13.3. Mockups: 11 (vista previa y barra superior).
 5. CA-10.5: Tras cerrar y volver a abrir la aplicación, el modo elegido se conserva.
 6. CA-10.6: Cada destino muestra las mismas pantallas y datos en los dos modos.
 
-**Estado.** pendiente.
+**Estado.** Implementada (2026-12-21), pendiente de revisión cruzada. Decisión [AD-63](decisiones.md#ad-63-modo-televisión-y-selector-de-modo-de-hu-10). Capturas `evidencia/hu10-0N-*.png`. CA-10.3 queda `blocked` hasta HU-22: «Mi lista» abre la Biblioteca (aún sin pantalla propia) y Buscar su destino, sin teclado en pantalla.
 
 ## HU-11: Foco y navegación con teclado
 
