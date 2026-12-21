@@ -206,6 +206,7 @@ pub fn photo_shade(color: Rgba, edge: f32) -> Vec<Div> {
     let clear = Rgba { a: 0., ..color };
     let layer = |angle, from: (Rgba, f32), to: (Rgba, f32)| {
         div()
+            .debug_selector(|| "photo-shade".into())
             .absolute()
             .top_0()
             .left_0()
@@ -243,6 +244,26 @@ fn shade_alpha(x: f32, foot: f32, edge: f32) -> f32 {
             .product::<f32>();
     1. - (1. - side) * (1. - under)
 }
+/// Contraste de `text()` sobre una foto blanca ya oscurecida, en `x` y `foot` de la banda.
+#[cfg(test)]
+pub(crate) fn contrast_over_white_photo(x: f32, foot: f32, edge: f32) -> f32 {
+    let alpha = shade_alpha(x, foot, edge);
+    let page = bg();
+    let under = [page.r, page.g, page.b].map(|c| c * alpha + (1. - alpha));
+    let luminance = |c: [f32; 3]| {
+        let [r, g, b] = c.map(|v| {
+            if v <= 0.03928 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        });
+        0.2126 * r + 0.7152 * g + 0.0722 * b
+    };
+    let fg = text();
+    (luminance([fg.r, fg.g, fg.b]) + 0.05) / (luminance(under) + 0.05)
+}
+
 /// Indicador de un destacado que no se muestra: 3:1 sobre la portada velada.
 pub fn dot_idle() -> Rgba {
     rgba(0xF2F3F4C0)

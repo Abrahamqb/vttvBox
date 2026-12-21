@@ -1160,6 +1160,13 @@ mod tests {
         );
     }
 
+    fn white_jpeg() -> Vec<u8> {
+        let photo = image::RgbImage::from_pixel(64, 36, image::Rgb([255, 255, 255]));
+        let mut jpeg = std::io::Cursor::new(Vec::new());
+        photo.write_to(&mut jpeg, image::ImageFormat::Jpeg).unwrap();
+        jpeg.into_inner()
+    }
+
     struct Covers(std::sync::atomic::AtomicUsize);
 
     impl application::MetadataProvider for Covers {
@@ -1173,8 +1180,9 @@ mod tests {
                 })
                 .collect())
         }
-        fn poster(&self, url: &str) -> Result<Vec<u8>, MetadataError> {
-            Ok(url.as_bytes().to_vec())
+        /// Una foto blanca de verdad: el peor caso para el texto.
+        fn poster(&self, _: &str) -> Result<Vec<u8>, MetadataError> {
+            Ok(white_jpeg())
         }
         fn imdb_id(&self, _: TitleKind, _: u64) -> Result<Option<String>, MetadataError> {
             Ok(None)
@@ -1236,6 +1244,47 @@ mod tests {
     }
 
     #[gpui::test]
+    fn art_that_leaves_home_frees_its_photo_texture_and_tint(cx: &mut TestAppContext) {
+        use application::MetadataProvider;
+        let covers = Arc::new(Covers(Default::default()));
+        let (view, cx) = cx.add_window_view(catalog(0));
+        view.update(cx, |view, cx| {
+            view.service = Some(BrowseCatalog::new(covers.clone()));
+            view.start_load(cx);
+        });
+        cx.run_until_parked();
+        // La foto de una entrada de «Continuar viendo» que acaba de salir de la fila.
+        // Otros bytes que la portada: GPUI identifica cada imagen por su contenido.
+        let mut bytes = white_jpeg();
+        bytes.push(0);
+        let old = Arc::new(Image::from_bytes(ImageFormat::Jpeg, bytes));
+        let decoded = |cx: &mut gpui::VisualTestContext| {
+            cx.update(|window, cx| old.clone().get_render_image(window, cx))
+        };
+        decoded(cx);
+        cx.run_until_parked();
+        assert!(decoded(cx).is_some());
+        view.update(cx, |view, cx| {
+            let key = (TitleKind::Movie, 99);
+            let mut details = covers.details(key.0, key.1).unwrap();
+            details.backdrop = Some("vieja".into());
+            view.art.insert(key, Some(details));
+            view.posters.insert("vieja".into(), old.clone());
+            view.tints.insert("vieja".into(), theme::bg());
+            cx.notify();
+        });
+        cx.run_until_parked();
+
+        view.read_with(cx, |view, _| {
+            assert!(!view.art.contains_key(&(TitleKind::Movie, 99)));
+            assert!(!view.posters.contains_key("vieja") && !view.tints.contains_key("vieja"));
+            // Lo que sigue a la vista no se toca.
+            assert!(view.posters.contains_key("foto-1"));
+        });
+        assert!(decoded(cx).is_none(), "la imagen decodificada se libera");
+    }
+
+    #[gpui::test]
     fn text_over_a_photo_stays_inside_the_dense_shade(cx: &mut TestAppContext) {
         let covers = Arc::new(Covers(Default::default()));
         let (view, cx) = cx.add_window_view(catalog(0));
@@ -1250,6 +1299,25 @@ mod tests {
             (DisplayMode::Desktop, 1100., 760.),
             (DisplayMode::Television, 1920., 1080.),
         ];
+        // Con foto, la capa de oscurecido se pinta, cubre el texto y lo deja a 4,5:1 aunque la
+        // foto sea blanca. GPUI no deja leer píxeles en las pruebas: el color se calcula.
+        let shaded = |cx: &mut gpui::VisualTestContext, selectors: &[&'static str]| {
+            let edge = cx.update(|window, _| theme::text_edge(window));
+            let shade = cx
+                .debug_bounds("photo-shade")
+                .expect("oscurecido sobre la foto");
+            for &selector in selectors {
+                let text = cx.debug_bounds(selector).expect(selector);
+                assert!(
+                    shade.contains(&text.origin) && shade.contains(&text.bottom_right()),
+                    "{selector} fuera del oscurecido"
+                );
+                let x = f32::from(text.right() - shade.left()) / f32::from(shade.size.width);
+                let foot = f32::from(shade.bottom() - text.top()) / f32::from(shade.size.height);
+                let ratio = theme::contrast_over_white_photo(x, foot, edge);
+                assert!(ratio >= 4.5, "{selector}: {ratio:.2}:1");
+            }
+        };
         let fits = |cx: &mut gpui::VisualTestContext, width: f32, selectors: &[&'static str]| {
             let edge = cx.update(|window, _| theme::text_edge(window));
             for &selector in selectors {
@@ -1269,6 +1337,7 @@ mod tests {
             cx.simulate_resize(gpui::size(px(width), px(height)));
             cx.run_until_parked();
             fits(cx, width, &["home-title", "home-synopsis", "brand"]);
+            shaded(cx, &["home-title", "home-synopsis"]);
         }
 
         cx.update(|window, cx| view.update(cx, |view, cx| view.open(title(1), window, cx)));
@@ -1313,6 +1382,26 @@ mod tests {
             assert_eq!((hero.left(), hero.size.width), (px(0.), px(width)));
             let cast = cx.debug_bounds("movie-cast").expect("reparto");
             assert!(cast.top() >= hero.bottom(), "las filas van sobre el fondo");
+            shaded(cx, &["sheet-title", "sheet-synopsis"]);
+        }
+
+        let series = Title {
+            kind: TitleKind::Series,
+            name: "Una serie".into(),
+            synopsis: "Una sinopsis larga que ocupa varias líneas. ".repeat(8),
+            ..title(2)
+        };
+        cx.update(|window, cx| view.update(cx, |view, cx| view.open(series, window, cx)));
+        cx.run_until_parked();
+        for (mode, width, height) in screens {
+            view.update(cx, |view, cx| {
+                view.mode = mode;
+                cx.notify();
+            });
+            cx.simulate_resize(gpui::size(px(width), px(height)));
+            cx.run_until_parked();
+            fits(cx, width, &["sheet-title"]);
+            shaded(cx, &["sheet-title"]);
         }
     }
 

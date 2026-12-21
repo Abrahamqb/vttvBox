@@ -39,7 +39,7 @@ impl CatalogView {
     pub(super) fn home(
         &mut self,
         header: Div,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let viewport = window.viewport_size();
@@ -51,6 +51,7 @@ impl CatalogView {
             let wanted: Vec<_> = featured
                 .chain(resume.map(|entry| (entry.title.kind, entry.title.id)))
                 .collect();
+            self.drop_art(&wanted, window, cx);
             for (kind, id) in wanted {
                 self.want_art(kind, id, cx);
             }
@@ -162,6 +163,31 @@ impl CatalogView {
         }
     }
 
+    /// Suelta la foto, su textura y su tono de los títulos que ya no se muestran en Inicio.
+    fn drop_art(
+        &mut self,
+        wanted: &[(TitleKind, u64)],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let gone: Vec<_> = (self.art.keys())
+            .filter(|key| !wanted.contains(key))
+            .copied()
+            .collect();
+        for key in gone {
+            let Some(url) = self.art.remove(&key).flatten().and_then(|d| d.backdrop) else {
+                continue;
+            };
+            self.tints.remove(&url);
+            if let Some(image) = self.posters.remove(&url) {
+                if let Some(decoded) = image.clone().get_render_image(window, cx) {
+                    cx.drop_image(decoded, Some(window));
+                }
+                image.remove_asset(cx);
+            }
+        }
+    }
+
     /// Pide una vez la ficha de un título y, con ella, su foto de fondo.
     fn want_art(&mut self, kind: TitleKind, id: u64, cx: &mut Context<Self>) {
         let Some(service) = self.service.clone() else {
@@ -185,11 +211,16 @@ impl CatalogView {
                 }
             };
             let url = details.backdrop.clone();
-            this.update(cx, |view, cx| {
-                view.art.insert((kind, id), Some(details));
+            // Si el título salió de Inicio mientras tanto, nada de lo suyo se guarda.
+            let wanted = this.update(cx, |view, cx| {
+                let slot = view.art.get_mut(&(kind, id))?;
+                *slot = Some(details);
                 cx.notify();
-            })
-            .ok();
+                Some(())
+            });
+            if !matches!(wanted, Ok(Some(()))) {
+                return;
+            }
             let Some(url) = url else { return };
             let fetched = url.clone();
             let bytes = cx
@@ -203,6 +234,9 @@ impl CatalogView {
             match bytes {
                 Ok((tint, bytes)) => {
                     this.update(cx, |view, cx| {
+                        if !view.art.contains_key(&(kind, id)) {
+                            return;
+                        }
                         view.tints.insert(url.clone(), tint);
                         let image = Image::from_bytes(ImageFormat::Jpeg, bytes);
                         view.posters.insert(url, Arc::new(image));
@@ -213,6 +247,9 @@ impl CatalogView {
                 Err(error) => {
                     tracing::warn!(%error, "no se pudo cargar una foto de fondo");
                     this.update(cx, |view, cx| {
+                        if !view.art.contains_key(&(kind, id)) {
+                            return;
+                        }
                         view.tints.insert(url, theme::bg());
                         cx.notify();
                     })
