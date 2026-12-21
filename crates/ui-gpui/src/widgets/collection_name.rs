@@ -111,9 +111,12 @@ pub(crate) fn modal<V: 'static>(
                             .child(title),
                     )
                     .child(body)
-                    .children(
-                        error.map(|error| div().text_color(theme::error()).child(error.to_owned())),
-                    )
+                    .children(error.map(|error| {
+                        div()
+                            .debug_selector(|| format!("collection-name-error:{error}"))
+                            .text_color(theme::error())
+                            .child(error.to_owned())
+                    }))
                     .child(
                         div()
                             .flex()

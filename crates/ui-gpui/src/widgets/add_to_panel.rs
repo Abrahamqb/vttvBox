@@ -196,7 +196,9 @@ impl Panel {
                 self.destinations.push(Destination {
                     kind: DestinationKind::Collection(Collection {
                         id,
-                        name: name.trim().to_owned(),
+                        name: domain::validate_profile_name(name)
+                            .unwrap_or(name)
+                            .to_owned(),
                         title_count: 0,
                     }),
                     marked: false,

@@ -10,6 +10,18 @@ struct StoredCollection {
     titles: Vec<SavedTitle>,
 }
 
+/// Como el almacén real: nombre único por perfil sin distinguir mayúsculas.
+fn taken(
+    item: &StoredCollection,
+    profile: ProfileId,
+    name: &str,
+    own: Option<CollectionId>,
+) -> bool {
+    item.profile == profile
+        && Some(item.collection.id) != own
+        && item.collection.name.to_lowercase() == name.to_lowercase()
+}
+
 impl Collections {
     fn with_collection<T>(
         &self,
@@ -30,6 +42,9 @@ impl Collections {
 impl CollectionStore for Collections {
     fn create(&self, profile: ProfileId, name: &str) -> Result<CollectionId, CollectionError> {
         let mut records = self.0.lock().unwrap();
+        if records.iter().any(|item| taken(item, profile, name, None)) {
+            return Err(CollectionError::DuplicateName);
+        }
         let id = CollectionId(records.last().map_or(1, |item| item.collection.id.0 + 1));
         records.push(StoredCollection {
             profile,
@@ -49,6 +64,15 @@ impl CollectionStore for Collections {
         id: CollectionId,
         name: &str,
     ) -> Result<(), CollectionError> {
+        if self
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|item| taken(item, profile, name, Some(id)))
+        {
+            return Err(CollectionError::DuplicateName);
+        }
         self.with_collection(profile, id, |item| item.collection.name = name.to_owned())
     }
 
@@ -233,4 +257,59 @@ fn gamepad_opens_a_collection_and_keeps_focus_inside_delete_confirmation(cx: &mu
     focused("collections/delete", cx);
     send(Back, cx);
     focused("collections/1", cx);
+}
+
+#[gpui::test]
+fn duplicate_names_show_an_error_in_both_forms(cx: &mut TestAppContext) {
+    const ERROR: &str = "ya existe una colección con ese nombre en el perfil";
+    let cx = open_with_collections(
+        cx,
+        Arc::new(Lists::default()),
+        Arc::new(Collections::default()),
+    );
+    click("shell/library", cx);
+    click("library/collections", cx);
+    for _ in 0..2 {
+        click("collections/new", cx);
+        cx.simulate_keystrokes("m a r enter");
+    }
+    assert!(
+        cx.debug_bounds(
+            "collection-name-error:ya existe una colección con ese nombre en el perfil"
+        )
+        .is_some(),
+        "{ERROR}"
+    );
+    cx.simulate_keystrokes("escape");
+
+    click("shell/home", cx);
+    click("catalog/movie/0", cx);
+    click("add-to/open", cx);
+    click("add-to/new-collection", cx);
+    cx.simulate_keystrokes("M A R enter");
+    assert!(
+        cx.debug_bounds(
+            "collection-name-error:ya existe una colección con ese nombre en el perfil"
+        )
+        .is_some(),
+        "{ERROR}"
+    );
+}
+
+#[gpui::test]
+fn keyboard_reaches_the_last_of_many_collections_in_add_to(cx: &mut TestAppContext) {
+    let collections = Arc::new(Collections::default());
+    let cx = open_with_collections(cx, Arc::new(Lists::default()), collections.clone());
+    let profile = active(cx);
+    for n in 1..=30 {
+        collections.create(profile, &format!("c{n}")).unwrap();
+    }
+    click("catalog/movie/0", cx);
+    click("add-to/open", cx);
+    focused("add-to/close", cx);
+    // Cierre, Favoritos y Pendientes preceden a las 30 colecciones.
+    for _ in 0..32 {
+        cx.simulate_keystrokes("down");
+    }
+    focused("add-to/collection/30", cx);
 }

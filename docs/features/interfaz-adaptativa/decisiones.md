@@ -265,7 +265,7 @@ La migración 006 crea `collections` y `collection_titles`. Borrar el perfil bor
 
 El nombre y el recuento se dibujan debajo de la portada, así que el texto no necesita velo. «Agregar a» crea la colección vacía y muestra su casilla para que la incorporación del título sea explícita. Los diálogos de nombre reutilizan el campo de HU-28.
 
-**Estado.** B9 cerrada con revisión ponytail aplicada. La interfaz de HU-26 está implementada (2026-12-21), pendiente de revisión cruzada.
+**Estado.** B9 cerrada con revisión ponytail aplicada. La interfaz de HU-26 está implementada (2026-12-21) y cerrada tras la revisión cruzada, que aplicó Claude en lugar de Codex por cuota: el doble de la tienda rechaza nombres repetidos, hay pruebas de nombre repetido en ambos formularios y de teclado con 30 colecciones, y «Agregar a» muestra el nombre validado. Queda anotado, sin hacer, reemplazar las consultas por colección (portadas y marcado) por una consulta única, lo que exige ampliar el puerto `CollectionStore`.
 
 ## AD-59: Búsqueda de títulos en TMDB
 
