@@ -5,10 +5,27 @@ use application::{
 };
 use domain::{ProfileId, Title, TitleDetails, TitleKind};
 use gpui::VisualTestContext;
-use std::sync::Mutex;
+use std::sync::{
+    Mutex,
+    atomic::{AtomicBool, Ordering},
+};
 
 #[derive(Default)]
-struct Lists(Mutex<Vec<(ProfileId, LibraryList, SavedTitle)>>);
+struct Lists {
+    entries: Mutex<Vec<(ProfileId, LibraryList, SavedTitle)>>,
+    fail_writes: AtomicBool,
+}
+
+impl Lists {
+    fn check_write(&self) -> Result<(), LibraryError> {
+        if self.fail_writes.load(Ordering::Relaxed) {
+            return Err(LibraryError::Storage(
+                "escritura de prueba rechazada".into(),
+            ));
+        }
+        Ok(())
+    }
+}
 
 impl LibraryStore for Lists {
     fn add(
@@ -17,7 +34,14 @@ impl LibraryStore for Lists {
         list: LibraryList,
         title: &SavedTitle,
     ) -> Result<(), LibraryError> {
-        self.0.lock().unwrap().push((profile, list, title.clone()));
+        self.check_write()?;
+        let mut entries = self.entries.lock().unwrap();
+        if !entries
+            .iter()
+            .any(|(p, l, t)| (*p, *l, t.kind, t.id) == (profile, list, title.kind, title.id))
+        {
+            entries.push((profile, list, title.clone()));
+        }
         Ok(())
     }
 
@@ -28,7 +52,8 @@ impl LibraryStore for Lists {
         kind: TitleKind,
         id: u64,
     ) -> Result<(), LibraryError> {
-        self.0
+        self.check_write()?;
+        self.entries
             .lock()
             .unwrap()
             .retain(|(p, l, t)| (*p, *l, t.kind, t.id) != (profile, list, kind, id));
@@ -50,7 +75,7 @@ impl LibraryStore for Lists {
 
     fn list(&self, profile: ProfileId, list: LibraryList) -> Result<Vec<SavedTitle>, LibraryError> {
         Ok(self
-            .0
+            .entries
             .lock()
             .unwrap()
             .iter()
@@ -96,13 +121,17 @@ impl MetadataProvider for Metadata {
 }
 
 fn open(cx: &mut TestAppContext) -> &mut VisualTestContext {
+    open_with_lists(cx, Arc::new(Lists::default()))
+}
+
+fn open_with_lists(cx: &mut TestAppContext, lists: Arc<Lists>) -> &mut VisualTestContext {
     cx.update(|cx| cx.bind_keys(input::actions::bindings()));
     let mut services = services(&["Ana", "Luis"]);
     services.catalog = Ok(BrowseCatalog::new(Arc::new(Metadata)));
     let (_, cx) = cx.add_window_view(|_, cx| {
         AppRoot::new(
             services,
-            Ok(ManageLibrary::new(Arc::new(Lists::default()))),
+            Ok(ManageLibrary::new(lists)),
             Arc::new(|| panic!("almacén abierto")),
             cx,
         )
@@ -178,6 +207,74 @@ fn saved_tabs_open_titles_and_removals_only_affect_the_current_profile(cx: &mut 
     assert!(cx.debug_bounds("saved-empty").is_none());
     click("library/favorites/Series/1/remove", cx);
     assert!(cx.debug_bounds("saved-empty").is_some());
+}
+
+#[gpui::test]
+fn two_favorites_clicks_restore_the_unmarked_state_and_empty_store(cx: &mut TestAppContext) {
+    let lists = Arc::new(Lists::default());
+    let cx = open_with_lists(cx, lists.clone());
+    click("catalog/movie/0", cx);
+    click("add-to/open", cx);
+    let profile = cx.update(|_, cx| crate::screens::library::ActiveLibrary::get(cx).unwrap().0);
+
+    marked("add-to-favorites-○", cx);
+    click("add-to/favorites", cx);
+    marked("add-to-favorites-✓", cx);
+    assert!(
+        lists
+            .contains(profile, LibraryList::Favorites, TitleKind::Movie, 1)
+            .unwrap()
+    );
+    click("add-to/favorites", cx);
+    marked("add-to-favorites-○", cx);
+    assert!(
+        lists
+            .list(profile, LibraryList::Favorites)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[gpui::test]
+fn failed_favorites_removal_shows_the_error_and_keeps_the_mark(cx: &mut TestAppContext) {
+    let lists = Arc::new(Lists::default());
+    let cx = open_with_lists(cx, lists.clone());
+    click("catalog/movie/0", cx);
+    click("add-to/open", cx);
+    click("add-to/favorites", cx);
+    marked("add-to-favorites-✓", cx);
+    let profile = cx.update(|_, cx| crate::screens::library::ActiveLibrary::get(cx).unwrap().0);
+
+    lists.fail_writes.store(true, Ordering::Relaxed);
+    click("add-to/favorites", cx);
+    marked(
+        "add-to-error:no se pudo leer o guardar la biblioteca: escritura de prueba rechazada",
+        cx,
+    );
+    marked("add-to-favorites-✓", cx);
+    assert!(
+        lists
+            .contains(profile, LibraryList::Favorites, TitleKind::Movie, 1)
+            .unwrap()
+    );
+}
+
+#[gpui::test]
+fn sidebar_click_respects_add_to_modal_and_navigation_leaves_no_registration(
+    cx: &mut TestAppContext,
+) {
+    let cx = open(cx);
+    click("catalog/movie/0", cx);
+    click("add-to/open", cx);
+
+    click("shell/library", cx);
+    focused("add-to/close", cx);
+    cx.update(|_, cx| assert_eq!(input::top_dialog(cx), Some("add-to")));
+
+    click("add-to/close", cx);
+    click("shell/library", cx);
+    focused("shell/library", cx);
+    cx.update(|_, cx| assert!(!input::has_dialog_for_test("add-to", cx)));
 }
 
 #[cfg(target_os = "windows")]

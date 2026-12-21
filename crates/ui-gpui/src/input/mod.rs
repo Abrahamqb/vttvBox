@@ -589,6 +589,14 @@ pub(crate) fn is_focused_for_test(key: &str, window: &Window, cx: &mut App) -> b
 }
 
 #[cfg(test)]
+pub(crate) fn has_dialog_for_test(name: &str, cx: &mut App) -> bool {
+    cx.default_global::<Nav>()
+        .dialogs
+        .iter()
+        .any(|dialog| dialog.name == name)
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use gpui::{Modifiers, TestAppContext};

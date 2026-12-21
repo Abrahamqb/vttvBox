@@ -199,11 +199,12 @@ impl Panel {
                                 .child(close),
                         )
                         .children(destinations)
-                        .children(
-                            self.error
-                                .as_ref()
-                                .map(|error| div().text_color(theme::error()).child(error.clone())),
-                        ),
+                        .children(self.error.as_ref().map(|error| {
+                            div()
+                                .debug_selector(|| format!("add-to-error:{error}"))
+                                .text_color(theme::error())
+                                .child(error.clone())
+                        })),
                 ),
             cx,
         )

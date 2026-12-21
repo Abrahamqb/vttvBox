@@ -318,7 +318,7 @@ Cubre: RF-16.1. Mockups: 09, 02 y 06.
 5. CA-24.5: Tras reiniciar la aplicación, las listas siguen.
 6. CA-24.6: Las listas son del perfil activo (CA-23.6).
 
-**Estado.** implementada (2026-12-21), pendiente de revisión cruzada. El panel «Agregar a» se abre desde las fichas de película y serie. Mi biblioteca muestra las listas del perfil activo y permite quitar títulos.
+**Estado.** cerrada (2026-12-21), con revisión cruzada aplicada. El panel «Agregar a» se abre desde las fichas de película y serie. Mi biblioteca muestra las listas del perfil activo y permite quitar títulos.
 
 ## HU-25: Continuar viendo e historial
 
