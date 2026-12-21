@@ -14,27 +14,38 @@ use std::sync::Arc;
 #[derive(Clone)]
 pub struct Services {
     pub catalog: Result<BrowseCatalog, String>,
-    pub addons: Result<ManageAddons, String>,
-    pub profiles: Result<ManageProfiles, String>,
-    pub streams: Result<ListStreams, String>,
+    pub store: Result<StoreServices, String>,
     pub player: Result<Arc<dyn Player>, String>,
     pub torrents: Result<Torrents, String>,
 }
 
 /// Raíz de composición: elige los adaptadores concretos de cada puerto.
-pub fn compose() -> Services {
+pub fn compose() -> (Services, OpenStore) {
     let metadata = TmdbClient::from_env().map(Arc::new).map_err(|error| {
         tracing::error!(%error, "TMDB sin configurar");
         error.to_string()
     });
-    let store = infra_store::default_database_path()
-        .ok_or_else(|| "no se encontró el directorio de datos del usuario".to_owned())
-        .and_then(|path| SqliteStore::open(&path).map_err(|error| error.to_string()))
-        .map(Arc::new)
-        .map_err(|error| {
-            tracing::error!(%error, "no se pudo abrir el almacén local");
-            format!("No se pudo abrir el almacén local: {error}")
-        });
+    let catalog = metadata
+        .clone()
+        .map(|metadata| BrowseCatalog::new(metadata));
+    let open_store: OpenStore = Arc::new(move || {
+        let store = infra_store::default_database_path()
+            .ok_or_else(|| "no se encontró el directorio de datos del usuario".to_owned())
+            .and_then(|path| SqliteStore::open(&path).map_err(|error| error.to_string()))
+            .map(Arc::new)
+            .map_err(|error| {
+                tracing::error!(%error, "no se pudo abrir el almacén local");
+                format!("No se pudo abrir el almacén local: {error}")
+            })?;
+        Ok(StoreServices {
+            addons: ManageAddons::new(Arc::new(StremioAddons), store.clone()),
+            profiles: ManageProfiles::new(store.clone()),
+            streams: metadata.clone().map(|metadata| {
+                let monitor = Arc::new(ConnectionMonitor::new(metadata.clone()));
+                ListStreams::new(metadata, store, Arc::new(StremioAddons), monitor)
+            }),
+        })
+    });
     // Sin la biblioteca el resto de la aplicación sigue; el error sale al reproducir.
     let player = MpvPlayer::open_default()
         .map(|player| Arc::new(player) as Arc<dyn Player>)
@@ -47,21 +58,29 @@ pub fn compose() -> Services {
         .and_then(|db| db.parent().map(|dir| dir.join("torrents")))
         .map(|dir| Torrents::new(Arc::new(RqbitEngine::new(dir))))
         .ok_or_else(|| "no se encontró el directorio de datos del usuario".to_owned());
-    Services {
-        catalog: metadata
-            .clone()
-            .map(|metadata| BrowseCatalog::new(metadata)),
-        addons: store
-            .clone()
-            .map(|store| ManageAddons::new(Arc::new(StremioAddons), store)),
-        profiles: store.clone().map(|store| ManageProfiles::new(store)),
-        streams: metadata.and_then(|metadata| {
-            store.map(|store| {
-                let monitor = Arc::new(ConnectionMonitor::new(metadata.clone()));
-                ListStreams::new(metadata, store, Arc::new(StremioAddons), monitor)
-            })
-        }),
+    let services = Services {
+        catalog,
+        store: open_store(),
         player,
         torrents,
+    };
+    (services, open_store)
+}
+
+#[derive(Clone)]
+pub struct StoreServices {
+    pub addons: ManageAddons,
+    pub profiles: ManageProfiles,
+    pub streams: Result<ListStreams, String>,
+}
+
+pub type OpenStore = Arc<dyn Fn() -> Result<StoreServices, String> + Send + Sync>;
+
+impl Services {
+    pub fn profiles(&self) -> Result<ManageProfiles, String> {
+        self.store
+            .as_ref()
+            .map(|store| store.profiles.clone())
+            .map_err(Clone::clone)
     }
 }

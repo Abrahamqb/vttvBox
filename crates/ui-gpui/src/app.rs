@@ -1,10 +1,10 @@
 //! Raíz de la ventana: elige entre el selector de perfiles y el catálogo del perfil activo,
 //! que vive solo en memoria (AD-49, AD-51).
 
-use crate::compose::Services;
+use crate::compose::{OpenStore, Services};
 use crate::input;
 use crate::screens::catalog::{CatalogView, SwitchProfile};
-use crate::screens::profiles::{Chosen, ProfilesView};
+use crate::screens::profiles::{Chosen, ProfilesView, RetryStore};
 use domain::Profile;
 use gpui::{Context, Entity, Window, div, prelude::*};
 
@@ -16,10 +16,28 @@ pub struct AppRoot {
 }
 
 impl AppRoot {
-    pub fn new(services: Services, cx: &mut Context<Self>) -> Self {
-        let profiles = cx.new(|cx| ProfilesView::new(services.profiles.clone(), cx));
+    pub fn new(services: Services, open_store: OpenStore, cx: &mut Context<Self>) -> Self {
+        let profiles = cx.new(|cx| ProfilesView::new(services.profiles(), cx));
         cx.subscribe(&profiles, |this, _, Chosen(profile): &Chosen, cx| {
             this.enter(profile.clone(), cx);
+        })
+        .detach();
+        cx.subscribe(&profiles, move |_, _, _: &RetryStore, cx| {
+            let open_store = open_store.clone();
+            cx.spawn(async move |this, cx| {
+                let store = cx
+                    .background_executor()
+                    .spawn(async move { open_store() })
+                    .await;
+                this.update(cx, |root, cx| {
+                    root.services.store = store;
+                    let service = root.services.profiles();
+                    root.profiles
+                        .update(cx, |view, cx| view.set_service(service, cx));
+                })
+                .ok();
+            })
+            .detach();
         })
         .detach();
         Self {
@@ -39,16 +57,8 @@ impl AppRoot {
     }
 
     fn leave(&mut self, cx: &mut Context<Self>) {
-        // La ficha abierta se descarta con el catálogo: que no siga sonando.
         if let Ok(player) = &self.services.player {
             player.stop();
-        }
-        // El panel del catálogo siguiente arranca apagado (CA-07.5): el motor no puede quedar
-        // activo sin que se vea. Apagarlo borra datos, así que va fuera del hilo de la interfaz.
-        if let Ok(torrents) = self.services.torrents.clone() {
-            cx.background_executor()
-                .spawn(async move { torrents.turn_off() })
-                .detach();
         }
         input::reset(cx);
         self.catalog = None;
@@ -69,10 +79,14 @@ impl Render for AppRoot {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::compose::StoreServices;
     use crate::screens::profiles::service;
-    use application::{MediaSource, TorrentEngine, TorrentError, Torrents};
+    use application::{ManageAddons, MediaSource, TorrentEngine, TorrentError, Torrents};
     use domain::TorrentFile;
-    use gpui::{Modifiers, TestAppContext};
+    use gpui::{InputEvent, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, TestAppContext};
+    use infra_addons::StremioAddons;
+    use infra_store::SqliteStore;
+    use std::path::Path;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -99,21 +113,29 @@ mod tests {
     fn services(names: &[&str]) -> Services {
         Services {
             catalog: Err("sin catálogo".into()),
-            addons: Err("sin almacén".into()),
-            profiles: Ok(service(names)),
-            streams: Err("sin fuentes".into()),
+            store: Ok(store(names)),
             player: Err("sin reproductor".into()),
             torrents: Err("sin motor".into()),
         }
     }
 
-    fn open<'a>(
-        names: &[&str],
-        cx: &'a mut TestAppContext,
-    ) -> (Entity<AppRoot>, &'a mut gpui::VisualTestContext) {
+    fn store(names: &[&str]) -> StoreServices {
+        let database = SqliteStore::open(Path::new(":memory:")).unwrap();
+        StoreServices {
+            addons: ManageAddons::new(Arc::new(StremioAddons), Arc::new(database)),
+            profiles: service(names),
+            streams: Err("sin fuentes".into()),
+        }
+    }
+
+    fn open(
+        services: Services,
+        cx: &mut TestAppContext,
+    ) -> (Entity<AppRoot>, &mut gpui::VisualTestContext) {
         cx.update(|cx| cx.bind_keys(input::actions::bindings()));
-        let services = services(names);
-        cx.add_window_view(|_, cx| AppRoot::new(services, cx))
+        cx.add_window_view(|_, cx| {
+            AppRoot::new(services, Arc::new(|| panic!("almacén abierto")), cx)
+        })
     }
 
     fn catalog_of(app: &Entity<AppRoot>, cx: &mut gpui::VisualTestContext) -> Option<String> {
@@ -123,40 +145,108 @@ mod tests {
         })
     }
 
+    fn click(key: &str, cx: &mut gpui::VisualTestContext) {
+        let at = cx.update(|_, cx| input::center_for_test(key, cx));
+        cx.simulate_click(at, Modifiers::default());
+    }
+
+    // Despacha el clic sin drenar el executor: el motor termina después de la siguiente entrada.
+    fn click_before_tasks(key: &str, cx: &mut gpui::VisualTestContext) {
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            let position = input::center_for_test(key, cx);
+            let down = MouseDownEvent {
+                button: MouseButton::Left,
+                position,
+                click_count: 1,
+                ..Default::default()
+            };
+            let up = MouseUpEvent {
+                button: MouseButton::Left,
+                position,
+                click_count: 1,
+                ..Default::default()
+            };
+            window.dispatch_event(down.to_platform_input(), cx);
+            window.dispatch_event(up.to_platform_input(), cx);
+        });
+    }
+
     #[gpui::test]
-    fn a_clean_install_asks_to_create_before_showing_the_catalog(cx: &mut TestAppContext) {
-        let (app, cx) = open(&[], cx);
+    fn the_first_profile_opens_the_catalog_and_reappears_in_the_picker(cx: &mut TestAppContext) {
+        let (app, cx) = open(services(&[]), cx);
         assert_eq!(catalog_of(&app, cx), None);
 
         cx.simulate_keystrokes("a n a enter");
         cx.run_until_parked();
 
         assert_eq!(catalog_of(&app, cx).as_deref(), Some("ana"));
+        click("catalog/avatar", cx);
+        assert_eq!(catalog_of(&app, cx), None);
+        cx.update(|window, cx| assert!(input::is_focused_for_test("profiles/tile/1", window, cx)));
+        cx.simulate_keystrokes("enter");
+        assert_eq!(catalog_of(&app, cx).as_deref(), Some("ana"));
     }
 
     #[gpui::test]
-    fn switching_profile_turns_the_torrent_engine_off(cx: &mut TestAppContext) {
-        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+    fn switching_profile_waits_for_torrent_startup_and_shutdown(cx: &mut TestAppContext) {
         let engine = Arc::new(Engine::default());
-        engine.turn_on().unwrap();
-        let mut services = services(&["Ana"]);
+        let mut services = services(&["Ana", "Luis"]);
         services.torrents = Ok(Torrents::new(engine.clone()));
-        let (_app, cx) = cx.add_window_view(|_, cx| AppRoot::new(services, cx));
-        cx.run_until_parked();
+        let (app, cx) = open(services, cx);
         cx.simulate_keystrokes("enter");
+        click("torrents/on", cx);
+        click_before_tasks("torrents/accept", cx);
+        click_before_tasks("catalog/avatar", cx);
+        assert!(!engine.is_on());
+
         cx.run_until_parked();
         assert!(engine.is_on());
+        assert_eq!(catalog_of(&app, cx).as_deref(), Some("Ana"));
 
-        let at = cx.update(|_, cx| input::center_for_test("catalog/avatar", cx));
-        cx.simulate_click(at, Modifiers::default());
+        click_before_tasks("catalog/avatar", cx);
+        assert_eq!(catalog_of(&app, cx).as_deref(), Some("Ana"));
+        assert!(engine.is_on());
         cx.run_until_parked();
 
+        assert!(!engine.is_on());
+        assert_eq!(catalog_of(&app, cx), None);
+        cx.simulate_keystrokes("right enter");
+        assert_eq!(catalog_of(&app, cx).as_deref(), Some("Luis"));
         assert!(!engine.is_on());
     }
 
     #[gpui::test]
+    fn retrying_the_store_recovers_the_picker_without_restarting(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let services = Services {
+            store: Err("almacén ocupado".into()),
+            ..services(&[])
+        };
+        let open_store: OpenStore = {
+            let attempts = std::sync::Mutex::new(0);
+            Arc::new(move || {
+                let mut attempts = attempts.lock().unwrap();
+                *attempts += 1;
+                if *attempts == 1 {
+                    Err("almacén aún ocupado".into())
+                } else {
+                    Ok(store(&["Ana"]))
+                }
+            })
+        };
+        let (app, cx) = cx.add_window_view(|_, cx| AppRoot::new(services, open_store, cx));
+        click("profiles/retry", cx);
+        assert_eq!(catalog_of(&app, cx), None);
+        click("profiles/retry", cx);
+        cx.update(|window, cx| assert!(input::is_focused_for_test("profiles/tile/1", window, cx)));
+        cx.simulate_keystrokes("enter");
+        assert_eq!(catalog_of(&app, cx).as_deref(), Some("Ana"));
+    }
+
+    #[gpui::test]
     fn choosing_a_profile_opens_the_catalog_and_the_avatar_goes_back(cx: &mut TestAppContext) {
-        let (app, cx) = open(&["Ana", "Luis"], cx);
+        let (app, cx) = open(services(&["Ana", "Luis"]), cx);
         cx.run_until_parked();
         assert_eq!(catalog_of(&app, cx), None);
 
@@ -164,9 +254,7 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(catalog_of(&app, cx).as_deref(), Some("Luis"));
 
-        let at = cx.update(|_, cx| input::center_for_test("catalog/avatar", cx));
-        cx.simulate_click(at, Modifiers::default());
-        cx.run_until_parked();
+        click("catalog/avatar", cx);
 
         assert_eq!(catalog_of(&app, cx), None);
         cx.update(|window, cx| assert!(input::is_focused_for_test("profiles/tile/1", window, cx)));

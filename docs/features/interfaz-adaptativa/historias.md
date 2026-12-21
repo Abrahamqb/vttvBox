@@ -301,7 +301,7 @@ Cubre: RF-09.1, RNF-11.1. Mockup: 10.
 8. CA-23.8: El perfil enfocado se marca con un borde sólido (CA-14.4).
 9. CA-23.9: Tras cerrar y volver a abrir, los perfiles siguen. Al eliminar el último, la aplicación pide crear uno.
 
-**Estado.** implementada (2026-12-21), pendiente de revisión cruzada y de la observación de la fase B. CA-23.6 depende de las listas por perfil (B7 y siguientes) y CA-23.5 usa un avatar provisional en el catálogo hasta la barra de HU-09. Decisión [AD-53](decisiones.md#ad-53-selector-de-perfiles-de-hu-23-raíz-de-la-ventana-avatares-y-flujo).
+**Estado.** Cerrada (2026-12-21) tras la revisión cruzada. Pendiente de observación en la fase B. CA-23.6 depende de las listas por perfil (B7 y siguientes) y CA-23.5 usa un avatar provisional en el catálogo hasta la barra de HU-09. Decisión [AD-53](decisiones.md#ad-53-selector-de-perfiles-de-hu-23-raíz-de-la-ventana-avatares-y-flujo).
 
 ## HU-24: Favoritos y pendientes
 

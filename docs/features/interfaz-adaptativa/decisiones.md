@@ -186,8 +186,8 @@ Los saltos se ignoran sin medio activo, durante la carga y en `Ended`. Para `End
 **Fecha** 2026-12-21.
 
 **Decisión.**
-- La ventana tiene una raíz propia, `AppRoot` (`app.rs`), que muestra el selector o el catálogo del perfil elegido. El perfil activo es un valor en memoria de esa raíz (AD-49). Cada vez que se elige uno se crea un `CatalogView` nuevo con ese perfil, y el selector vuelve a pedir la lista al cambiar de perfil. `input::reset` olvida diálogos y orígenes de foco al cambiar de raíz, y al volver al selector se detienen la reproducción y el motor de torrents (el panel del catálogo siguiente nace apagado, CA-07.5).
-- Sin perfiles solo se puede crear el primero, con un campo de nombre y nada más (CA-23.1, CA-23.3), y al crearlo se entra directo al catálogo. Con perfiles, «Añadir perfil» abre un diálogo y el perfil nuevo solo se lista. «Editar perfiles» cambia el título y hace que tocar un perfil abra su edición (renombrar, eliminar o cancelar). Eliminar abre una confirmación encima, con «Cancelar» como foco de partida, y borra con el caso de uso. Si era el último, vuelve a pedir el primero.
+- La ventana tiene una raíz propia, `AppRoot` (`app.rs`), que muestra el selector o el catálogo del perfil elegido. El perfil activo es un valor en memoria de esa raíz (AD-49). Cada vez que se elige uno se crea un `CatalogView` nuevo con ese perfil, y el selector vuelve a pedir la lista al cambiar de perfil. `input::reset` olvida diálogos y orígenes de foco al cambiar de raíz. El avatar bloquea el cambio mientras el motor de torrents arranca o se apaga. Si está activo, se espera a que el panel complete el apagado antes de volver al selector (CA-07.5). Al salir del catálogo se detiene la reproducción.
+- Sin perfiles solo se puede crear el primero, con un campo de nombre y nada más (CA-23.1, CA-23.3), y al crearlo se entra directo al catálogo. Con perfiles, «Añadir perfil» abre un diálogo y el perfil nuevo solo se lista. El selector se desplaza verticalmente para alcanzar «Editar perfiles» cuando hay varias filas. Al editar, «Guardar» queda debajo del centro del campo de nombre y recibe el foco con Abajo. Eliminar abre una confirmación encima, con «Cancelar» como foco de partida, y borra con el caso de uso. Si era el último, vuelve a pedir el primero.
 - El avatar es un círculo sólido con la inicial en mayúscula. El tono sale del id del perfil entre seis, todos con contraste de 4,5:1 con el texto (`theme::avatar`, probado). Sin imágenes. El resaltado del ratón sobre un avatar es un borde y no el gris de `theme::hover`, para que no pierda su color. El foco usa el anillo sólido de HU-11 (CA-23.8).
 - Los diálogos llevan un velo plano y uniforme (`theme::scrim`, `#111315` al 85 %) detrás: no es un degradado y no afecta al resto de las superficies (AD-38).
 - Los errores de nombre vacío, largo o repetido salen bajo el campo con el mensaje del caso de uso, y se quitan al seguir escribiendo.
@@ -195,9 +195,11 @@ Los saltos se ignoran sin medio activo, durante la carga y en `Ended`. Para `End
 - Las llamadas a `ManageProfiles` se hacen en el hilo de la interfaz: el almacén es SQLite local y responde en microsegundos (`shortcut` en el código).
 - El avatar de arriba a la derecha del catálogo es provisional: vuelve al selector (CA-23.5) hasta que HU-09 lo mueva a la barra y lo conecte con el menú.
 
-**Consecuencias.** Si el almacén local no abre, el selector muestra el error y no deja entrar: antes la aplicación arrancaba sin él y solo fallaban los addons. El mensaje de ese fallo pasó de hablar de la lista de addons a hablar del almacén local.
+**Consecuencias.** Si el almacén local no abre, el selector muestra el error y ofrece «Reintentar». La raíz reabre SQLite en segundo plano y recupera los servicios de perfiles, addons y fuentes con la misma conexión.
 
-**Estado** Implementada en HU-23, pendiente de revisión cruzada.
+**Estado** Cerrada tras aplicar la revisión cruzada. La observación de CA-23.x en pantalla queda para el cierre de la fase B.
+
+Codex aplicó las correcciones de la revisión por la cuota disponible de Claude, implementador original.
 
 ## AD-54: Géneros, paginación y destacado de TMDB
 

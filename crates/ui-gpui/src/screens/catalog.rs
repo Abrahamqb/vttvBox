@@ -7,7 +7,7 @@ use crate::movie_view::{Back, MovieView, Watch};
 use crate::screens::profiles::initial;
 use crate::series_view::SeriesView;
 use crate::theme;
-use crate::torrent_panel::{self, TorrentPanel};
+use crate::torrent_panel::{self, Engine, TorrentPanel};
 use application::{BrowseCatalog, Catalog, ListStreams, MetadataError, Player};
 use domain::{Profile, Title, TitleKind};
 use gpui::{
@@ -58,12 +58,14 @@ impl CatalogView {
     pub fn new(services: Services, profile: Profile, cx: &mut Context<Self>) -> Self {
         let Services {
             catalog: service,
-            addons,
-            streams,
+            store,
             player,
             torrents,
-            ..
         } = services;
+        let (addons, streams) = match store {
+            Ok(store) => (Ok(store.addons), store.streams),
+            Err(error) => (Err(error.clone()), Err(error)),
+        };
         let addons = cx.new(|cx| AddonsPanel::new(addons, cx));
         let torrents = cx.new(|_| TorrentPanel::new(torrents));
         let (service, state) = match service {
@@ -373,8 +375,29 @@ impl CatalogView {
                 .hover(|el| el.border_2().border_color(theme::text_secondary())),
             Spot::new("catalog/avatar"),
             cx,
-            |_, _: &ClickEvent, _, cx| cx.emit(SwitchProfile),
+            |this, _: &ClickEvent, _, cx| this.switch_profile(cx),
         )
+    }
+
+    fn switch_profile(&mut self, cx: &mut Context<Self>) {
+        let on = match self.torrents.read(cx).engine() {
+            Engine::Asking | Engine::Starting | Engine::Stopping => return,
+            Engine::On => true,
+            Engine::Off | Engine::Failed(_) => false,
+        };
+        if on {
+            let catalog = cx.weak_entity();
+            self.torrents.update(cx, |panel, cx| {
+                panel.turn_off(
+                    move |cx| {
+                        catalog.update(cx, |_, cx| cx.emit(SwitchProfile)).ok();
+                    },
+                    cx,
+                );
+            });
+        } else {
+            cx.emit(SwitchProfile);
+        }
     }
 }
 
@@ -446,9 +469,7 @@ mod tests {
         move |_, cx| {
             let services = Services {
                 catalog: Err("sin catálogo".into()),
-                addons: Err("sin almacén".into()),
-                profiles: Err("sin perfiles".into()),
-                streams: Err("sin fuentes".into()),
+                store: Err("sin almacén".into()),
                 player: Err("sin reproductor".into()),
                 torrents: Err("sin motor".into()),
             };

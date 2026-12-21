@@ -8,8 +8,8 @@ use crate::theme;
 use application::{ManageProfiles, ProfileError};
 use domain::Profile;
 use gpui::{
-    ClickEvent, Context, Div, EventEmitter, FocusHandle, FontWeight, KeyDownEvent, Window, div,
-    prelude::*, px,
+    ClickEvent, Context, Div, EventEmitter, FocusHandle, FontWeight, KeyDownEvent, ScrollHandle,
+    Window, div, prelude::*, px,
 };
 
 /// Diálogo de crear o editar, y el de confirmar el borrado que se apila encima.
@@ -19,8 +19,10 @@ const AVATAR: f32 = 144.;
 
 /// La persona eligió este perfil. Quien la escucha lo conserva en memoria (AD-49).
 pub struct Chosen(pub Profile);
+pub struct RetryStore;
 
 impl EventEmitter<Chosen> for ProfilesView {}
+impl EventEmitter<RetryStore> for ProfilesView {}
 
 enum Form {
     Create,
@@ -39,7 +41,9 @@ pub struct ProfilesView {
     error: Option<String>,
     /// Fallo de la pantalla en sí: leer la lista o elegir un perfil.
     notice: Option<String>,
+    retrying: bool,
     field: FocusHandle,
+    scroll: ScrollHandle,
 }
 
 /// Mensaje del caso de uso, con mayúscula inicial y punto.
@@ -69,7 +73,9 @@ impl ProfilesView {
             name: String::new(),
             error: None,
             notice: None,
+            retrying: false,
             field: cx.focus_handle(),
+            scroll: ScrollHandle::new(),
         };
         view.reload();
         view
@@ -84,6 +90,13 @@ impl ProfilesView {
         self.error = None;
         self.reload();
         cx.notify();
+    }
+
+    pub fn set_service(&mut self, service: Result<ManageProfiles, String>, cx: &mut Context<Self>) {
+        self.service = service;
+        self.retrying = false;
+        input::reset(cx);
+        self.show(cx);
     }
 
     // shortcut: el almacén es SQLite local y responde en microsegundos, así que se llama en el
@@ -247,7 +260,8 @@ impl ProfilesView {
 
     fn tile(&self, index: usize, profile: &Profile, cx: &mut Context<Self>) -> Div {
         let target = profile.clone();
-        let spot = Spot::new(format!("profiles/tile/{}", profile.id.0));
+        let spot =
+            Spot::new(format!("profiles/tile/{}", profile.id.0)).in_list(&self.scroll, index + 1);
         // El foco de partida es el primer perfil (CA-23.8).
         let spot = if index == 0 { spot.initial() } else { spot };
         // Un tono sólido por perfil: el resaltado del ratón es un borde, no el gris de `hover`.
@@ -296,7 +310,7 @@ impl ProfilesView {
             .child("+");
         let circle = input::clickable(
             theme::pointer(circle),
-            Spot::new("profiles/add"),
+            Spot::new("profiles/add").in_list(&self.scroll, self.profiles.len() + 1),
             cx,
             |this, _: &ClickEvent, _, cx| this.open_form(Form::Create, cx),
         );
@@ -343,15 +357,16 @@ impl ProfilesView {
             &self.field,
             cx,
         );
-        let mut buttons = div().flex().gap_2().child(input::clickable(
+        let save = input::clickable(
             button("save", save, theme::selection_fill()),
             self.spot("profiles/save"),
             cx,
             |this, _: &ClickEvent, _, cx| this.submit(cx),
-        ));
-        if let Some(Form::Edit(profile)) = &self.form {
-            let target = profile.clone();
-            buttons = buttons.child(input::clickable(
+        );
+        let row = div().gap_2();
+        let mut buttons = if let Some(Form::Edit(target)) = &self.form {
+            let target = target.clone();
+            let delete = input::clickable(
                 button("delete", "Eliminar", theme::surface_2()).text_color(theme::error()),
                 self.spot("profiles/delete"),
                 cx,
@@ -360,15 +375,21 @@ impl ProfilesView {
                     input::open_dialog(CONFIRM, cx);
                     cx.notify();
                 },
-            ));
-        }
+            );
+            row.grid()
+                .grid_cols(3)
+                .child(div().flex().justify_center().child(delete))
+                .child(div().flex().justify_center().child(save))
+        } else {
+            row.flex().child(save)
+        };
         if !self.inline() {
-            buttons = buttons.child(input::clickable(
+            buttons = buttons.child(div().flex().justify_center().child(input::clickable(
                 button("cancel", "Cancelar", theme::surface_2()),
                 self.spot("profiles/cancel"),
                 cx,
                 |this, _: &ClickEvent, _, cx| this.close_form(cx),
-            ));
+            )));
         }
         panel()
             .child(div().text_xl().font_weight(FontWeight::BOLD).child(title))
@@ -421,10 +442,7 @@ impl ProfilesView {
             )
     }
 
-    fn picker(&self, cx: &mut Context<Self>) -> Div {
-        let tiles: Vec<_> = (self.profiles.iter().enumerate())
-            .map(|(i, p)| self.tile(i, p, cx))
-            .collect();
+    fn picker(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let manage = input::clickable(
             button(
                 "manage",
@@ -437,7 +455,7 @@ impl ProfilesView {
             )
             .px_5()
             .py_2(),
-            Spot::new("profiles/manage"),
+            Spot::new("profiles/manage").in_list(&self.scroll, self.profiles.len() + 2),
             cx,
             |this, _: &ClickEvent, _, cx| {
                 this.managing = !this.managing;
@@ -445,12 +463,21 @@ impl ProfilesView {
             },
         );
         div()
+            .id("profiles-picker")
+            .track_scroll(&self.scroll)
+            .overflow_y_scroll()
+            .w_full()
+            .min_h_0()
+            .px_6()
             .flex()
-            .flex_col()
-            .items_center()
+            .flex_wrap()
+            .items_start()
+            .justify_center()
             .gap_10()
             .child(
                 div()
+                    .w_full()
+                    .text_center()
                     .text_3xl()
                     .font_weight(FontWeight::BOLD)
                     .child(if self.managing {
@@ -459,17 +486,14 @@ impl ProfilesView {
                         "¿Quién está viendo?"
                     }),
             )
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .justify_center()
-                    .items_start()
-                    .gap_10()
-                    .children(tiles)
-                    .child(self.add_tile(cx)),
+            .children(
+                self.profiles
+                    .iter()
+                    .enumerate()
+                    .map(|(i, profile)| self.tile(i, profile, cx)),
             )
-            .child(manage)
+            .child(self.add_tile(cx))
+            .child(div().w_full().flex().justify_center().child(manage))
     }
 }
 
@@ -501,10 +525,12 @@ fn modal(panel: Div) -> Div {
 impl Render for ProfilesView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Sin perfiles y con la lista rota no hay nada que elegir ni crear: solo el aviso.
-        let body = match (self.inline(), self.notice.is_some()) {
-            (true, false) => self.form_panel(cx),
-            (true, true) => div(),
-            (false, _) => self.picker(cx),
+        let body = if !self.inline() {
+            Some(self.picker(cx).into_any_element())
+        } else if self.notice.is_none() {
+            Some(self.form_panel(cx).into_any_element())
+        } else {
+            None
         };
         let form = (self.form.is_some() && !self.inline())
             .then(|| input::dialog(DIALOG, modal(self.form_panel(cx)), cx));
@@ -520,6 +546,8 @@ impl Render for ProfilesView {
             .items_center()
             .justify_center()
             .gap_6()
+            .pt_16()
+            .pb_6()
             .bg(theme::bg())
             .text_color(theme::text())
             .child(
@@ -531,15 +559,36 @@ impl Render for ProfilesView {
                     .font_weight(FontWeight::BOLD)
                     .child("vttvBox"),
             )
-            .child(body)
+            .children(body)
             .children(self.notice.clone().map(|message| {
-                div()
+                let notice = div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
                     .p_3()
                     .rounded_md()
                     .bg(theme::surface_2())
                     .border_1()
                     .border_color(theme::error())
-                    .child(message)
+                    .child(message);
+                if self.retrying {
+                    notice.child("Abriendo…")
+                } else if self.service.is_err() {
+                    notice.child(input::clickable(
+                        button("retry-store", "Reintentar", theme::selection_fill()),
+                        Spot::new("profiles/retry").initial(),
+                        cx,
+                        |this, _: &ClickEvent, _, cx| {
+                            if !this.retrying {
+                                this.retrying = true;
+                                cx.emit(RetryStore);
+                                cx.notify();
+                            }
+                        },
+                    ))
+                } else {
+                    notice
+                }
             }))
             .children(form)
             .children(confirm);
@@ -555,7 +604,7 @@ mod tests {
     use super::*;
     use application::ProfileStore;
     use domain::ProfileId;
-    use gpui::{Modifiers, TestAppContext};
+    use gpui::{Modifiers, ScrollDelta, ScrollEvent, TestAppContext, point};
     use std::sync::{Arc, Mutex};
 
     /// Almacén en memoria con la unicidad sin distinguir mayúsculas del real.
@@ -640,24 +689,6 @@ mod tests {
     }
 
     #[gpui::test]
-    fn creating_the_first_profile_chooses_it(cx: &mut TestAppContext) {
-        let (view, cx) = open(&[], cx);
-        let chosen = Arc::new(Mutex::new(None));
-        let sink = chosen.clone();
-        cx.update(|_, cx| {
-            cx.subscribe(&view, move |_, event: &Chosen, _| {
-                *sink.lock().unwrap() = Some(event.0.name.clone());
-            })
-            .detach();
-        });
-
-        cx.simulate_keystrokes("a n a enter");
-
-        assert_eq!(chosen.lock().unwrap().as_deref(), Some("ana"));
-        assert_eq!(names(&view, cx), ["ana"]);
-    }
-
-    #[gpui::test]
     fn the_first_profile_is_focused_and_enter_chooses_it(cx: &mut TestAppContext) {
         let (view, cx) = open(&["Ana", "Luis"], cx);
         cx.run_until_parked();
@@ -674,6 +705,37 @@ mod tests {
         cx.simulate_keystrokes("right enter");
 
         assert_eq!(chosen.lock().unwrap().as_deref(), Some("Luis"));
+    }
+
+    #[gpui::test]
+    fn a_long_picker_scrolls_to_edit_profiles(cx: &mut TestAppContext) {
+        let names: Vec<_> = (1..=40).map(|i| format!("Perfil {i}")).collect();
+        let (view, cx) = open(&names.iter().map(String::as_str).collect::<Vec<_>>(), cx);
+        cx.run_until_parked();
+        let scroll = view.read_with(cx, |view, _| view.scroll.clone());
+        let manage_center = |cx: &mut gpui::VisualTestContext| {
+            cx.update(|_, cx| input::center_for_test("profiles/manage", cx))
+        };
+        assert!(!scroll.bounds().contains(&manage_center(cx)));
+
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        cx.simulate_event(ScrollEvent {
+            position: scroll.bounds().center(),
+            delta: ScrollDelta::Pixels(point(px(0.), -scroll.max_offset().y)),
+            ..ScrollEvent::default()
+        });
+
+        let center = manage_center(cx);
+        assert!(
+            scroll.bounds().contains(&center),
+            "centro {center:?}, área {:?}, desplazamiento {:?}/{:?}",
+            scroll.bounds(),
+            scroll.offset(),
+            scroll.max_offset(),
+        );
+        click("profiles/manage", cx);
+        assert!(view.read_with(cx, |view, _| view.managing));
     }
 
     #[gpui::test]
@@ -735,7 +797,9 @@ mod tests {
         click("profiles/tile/1", cx);
         assert!(focused("profiles/field", cx));
 
-        cx.simulate_keystrokes("backspace backspace backspace z o e enter");
+        cx.simulate_keystrokes("backspace backspace backspace z o e down");
+        assert!(focused("profiles/save", cx));
+        cx.simulate_keystrokes("enter");
         cx.run_until_parked();
         assert_eq!(names(&view, cx), ["zoe", "Luis"]);
 

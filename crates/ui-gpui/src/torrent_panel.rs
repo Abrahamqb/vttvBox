@@ -85,7 +85,14 @@ impl TorrentPanel {
         .detach();
     }
 
-    fn turn_off(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn turn_off(
+        &mut self,
+        done: impl FnOnce(&mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        if self.engine != Engine::On {
+            return;
+        }
         let Ok(service) = self.service.clone() else {
             return;
         };
@@ -98,6 +105,7 @@ impl TorrentPanel {
             this.update(cx, |panel, cx| {
                 panel.engine = Engine::Off;
                 cx.notify();
+                done(cx);
             })
             .ok();
         })
@@ -139,7 +147,7 @@ impl Render for TorrentPanel {
                 button("torrents-off", "Apagar", theme::surface_2()),
                 Spot::new("torrents/off"),
                 cx,
-                |panel, _: &ClickEvent, _, cx| panel.turn_off(cx),
+                |panel, _: &ClickEvent, _, cx| panel.turn_off(|_| {}, cx),
             )),
             _ => line,
         };
