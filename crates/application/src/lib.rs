@@ -3,6 +3,7 @@
 
 mod addons;
 mod browse;
+mod collections;
 mod details;
 mod library;
 mod link;
@@ -17,6 +18,9 @@ pub use addons::{ADDON_WARNING, AddonError, AddonSource, AddonStore, ManageAddon
 pub use browse::{
     BrowseCatalog, Catalog, CatalogEntry, CatalogPage, CatalogProvider, DiscoverCatalog, Genre,
     Home,
+};
+pub use collections::{
+    Collection, CollectionError, CollectionId, CollectionStore, ManageCollections,
 };
 pub use details::{MetadataError, MetadataProvider};
 pub use library::{LibraryError, LibraryList, LibraryStore, ManageLibrary, SavedTitle};

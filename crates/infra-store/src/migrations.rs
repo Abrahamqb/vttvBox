@@ -44,6 +44,22 @@ const MIGRATIONS: &[&str] = &[
     CREATE UNIQUE INDEX playback_progress_key ON playback_progress (
         profile_id, title_kind, title_id, coalesce(season, -1), coalesce(episode, -1)
     );",
+    "CREATE TABLE collections (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+        name TEXT NOT NULL COLLATE PROFILE_NAME,
+        UNIQUE (profile_id, name)
+    );
+    CREATE TABLE collection_titles (
+        id INTEGER PRIMARY KEY,
+        collection_id INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+        title_kind TEXT NOT NULL CHECK (title_kind IN ('movie', 'series')),
+        title_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        poster TEXT,
+        UNIQUE (collection_id, title_kind, title_id)
+    );
+    CREATE INDEX collection_titles_order ON collection_titles (collection_id, id);",
 ];
 
 pub(super) fn migrate(conn: &mut Connection) -> Result<(), AddonError> {
@@ -77,14 +93,15 @@ mod tests {
     use rusqlite::types::Value;
 
     #[test]
-    fn upgrades_databases_with_and_without_library_preserving_all_rows() {
+    fn upgrades_previous_databases_preserving_complete_rows() {
         let queries = [
             "SELECT rowid, * FROM addons ORDER BY rowid",
             "SELECT * FROM profiles ORDER BY id",
             "SELECT * FROM settings ORDER BY key",
             "SELECT * FROM library_entries ORDER BY id",
+            "SELECT rowid, * FROM playback_progress ORDER BY rowid",
         ];
-        for version in [3, 4] {
+        for version in [3, 4, 5] {
             with_temp_db("progress-upgrade", |path| {
                 std::fs::create_dir_all(path.parent().unwrap()).unwrap();
                 let legacy = Connection::open(path).unwrap();
@@ -98,11 +115,18 @@ mod tests {
                      INSERT INTO profiles VALUES (3, 'Ana'), (9, 'Luis');
                      INSERT INTO settings VALUES ('display_mode', 'television'), ('test_key', 'otro valor');",
                 ).unwrap();
-                if version == 4 {
+                if version >= 4 {
                     legacy.execute_batch(
                         "INSERT INTO library_entries VALUES
                          (5, 3, 'favorites', 'movie', '18446744073709551615', 'Película', 'https://example.com/a.jpg'),
                          (7, 9, 'watchlist', 'series', '41', 'Serie', NULL);",
+                    ).unwrap();
+                }
+                if version == 5 {
+                    legacy.execute_batch(
+                        "INSERT INTO playback_progress VALUES
+                         (3, 'movie', '18446744073709551615', 'Película', 'https://example.com/a.jpg', NULL, NULL, 91.5, 100, 123),
+                         (9, 'series', '41', 'Serie', NULL, 0, 2, 20.5, NULL, 456);",
                     ).unwrap();
                 }
                 legacy
@@ -115,10 +139,14 @@ mod tests {
 
                 let store = SqliteStore::open(path).unwrap();
                 let conn = store.conn().unwrap();
-                assert_eq!(schema_version(&conn), 5);
+                assert_eq!(schema_version(&conn), 6);
                 let after: Vec<_> = queries.iter().map(|sql| rows(&conn, sql)).collect();
                 assert_eq!(after, before);
-                assert!(rows(&conn, "SELECT * FROM playback_progress").is_empty());
+                if version < 5 {
+                    assert!(rows(&conn, "SELECT * FROM playback_progress").is_empty());
+                }
+                assert!(rows(&conn, "SELECT * FROM collections").is_empty());
+                assert!(rows(&conn, "SELECT * FROM collection_titles").is_empty());
             });
         }
     }

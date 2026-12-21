@@ -1,5 +1,6 @@
 //! Persistencia local en SQLite, en el directorio de datos del usuario (AD-21).
 
+mod collections;
 mod library;
 mod migrations;
 mod profiles;
@@ -186,10 +187,10 @@ mod tests {
     }
 
     #[test]
-    fn new_database_has_version_five_and_no_profiles() {
+    fn new_database_has_version_six_and_no_profiles() {
         with_temp_db("profile-schema", |path| {
             let store = Arc::new(SqliteStore::open(path).unwrap());
-            assert_eq!(schema_version(&store.conn().unwrap()), 5);
+            assert_eq!(schema_version(&store.conn().unwrap()), 6);
             assert!(ManageProfiles::new(store).list().unwrap().is_empty());
         });
     }
@@ -209,7 +210,7 @@ mod tests {
 
             for _ in 0..2 {
                 let store = SqliteStore::open(path).unwrap();
-                assert_eq!(schema_version(&store.conn().unwrap()), 5);
+                assert_eq!(schema_version(&store.conn().unwrap()), 6);
                 assert_eq!(
                     store.list().unwrap(),
                     [
@@ -228,14 +229,14 @@ mod tests {
             store
                 .conn()
                 .unwrap()
-                .pragma_update(None, "user_version", 6)
+                .pragma_update(None, "user_version", 7)
                 .unwrap();
             drop(store);
 
             assert!(
-                matches!(SqliteStore::open(path), Err(AddonError::Storage(message)) if message.contains("no compatible: 6"))
+                matches!(SqliteStore::open(path), Err(AddonError::Storage(message)) if message.contains("no compatible: 7"))
             );
-            assert_eq!(schema_version(&Connection::open(path).unwrap()), 6);
+            assert_eq!(schema_version(&Connection::open(path).unwrap()), 7);
         });
     }
 

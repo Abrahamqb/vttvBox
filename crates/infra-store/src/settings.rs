@@ -130,7 +130,8 @@ mod tests {
                 .conn()
                 .unwrap()
                 .execute_batch(
-                    "DROP TABLE playback_progress; DROP TABLE library_entries;
+                    "DROP TABLE collection_titles; DROP TABLE collections;
+                     DROP TABLE playback_progress; DROP TABLE library_entries;
                      DROP TABLE settings; PRAGMA user_version = 2;",
                 )
                 .unwrap();
@@ -138,7 +139,7 @@ mod tests {
             drop(store);
 
             let store = Arc::new(SqliteStore::open(path).unwrap());
-            assert_eq!(schema_version(&store.conn().unwrap()), 5);
+            assert_eq!(schema_version(&store.conn().unwrap()), 6);
             assert_eq!(
                 ManageProfiles::new(store.clone()).list().unwrap(),
                 expected_profiles

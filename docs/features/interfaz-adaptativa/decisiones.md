@@ -234,3 +234,11 @@ Cada lista se lee en orden de alta de su fila. Repetir el alta conserva la fila 
 El fondo, los retratos del reparto y las miniaturas de episodios usan rutas de imagen validadas y los tamaños `w780`, `w185` y `w300`, respectivamente. Las consultas reutilizan el tiempo de espera, el límite de tamaño y los reintentos del cliente de B5. [Rutas de imágenes en TMDB](https://developer.themoviedb.org/docs/image-basics), [detalle de temporada](https://developer.themoviedb.org/reference/tv-season-details).
 
 **Estado** Implementada en B6, pendiente de revisión cruzada.
+
+## AD-58: Colecciones por perfil
+
+**Decisión.** `ManageCollections` recibe el perfil en cada operación. Los nombres siguen la validación de los perfiles de AD-49 y son únicos dentro del perfil según la colación Unicode `PROFILE_NAME`. Si se actualiza la colación, se ejecuta también `REINDEX collections`.
+
+La migración 006 crea `collections` y `collection_titles`. Borrar el perfil borra sus colecciones y borrar una colección borra sus títulos. Favoritos y Pendientes conservan sus propias filas (AD-55). La tarjeta y la clave de título se reutilizan de B7. Las colecciones se listan en orden de creación con su recuento. Los títulos conservan el orden de alta para que el primero determine la portada. Repetir un alta conserva la tarjeta original.
+
+**Estado** Implementada en B9, pendiente de revisión cruzada.

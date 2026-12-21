@@ -113,3 +113,4 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-55](features/interfaz-adaptativa/decisiones.md#ad-55-favoritos-y-pendientes-por-perfil) Favoritos y pendientes por perfil
 - [AD-56](features/interfaz-adaptativa/decisiones.md#ad-56-progreso-e-historial-por-perfil) Progreso e historial por perfil
 - [AD-57](features/interfaz-adaptativa/decisiones.md#ad-57-fichas-de-películas-y-series-desde-tmdb) Fichas de películas y series desde TMDB
+- [AD-58](features/interfaz-adaptativa/decisiones.md#ad-58-colecciones-por-perfil) Colecciones por perfil

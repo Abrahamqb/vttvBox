@@ -18,6 +18,17 @@ pub struct SavedTitle {
     pub poster: Option<String>,
 }
 
+impl From<&Title> for SavedTitle {
+    fn from(title: &Title) -> Self {
+        Self {
+            kind: title.kind,
+            id: title.id,
+            name: title.name.clone(),
+            poster: title.poster.clone(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum LibraryError {
     #[error("no se pudo leer o guardar la biblioteca: {0}")]
@@ -68,13 +79,7 @@ impl ManageLibrary {
         list: LibraryList,
         title: &Title,
     ) -> Result<(), LibraryError> {
-        let saved = SavedTitle {
-            kind: title.kind,
-            id: title.id,
-            name: title.name.clone(),
-            poster: title.poster.clone(),
-        };
-        self.0.add(profile, list, &saved)
+        self.0.add(profile, list, &SavedTitle::from(title))
     }
 
     pub fn remove(
