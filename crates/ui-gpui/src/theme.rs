@@ -41,6 +41,10 @@ pub fn pointer(el: Stateful<Div>) -> Stateful<Div> {
 pub fn scrim() -> Rgba {
     rgba(0x111315D9)
 }
+/// Velo negro plano y uniforme sobre un póster, detrás de su sinopsis (AD-38, HU-21).
+pub fn poster_veil() -> Rgba {
+    rgba(0x000000E6)
+}
 /// Cristal de los paneles flotantes (AD-38).
 pub fn glass_panel() -> Rgba {
     Rgba {
@@ -151,6 +155,22 @@ mod tests {
             assert!(ratio >= 4.5, "avatar {id}: {ratio:.2}:1 < 4,5:1");
         }
         assert_eq!(avatar(-1), avatar(5));
+    }
+
+    #[test]
+    fn synopsis_text_reaches_4_5_over_a_white_poster() {
+        let veil = poster_veil();
+        let over_white = Rgba {
+            r: veil.r * veil.a + 1. - veil.a,
+            g: veil.g * veil.a + 1. - veil.a,
+            b: veil.b * veil.a + 1. - veil.a,
+            a: 1.,
+        };
+        let ratio = contrast(text(), over_white);
+        assert!(
+            ratio >= 4.5,
+            "sinopsis sobre póster blanco: {ratio:.2}:1 < 4,5:1"
+        );
     }
 
     #[test]
