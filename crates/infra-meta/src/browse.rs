@@ -1,26 +1,105 @@
-use super::{TmdbClient, images::is_poster_path};
-use application::MetadataError;
+use super::{TmdbClient, images::is_poster_path, kind_path};
+use application::{CatalogEntry, CatalogPage, CatalogProvider, Genre, MetadataError};
 use domain::{Title, TitleKind};
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
+use std::num::NonZeroU16;
+
+/// La API acepta páginas 1 a 500 aunque anuncie más resultados.
+const MAX_PAGE: u16 = 500;
+
+impl CatalogProvider for TmdbClient {
+    fn genres(&self, kind: TitleKind) -> Result<Vec<Genre>, MetadataError> {
+        let list: GenreList = self.api_get(&format!("genre/{}/list", kind_path(kind)), &[])?;
+        Ok(list
+            .genres
+            .into_iter()
+            .map(|genre| Genre {
+                id: genre.id,
+                name: genre.name,
+            })
+            .collect())
+    }
+
+    fn discover(
+        &self,
+        kind: TitleKind,
+        genre_id: Option<u32>,
+        page: NonZeroU16,
+    ) -> Result<CatalogPage, MetadataError> {
+        if page.get() > MAX_PAGE {
+            return Ok(CatalogPage {
+                entries: Vec::new(),
+                next_page: None,
+            });
+        }
+        match kind {
+            TitleKind::Movie => self.discover_page::<MovieItem>(kind, genre_id, page),
+            TitleKind::Series => self.discover_page::<ShowItem>(kind, genre_id, page),
+        }
+    }
+}
 
 impl TmdbClient {
     /// Listas de populares de TMDB, primera página (AD-16).
     pub(super) fn popular(&self, kind: TitleKind) -> Result<Vec<Title>, MetadataError> {
         let items: Vec<Item> = match kind {
             TitleKind::Movie => self
-                .api_get::<Page<MovieItem>>("movie/popular")?
+                .api_get::<Results<MovieItem>>("movie/popular", &[])?
                 .results
                 .into_iter()
                 .map(Into::into)
                 .collect(),
             TitleKind::Series => self
-                .api_get::<Page<ShowItem>>("tv/popular")?
+                .api_get::<Results<ShowItem>>("tv/popular", &[])?
                 .results
                 .into_iter()
                 .map(Into::into)
                 .collect(),
         };
         Ok(items.into_iter().map(|i| self.title(kind, i)).collect())
+    }
+
+    fn discover_page<T: DeserializeOwned + Into<Item>>(
+        &self,
+        kind: TitleKind,
+        genre_id: Option<u32>,
+        page: NonZeroU16,
+    ) -> Result<CatalogPage, MetadataError> {
+        let page_param = page.to_string();
+        let genre_param = genre_id.map(|id| id.to_string());
+        let mut params = vec![
+            ("page", page_param.as_str()),
+            ("sort_by", "popularity.desc"),
+            ("include_adult", "false"),
+        ];
+        if let Some(genre) = genre_param.as_deref() {
+            params.push(("with_genres", genre));
+        }
+        let response: DiscoverPage<T> =
+            self.api_get(&format!("discover/{}", kind_path(kind)), &params)?;
+        if response.page != page {
+            return Err(MetadataError::InvalidResponse(
+                "TMDB devolvió una página distinta de la solicitada".into(),
+            ));
+        }
+        let entries = response
+            .results
+            .into_iter()
+            .map(|item| {
+                let item: Item = item.into();
+                let primary_genre_id = item.genre_ids.as_ref().and_then(|ids| ids.first().copied());
+                CatalogEntry {
+                    title: self.title(kind, item),
+                    primary_genre_id,
+                }
+            })
+            .collect();
+        let last_page = response.total_pages.min(u32::from(MAX_PAGE));
+        let next_page = page
+            .checked_add(1)
+            .filter(|next| u32::from(next.get()) <= last_page);
+        Ok(CatalogPage { entries, next_page })
     }
 
     fn title(&self, kind: TitleKind, item: Item) -> Title {
@@ -48,7 +127,25 @@ fn parse_year(date: &str) -> Option<u16> {
 }
 
 #[derive(Deserialize)]
-struct Page<T> {
+struct GenreList {
+    genres: Vec<GenreItem>,
+}
+
+#[derive(Deserialize)]
+struct GenreItem {
+    id: u32,
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct Results<T> {
+    results: Vec<T>,
+}
+
+#[derive(Deserialize)]
+struct DiscoverPage<T> {
+    page: NonZeroU16,
+    total_pages: u32,
     results: Vec<T>,
 }
 
@@ -59,6 +156,7 @@ struct MovieItem {
     release_date: Option<String>,
     overview: Option<String>,
     poster_path: Option<String>,
+    genre_ids: Option<Vec<u32>>,
 }
 
 #[derive(Deserialize)]
@@ -68,6 +166,7 @@ struct ShowItem {
     first_air_date: Option<String>,
     overview: Option<String>,
     poster_path: Option<String>,
+    genre_ids: Option<Vec<u32>>,
 }
 
 /// Forma común de película y serie antes de pasar al dominio.
@@ -77,6 +176,7 @@ struct Item {
     date: Option<String>,
     overview: Option<String>,
     poster_path: Option<String>,
+    genre_ids: Option<Vec<u32>>,
 }
 
 impl From<MovieItem> for Item {
@@ -87,6 +187,7 @@ impl From<MovieItem> for Item {
             date: m.release_date,
             overview: m.overview,
             poster_path: m.poster_path,
+            genre_ids: m.genre_ids,
         }
     }
 }
@@ -99,6 +200,7 @@ impl From<ShowItem> for Item {
             date: s.first_air_date,
             overview: s.overview,
             poster_path: s.poster_path,
+            genre_ids: s.genre_ids,
         }
     }
 }
@@ -107,6 +209,35 @@ impl From<ShowItem> for Item {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+    use reqwest::blocking::Client;
+    use std::time::Duration;
+    use wiremock::matchers::path;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn discover_times_out_and_stops_after_three_attempts() {
+        let server = MockServer::start().await;
+        Mock::given(path("/discover/movie"))
+            .respond_with(ResponseTemplate::new(200).set_delay(Duration::from_secs(2)))
+            .expect(3)
+            .mount(&server)
+            .await;
+        let uri = server.uri();
+        let error = tokio::task::spawn_blocking(move || {
+            let mut client = TmdbClient::new(&uri, &uri, "clave-falsa").unwrap();
+            client.http = Client::builder()
+                .timeout(Duration::from_millis(300))
+                .build()
+                .unwrap();
+            client
+                .discover(TitleKind::Movie, None, NonZeroU16::MIN)
+                .unwrap_err()
+        })
+        .await
+        .unwrap();
+        assert!(matches!(error, MetadataError::Unavailable(_)));
+        assert!(!error.to_string().contains("clave-falsa"));
+    }
 
     #[test]
     fn parse_year_reads_tmdb_dates() {

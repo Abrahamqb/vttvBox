@@ -11,7 +11,7 @@ impl TmdbClient {
         tmdb_id: u64,
     ) -> Result<Option<String>, MetadataError> {
         let ids: ExternalIds =
-            self.api_get(&format!("{}/{tmdb_id}/external_ids", kind_path(kind)))?;
+            self.api_get(&format!("{}/{tmdb_id}/external_ids", kind_path(kind)), &[])?;
         match ids.imdb_id.map(|id| id.trim().to_owned()) {
             None => Ok(None),
             Some(id) if id.is_empty() => Ok(None),
@@ -24,7 +24,7 @@ impl TmdbClient {
 
     /// `tv/{id}` de TMDB, que lista las temporadas (AD-32).
     pub(super) fn series_seasons(&self, series_id: u64) -> Result<Vec<Season>, MetadataError> {
-        let show: ShowDetails = self.api_get(&format!("tv/{series_id}"))?;
+        let show: ShowDetails = self.api_get(&format!("tv/{series_id}"), &[])?;
         Ok(show
             .seasons
             .into_iter()
@@ -42,7 +42,8 @@ impl TmdbClient {
         series_id: u64,
         season: u16,
     ) -> Result<Vec<Episode>, MetadataError> {
-        let details: SeasonDetails = self.api_get(&format!("tv/{series_id}/season/{season}"))?;
+        let details: SeasonDetails =
+            self.api_get(&format!("tv/{series_id}/season/{season}"), &[])?;
         Ok(details
             .episodes
             .into_iter()

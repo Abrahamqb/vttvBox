@@ -2,10 +2,14 @@
 //! El cliente es bloqueante, así que se crea, usa y descarta dentro de `spawn_blocking`.
 #![allow(clippy::unwrap_used)] // archivo de pruebas: unwrap es la aserción.
 
-use application::{LinkProbe, MetadataError, MetadataProvider, SAMPLE_BYTES, SpeedSample};
+use application::{
+    CatalogPage, CatalogProvider, LinkProbe, MetadataError, MetadataProvider, SAMPLE_BYTES,
+    SpeedSample,
+};
 use domain::{Title, TitleKind};
 use infra_meta::TmdbClient;
 use serde_json::json;
+use std::num::NonZeroU16;
 use wiremock::matchers::{header, method, path, query_param, query_param_is_missing};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -36,6 +40,165 @@ async fn list(
     kind: TitleKind,
 ) -> Result<Vec<Title>, MetadataError> {
     blocking(server.uri(), image_base(server), key, move |c| c.list(kind)).await
+}
+
+async fn discover_movies(server: &MockServer) -> Result<CatalogPage, MetadataError> {
+    blocking(server.uri(), image_base(server), V3_KEY, |c| {
+        c.discover(TitleKind::Movie, Some(28), NonZeroU16::MIN)
+    })
+    .await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn movie_and_tv_genres_come_from_their_localized_lists() {
+    let server = MockServer::start().await;
+    for (kind, segment, id, name) in [
+        (TitleKind::Movie, "movie", 28, "Acción"),
+        (TitleKind::Series, "tv", 10759, "Acción y aventura"),
+    ] {
+        Mock::given(method("GET"))
+            .and(path(format!("/genre/{segment}/list")))
+            .and(query_param("language", "es-ES"))
+            .and(query_param("api_key", V3_KEY))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "genres": [{"id": id, "name": name}]
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let genres = blocking(server.uri(), image_base(&server), V3_KEY, move |c| {
+            c.genres(kind)
+        })
+        .await
+        .unwrap();
+        assert_eq!(genres.len(), 1);
+        assert_eq!((genres[0].id, genres[0].name.as_str()), (id, name));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn discovers_movies_in_popularity_order_with_genre_and_continuation() {
+    let server = MockServer::start().await;
+    for (page, results) in [
+        (
+            1,
+            json!([
+                {"id": 31, "title": "Primera", "release_date": "2024-05-07", "genre_ids": [12, 28],
+                 "overview": "Trama.", "poster_path": "/p.jpg"},
+                {"id": 8, "title": "Segunda", "genre_ids": [28, 12]}
+            ]),
+        ),
+        (
+            2,
+            json!([{"id": 17, "title": "Tercera", "genre_ids": [28]}]),
+        ),
+    ] {
+        Mock::given(method("GET"))
+            .and(path("/discover/movie"))
+            .and(query_param("language", "es-ES"))
+            .and(query_param("api_key", V3_KEY))
+            .and(query_param("page", page.to_string()))
+            .and(query_param("sort_by", "popularity.desc"))
+            .and(query_param("with_genres", "28"))
+            .and(query_param("include_adult", "false"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "page": page, "total_pages": 2, "results": results
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    let first = discover_movies(&server).await.unwrap();
+    assert_eq!(
+        first
+            .entries
+            .iter()
+            .map(|entry| entry.title.id)
+            .collect::<Vec<_>>(),
+        [31, 8]
+    );
+    assert_eq!(first.entries[0].primary_genre_id, Some(12));
+    assert_eq!(first.entries[0].title.year, Some(2024));
+    let next = first.next_page.unwrap();
+    let second = blocking(server.uri(), image_base(&server), V3_KEY, move |c| {
+        c.discover(TitleKind::Movie, Some(28), next)
+    })
+    .await
+    .unwrap();
+    assert_eq!(second.entries[0].title.id, 17);
+    assert_eq!(second.next_page, None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn tv_discover_omits_unselected_genre_and_stops_at_the_api_limit() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/discover/tv"))
+        .and(query_param("page", "500"))
+        .and(query_param("sort_by", "popularity.desc"))
+        .and(query_param_is_missing("with_genres"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "page": 500, "total_pages": 2048, "results": [{"id": 3, "name": "Serie"}]
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let page = blocking(server.uri(), image_base(&server), V3_KEY, |c| {
+        c.discover(TitleKind::Series, None, NonZeroU16::new(500).unwrap())
+    })
+    .await
+    .unwrap();
+    assert_eq!(page.entries[0].title.kind, TitleKind::Series);
+    assert_eq!(page.entries[0].title.name, "Serie");
+    assert_eq!(page.entries[0].title.poster, None);
+    assert_eq!(page.entries[0].primary_genre_id, None);
+    assert_eq!(page.next_page, None);
+    let beyond_limit = blocking(server.uri(), image_base(&server), V3_KEY, |c| {
+        c.discover(TitleKind::Series, None, NonZeroU16::new(501).unwrap())
+    })
+    .await
+    .unwrap();
+    assert!(beyond_limit.entries.is_empty());
+    assert_eq!(beyond_limit.next_page, None);
+    assert_eq!(server.received_requests().await.unwrap().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn discover_rejects_missing_fields_or_a_mismatched_page() {
+    for body in [
+        json!({"page": 1, "results": []}),
+        json!({"page": 2, "total_pages": 2, "results": []}),
+        json!({"page": 1, "total_pages": 1, "results": [{"id": 7}]}),
+    ] {
+        let server = MockServer::start().await;
+        Mock::given(path("/discover/movie"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+            .expect(1)
+            .mount(&server)
+            .await;
+        assert!(matches!(
+            discover_movies(&server).await,
+            Err(MetadataError::InvalidResponse(_))
+        ));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn discover_retries_rate_limits_and_rejects_oversized_bodies() {
+    let server = MockServer::start().await;
+    Mock::given(path("/discover/movie"))
+        .respond_with(ResponseTemplate::new(429))
+        .up_to_n_times(2)
+        .expect(2)
+        .mount(&server)
+        .await;
+    Mock::given(path("/discover/movie"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(vec![b' '; 2 * 1024 * 1024 + 1]))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let error = discover_movies(&server).await.unwrap_err();
+    assert!(error.to_string().contains("límite de tamaño"));
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -1,7 +1,7 @@
 use super::{Auth, TmdbClient};
 use application::MetadataError;
-use reqwest::StatusCode;
 use reqwest::blocking::RequestBuilder;
+use reqwest::{StatusCode, Url};
 use serde::de::DeserializeOwned;
 use std::io::Read;
 use std::time::Duration;
@@ -13,15 +13,22 @@ const ATTEMPTS: u32 = 3;
 const FIRST_BACKOFF: Duration = Duration::from_millis(250);
 
 impl TmdbClient {
-    pub(super) fn api_get<T: DeserializeOwned>(&self, path: &str) -> Result<T, MetadataError> {
-        let mut url = format!("{}/{path}?language={LANGUAGE}", self.api_base);
+    pub(super) fn api_get<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        params: &[(&str, &str)],
+    ) -> Result<T, MetadataError> {
+        let mut url = Url::parse(&format!("{}/{path}", self.api_base))
+            .map_err(|_| MetadataError::Unavailable("dirección de la API inválida".into()))?;
+        url.query_pairs_mut()
+            .append_pair("language", LANGUAGE)
+            .extend_pairs(params);
         if let Auth::Query(key) = &self.auth {
-            url.push_str("&api_key=");
-            url.push_str(key);
+            url.query_pairs_mut().append_pair("api_key", key);
         }
         let body = self.get_with_retries(|| match &self.auth {
-            Auth::Bearer(token) => self.http.get(&url).bearer_auth(token),
-            Auth::Query(_) => self.http.get(&url),
+            Auth::Bearer(token) => self.http.get(url.clone()).bearer_auth(token),
+            Auth::Query(_) => self.http.get(url.clone()),
         })?;
         serde_json::from_slice(&body).map_err(|e| MetadataError::InvalidResponse(e.to_string()))
     }
