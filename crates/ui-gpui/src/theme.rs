@@ -4,9 +4,10 @@
 //! cristal) viven en diseno.md y AD-42, y cada historia los añade cuando los necesite.
 
 use gpui::{
-    Div, Pixels, Rems, Rgba, Stateful, Window, div, linear_color_stop, linear_gradient, prelude::*,
-    rems, rgb, rgba,
+    App, Div, Global, Pixels, Rems, Rgba, Stateful, Window, div, hsla, linear_color_stop,
+    linear_gradient, prelude::*, rems, rgb, rgba,
 };
+use std::time::{Duration, Instant};
 
 /// Tamaño base del rem y factor del modo televisión (HU-10).
 pub const BASE_REM: f32 = 16.;
@@ -53,6 +54,115 @@ const SHADE_ALPHA: f32 = 0.72;
 const SHADE_FADE: f32 = 0.35;
 /// Abajo la foto se funde con la página: opaco hasta el primer valor y limpio desde el segundo.
 const SHADE_FOOT: (f32, f32) = (0.02, 0.45);
+
+/// Lo que tarda la página en pasar al tono de otra foto.
+const TINT_FADE: Duration = Duration::from_millis(250);
+
+/// Tono oscuro sacado de la foto, para fundirla con la página (AD-38): el matiz dominante, pesando
+/// más la izquierda y abajo, que es lo que se funde. Sin un matiz claro, el fondo neutro.
+pub fn photo_tint(bytes: &[u8]) -> Rgba {
+    // Se reduce antes de mirar los píxeles; se llama fuera del hilo de la interfaz.
+    image::load_from_memory(bytes).map_or_else(
+        |_| bg(),
+        |photo| tint_of(&photo.thumbnail(48, 48).to_rgb8()),
+    )
+}
+
+fn tint_of(photo: &image::RgbImage) -> Rgba {
+    /// Peso, vector del matiz y saturación acumulados por cada franja de 30 grados.
+    const BUCKETS: usize = 12;
+    let (width, height) = photo.dimensions();
+    let mut total = 0.;
+    let mut buckets = [[0.0_f32; 4]; BUCKETS];
+    for (x, y, pixel) in photo.enumerate_pixels() {
+        let weight = 1. + (1. - x as f32 / width as f32) + y as f32 / height as f32;
+        total += weight;
+        let [r, g, b] = pixel.0.map(|c| f32::from(c) / 255.);
+        let (max, min) = (r.max(g).max(b), r.min(g).min(b));
+        let (chroma, light) = (max - min, (max + min) / 2.);
+        // Fuera casi negros, casi blancos y grises: no dicen de qué color es la foto.
+        if !(0.08..=0.92).contains(&light) || chroma < 0.08 {
+            continue;
+        }
+        let saturation = chroma / (1. - (2. * light - 1.).abs());
+        if saturation < 0.2 {
+            continue;
+        }
+        let sector = if max == r {
+            ((g - b) / chroma).rem_euclid(6.)
+        } else if max == g {
+            (b - r) / chroma + 2.
+        } else {
+            (r - g) / chroma + 4.
+        };
+        let angle = (sector * 60.).to_radians();
+        let bucket = &mut buckets[(sector * 2.) as usize % BUCKETS];
+        bucket[0] += weight;
+        bucket[1] += weight * angle.cos();
+        bucket[2] += weight * angle.sin();
+        bucket[3] += weight * saturation;
+    }
+    // La franja que más pesa junto a sus dos vecinas: un solo matiz, nunca la mezcla de dos.
+    let cluster = (0..BUCKETS)
+        .map(|i| {
+            [BUCKETS - 1, 0, 1]
+                .map(|step| buckets[(i + step) % BUCKETS])
+                .iter()
+                .fold([0.0_f32; 4], |sum, b| {
+                    std::array::from_fn(|k| sum[k] + b[k])
+                })
+        })
+        .max_by(|a, b| a[0].total_cmp(&b[0]))
+        .unwrap_or_default();
+    let [weight, x, y, saturation] = cluster;
+    if weight < total * 0.12 {
+        return bg();
+    }
+    let hue = y.atan2(x).to_degrees().rem_euclid(360.) / 360.;
+    hsla(hue, (saturation / weight).min(0.45), 0.1, 1.).into()
+}
+
+/// Color de la página bajo una foto en el fotograma que se pinta; lo pone la ventana.
+pub struct PageColor(pub Rgba);
+
+impl Global for PageColor {}
+
+pub fn page_color(cx: &App) -> Rgba {
+    cx.try_global::<PageColor>().map_or_else(bg, |page| page.0)
+}
+
+/// Paso corto de un color de página a otro.
+#[derive(Default)]
+pub struct Fade(Option<(Rgba, Rgba, Instant)>);
+
+impl Fade {
+    /// Color de este fotograma camino de `target`; mientras no llega, pide otro.
+    pub fn toward(&mut self, target: Rgba, window: &Window) -> Rgba {
+        let (color, running) = self.step(target, Instant::now());
+        if running {
+            window.request_animation_frame();
+        }
+        color
+    }
+
+    fn step(&mut self, target: Rgba, now: Instant) -> (Rgba, bool) {
+        let (from, to, since) = self.0.get_or_insert((target, target, now));
+        let t = (now.duration_since(*since).as_secs_f32() / TINT_FADE.as_secs_f32()).min(1.);
+        let mix = |a: f32, b: f32| a + (b - a) * t;
+        let color = Rgba {
+            r: mix(from.r, to.r),
+            g: mix(from.g, to.g),
+            b: mix(from.b, to.b),
+            a: 1.,
+        };
+        if *to != target {
+            // Cambio a medio camino: sigue desde el color que se ve, sin salto.
+            (*from, *to, *since) = (color, target, now);
+            return (color, true);
+        }
+        (color, t < 1. && from != to)
+    }
+}
 
 /// Margen izquierdo del contenido sobre una foto: deja sitio a la barra lateral, que en
 /// televisión no está.
@@ -291,6 +401,69 @@ mod tests {
         };
         let ratio = contrast(dot, cover);
         assert!(ratio >= 3., "indicador inactivo: {ratio:.2}:1 < 3:1");
+    }
+
+    #[test]
+    fn the_photo_tint_keeps_one_dark_hue_that_text_can_be_read_on() {
+        use image::{Rgb, RgbImage};
+        let flat = |color: [u8; 3]| tint_of(&RgbImage::from_pixel(32, 18, Rgb(color)));
+        let halves = tint_of(&RgbImage::from_fn(32, 18, |x, _| {
+            Rgb(if x < 16 { [200, 30, 30] } else { [30, 200, 30] })
+        }));
+        let green = flat([30, 200, 30]);
+        let red = flat([200, 30, 30]);
+        assert!(green.g > green.r && green.g > green.b, "{green:?}");
+        assert!(red.r > red.g && red.r > red.b, "{red:?}");
+        assert!(
+            halves.r > 1.5 * halves.g,
+            "gana la izquierda, sin mezclar: {halves:?}"
+        );
+        for neutral in [[128, 128, 128], [255, 255, 255], [0, 0, 0]] {
+            assert_eq!(flat(neutral), bg(), "{neutral:?}");
+        }
+        for hue in 0..36 {
+            let pure: Rgba = hsla(hue as f32 / 36., 1., 0.5, 1.).into();
+            let tint = flat([pure.r, pure.g, pure.b].map(|c| (c * 255.) as u8));
+            assert_ne!(tint, bg());
+            let under_text = contrast(text(), over_white(tint, SHADE_ALPHA));
+            assert!(
+                under_text >= 4.5,
+                "{hue}: {under_text:.2}:1 sobre foto blanca"
+            );
+            let row = contrast(text_secondary(), tint);
+            assert!(row >= 4.5, "{hue}: {row:.2}:1 en las filas");
+        }
+    }
+
+    #[test]
+    fn the_photo_tint_reads_a_jpeg_and_ignores_a_broken_one() {
+        let photo = image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+            320,
+            180,
+            image::Rgb([30, 180, 40]),
+        ));
+        let mut jpeg = std::io::Cursor::new(Vec::new());
+        photo.write_to(&mut jpeg, image::ImageFormat::Jpeg).unwrap();
+        let tint = photo_tint(&jpeg.into_inner());
+        assert!(tint.g > tint.r && tint.g > tint.b, "{tint:?}");
+        assert_eq!(photo_tint(b"no es una imagen"), bg());
+    }
+
+    #[test]
+    fn the_page_tint_moves_without_jumps_and_stops() {
+        let (dark, green, red) = (rgb(0x000000), rgb(0x001000), rgb(0x100000));
+        let start = Instant::now();
+        let mut fade = Fade::default();
+        assert_eq!(fade.step(dark, start), (dark, false));
+        assert_eq!(fade.step(green, start), (dark, true));
+        let half = start + TINT_FADE / 2;
+        let (middle, running) = fade.step(green, half);
+        assert!(
+            running && (middle.g - green.g / 2.).abs() < 1e-4,
+            "{middle:?}"
+        );
+        assert_eq!(fade.step(red, half), (middle, true));
+        assert_eq!(fade.step(red, half + TINT_FADE), (red, false));
     }
 
     #[test]

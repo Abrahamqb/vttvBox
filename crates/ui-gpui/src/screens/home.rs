@@ -147,6 +147,13 @@ impl CatalogView {
             .into_any_element()
     }
 
+    /// Tono de la foto del destacado que se ve, si ya llegó.
+    pub(super) fn featured_tint(&self) -> Option<gpui::Rgba> {
+        let title = self.featured.get(self.featured_at)?;
+        let details = self.art.get(&(title.kind, title.id))?.as_ref()?;
+        self.tints.get(details.backdrop.as_ref()?).copied()
+    }
+
     /// Pide una vez la ficha de un título y, con ella, su foto de fondo.
     fn want_art(&mut self, kind: TitleKind, id: u64, cx: &mut Context<Self>) {
         let Some(service) = self.service.clone() else {
@@ -179,11 +186,16 @@ impl CatalogView {
             let fetched = url.clone();
             let bytes = cx
                 .background_executor()
-                .spawn(async move { service.poster(&fetched) })
+                .spawn(async move {
+                    service
+                        .poster(&fetched)
+                        .map(|bytes| (theme::photo_tint(&bytes), bytes))
+                })
                 .await;
             match bytes {
-                Ok(bytes) => {
+                Ok((tint, bytes)) => {
                     this.update(cx, |view, cx| {
+                        view.tints.insert(url.clone(), tint);
                         let image = Image::from_bytes(ImageFormat::Jpeg, bytes);
                         view.posters.insert(url, Arc::new(image));
                         cx.notify();
@@ -262,7 +274,7 @@ impl CatalogView {
                 .absolute()
                 .inset_0()
                 .child(img(image).size_full().object_fit(ObjectFit::Cover))
-                .children(theme::photo_shade(theme::bg(), edge))
+                .children(theme::photo_shade(theme::page_color(cx), edge))
         });
         let text = if wide { rems(1.25) } else { rems(1.) };
         div()

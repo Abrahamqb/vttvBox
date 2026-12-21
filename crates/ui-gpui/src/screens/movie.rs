@@ -11,7 +11,7 @@ use crate::widgets::row::scroll_row;
 use application::BrowseCatalog;
 use domain::{Title, TitleDetails, TitleKind};
 use gpui::{
-    AnyElement, ClickEvent, Context, Div, FontWeight, Image, ImageFormat, ObjectFit, Pixels,
+    AnyElement, ClickEvent, Context, Div, FontWeight, Image, ImageFormat, ObjectFit, Pixels, Rgba,
     ScrollHandle, SharedString, Stateful, Window, div, img, prelude::*, px, relative, rems,
 };
 use std::collections::HashMap;
@@ -48,7 +48,8 @@ pub(crate) type Loaded<V> = fn(&mut V, Result<(), String>, &mut Context<V>);
 
 pub(crate) struct Detail {
     details: Option<TitleDetails>,
-    backdrop: Option<Arc<Image>>,
+    /// Foto de fondo y el tono sacado de ella.
+    backdrop: Option<(Arc<Image>, Rgba)>,
     /// Pósters de las recomendaciones y retratos del reparto, por su dirección.
     images: HashMap<String, Arc<Image>>,
     more: ScrollHandle,
@@ -83,6 +84,11 @@ impl Detail {
     /// Cuánto ha subido la página; la cabecera, que pinta la ventana, sube con ella.
     pub(crate) fn scroll_y(&self) -> Pixels {
         self.page.offset().y
+    }
+
+    /// Tono de la foto, si ya llegó.
+    pub(crate) fn tint(&self) -> Option<Rgba> {
+        self.backdrop.as_ref().map(|(_, tint)| *tint)
     }
 
     /// La foto de la serie, para la vista de uno de sus episodios, que no tiene ficha propia.
@@ -148,23 +154,28 @@ impl Detail {
             .ok();
             for url in urls {
                 let (service, fetch) = (catalog.clone(), url.clone());
+                let is_backdrop = backdrop.as_ref() == Some(&url);
                 let result = cx
                     .background_executor()
-                    .spawn(async move { service.poster(&fetch) })
+                    .spawn(async move {
+                        service
+                            .poster(&fetch)
+                            .map(|bytes| (is_backdrop.then(|| theme::photo_tint(&bytes)), bytes))
+                    })
                     .await;
-                let Ok(bytes) = result else {
+                let Ok((tint, bytes)) = result else {
                     tracing::warn!("no se pudo cargar una imagen de la ficha");
                     continue;
                 };
                 // TMDB sirve las imágenes en JPEG.
                 let image = Arc::new(Image::from_bytes(ImageFormat::Jpeg, bytes));
-                let is_backdrop = backdrop.as_ref() == Some(&url);
                 this.update(cx, |view, cx| {
                     let detail = me(view);
-                    if is_backdrop {
-                        detail.backdrop = Some(image);
-                    } else {
-                        detail.images.insert(url, image);
+                    match tint {
+                        Some(tint) => detail.backdrop = Some((image, tint)),
+                        None => {
+                            detail.images.insert(url, image);
+                        }
                     }
                     cx.notify();
                 })
@@ -193,7 +204,7 @@ impl Detail {
             .overflow_y_scroll()
             .flex()
             .flex_col();
-        let hero = self.hero(title, details, controls, window);
+        let hero = self.hero(title, details, controls, window, theme::page_color(cx));
         let rows = div()
             .flex()
             .flex_col()
@@ -228,13 +239,14 @@ impl Detail {
         details: Option<&TitleDetails>,
         controls: Controls,
         window: &Window,
+        color: Rgba,
     ) -> Div {
         let edge = theme::text_edge(window);
         let full = || div().absolute().top_0().left_0().size_full();
-        let photo = self.backdrop.clone().map(|image| {
+        let photo = self.backdrop.clone().map(|(image, _)| {
             full()
                 .child(img(image).size_full().object_fit(ObjectFit::Cover))
-                .children(theme::photo_shade(theme::bg(), edge))
+                .children(theme::photo_shade(color, edge))
         });
         div()
             .debug_selector(|| "sheet-hero".into())

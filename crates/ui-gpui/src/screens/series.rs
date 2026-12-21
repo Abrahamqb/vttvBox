@@ -327,6 +327,13 @@ impl SeriesView {
         cx.notify();
     }
 
+    pub(crate) fn tint(&self, cx: &App) -> Option<gpui::Rgba> {
+        match &self.episode {
+            Some(episode) => episode.read(cx).tint(),
+            None => self.detail.tint(),
+        }
+    }
+
     pub(crate) fn scroll_y(&self, cx: &App) -> Pixels {
         match &self.episode {
             Some(episode) => episode.read(cx).scroll_y(),

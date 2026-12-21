@@ -62,6 +62,9 @@ pub struct CatalogView {
     /// Fichas de los títulos de Inicio; se piden después de medir la conexión (`art_ready`).
     art: home::Art,
     art_ready: bool,
+    /// Tono sacado de cada foto de Inicio, por su dirección.
+    pub(super) tints: HashMap<String, gpui::Rgba>,
+    fade: theme::Fade,
     movies_scroll: ScrollHandle,
     series_scroll: ScrollHandle,
     streams: Result<ListStreams, String>,
@@ -151,6 +154,8 @@ impl CatalogView {
             home_scroll: ScrollHandle::new(),
             art: home::Art::new(),
             art_ready: false,
+            tints: HashMap::new(),
+            fade: Default::default(),
             movies_scroll: ScrollHandle::new(),
             series_scroll: ScrollHandle::new(),
             streams,
@@ -526,6 +531,15 @@ impl Render for CatalogView {
             None => None,
         };
         let at_home = self.opened.is_none() && self.destination == Destination::Home;
+        // La página de Inicio y de las fichas toma el tono de su foto; el resto, el fondo neutro.
+        let tint = match &self.opened {
+            Some(Opened::Movie(movie)) => movie.read(cx).tint(),
+            Some(Opened::Series(series)) => series.read(cx).tint(cx),
+            None if at_home => self.featured_tint(),
+            None => None,
+        };
+        let color = self.fade.toward(tint.unwrap_or_else(theme::bg), window);
+        cx.set_global(theme::PageColor(color));
         let header = self.header(cx);
         let rail =
             div()
@@ -542,7 +556,11 @@ impl Render for CatalogView {
             .on_action(cx.listener(|this, _: &GoBack, window, cx| this.back(window, cx)))
             .relative()
             .flex()
-            .bg(theme::bg())
+            .bg(if at_home || sheet.is_some() {
+                color
+            } else {
+                theme::bg()
+            })
             .text_color(theme::text());
         let root = if at_home || sheet.is_some() {
             // La foto ocupa la ventana a lo ancho y la barra flota encima de ella.

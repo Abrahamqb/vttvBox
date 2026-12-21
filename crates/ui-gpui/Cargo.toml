@@ -21,7 +21,7 @@ futures.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
 infra-addons.workspace = true
-image.workspace = true
+image = { workspace = true, features = ["jpeg"] }
 infra-meta.workspace = true
 infra-player.workspace = true
 infra-store.workspace = true
