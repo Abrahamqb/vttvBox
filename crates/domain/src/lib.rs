@@ -3,6 +3,7 @@
 
 mod media;
 mod profiles;
+mod stream_text;
 
 pub use media::{is_known_non_media, is_video_file};
 pub use profiles::{NAME_MAX_CHARS, Profile, ProfileId, ProfileNameError, validate_profile_name};

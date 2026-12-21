@@ -123,6 +123,7 @@ mod tests {
 
     fn report(results: Vec<Result<(), StreamError>>) -> StreamsReport {
         StreamsReport {
+            installed: 1,
             addons: results
                 .into_iter()
                 .enumerate()

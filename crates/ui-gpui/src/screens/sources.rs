@@ -115,7 +115,7 @@ impl Panel<'_> {
     }
 
     fn list(&self, report: &StreamsReport, cx: &mut Context<MovieView>) -> gpui::Stateful<Div> {
-        if report.addons.is_empty() {
+        if report.installed == 0 {
             return div()
                 .id("sources-list")
                 .debug_selector(|| "sources-empty".into())
@@ -143,20 +143,38 @@ impl Panel<'_> {
                 )
             }))
             .when(report.streams().next().is_none(), |list| {
-                list.child(
-                    div()
-                        .debug_selector(|| "sources-unavailable".into())
-                        .child(format!(
-                            "Ningún addon instalado ofrece fuentes para {}.",
-                            self.subject
-                        )),
-                )
+                list.child(self.nothing(report, cx))
             })
-            .children(
-                report.failures().map(|(addon, error)| {
-                    error_box(&format!("{addon}: {}", describe_error(error)))
-                }),
+    }
+
+    /// Sin ninguna fuente: un solo mensaje, que distingue entre que no las haya y que no
+    /// respondiera nadie, y «Reintentar» (AD-76). El detalle de cada fallo va al registro.
+    fn nothing(&self, report: &StreamsReport, cx: &mut Context<MovieView>) -> Div {
+        let silent = !report.addons.is_empty() && report.addons.iter().all(|a| a.result.is_err());
+        let (selector, message) = if silent {
+            (
+                "sources-silent",
+                "Los addons no respondieron. Revisa tu conexión e inténtalo de nuevo.".to_owned(),
             )
+        } else {
+            (
+                "sources-unavailable",
+                format!("No hay fuentes para {}.", self.subject),
+            )
+        };
+        let retry = input::clickable(
+            button("sources-retry", "Reintentar", theme::surface_2()),
+            Spot::new("sources/retry").in_dialog(DIALOG).initial(),
+            cx,
+            |view, _, _, cx| view.retry_sources(cx),
+        );
+        div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap_3()
+            .child(div().debug_selector(|| selector.into()).child(message))
+            .child(retry)
     }
 }
 
@@ -199,6 +217,14 @@ fn row(index: usize, stream: &Stream, engine_on: bool) -> gpui::Stateful<Div> {
                 .when(!description.is_empty() && description != name, |content| {
                     content.child(secondary().child(description.to_owned()))
                 })
+                .children(stream.seeders().filter(|_| torrent).map(|seeders| {
+                    secondary()
+                        .debug_selector(|| format!("source-seeds-{index}"))
+                        .child(match seeders {
+                            1 => "1 semilla".to_owned(),
+                            _ => format!("{seeders} semillas"),
+                        })
+                }))
                 .children(stream.size_bytes.map(|size| {
                     secondary()
                         .debug_selector(|| format!("source-size-{index}"))

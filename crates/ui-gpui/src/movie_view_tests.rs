@@ -155,6 +155,7 @@ fn http() -> Stream {
 
 fn report(addons: Vec<AddonStreams>) -> StreamsState {
     StreamsState::Ready(StreamsReport {
+        installed: addons.len(),
         addons,
         connection: Connection::Stable,
         mbps: None,
@@ -192,6 +193,37 @@ fn loading_empty_and_failed_render_inside_the_modal(cx: &mut TestAppContext) {
         }]),
         cx,
     );
+    // Un solo mensaje, sin recuadros por addon, y con Reintentar.
+    assert!(cx.debug_bounds("sources-error").is_none());
+    assert!(cx.debug_bounds("sources-silent").is_some());
+    assert!(cx.debug_bounds("sources-unavailable").is_none());
+    focus_is("sources/retry", cx);
+    // Con una fuente de otro addon, el que falló no aparece.
+    update_sources(
+        &page,
+        report(vec![
+            AddonStreams {
+                addon: "Caído".into(),
+                result: Err(StreamError::Unavailable("estado HTTP 502".into())),
+            },
+            AddonStreams {
+                addon: "Prueba".into(),
+                result: Ok(vec![torrent_stream()]),
+            },
+        ]),
+        cx,
+    );
+    assert!(cx.debug_bounds("sources-error").is_none());
+    assert!(cx.debug_bounds("sources-silent").is_none());
+    assert!(cx.debug_bounds("source-seeds-0").is_none());
+    let mut seeded = torrent_stream();
+    seeded.description = "👤 45".into();
+    update_sources(&page, ready(vec![seeded]), cx);
+    assert!(cx.debug_bounds("source-seeds-0").is_some());
+    update_sources(&page, ready(vec![]), cx);
+    click("sources/retry", cx);
+    cx.run_until_parked();
+    // La página de prueba no tiene servicio de fuentes: reintentar vuelve a pedirlas y lo dice.
     assert!(cx.debug_bounds("sources-error").is_some());
     cx.simulate_keystrokes("escape");
     cx.update(|_, cx| assert_eq!(input::top_dialog(cx), None));

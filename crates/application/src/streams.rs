@@ -1,7 +1,7 @@
 //! Streams de una película (HU-03) o de un episodio (HU-06): puerto de los addons y caso de uso.
 
 use crate::{AddonError, AddonStore, ConnectionMonitor, MetadataError, MetadataProvider};
-use domain::{Addon, Episode, Stream, Subtitle, Title};
+use domain::{Addon, Episode, Stream, StreamSource, Subtitle, Title, TitleKind};
 use std::cmp::Reverse;
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -161,7 +161,10 @@ pub struct AddonStreams {
 /// Resultado de consultar a todos los addons instalados.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StreamsReport {
+    /// Los addons consultados.
     pub addons: Vec<AddonStreams>,
+    /// Addons instalados, se hayan consultado o no.
+    pub installed: usize,
     /// Conexión con la que se decidió cuánto esperar a cada addon (AD-25).
     pub connection: Connection,
     /// Velocidad medida, en Mbps; `None` si no hubo medida.
@@ -169,12 +172,18 @@ pub struct StreamsReport {
 }
 
 impl StreamsReport {
-    /// Todos los streams, en el orden de los addons.
+    /// Todos los streams, mezclados (AD-76): primero los directos, que empiezan al momento y
+    /// conservan su orden; después los torrents de más a menos semillas y, a igualdad, por
+    /// resolución; los que no declaran semillas detrás, y los de 0 al final.
     pub fn streams(&self) -> impl Iterator<Item = &Stream> {
-        self.addons
+        let mut all: Vec<_> = self
+            .addons
             .iter()
             .filter_map(|a| a.result.as_ref().ok())
             .flatten()
+            .collect();
+        all.sort_by_cached_key(|stream| rank(stream));
+        all.into_iter()
     }
 
     /// Addons que fallaron y por qué.
@@ -183,6 +192,30 @@ impl StreamsReport {
             .iter()
             .filter_map(|a| a.result.as_ref().err().map(|e| (a.addon.as_str(), e)))
     }
+}
+
+/// Lugar de un stream en la lista; el orden es estable.
+fn rank(stream: &Stream) -> (u8, Reverse<u32>, Reverse<u16>) {
+    if matches!(stream.source, StreamSource::Url(_)) {
+        return (0, Reverse(0), Reverse(0));
+    }
+    let (group, seeders) = match stream.seeders() {
+        Some(0) => (3, 0),
+        Some(seeders) => (1, seeders),
+        None => (2, 0),
+    };
+    (group, Reverse(seeders), Reverse(stream.resolution()))
+}
+
+/// Si el manifiesto declara que sirve streams de `kind` (HU-37). Un addon instalado antes de
+/// guardar esos datos no los tiene y se sigue consultando.
+fn offers_streams(addon: &Addon, kind: TitleKind) -> bool {
+    let kind = match kind {
+        TitleKind::Movie => "movie",
+        TitleKind::Series => "series",
+    };
+    let has = |list: &[String], wanted: &str| list.is_empty() || list.iter().any(|x| x == wanted);
+    has(&addon.resources, "stream") && has(&addon.types, kind)
 }
 
 /// Caso de uso de HU-03 y HU-06: pedir a cada addon instalado los streams de una película
@@ -287,10 +320,13 @@ impl ListStreams {
         target: impl FnOnce(String) -> StreamTarget,
     ) -> Result<StreamsReport, StreamsError> {
         let (connection, mbps) = self.monitor.refresh(title.poster.as_deref());
-        let addons = self.addons.list()?;
+        let mut addons = self.addons.list()?;
+        let installed = addons.len();
+        addons.retain(|addon| offers_streams(addon, title.kind));
         if addons.is_empty() {
             return Ok(StreamsReport {
                 addons: vec![],
+                installed,
                 connection,
                 mbps,
             });
@@ -323,6 +359,7 @@ impl ListStreams {
                     result,
                 })
                 .collect(),
+            installed,
             connection,
             mbps,
         };
@@ -335,7 +372,7 @@ impl ListStreams {
 mod tests {
     use super::*;
     use crate::{LinkProbe, SAMPLE_BYTES, SpeedSample};
-    use domain::{TitleDetails, TitleKind};
+    use domain::TitleDetails;
     use std::collections::HashMap;
     use std::sync::Mutex;
 
@@ -748,6 +785,111 @@ mod tests {
         let (service, _) = service(Some("tt1"), &["A", "B", "C"], provider);
         let report = service.for_movie(&movie()).unwrap();
         assert_eq!(report.failures().count(), 0);
+    }
+
+    fn torrent(name: &str) -> Stream {
+        Stream {
+            name: name.into(),
+            source: StreamSource::Torrent(domain::TorrentFile {
+                info_hash: "a".repeat(40),
+                file_index: None,
+                trackers: vec![],
+            }),
+            ..stream("x", "")
+        }
+    }
+
+    #[test]
+    fn the_sources_of_every_addon_are_mixed_by_seeders() {
+        let named = |name: &str, url: &str| Stream {
+            name: name.into(),
+            ..stream("x", url)
+        };
+        let addon = |name: &str, streams| AddonStreams {
+            addon: name.into(),
+            result: Ok(streams),
+        };
+        let report = StreamsReport {
+            installed: 2,
+            connection: Connection::Stable,
+            mbps: None,
+            addons: vec![
+                addon(
+                    "A",
+                    vec![
+                        torrent("sin dato 720p"),
+                        torrent("👤 0 2160p"),
+                        torrent("👤 5 720p"),
+                        named("directa 480p", "http://127.0.0.1:1/1"),
+                    ],
+                ),
+                addon(
+                    "B",
+                    vec![
+                        torrent("👤 90"),
+                        torrent("👤 5 1080p"),
+                        torrent("sin dato 1080p"),
+                        torrent("👤 5 720p b"),
+                        named("directa 1080p", "http://127.0.0.1:1/2"),
+                    ],
+                ),
+            ],
+        };
+        let order: Vec<_> = report.streams().map(|s| s.name.as_str()).collect();
+        assert_eq!(
+            order,
+            [
+                "directa 480p",
+                "directa 1080p",
+                "👤 90",
+                "👤 5 1080p",
+                "👤 5 720p",
+                "👤 5 720p b",
+                "sin dato 1080p",
+                "sin dato 720p",
+                "👤 0 2160p",
+            ]
+        );
+    }
+
+    #[test]
+    fn only_addons_that_declare_streams_of_that_kind_are_asked() {
+        let with = |resources: &[&str], types: &[&str]| Addon {
+            resources: resources.iter().map(|s| (*s).to_owned()).collect(),
+            types: types.iter().map(|s| (*s).to_owned()).collect(),
+            ..addon("x")
+        };
+        let films = with(&["catalog", "stream"], &["movie"]);
+        assert!(offers_streams(&films, TitleKind::Movie));
+        assert!(!offers_streams(&films, TitleKind::Series));
+        assert!(!offers_streams(
+            &with(&["catalog", "subtitles"], &["movie"]),
+            TitleKind::Movie
+        ));
+        // Instalado antes de guardar recursos y tipos.
+        assert!(offers_streams(&with(&[], &[]), TitleKind::Series));
+    }
+
+    #[test]
+    fn an_addon_without_streams_is_not_asked_but_still_counts_as_installed() {
+        let provider = Arc::new(FakeProvider::default());
+        let catalogue = Addon {
+            resources: vec!["catalog".into()],
+            ..addon("catalogo")
+        };
+        let service = ListStreams::new(
+            Arc::new(FakeMetadata(None)),
+            Arc::new(FakeStore(vec![catalogue])),
+            provider.clone(),
+            Arc::new(ConnectionMonitor::new(Arc::new(FixedProbe {
+                ms: FAST,
+                calls: Mutex::new(0),
+            }))),
+        );
+        // Ni siquiera hace falta el id de IMDb.
+        let report = service.for_movie(&movie()).unwrap();
+        assert_eq!((report.installed, report.addons.len()), (1, 0));
+        assert!(provider.asked.lock().unwrap().is_empty());
     }
 
     #[test]

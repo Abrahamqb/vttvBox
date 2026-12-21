@@ -236,7 +236,13 @@ impl MovieView {
                         .await;
                     this.update(cx, |view, cx| {
                         view.streams = match result {
-                            Ok(report) => StreamsState::Ready(report),
+                            Ok(report) => {
+                                // Sin direcciones: los errores del adaptador no las llevan.
+                                for (addon, error) in report.failures() {
+                                    tracing::warn!(addon, %error, "un addon no dio fuentes");
+                                }
+                                StreamsState::Ready(report)
+                            }
                             Err(error) => {
                                 tracing::warn!(%error, "no se pudieron pedir los streams");
                                 StreamsState::Failed(format!(
@@ -253,6 +259,12 @@ impl MovieView {
             Err(message) => StreamsState::Failed(message),
         };
         cx.notify();
+    }
+
+    /// Vuelve a preguntar a los addons; el foco pasa a la primera fuente que llegue.
+    pub(crate) fn retry_sources(&mut self, cx: &mut Context<Self>) {
+        self.open_sources(cx);
+        input::focus_initial(cx);
     }
 
     fn close_sources(&mut self, cx: &mut Context<Self>) {
