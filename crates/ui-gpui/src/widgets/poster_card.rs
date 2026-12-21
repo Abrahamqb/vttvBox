@@ -72,7 +72,7 @@ pub fn poster_card<V: 'static>(
         .bg(theme::poster_veil())
         .text_xs()
         .text_color(theme::text())
-        // Termina en puntos suspensivos y no a mitad de una palabra (diseno.md).
+        // shortcut: line_clamp de GPUI no dibuja puntos suspensivos y la sinopsis puede cortarse a media frase; la completa está en la ficha, mejorar al subir GPUI.
         .line_clamp(13)
         .child(SharedString::from(title.synopsis.clone()))
         .when(!focused, |veil| {
