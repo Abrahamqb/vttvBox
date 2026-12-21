@@ -12,7 +12,8 @@ use crate::torrent_panel::TorrentPanel;
 use application::{BrowseCatalog, ListStreams, MetadataError, Player};
 use domain::{Episode, Season, Title};
 use gpui::{
-    ClickEvent, Context, Entity, EventEmitter, FontWeight, SharedString, Window, div, prelude::*,
+    ClickEvent, Context, Entity, EventEmitter, FontWeight, ScrollHandle, SharedString, Window, div,
+    prelude::*,
 };
 use std::sync::Arc;
 
@@ -34,6 +35,8 @@ pub struct SeriesView {
     /// Temporada elegida y sus episodios.
     season: Option<u16>,
     episodes: Load<Vec<Episode>>,
+    /// Desplazamiento de los episodios; se renueva con cada temporada para empezar arriba.
+    episodes_scroll: ScrollHandle,
     /// Episodio abierto, que ocupa el lugar de temporadas y episodios.
     episode: Option<Entity<MovieView>>,
 }
@@ -66,6 +69,7 @@ impl SeriesView {
             seasons: Load::Loading,
             season: None,
             episodes: Load::Loading,
+            episodes_scroll: ScrollHandle::new(),
             episode: None,
         }
     }
@@ -94,6 +98,7 @@ impl SeriesView {
     fn pick_season(&mut self, number: u16, cx: &mut Context<Self>) {
         self.season = Some(number);
         self.episodes = Load::Loading;
+        self.episodes_scroll = ScrollHandle::new();
         let (service, series) = (self.catalog.clone(), self.series.clone());
         cx.spawn(async move |this, cx| {
             let result = cx
@@ -129,7 +134,7 @@ impl SeriesView {
     }
 
     fn open_episode(&mut self, episode: Episode, window: &mut Window, cx: &mut Context<Self>) {
-        input::open_screen(cx);
+        input::open_screen(window, cx);
         let watch = Watch::Episode(self.series.clone(), episode);
         let (streams, player) = (self.streams.clone(), self.player.clone());
         let torrents = self.torrents.clone();
@@ -189,7 +194,7 @@ impl SeriesView {
             }
             Load::Ready(episodes) => episodes,
         };
-        let scroll = input::scroll("episodes", cx);
+        let scroll = self.episodes_scroll.clone();
         div()
             .id("episodes")
             .track_scroll(&scroll)
@@ -229,6 +234,12 @@ impl Render for SeriesView {
         if let Some(episode) = &self.episode {
             return div().size_full().child(episode.clone());
         }
+        // Sin episodios a la vista el foco de partida es «Volver», no el botón de la cabecera.
+        let back = Spot::new("series/back");
+        let back = match &self.episodes {
+            Load::Ready(episodes) if !episodes.is_empty() => back,
+            _ => back.initial(),
+        };
         let heading = match self.series.year {
             Some(year) => format!("{} ({year})", self.series.name),
             None => self.series.name.clone(),
@@ -245,7 +256,7 @@ impl Render for SeriesView {
                     .gap_3()
                     .child(input::clickable(
                         button("back", "Volver", theme::surface_2()),
-                        Spot::new("series/back"),
+                        back,
                         cx,
                         |_, _: &ClickEvent, _, cx| cx.emit(Back),
                     ))
@@ -300,6 +311,134 @@ fn error_box(message: String) -> gpui::AnyElement {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use application::MetadataProvider;
+    use domain::TitleKind;
+    use gpui::{TestAppContext, point, px};
+
+    /// Proveedor que solo conoce las temporadas (o su fallo) y 40 episodios por temporada.
+    struct Seasons(Result<Vec<Season>, MetadataError>);
+
+    impl MetadataProvider for Seasons {
+        fn list(&self, _: TitleKind) -> Result<Vec<Title>, MetadataError> {
+            Err(MetadataError::Unavailable("prueba".into()))
+        }
+        fn poster(&self, _: &str) -> Result<Vec<u8>, MetadataError> {
+            Err(MetadataError::Unavailable("prueba".into()))
+        }
+        fn imdb_id(&self, _: TitleKind, _: u64) -> Result<Option<String>, MetadataError> {
+            Ok(None)
+        }
+        fn seasons(&self, _: u64) -> Result<Vec<Season>, MetadataError> {
+            self.0.clone()
+        }
+        fn episodes(&self, _: u64, season: u16) -> Result<Vec<Episode>, MetadataError> {
+            Ok((1..=40)
+                .map(|number| Episode {
+                    season,
+                    number,
+                    name: format!("Episodio {number}"),
+                })
+                .collect())
+        }
+    }
+
+    struct SeriesPage {
+        series: Entity<SeriesView>,
+        consent_requested: bool,
+        went_back: bool,
+    }
+
+    impl Render for SeriesPage {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            // Como el botón del motor de torrents, que va antes que la serie en la cabecera.
+            let activate = input::clickable(
+                button("activate", "Activar", theme::selection_fill()),
+                Spot::new("torrents/on"),
+                cx,
+                |page, _, _, _| page.consent_requested = true,
+            );
+            input::root(
+                div().size_full().child(activate).child(self.series.clone()),
+                cx,
+            )
+        }
+    }
+
+    fn season(number: u16) -> Season {
+        Season {
+            number,
+            name: String::new(),
+            episode_count: 40,
+        }
+    }
+
+    fn series_page(
+        seasons: Result<Vec<Season>, MetadataError>,
+    ) -> impl FnOnce(&mut Window, &mut Context<SeriesPage>) -> SeriesPage {
+        move |_, cx| {
+            let torrents = cx.new(|_| TorrentPanel::new(Err("sin motor".into())));
+            let title = Title {
+                id: 1,
+                kind: TitleKind::Series,
+                name: "Serie de prueba".into(),
+                year: None,
+                synopsis: String::new(),
+                poster: None,
+            };
+            let catalog = BrowseCatalog::new(Arc::new(Seasons(seasons)));
+            let series = cx.new(|cx| {
+                SeriesView::new(
+                    title,
+                    catalog,
+                    Err("sin fuentes".into()),
+                    Err("sin reproductor".into()),
+                    torrents,
+                    cx,
+                )
+            });
+            cx.subscribe(&series, |page: &mut SeriesPage, _, _: &Back, _| {
+                page.went_back = true;
+            })
+            .detach();
+            SeriesPage {
+                series,
+                consent_requested: false,
+                went_back: false,
+            }
+        }
+    }
+
+    #[gpui::test]
+    fn enter_on_a_series_without_episodes_goes_back_instead_of_asking_for_torrents(
+        cx: &mut TestAppContext,
+    ) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let failure = MetadataError::Unavailable("sin red".into());
+        let (page, cx) = cx.add_window_view(series_page(Err(failure)));
+
+        cx.simulate_keystrokes("enter");
+
+        page.read_with(cx, |page, _| {
+            assert!(page.went_back);
+            assert!(!page.consent_requested);
+        });
+    }
+
+    #[gpui::test]
+    fn a_new_season_starts_its_episodes_at_the_top(cx: &mut TestAppContext) {
+        let (page, cx) = cx.add_window_view(series_page(Ok(vec![season(1), season(2)])));
+        cx.run_until_parked();
+        let series = page.read_with(cx, |page, _| page.series.clone());
+        let scroll = series.read_with(cx, |view, _| view.episodes_scroll.clone());
+        scroll.set_offset(point(px(0.), -scroll.max_offset().y));
+        assert!(scroll.offset().y < px(0.));
+
+        series.update(cx, |view, cx| view.pick_season(2, cx));
+        cx.run_until_parked();
+
+        let scroll = series.read_with(cx, |view, _| view.episodes_scroll.clone());
+        assert_eq!(scroll.offset(), point(px(0.), px(0.)));
+    }
 
     #[test]
     fn season_and_episode_labels() {

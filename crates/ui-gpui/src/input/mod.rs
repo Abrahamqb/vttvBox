@@ -13,20 +13,45 @@ use gpui::{
     SharedString, Stateful, StyleRefinement, Window, canvas, deferred, div, point, prelude::*, px,
 };
 use nav::{Dir, Rect};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 type Listener = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
+/// Lo que hace falta para enfocar un elemento sin seguir prestando `Nav`.
+type Target = (FocusHandle, Option<(ScrollHandle, usize)>);
+
 /// Elemento enfocable registrado en el último fotograma.
 struct Item {
-    key: SharedString,
+    spot: Spot,
     handle: FocusHandle,
     rect: Rect,
     activate: Option<Listener>,
-    list: Option<(ScrollHandle, usize)>,
-    dialog: Option<&'static str>,
-    initial: bool,
+}
+
+impl Item {
+    fn target(&self) -> Target {
+        (self.handle.clone(), self.spot.list.clone())
+    }
+
+    /// Fila de una lista con desplazamiento cuyo centro quedó fuera del área visible.
+    fn hidden(&self) -> bool {
+        self.spot.list.as_ref().is_some_and(|(scroll, _)| {
+            let centre = point(
+                px(self.rect.x + self.rect.w / 2.),
+                px(self.rect.y + self.rect.h / 2.),
+            );
+            !scroll.bounds().contains(&centre)
+        })
+    }
+}
+
+/// Enfoca el elemento y, si es de una lista, lo hace visible.
+fn focus((handle, list): Target, window: &mut Window, cx: &mut App) {
+    window.focus(&handle, cx);
+    if let Some((scroll, ix)) = list {
+        scroll.scroll_to_item(ix);
+    }
 }
 
 /// Foco que la próxima pasada debe asignar.
@@ -44,7 +69,6 @@ enum Pending {
 struct Nav {
     items: Vec<Item>,
     handles: HashMap<SharedString, FocusHandle>,
-    scrolls: HashMap<&'static str, ScrollHandle>,
     /// Pila de diálogos abiertos, cada uno con el elemento que lo abrió.
     dialogs: Vec<nav::Dialog<SharedString>>,
     /// Claves del fotograma anterior, para heredar el foco si su elemento desaparece.
@@ -62,7 +86,6 @@ impl Default for Nav {
         Self {
             items: Vec::new(),
             handles: HashMap::new(),
-            scrolls: HashMap::new(),
             dialogs: Vec::new(),
             prev_keys: Vec::new(),
             pending: Some(Pending::Initial { landed: None }),
@@ -74,6 +97,17 @@ impl Default for Nav {
 
 impl Global for Nav {}
 
+/// Clave del elemento que tiene el foco real de la ventana.
+fn focused_key(
+    handles: &HashMap<SharedString, FocusHandle>,
+    window: &Window,
+) -> Option<SharedString> {
+    handles
+        .iter()
+        .find(|(_, h)| h.is_focused(window))
+        .map(|(k, _)| k.clone())
+}
+
 impl Nav {
     /// Hay un diálogo abierto: lo de detrás no recibe clics (AD-44, diálogos modales).
     fn modal(&self) -> bool {
@@ -82,7 +116,7 @@ impl Nav {
 
     fn active_dialog(&self) -> Option<&'static str> {
         nav::active_dialog(&self.dialogs, |n| {
-            self.items.iter().any(|i| i.dialog == Some(n))
+            self.items.iter().any(|i| i.spot.dialog == Some(n))
         })
     }
 
@@ -90,37 +124,38 @@ impl Nav {
     fn pool(&self) -> Vec<usize> {
         let dialog = self.active_dialog();
         (0..self.items.len())
-            .filter(|&i| self.items[i].dialog == dialog)
+            .filter(|&i| self.items[i].spot.dialog == dialog)
             .collect()
     }
 
+    /// Posición en `pool` del elemento con el foco.
     fn focused(&self, pool: &[usize], window: &Window) -> Option<usize> {
         pool.iter()
-            .copied()
-            .find(|&i| self.items[i].handle.is_focused(window))
+            .position(|&i| self.items[i].handle.is_focused(window))
     }
 
+    /// Posición en `pool` del foco de partida.
     fn preferred(&self, pool: &[usize]) -> Option<usize> {
-        pool.iter().copied().find(|&i| self.items[i].initial)
+        pool.iter().position(|&i| self.items[i].spot.initial)
     }
 
     /// Decide a qué elemento mover el foco tras pintar, si procede.
-    fn resolve(&mut self, window: &Window) -> Option<(FocusHandle, Option<(ScrollHandle, usize)>)> {
-        let live = self
-            .handles
-            .iter()
-            .find(|(_, h)| h.is_focused(window))
-            .map(|(k, _)| k.clone());
-        nav::claim(&mut self.dialogs, live.as_ref());
+    fn resolve(&mut self, window: &Window) -> Option<Target> {
+        // El origen de un diálogo recién abierto es el foco real; solo entonces se busca.
+        nav::claim(&mut self.dialogs, || focused_key(&self.handles, window));
+        if self.handles.len() > self.items.len() {
+            let painted: HashSet<_> = self.items.iter().map(|i| &i.spot.key).collect();
+            self.handles.retain(|key, _| painted.contains(key));
+        }
         let pool = self.pool();
-        let focused = pool
+        let focused = self.focused(&pool, window);
+        let preferred = self.preferred(&pool);
+        let keys: Vec<SharedString> = pool
             .iter()
-            .position(|&i| self.items[i].handle.is_focused(window));
-        let preferred = pool.iter().position(|&i| self.items[i].initial);
-        let keys: Vec<SharedString> = pool.iter().map(|&i| self.items[i].key.clone()).collect();
+            .map(|&i| self.items[i].spot.key.clone())
+            .collect();
         let target = self.resolve_target(keys, focused, preferred)?;
-        let item = &self.items[pool[target]];
-        Some((item.handle.clone(), item.list.clone()))
+        Some(self.items[pool[target]].target())
     }
 
     fn resolve_target(
@@ -129,11 +164,6 @@ impl Nav {
         focused: Option<usize>,
         preferred: Option<usize>,
     ) -> Option<usize> {
-        let gone = self
-            .focus_key
-            .as_ref()
-            .filter(|k| focused.is_none() && self.pending.is_none() && !keys.contains(k));
-        let heir = gone.and_then(|k| nav::successor(&self.prev_keys, k, &keys));
         let target = match self.pending.take() {
             Some(Pending::Return { key, previous }) => {
                 if keys.is_empty() {
@@ -170,11 +200,18 @@ impl Nav {
                     }
                 }
             }
-            None => heir.or_else(|| {
-                // Si se perdió el foco en un diálogo, recupéralo dentro de su ámbito.
-                (self.modal() && focused.is_none() && !keys.is_empty())
-                    .then(|| preferred.unwrap_or(0))
-            }),
+            None => {
+                let gone = self
+                    .focus_key
+                    .as_ref()
+                    .filter(|k| focused.is_none() && !keys.contains(k));
+                gone.and_then(|k| nav::successor(&self.prev_keys, k, &keys))
+                    // Si se perdió el foco en un diálogo, recupéralo dentro de su ámbito.
+                    .or_else(|| {
+                        (self.modal() && focused.is_none() && !keys.is_empty())
+                            .then(|| preferred.unwrap_or(0))
+                    })
+            }
         };
         self.focus_key = target.or(focused).map(|i| keys[i].clone());
         self.prev_keys = keys;
@@ -240,17 +277,11 @@ fn register(
     handle: FocusHandle,
     activate: Option<Listener>,
 ) -> Stateful<Div> {
-    let Spot {
-        key,
-        list,
-        dialog,
-        initial,
-    } = spot;
     let tracked = handle.clone();
     let probe = canvas(
         move |bounds, _, cx| {
             cx.default_global::<Nav>().items.push(Item {
-                key,
+                spot,
                 handle: tracked,
                 rect: Rect {
                     x: f32::from(bounds.origin.x),
@@ -259,9 +290,6 @@ fn register(
                     h: f32::from(bounds.size.height),
                 },
                 activate,
-                list,
-                dialog,
-                initial,
             });
         },
         |_, _, _, _| {},
@@ -340,15 +368,6 @@ pub fn field(el: Stateful<Div>, spot: Spot, handle: &FocusHandle, cx: &mut App) 
     )
 }
 
-/// Hilo de desplazamiento de la lista `name`, para pasarlo a `track_scroll` y a `Spot::in_list`.
-pub fn scroll(name: &'static str, cx: &mut App) -> ScrollHandle {
-    cx.default_global::<Nav>()
-        .scrolls
-        .entry(name)
-        .or_default()
-        .clone()
-}
-
 /// Raíz de la ventana: contexto de teclas, acciones de movimiento y activación, y la pasada
 /// que asigna el foco tras pintar. Se llama una vez, en la vista raíz.
 pub fn root(el: Div, cx: &mut App) -> Div {
@@ -360,12 +379,8 @@ pub fn root(el: Div, cx: &mut App) -> Div {
         .then(|| deferred(div().absolute().size_full().occlude()).with_priority(BACKDROP));
     let settle = canvas(
         |_, window, cx| {
-            let target = cx.default_global::<Nav>().resolve(window);
-            if let Some((handle, list)) = target {
-                window.focus(&handle, cx);
-                if let Some((scroll, ix)) = list {
-                    scroll.scroll_to_item(ix);
-                }
+            if let Some(target) = cx.default_global::<Nav>().resolve(window) {
+                focus(target, window, cx);
             }
         },
         |_, _, _, _| {},
@@ -379,15 +394,20 @@ pub fn root(el: Div, cx: &mut App) -> Div {
         .on_action(|_: &MoveRight, w, cx| move_focus(Dir::Right, w, cx))
         // El callback de la fila puede actualizar la propia entidad raíz.
         .on_action(|_: &Activate, window, cx| {
-            let listener = {
+            let (reveal, listener) = {
                 let nav = cx.default_global::<Nav>();
                 let pool = nav.pool();
-                nav.focused(&pool, window)
-                    .and_then(|i| nav.items[i].activate.clone())
+                let item = nav.focused(&pool, window).map(|at| &nav.items[pool[at]]);
+                (
+                    item.filter(|i| i.hidden()).map(Item::target),
+                    item.and_then(|i| i.activate.clone()),
+                )
             };
-            match listener {
-                Some(listener) => listener(&ClickEvent::default(), window, cx),
-                None => cx.propagate(),
+            match (reveal, listener) {
+                // La rueda ocultó la fila enfocada: primero se revela, sin activarla.
+                (Some(target), _) => focus(target, window, cx),
+                (None, Some(listener)) => listener(&ClickEvent::default(), window, cx),
+                (None, None) => cx.propagate(),
             }
         })
         // Los botones de los diálogos se registran en la pasada diferida de GPUI.
@@ -404,28 +424,25 @@ fn move_focus(dir: Dir, window: &mut Window, cx: &mut App) {
         }
         nav.pending = None;
         let to = match nav.focused(&pool, window) {
-            Some(from) => {
+            Some(at) => {
                 let rects: Vec<Rect> = pool.iter().map(|&i| nav.items[i].rect).collect();
-                let at = pool.iter().position(|&i| i == from).unwrap_or(0);
-                nav::next(&rects, at, dir).map(|n| pool[n])
+                nav::next(&rects, at, dir)
             }
             // Sin foco en la pantalla: la flecha lo devuelve al elemento de partida.
-            None => nav.preferred(&pool).or_else(|| pool.first().copied()),
+            None => nav.preferred(&pool).or(Some(0)),
         };
-        to.map(|i| (nav.items[i].handle.clone(), nav.items[i].list.clone()))
+        to.map(|at| nav.items[pool[at]].target())
     };
-    if let Some((handle, list)) = target {
-        window.focus(&handle, cx);
-        if let Some((scroll, ix)) = list {
-            scroll.scroll_to_item(ix);
-        }
+    if let Some(target) = target {
+        focus(target, window, cx);
     }
 }
 
-/// Se abre una pantalla: recuerda el elemento que la abrió y le da su foco de partida.
-pub fn open_screen(cx: &mut App) {
+/// Se abre una pantalla: recuerda el elemento con el foco real, que puede haber cambiado desde
+/// el último fotograma (un clic enfoca sin repintar), y le da su foco de partida.
+pub fn open_screen(window: &Window, cx: &mut App) {
     let nav = cx.default_global::<Nav>();
-    nav.origins.push(nav.focus_key.clone());
+    nav.origins.push(focused_key(&nav.handles, window));
     nav.pending = Some(Pending::Initial { landed: None });
 }
 
@@ -451,7 +468,7 @@ pub fn open_dialog(name: &'static str, cx: &mut App) {
     let previous = nav
         .pool()
         .into_iter()
-        .map(|i| nav.items[i].key.clone())
+        .map(|i| nav.items[i].spot.key.clone())
         .collect();
     nav.dialogs.push(nav::Dialog::new(name, previous));
     nav.pending = Some(Pending::Initial { landed: None });
@@ -488,6 +505,11 @@ pub(crate) fn focus_for_test(key: &str, window: &mut Window, cx: &mut App) {
 }
 
 #[cfg(test)]
+pub(crate) fn is_focused_for_test(key: &str, window: &Window, cx: &mut App) -> bool {
+    focused_key(&cx.default_global::<Nav>().handles, window).as_deref() == Some(key)
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use gpui::{Modifiers, TestAppContext};
@@ -519,6 +541,39 @@ mod tests {
 
         assert_eq!(counter.read_with(cx, |view, _| view.0), 1);
         cx.update(|_, cx| assert!(cx.default_global::<Nav>().pool().is_empty()));
+    }
+
+    /// Una lista que cambia de elementos entre fotogramas.
+    struct Swap(&'static str);
+
+    impl Render for Swap {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let item = clickable(
+                div().id("item").size_full(),
+                Spot::new(self.0),
+                cx,
+                |_, _, _, _| {},
+            );
+            root(div().size_full().child(item), cx)
+        }
+    }
+
+    #[gpui::test]
+    fn handles_of_elements_no_longer_painted_are_dropped(cx: &mut TestAppContext) {
+        let (swap, cx) = cx.add_window_view(|_, _| Swap("first"));
+        let has = |key: &str, cx: &mut gpui::VisualTestContext| {
+            cx.update(|_, cx| cx.default_global::<Nav>().handles.contains_key(key))
+        };
+        assert!(has("first", cx));
+
+        swap.update(cx, |swap, cx| {
+            swap.0 = "second";
+            cx.notify();
+        });
+        cx.run_until_parked();
+
+        assert!(has("second", cx));
+        assert!(!has("first", cx));
     }
 
     #[test]

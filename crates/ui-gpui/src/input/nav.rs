@@ -84,10 +84,15 @@ impl<K> Dialog<K> {
     }
 }
 
-/// Fija el origen de los diálogos recién abiertos con el foco real `live`.
-pub fn claim<K: Clone>(stack: &mut [Dialog<K>], live: Option<&K>) {
+/// Fija el origen de los diálogos recién abiertos con el foco real `live`, que solo se
+/// calcula si hay alguno.
+pub fn claim<K: Clone>(stack: &mut [Dialog<K>], live: impl FnOnce() -> Option<K>) {
+    if stack.iter().all(|d| d.claimed) {
+        return;
+    }
+    let live = live();
     for dialog in stack.iter_mut().filter(|d| !d.claimed) {
-        dialog.origin = live.cloned();
+        dialog.origin = live.clone();
         dialog.claimed = true;
     }
 }
@@ -130,9 +135,9 @@ mod tests {
     #[test]
     fn a_dialog_origin_is_fixed_when_opened_and_clicks_do_not_change_it() {
         let mut stack = vec![Dialog::new("addons", vec!["film", "field", "add"])];
-        claim(&mut stack, Some(&"add"));
+        claim(&mut stack, || Some("add"));
         stack.push(Dialog::new("torrents", vec!["accept", "decline"]));
-        claim(&mut stack, Some(&"decline"));
+        claim(&mut stack, || Some("decline"));
         assert_eq!(stack[0].origin, Some("add"));
         assert_eq!(stack[1].origin, Some("decline"));
     }
@@ -161,7 +166,7 @@ mod tests {
             Dialog::<&str>::new("addons", vec![]),
             Dialog::new("torrents", vec![]),
         ];
-        claim(&mut stack, None);
+        claim(&mut stack, || None);
         assert_eq!(active_dialog(&stack, |n| n == "addons"), Some("addons"));
         assert_eq!(active_dialog(&stack, |_| true), Some("torrents"));
         assert_eq!(active_dialog(&stack, |_| false), None);
@@ -171,7 +176,7 @@ mod tests {
     #[test]
     fn a_new_dialog_blocks_the_previous_scope_before_its_first_frame() {
         let mut stack = vec![Dialog::new("addons", vec!["add"])];
-        claim(&mut stack, Some(&"add"));
+        claim(&mut stack, || Some("add"));
         stack.push(Dialog::new("torrents", vec!["decline"]));
         assert_eq!(
             active_dialog(&stack, |name| name == "addons"),

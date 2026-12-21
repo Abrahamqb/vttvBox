@@ -68,6 +68,8 @@ pub struct MovieView {
     service: Result<ListStreams, String>,
     streams: StreamsState,
     streams_scroll: ScrollHandle,
+    /// Lista de pistas; se renueva con cada reproducción para empezar arriba.
+    tracks_scroll: ScrollHandle,
     player: Result<Arc<dyn Player>, String>,
     /// Descripción del stream elegido; `Some` mientras se muestra el reproductor.
     playing: Option<String>,
@@ -141,6 +143,7 @@ impl MovieView {
             service,
             streams,
             streams_scroll: ScrollHandle::new(),
+            tracks_scroll: ScrollHandle::new(),
             player,
             playing: None,
             frame: None,
@@ -277,6 +280,7 @@ impl MovieView {
 
     fn started(&mut self, stream: &Stream, player: &Arc<dyn Player>) {
         self.playing = Some(describe(stream));
+        self.tracks_scroll = ScrollHandle::new();
         self.shown = 0;
         self.info = player.info();
         self.play_id += 1;
@@ -628,7 +632,7 @@ impl MovieView {
                 .into_any_element()
         };
         let audio = &self.info.audio_tracks;
-        let scroll = input::scroll("tracks", cx);
+        let scroll = self.tracks_scroll.clone();
         // Cada fila es hijo de la lista: tras el título «Audio» (0) vienen las de audio.
         let mut audio_rows: Vec<gpui::AnyElement> = audio
             .iter()

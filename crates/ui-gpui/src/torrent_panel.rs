@@ -19,7 +19,7 @@ pub enum Engine {
 }
 
 /// Nombre del diálogo del aviso, para contener el foco en él.
-const DIALOG: &str = "torrents";
+pub(crate) const DIALOG: &str = "torrents";
 
 pub struct TorrentPanel {
     service: Result<Torrents, String>,

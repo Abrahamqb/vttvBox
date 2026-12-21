@@ -11,13 +11,14 @@ use gpui::{
 };
 
 /// Nombre del diálogo del aviso, para contener el foco en él.
-const DIALOG: &str = "addons";
+pub(crate) const DIALOG: &str = "addons";
 
 pub struct AddonsPanel {
     service: Result<ManageAddons, String>,
     addons: Vec<Addon>,
     input: String,
     focus: FocusHandle,
+    list_scroll: ScrollHandle,
     /// Dirección que espera a que el usuario acepte o rechace el aviso (CA-02.7).
     pending: Option<String>,
     busy: bool,
@@ -25,17 +26,14 @@ pub struct AddonsPanel {
 }
 
 impl AddonsPanel {
-    pub fn new(
-        service: Result<ManageAddons, String>,
-        _window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    pub fn new(service: Result<ManageAddons, String>, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
         let mut panel = Self {
             service,
             addons: Vec::new(),
             input: String::new(),
             focus,
+            list_scroll: ScrollHandle::new(),
             pending: None,
             busy: false,
             message: None,
@@ -180,7 +178,8 @@ impl AddonsPanel {
             )
             .child(input::clickable(
                 button(("remove", index), "Quitar", theme::surface_2()).text_color(theme::error()),
-                Spot::new(format!("addons/remove/{index}")).in_list(scroll, index),
+                // La identidad del addon, no su posición: al quitar otro el foco no pasa a su vecino.
+                Spot::new(format!("addons/remove/{}", addon.manifest_url)).in_list(scroll, index),
                 cx,
                 move |panel, _: &ClickEvent, _, cx| {
                     let url = url.clone();
@@ -277,7 +276,7 @@ impl Render for AddonsPanel {
             .into_any_element(),
         };
 
-        let scroll = input::scroll("addon-list", cx);
+        let scroll = self.list_scroll.clone();
         let rows: Vec<_> = (self.addons.clone().iter().enumerate())
             .map(|(i, a)| self.row(i, a, &scroll, cx).into_any_element())
             .collect();
@@ -326,5 +325,48 @@ impl Render for AddonsPanel {
                     .child(m)
             }))
             .child(list)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::{Entity, TestAppContext};
+
+    struct Page(Entity<AddonsPanel>);
+
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            input::root(div().size_full().child(self.0.clone()), cx)
+        }
+    }
+
+    fn addon(name: &str) -> Addon {
+        Addon {
+            manifest_url: format!("https://{name}.invalid/manifest.json"),
+            name: name.into(),
+        }
+    }
+
+    #[gpui::test]
+    fn removing_an_addon_keeps_the_focus_on_the_one_that_had_it(cx: &mut TestAppContext) {
+        let (page, cx) = cx.add_window_view(|_, cx| {
+            Page(cx.new(|cx| {
+                let mut panel = AddonsPanel::new(Err("sin almacén".into()), cx);
+                panel.addons = vec![addon("a"), addon("b"), addon("c")];
+                panel
+            }))
+        });
+        let remove_b = format!("addons/remove/{}", addon("b").manifest_url);
+        cx.update(|window, cx| input::focus_for_test(&remove_b, window, cx));
+
+        let panel = page.read_with(cx, |page, _| page.0.clone());
+        panel.update(cx, |panel, cx| {
+            panel.addons.remove(0);
+            cx.notify();
+        });
+        cx.run_until_parked();
+
+        cx.update(|window, cx| assert!(input::is_focused_for_test(&remove_b, window, cx)));
     }
 }

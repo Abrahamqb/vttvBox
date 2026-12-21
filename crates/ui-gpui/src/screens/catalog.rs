@@ -1,12 +1,12 @@
 //! Pantalla principal: listas de películas y series, y la ficha abierta.
 
-use crate::addons_panel::AddonsPanel;
+use crate::addons_panel::{self, AddonsPanel};
 use crate::compose::Services;
 use crate::input::{self, Spot, actions::GoBack};
 use crate::movie_view::{Back, MovieView, Watch};
 use crate::series_view::SeriesView;
 use crate::theme;
-use crate::torrent_panel::TorrentPanel;
+use crate::torrent_panel::{self, TorrentPanel};
 use application::{BrowseCatalog, Catalog, ListStreams, MetadataError, Player};
 use domain::{Title, TitleKind};
 use gpui::{
@@ -31,6 +31,8 @@ pub struct CatalogView {
     state: State,
     posters: HashMap<String, Arc<Image>>,
     addons: Entity<AddonsPanel>,
+    movies_scroll: ScrollHandle,
+    series_scroll: ScrollHandle,
     streams: Result<ListStreams, String>,
     player: Result<Arc<dyn Player>, String>,
     torrents: Entity<TorrentPanel>,
@@ -46,7 +48,7 @@ enum Opened {
 }
 
 impl CatalogView {
-    pub fn new(services: Services, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(services: Services, cx: &mut Context<Self>) -> Self {
         let Services {
             catalog: service,
             addons,
@@ -54,7 +56,7 @@ impl CatalogView {
             player,
             torrents,
         } = services;
-        let addons = cx.new(|cx| AddonsPanel::new(addons, window, cx));
+        let addons = cx.new(|cx| AddonsPanel::new(addons, cx));
         let torrents = cx.new(|_| TorrentPanel::new(torrents));
         let (service, state) = match service {
             Ok(service) => (Some(service), State::Loading),
@@ -75,6 +77,8 @@ impl CatalogView {
             state,
             posters: HashMap::new(),
             addons,
+            movies_scroll: ScrollHandle::new(),
+            series_scroll: ScrollHandle::new(),
             streams,
             player,
             torrents,
@@ -84,7 +88,7 @@ impl CatalogView {
 
     /// Abre una película (HU-03) o una serie (HU-06) en lugar de las listas.
     fn open(&mut self, title: Title, window: &mut Window, cx: &mut Context<Self>) {
-        input::open_screen(cx);
+        input::open_screen(window, cx);
         let (streams, player) = (self.streams.clone(), self.player.clone());
         let torrents = self.torrents.clone();
         let opened = match title.kind {
@@ -116,8 +120,8 @@ impl CatalogView {
     /// que su botón de volver, que detiene la reproducción.
     fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match input::top_dialog(cx) {
-            Some("addons") => self.addons.update(cx, |panel, cx| panel.decline(cx)),
-            Some("torrents") => self.torrents.update(cx, |panel, cx| panel.reject(cx)),
+            Some(addons_panel::DIALOG) => self.addons.update(cx, |panel, cx| panel.decline(cx)),
+            Some(torrent_panel::DIALOG) => self.torrents.update(cx, |panel, cx| panel.reject(cx)),
             Some(_) => cx.propagate(),
             None => match self.opened.clone() {
                 Some(Opened::Movie(movie)) => movie.update(cx, |view, cx| view.back(window, cx)),
@@ -204,9 +208,9 @@ impl CatalogView {
         id: &'static str,
         heading: &'static str,
         titles: &[Title],
+        scroll: &ScrollHandle,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let scroll = input::scroll(id, cx);
         let body = if titles.is_empty() {
             div()
                 .child("No hay títulos para mostrar.")
@@ -214,7 +218,7 @@ impl CatalogView {
         } else {
             div()
                 .id(id)
-                .track_scroll(&scroll)
+                .track_scroll(scroll)
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scroll()
@@ -225,7 +229,7 @@ impl CatalogView {
                     titles
                         .iter()
                         .enumerate()
-                        .map(|(i, t)| self.row(i, t, &scroll, cx).into_any_element())
+                        .map(|(i, t)| self.row(i, t, scroll, cx).into_any_element())
                         .collect::<Vec<_>>(),
                 )
                 .into_any_element()
@@ -307,9 +311,10 @@ impl CatalogView {
     }
 }
 
-impl Render for CatalogView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let body = match &self.state {
+impl CatalogView {
+    /// Las dos listas (o su estado de carga). Solo se construye si no hay una ficha abierta.
+    fn lists(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
+        match &self.state {
             State::Loading => div().child("Cargando títulos…").into_any_element(),
             State::Failed(message) => div()
                 .p_4()
@@ -324,9 +329,29 @@ impl Render for CatalogView {
                 .gap_4()
                 .size_full()
                 .min_h_0()
-                .child(self.column("movies", "Películas", &catalog.movies, cx))
-                .child(self.column("series", "Series", &catalog.series, cx))
+                .child(self.column(
+                    "movies",
+                    "Películas",
+                    &catalog.movies,
+                    &self.movies_scroll,
+                    cx,
+                ))
+                .child(self.column("series", "Series", &catalog.series, &self.series_scroll, cx))
                 .into_any_element(),
+        }
+    }
+}
+
+impl Render for CatalogView {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let fill = || div().flex_1().min_w_0().min_h_0();
+        let screen = match &self.opened {
+            Some(Opened::Movie(movie)) => vec![fill().child(movie.clone())],
+            Some(Opened::Series(series)) => vec![fill().child(series.clone())],
+            None => vec![
+                fill().child(self.lists(cx)),
+                div().child(self.addons.clone()),
+            ],
         };
         let page = div()
             .size_full()
@@ -351,25 +376,7 @@ impl Render for CatalogView {
                     )
                     .child(self.torrents.clone()),
             )
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .flex()
-                    .gap_4()
-                    .children(match &self.opened {
-                        Some(Opened::Movie(movie)) => {
-                            vec![div().flex_1().min_w_0().min_h_0().child(movie.clone())]
-                        }
-                        Some(Opened::Series(series)) => {
-                            vec![div().flex_1().min_w_0().min_h_0().child(series.clone())]
-                        }
-                        None => vec![
-                            div().flex_1().min_w_0().min_h_0().child(body),
-                            div().child(self.addons.clone()),
-                        ],
-                    }),
-            )
+            .child(div().flex_1().min_h_0().flex().gap_4().children(screen))
             .child(
                 div()
                     .text_xs()
@@ -384,35 +391,42 @@ impl Render for CatalogView {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::TestAppContext;
+    use gpui::{Modifiers, TestAppContext, point};
 
-    fn catalog(window: &mut Window, cx: &mut Context<CatalogView>) -> CatalogView {
-        let services = Services {
-            catalog: Err("sin catálogo".into()),
-            addons: Err("sin almacén".into()),
-            streams: Err("sin fuentes".into()),
-            player: Err("sin reproductor".into()),
-            torrents: Err("sin motor".into()),
-        };
-        let mut view = CatalogView::new(services, window, cx);
-        view.state = State::Ready(Catalog {
-            movies: vec![Title {
-                id: 1,
-                kind: TitleKind::Movie,
-                name: "Película de prueba".into(),
-                year: None,
-                synopsis: String::new(),
-                poster: None,
-            }],
-            series: Vec::new(),
-        });
-        view
+    fn title(id: u64) -> Title {
+        Title {
+            id,
+            kind: TitleKind::Movie,
+            name: format!("Película de prueba {id}"),
+            year: None,
+            synopsis: String::new(),
+            poster: None,
+        }
+    }
+
+    /// Catálogo con `movies` películas y sin series.
+    fn catalog(movies: u64) -> impl FnOnce(&mut Window, &mut Context<CatalogView>) -> CatalogView {
+        move |_, cx| {
+            let services = Services {
+                catalog: Err("sin catálogo".into()),
+                addons: Err("sin almacén".into()),
+                streams: Err("sin fuentes".into()),
+                player: Err("sin reproductor".into()),
+                torrents: Err("sin motor".into()),
+            };
+            let mut view = CatalogView::new(services, cx);
+            view.state = State::Ready(Catalog {
+                movies: (0..movies).map(title).collect(),
+                series: Vec::new(),
+            });
+            view
+        }
     }
 
     #[gpui::test]
     fn enter_on_a_catalog_row_opens_its_movie(cx: &mut TestAppContext) {
         cx.update(|cx| cx.bind_keys(input::actions::bindings()));
-        let (catalog, cx) = cx.add_window_view(catalog);
+        let (catalog, cx) = cx.add_window_view(catalog(1));
         assert!(catalog.read_with(cx, |view, _| view.opened.is_none()));
 
         cx.simulate_keystrokes("enter");
@@ -423,7 +437,7 @@ mod tests {
     #[gpui::test]
     fn escape_closes_only_the_top_dialog(cx: &mut TestAppContext) {
         cx.update(|cx| cx.bind_keys(input::actions::bindings()));
-        let (catalog, cx) = cx.add_window_view(catalog);
+        let (catalog, cx) = cx.add_window_view(catalog(1));
         cx.update(|window, cx| input::focus_for_test("addons/field", window, cx));
         cx.simulate_keystrokes("x enter");
         cx.update(|_, cx| assert_eq!(input::top_dialog(cx), Some("addons")));
@@ -440,5 +454,67 @@ mod tests {
         cx.simulate_keystrokes("escape");
 
         cx.update(|_, cx| assert_eq!(input::top_dialog(cx), None));
+    }
+
+    #[gpui::test]
+    fn enter_on_a_row_scrolled_out_of_view_reveals_it_before_opening(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let (catalog, cx) = cx.add_window_view(catalog(30));
+        let scroll = catalog.read_with(cx, |view, _| view.movies_scroll.clone());
+        // La primera película tiene el foco de partida; la rueda la saca de la vista, una vez
+        // aplicado el desplazamiento pendiente de enfocarla.
+        cx.update(|window, _| window.refresh());
+        scroll.set_offset(point(px(0.), -scroll.max_offset().y));
+        cx.update(|window, _| window.refresh());
+
+        cx.simulate_keystrokes("enter");
+
+        assert!(catalog.read_with(cx, |view, _| view.opened.is_none()));
+        cx.update(|window, _| window.refresh());
+        assert_eq!(scroll.offset(), point(px(0.), px(0.)));
+
+        cx.simulate_keystrokes("enter");
+
+        assert!(catalog.read_with(cx, |view, _| view.opened.is_some()));
+    }
+
+    #[gpui::test]
+    fn closing_a_film_after_a_click_returns_to_the_row_that_was_clicked(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let (catalog, cx) = cx.add_window_view(catalog(2));
+        // Un clic enfoca la fila y abre la ficha sin que haya un fotograma entre medias.
+        cx.update(|window, cx| {
+            input::focus_for_test("catalog/movie/1", window, cx);
+            catalog.update(cx, |view, cx| view.open(title(1), window, cx));
+        });
+
+        cx.simulate_keystrokes("escape");
+
+        assert!(catalog.read_with(cx, |view, _| view.opened.is_none()));
+        cx.update(|window, cx| {
+            assert!(input::is_focused_for_test("catalog/movie/1", window, cx));
+        });
+    }
+
+    #[gpui::test]
+    fn the_addon_notice_starts_on_decline_and_blocks_the_rows_behind_it(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let (catalog, cx) = cx.add_window_view(catalog(1));
+        let row = point(px(150.), px(180.));
+        cx.update(|window, cx| input::focus_for_test("addons/field", window, cx));
+        cx.simulate_keystrokes("x enter");
+        cx.update(|window, cx| {
+            assert!(input::is_focused_for_test("addons/decline", window, cx));
+        });
+
+        cx.simulate_click(row, Modifiers::default());
+
+        assert!(catalog.read_with(cx, |view, _| view.opened.is_none()));
+
+        // Cerrado el aviso, el mismo clic sí abre la ficha: el punto cae en la fila.
+        cx.simulate_keystrokes("escape");
+        cx.simulate_click(row, Modifiers::default());
+
+        assert!(catalog.read_with(cx, |view, _| view.opened.is_some()));
     }
 }

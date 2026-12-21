@@ -44,9 +44,7 @@ fn main() {
             }),
             ..Default::default()
         };
-        let window = cx.open_window(options, |window, cx| {
-            cx.new(|cx| CatalogView::new(services, window, cx))
-        });
+        let window = cx.open_window(options, |_, cx| cx.new(|cx| CatalogView::new(services, cx)));
         cx.spawn(async move |cx| {
             if let Err(error) = window.await {
                 tracing::error!(%error, "no se pudo abrir la ventana");
