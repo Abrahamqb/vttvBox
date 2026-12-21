@@ -6,6 +6,7 @@ use crate::input::{self, Spot, actions::GoBack};
 use crate::movie_view::{Back, MovieView, PlaybackChanged, Watch};
 use crate::screens::sources;
 use crate::series_view::SeriesView;
+use crate::settings::{self, Section, TMDB_NOTICE};
 use crate::shell::{self, Destination};
 use crate::theme;
 use crate::torrent_panel::{self, Engine, TorrentPanel};
@@ -17,10 +18,6 @@ use gpui::{
 };
 use std::collections::HashMap;
 use std::sync::Arc;
-
-/// Aviso que piden los términos de TMDB (AD-19).
-const TMDB_NOTICE: &str =
-    "This product uses the TMDB API but is not endorsed or certified by TMDB.";
 
 enum State {
     Loading,
@@ -47,6 +44,8 @@ pub struct CatalogView {
     /// Película o serie abierta, que ocupa el lugar de las listas.
     opened: Option<Opened>,
     destination: Destination,
+    /// Sección de Configuración, conservada durante la sesión (CA-27.7).
+    section: Section,
 }
 
 /// Lo que ocupa el lugar de las listas al elegir un título.
@@ -97,6 +96,7 @@ impl CatalogView {
             torrents,
             opened: None,
             destination: Destination::Home,
+            section: Section::default(),
         }
     }
 
@@ -418,9 +418,23 @@ impl Render for CatalogView {
         }
 
         let fill = || div().flex_1().min_w_0().min_h_0();
+        let in_privacy = self.opened.is_none()
+            && self.destination == Destination::Settings
+            && self.section == Section::Privacy;
         let mut screen = match (&self.opened, self.destination) {
             (Some(Opened::Movie(movie)), _) => vec![fill().child(movie.clone())],
             (Some(Opened::Series(series)), _) => vec![fill().child(series.clone())],
+            (None, Destination::Settings) => vec![fill().child(settings::screen(
+                self.section,
+                &self.addons,
+                &self.torrents,
+                cx,
+                |this, section, _, cx| {
+                    this.section = section;
+                    cx.notify();
+                },
+                |this, cx| this.switch_profile(cx),
+            ))],
             (None, destination) if destination.has_screen() => {
                 vec![fill().child(self.lists(cx))]
             }
@@ -448,7 +462,8 @@ impl Render for CatalogView {
                             .font_weight(FontWeight::BOLD)
                             .child("vttvBox"),
                     )
-                    .child(self.torrents.clone())
+                    // Privacidad aloja el control; la cabecera lo cede mientras esté a la vista.
+                    .children((!in_privacy).then(|| self.torrents.clone()))
                     .child(shell::avatar(&self.profile, cx, |this, _, _, cx| {
                         this.switch_profile(cx)
                     })),
@@ -755,5 +770,80 @@ mod tests {
         cx.simulate_click(row, Modifiers::default());
 
         assert!(catalog.read_with(cx, |view, _| view.opened.is_some()));
+    }
+
+    fn section(catalog: &Entity<CatalogView>, cx: &mut gpui::VisualTestContext) -> Section {
+        catalog.read_with(cx, |view, _| view.section)
+    }
+
+    #[gpui::test]
+    fn settings_sections_are_walked_with_mouse_and_keyboard(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let (catalog, cx) = cx.add_window_view(catalog(1));
+        click("shell/settings", cx);
+        for s in Section::ALL {
+            cx.update(|_, cx| {
+                assert!(input::is_painted_for_test(
+                    &format!("settings/{}", s.key()),
+                    cx
+                ))
+            });
+        }
+        assert_eq!(section(&catalog, cx), Section::General);
+
+        click("settings/addons", cx);
+        assert_eq!(section(&catalog, cx), Section::Addons);
+        cx.update(|_, cx| assert!(input::is_painted_for_test("addons/field", cx)));
+
+        // Flechas y Enter recorren el menú igual que el mando.
+        cx.update(|window, cx| input::focus_for_test("settings/addons", window, cx));
+        cx.simulate_keystrokes("down enter");
+        focused("settings/privacy", cx);
+        assert_eq!(section(&catalog, cx), Section::Privacy);
+        cx.simulate_keystrokes("down enter");
+        assert_eq!(section(&catalog, cx), Section::About);
+    }
+
+    #[gpui::test]
+    fn the_chosen_section_survives_leaving_and_coming_back(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let (catalog, cx) = cx.add_window_view(catalog(1));
+        click("shell/settings", cx);
+        click("settings/about", cx);
+
+        click("shell/movies", cx);
+        click("shell/settings", cx);
+
+        assert_eq!(section(&catalog, cx), Section::About);
+    }
+
+    #[gpui::test]
+    fn the_torrent_control_lives_in_privacy_and_keeps_its_consent(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let (catalog, cx) = cx.add_window_view(catalog(1));
+        let torrents = catalog.read_with(cx, |view, _| view.torrents.clone());
+        let engine =
+            |cx: &mut gpui::VisualTestContext| torrents.read_with(cx, |p, _| p.engine().clone());
+        // Apagado al abrir (CA-07.5) y sin duplicar el control fuera de Privacidad.
+        assert_eq!(engine(cx), Engine::Off);
+        click("shell/settings", cx);
+        click("settings/privacy", cx);
+        assert_eq!(engine(cx), Engine::Off);
+
+        torrents.update(cx, TorrentPanel::ask);
+        cx.run_until_parked();
+        cx.update(|_, cx| assert_eq!(input::top_dialog(cx), Some("torrents")));
+        cx.update(|_, cx| assert!(input::is_painted_for_test("torrents/accept", cx)));
+        assert_eq!(engine(cx), Engine::Asking);
+
+        // Rechazar deja el motor apagado (CA-07.1).
+        click("torrents/reject", cx);
+        assert_eq!(engine(cx), Engine::Off);
+
+        // Si el aviso se abre con otra sección a la vista, la cabecera sigue alojándolo.
+        click("settings/about", cx);
+        torrents.update(cx, TorrentPanel::ask);
+        cx.run_until_parked();
+        cx.update(|_, cx| assert!(input::is_painted_for_test("torrents/reject", cx)));
     }
 }

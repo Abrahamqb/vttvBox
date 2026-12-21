@@ -1,0 +1,170 @@
+//! Configuración por secciones (HU-27): menú a la izquierda y la sección elegida a la derecha.
+//! La sección vive en `CatalogView`, que dura toda la sesión, así que se conserva al volver
+//! desde otro destino (CA-27.7). Sin lógica de negocio: cada sección aloja un panel existente.
+
+use crate::addons_panel::{AddonsPanel, button};
+use crate::input::{self, Spot};
+use crate::theme;
+use crate::torrent_panel::TorrentPanel;
+use crate::widgets::selectable::selectable;
+use gpui::{ClickEvent, Context, Div, Entity, FontWeight, Window, div, prelude::*, px};
+
+/// Aviso que piden los términos de TMDB (AD-19).
+pub(crate) const TMDB_NOTICE: &str =
+    "This product uses the TMDB API but is not endorsed or certified by TMDB.";
+
+/// Texto provisional de los apartados legales: AGENTS.md §6 exige los definitivos antes de
+/// cualquier distribución pública.
+const LEGAL_PENDING: &str =
+    "Pendiente: texto provisional, a redactar antes de la distribución pública.";
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Section {
+    #[default]
+    General,
+    Profiles,
+    Addons,
+    Privacy,
+    About,
+}
+
+impl Section {
+    pub const ALL: [Self; 5] = [
+        Self::General,
+        Self::Profiles,
+        Self::Addons,
+        Self::Privacy,
+        Self::About,
+    ];
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::General => "General",
+            Self::Profiles => "Perfiles",
+            Self::Addons => "Addons",
+            Self::Privacy => "Privacidad",
+            Self::About => "Acerca de",
+        }
+    }
+
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            Self::General => "general",
+            Self::Profiles => "profiles",
+            Self::Addons => "addons",
+            Self::Privacy => "privacy",
+            Self::About => "about",
+        }
+    }
+}
+
+fn note(text: &'static str) -> Div {
+    div()
+        .text_sm()
+        .text_color(theme::text_secondary())
+        .child(text)
+}
+
+fn legal(title: &'static str) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .child(div().font_weight(FontWeight::BOLD).child(title))
+        .child(note(LEGAL_PENDING))
+}
+
+/// Menú de secciones y la elegida. `select` recibe la sección (clic, Enter o mando);
+/// `switch_profile` lleva a la gestión de perfiles de HU-23.
+pub fn screen<V: 'static>(
+    section: Section,
+    addons: &Entity<AddonsPanel>,
+    torrents: &Entity<TorrentPanel>,
+    cx: &mut Context<V>,
+    select: impl Fn(&mut V, Section, &mut Window, &mut Context<V>) + Clone + 'static,
+    switch_profile: impl Fn(&mut V, &mut Context<V>) + 'static,
+) -> Div {
+    let menu = Section::ALL.map(|s| {
+        let select = select.clone();
+        input::clickable(
+            selectable(
+                format!("settings-{}", s.key()),
+                s.label().into(),
+                s == section,
+            ),
+            Spot::new(format!("settings/{}", s.key())),
+            cx,
+            move |this, _: &ClickEvent, window, cx| select(this, s, window, cx),
+        )
+    });
+    let body = match section {
+        // El selector de modo de HU-10 se añade aquí; hasta entonces no hay ajustes.
+        Section::General => div().child(note("Aún no hay ajustes en esta sección.")),
+        Section::Profiles => div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(note("Cambia de perfil o administra los perfiles."))
+            .child(input::clickable(
+                button(
+                    "settings-switch-profile",
+                    "Cambiar de perfil",
+                    theme::selection_fill(),
+                ),
+                Spot::new("settings/switch-profile"),
+                cx,
+                move |this, _: &ClickEvent, _, cx| switch_profile(this, cx),
+            ))
+            .w_full(),
+        Section::Addons => div().child(addons.clone()),
+        Section::Privacy => div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(note(
+                "El motor de torrents arranca apagado y solo se enciende con tu consentimiento.",
+            ))
+            .child(torrents.clone()),
+        Section::About => div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(
+                        div()
+                            .font_weight(FontWeight::BOLD)
+                            .child("Metadatos e imágenes"),
+                    )
+                    .child(div().text_sm().child("TMDB (The Movie Database)."))
+                    // Sin logotipo: no se pudo leer la licencia de los recursos aprobados (AD-39).
+                    .child(div().text_sm().child(TMDB_NOTICE)),
+            )
+            .child(legal("Términos de uso"))
+            .child(legal("Retiro de contenido"))
+            .child(legal("Contacto")),
+    };
+    div()
+        .size_full()
+        .flex()
+        .gap_4()
+        .child(
+            div()
+                .flex_none()
+                .w(px(200.))
+                .flex()
+                .flex_col()
+                .gap_1()
+                .child(
+                    div()
+                        .text_xl()
+                        .font_weight(FontWeight::BOLD)
+                        .child("Configuración"),
+                )
+                .children(menu),
+        )
+        .child(div().flex_1().min_w_0().child(body))
+}
