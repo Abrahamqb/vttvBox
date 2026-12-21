@@ -5,6 +5,7 @@ use crate::screens::movie::runtime;
 use crate::theme;
 use crate::widgets::{button::button, row::scroll_row};
 use application::ProgressEntry;
+use gpui::SharedString;
 use gpui::{
     Context, Div, FontWeight, Image, ObjectFit, Rems, ScrollHandle, Window, div, img, prelude::*,
     px, relative, rems,
@@ -21,9 +22,9 @@ pub(crate) fn row<V: 'static>(
     scroll: &ScrollHandle,
     art: ArtOf,
     width: Rems,
+    window: &Window,
     cx: &mut Context<V>,
-    resume: EntryAction<V>,
-    remove: EntryAction<V>,
+    (resume, remove): (EntryAction<V>, EntryAction<V>),
 ) -> Option<Div> {
     if entries.is_empty() {
         return None;
@@ -72,15 +73,27 @@ pub(crate) fn row<V: 'static>(
                 move |view, _, window, cx| resume(view, chosen.clone(), window, cx),
             );
             let chosen = entry.clone();
+            // «Quitar» solo se ve con el puntero o el foco en su tarjeta; se sigue pintando
+            // para que las flechas y el mando lleguen a él.
+            let group = SharedString::from(key.clone());
+            let out = format!("{key}/remove");
+            let shown = input::is_focused(&key, window, cx) || input::is_focused(&out, window, cx);
             let remove = input::clickable(
                 button(("remove", index), "Quitar", theme::bg())
                     .text_xs()
-                    .text_color(theme::text_secondary()),
-                Spot::new(format!("{key}/remove")).in_list(scroll, index),
+                    .text_color(theme::text_secondary())
+                    .debug_selector(move || {
+                        let state = if shown { "shown" } else { "hidden" };
+                        format!("remove-{index}-{state}")
+                    })
+                    .when(!shown, |remove| remove.opacity(0.))
+                    .group_hover(group.clone(), |style| style.opacity(1.)),
+                Spot::new(out).in_list(scroll, index),
                 cx,
                 move |view, _, window, cx| remove(view, chosen.clone(), window, cx),
             );
             div()
+                .group(group)
                 .w(rems(width.0 + 0.5))
                 .flex_shrink_0()
                 .flex()

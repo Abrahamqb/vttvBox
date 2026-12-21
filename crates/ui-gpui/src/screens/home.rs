@@ -62,6 +62,7 @@ impl CatalogView {
         let (resume, confirm) = self.library.home_row(
             &|entry| backdrop(art, images, entry.title.kind, entry.title.id),
             width,
+            window,
             cx,
         );
         let rows = || {
