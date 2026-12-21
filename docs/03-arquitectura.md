@@ -98,3 +98,4 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-40](features/interfaz-adaptativa/decisiones.md#ad-40-revisión-independiente-de-v2-hecha-por-claude-sonnet-en-lugar-de-codex) Revisión independiente de V2 hecha por Claude Sonnet en lugar de Codex
 - [AD-41](features/interfaz-adaptativa/decisiones.md#ad-41-vía-del-mando-para-hu-13-winmm-y-xinput-con-windows-sys) Vía del mando para HU-13: WinMM y XInput con `windows-sys`
 - [AD-42](features/interfaz-adaptativa/decisiones.md#ad-42-controles-del-reproductor-para-el-hito-m2-banda-translúcida-sin-desenfoque) Controles del reproductor para el hito M2: banda translúcida sin desenfoque
+- [AD-43](features/interfaz-adaptativa/decisiones.md#ad-43-vistas-existentes-en-la-raíz-de-ui-gpui-y-revisores-de-hu-11-y-hu-14) Vistas existentes en la raíz de ui-gpui y revisores de HU-11 y HU-14

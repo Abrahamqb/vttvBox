@@ -66,3 +66,15 @@ Los fondos generales de la interfaz serán sólidos y neutros, sin degradados de
 **Consecuencias.** Sin medir: 4K real, decodificación de 1080p real y 60 fps. Los criterios CA-18.x de `docs/04-calidad.md` siguen `blocked`, porque son de la historia de producción. Esta decisión concreta la que AD-38 dejó abierta sobre el desenfoque.
 
 **Estado** Activa. Evidencia: `experiments/spikes/fullscreen-video/README.md`.
+
+## AD-43: Vistas existentes en la raíz de ui-gpui y revisores de HU-11 y HU-14
+
+**Fecha** 2026-12-20
+
+**Contexto.** La reorganización de HU-14 creó `screens/` y movió solo el catálogo. Las vistas `addons_panel`, `movie_view`, `series_view` y `torrent_panel` siguen en la raíz de `crates/ui-gpui/src`.
+
+**Decisión aprobada por el usuario.** Esas vistas se quedan en la raíz y cada historia que las toque las mueve a `screens/`, para no mezclar un traslado masivo con cambios de comportamiento. Además, HU-11 la implementó Claude Sonnet y la revisión de HU-14 la hizo Claude Opus, en lugar de Codex, por decisión del usuario del 2026-12-20 de no esperar a Codex (mismo desvío y misma salvedad de independencia que AD-40).
+
+**Consecuencias.** Hasta entonces la estructura es mixta. La revisión de Codex, cuando esté disponible, prevalece si discrepa.
+
+**Estado** Activa.
