@@ -39,7 +39,7 @@ El árbol de trabajo es uno solo (`develop`, AD-13), así que dos entregas simul
 - Edición compartida permitida: una línea `mod` o `pub use` en un `lib.rs`, con commit inmediato y por ruta (`git add <ruta>`).
 - `Cargo.toml` y `Cargo.lock` los toca solo la entrega que añade una dependencia, y esa dependencia ya tiene su decisión registrada.
 - Migraciones de SQLite numeradas por dueño para evitar choques: HU-23 = 002 (la primera crea el mecanismo con `PRAGMA user_version`), HU-10 = 003, HU-24 = 004, HU-25 = 005, HU-26 = 006. La base con solo la tabla `addons` debe abrir sin pérdida.
-- Estructura propuesta de `crates/ui-gpui/src/` (la ajusta quien implemente HU-14 y la deja documentada): `theme.rs`, `input/{actions,nav,gamepad}.rs`, `widgets/`, `shell/{sidebar,topbar}.rs`, `player/{view,controls,tracks}.rs`, `screens/{profiles,home,movie,series,catalog,search,library,sources}.rs`, `settings/{mod,general,addons,privacy}.rs`. `main.rs` queda como raíz de composición.
+- Estructura propuesta de `crates/ui-gpui/src/` (la ajusta quien implemente HU-14 y la deja documentada): `theme.rs`, `input/{actions,nav,gamepad}.rs`, `widgets/`, `shell/{sidebar,topbar}.rs`, `player/{view,controls,tracks}.rs`, `screens/{profiles,home,movie,series,catalog,search,library,sources}.rs`, `settings/{mod,general,addons,privacy}.rs`. `main.rs` queda como raíz de composición. Estado tras HU-14: `main.rs` (arranque), `compose.rs` (servicios), `screens/catalog.rs` (catálogo actual) y `theme.rs`; `addons_panel`, `movie_view`, `series_view` y `torrent_panel` siguen en la raíz hasta que su historia los mueva.
 
 ## Orden y dependencias
 

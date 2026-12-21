@@ -3,6 +3,7 @@
 //! fotogramas que entrega el reproductor.
 
 use crate::addons_panel::button;
+use crate::theme;
 use crate::torrent_panel::{Engine, TorrentPanel};
 use application::{
     Connection, ExternalSubtitle, ListStreams, PlaybackInfo, PlaybackState, Player, StreamError,
@@ -13,7 +14,7 @@ use futures::StreamExt;
 use futures::channel::mpsc;
 use gpui::{
     ClickEvent, Context, Entity, EventEmitter, FontWeight, RenderImage, SharedString, Window, div,
-    img, prelude::*, px, rgb,
+    img, prelude::*, px,
 };
 use image::{Frame, RgbaImage};
 use smallvec::SmallVec;
@@ -448,9 +449,9 @@ impl MovieView {
                     .items_center()
                     .p_2()
                     .rounded_md()
-                    .bg(rgb(0x1e2128))
+                    .bg(theme::surface_color())
                     .cursor_pointer()
-                    .hover(|row| row.bg(rgb(0x2a3040)))
+                    .hover(|row| row.bg(theme::surface_2()))
                     .on_click(cx.listener(move |view, _: &ClickEvent, _, cx| {
                         view.play(&chosen, cx);
                     }))
@@ -468,7 +469,7 @@ impl MovieView {
                             .child(
                                 div()
                                     .text_xs()
-                                    .text_color(rgb(0x9aa0ab))
+                                    .text_color(theme::text_secondary())
                                     .child(SharedString::from(origin(stream))),
                             ),
                     )
@@ -477,11 +478,17 @@ impl MovieView {
                             .px_3()
                             .py_1()
                             .rounded_md()
-                            .bg(rgb(if action == "Reproducir" {
-                                0x2a5a34
+                            .bg(if action == "Reproducir" {
+                                theme::selection_fill()
                             } else {
-                                0x4a3a12
-                            }))
+                                theme::surface_2()
+                            })
+                            .border_1()
+                            .border_color(if action == "Reproducir" {
+                                theme::accent()
+                            } else {
+                                theme::warning()
+                            })
                             .child(action),
                     )
                     .into_any_element(),
@@ -524,7 +531,7 @@ impl MovieView {
             .child(
                 div()
                     .text_xs()
-                    .text_color(rgb(0x9aa0ab))
+                    .text_color(theme::text_secondary())
                     .child(SharedString::from(connection_line(report))),
             )
             .children(rows)
@@ -544,7 +551,7 @@ impl MovieView {
                 .flex()
                 .items_center()
                 .justify_center()
-                .bg(rgb(0x000000))
+                .bg(theme::bg())
                 .child("Cargando…")
                 .into_any_element(),
         };
@@ -553,29 +560,34 @@ impl MovieView {
         } else {
             "Pausar"
         };
-        let video =
-            div()
-                .flex()
-                .flex_col()
-                .gap_2()
-                .child(picture)
-                .child(
-                    div()
-                        .text_sm()
-                        .text_color(rgb(0xb8bcc6))
-                        .child(SharedString::from(status_line(&self.info, self.shown))),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .gap_2()
-                        .child(button("pause", pause_label, 0x2f4b7a).on_click(
+        let video = div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(picture)
+            .child(
+                div()
+                    .text_sm()
+                    .text_color(theme::text_secondary())
+                    .child(SharedString::from(status_line(&self.info, self.shown))),
+            )
+            .child(
+                div()
+                    .flex()
+                    .gap_2()
+                    .child(
+                        button("pause", pause_label, theme::selection_fill()).on_click(
                             cx.listener(|view, _: &ClickEvent, _, cx| view.toggle_pause(cx)),
-                        ))
-                        .child(button("stop", "Detener", 0x5a2a2a).on_click(
-                            cx.listener(|view, _: &ClickEvent, window, cx| view.stop(window, cx)),
-                        )),
-                );
+                        ),
+                    )
+                    .child(
+                        button("stop", "Detener", theme::surface_2())
+                            .text_color(theme::error())
+                            .on_click(cx.listener(|view, _: &ClickEvent, window, cx| {
+                                view.stop(window, cx)
+                            })),
+                    ),
+            );
         div()
             .flex()
             .flex_col()
@@ -601,7 +613,7 @@ impl MovieView {
         let note = |text: &str| {
             div()
                 .text_sm()
-                .text_color(rgb(0xb8bcc6))
+                .text_color(theme::text_secondary())
                 .child(SharedString::from(text.to_owned()))
                 .into_any_element()
         };
@@ -681,7 +693,7 @@ impl Render for MovieView {
                     .flex()
                     .items_center()
                     .gap_3()
-                    .child(button("back", "Volver", 0x3a3f4b).on_click(
+                    .child(button("back", "Volver", theme::surface_2()).on_click(
                         cx.listener(|view, _: &ClickEvent, window, cx| view.back(window, cx)),
                     ))
                     .child(
@@ -711,10 +723,20 @@ pub fn selectable(
         .px_2()
         .py_1()
         .rounded_md()
-        .bg(rgb(if selected { 0x2a5a34 } else { 0x1e2128 }))
+        .bg(if selected {
+            theme::selection_fill()
+        } else {
+            theme::surface_color()
+        })
+        .border_1()
+        .border_color(if selected {
+            theme::accent()
+        } else {
+            theme::surface_color()
+        })
         .cursor_pointer()
         // La fila en uso conserva su color aunque el puntero esté encima.
-        .when(!selected, |row| row.hover(|row| row.bg(rgb(0x2a3040))))
+        .when(!selected, |row| row.hover(|row| row.bg(theme::surface_2())))
         .text_sm()
         .child(SharedString::from(label))
 }
@@ -765,7 +787,9 @@ fn error_box(message: String) -> gpui::Div {
     div()
         .p_2()
         .rounded_md()
-        .bg(rgb(0x4a1d1d))
+        .bg(theme::surface_2())
+        .border_1()
+        .border_color(theme::error())
         .child(SharedString::from(message))
 }
 

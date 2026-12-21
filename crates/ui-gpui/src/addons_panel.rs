@@ -1,11 +1,12 @@
 //! Panel de addons (HU-02): agregar por dirección de manifiesto, ver la lista y quitar.
 //! Sin lógica de negocio: el aviso, la validación y el guardado viven en `application`.
 
+use crate::theme;
 use application::{ADDON_WARNING, AddonError, ManageAddons};
 use domain::Addon;
 use gpui::{
     ClickEvent, Context, FocusHandle, FontWeight, KeyDownEvent, SharedString, Window, div,
-    prelude::*, px, rgb,
+    prelude::*, px,
 };
 
 pub struct AddonsPanel {
@@ -143,7 +144,7 @@ impl AddonsPanel {
             .items_center()
             .p_2()
             .rounded_md()
-            .bg(rgb(0x1e2128))
+            .bg(theme::surface_color())
             .child(
                 div()
                     .flex_1()
@@ -158,18 +159,18 @@ impl AddonsPanel {
                     .child(
                         div()
                             .text_xs()
-                            .text_color(rgb(0x9aa0ab))
+                            .text_color(theme::text_secondary())
                             .truncate()
                             .child(addon.manifest_url.clone()),
                     ),
             )
             .child(
-                button(("remove", index), "Quitar", 0x5a2a2a).on_click(cx.listener(
-                    move |panel, _: &ClickEvent, _, cx| {
+                button(("remove", index), "Quitar", theme::surface_2())
+                    .text_color(theme::error())
+                    .on_click(cx.listener(move |panel, _: &ClickEvent, _, cx| {
                         let url = url.clone();
                         panel.run(cx, move |service| service.remove(&url));
-                    },
-                )),
+                    })),
             )
     }
 }
@@ -177,14 +178,16 @@ impl AddonsPanel {
 pub(crate) fn button(
     id: impl Into<gpui::ElementId>,
     label: &'static str,
-    color: u32,
+    color: gpui::Rgba,
 ) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
         .px_3()
         .py_1()
         .rounded_md()
-        .bg(rgb(color))
+        .bg(color)
+        .border_1()
+        .border_color(theme::border())
         .cursor_pointer()
         .child(label)
 }
@@ -194,7 +197,7 @@ impl Render for AddonsPanel {
         let focused = self.focus.is_focused(window);
         let field_text = if self.input.is_empty() {
             div()
-                .text_color(rgb(0x6b7080))
+                .text_color(theme::text_disabled())
                 .child("http://…/manifest.json")
         } else {
             div().child(SharedString::from(self.input.clone()))
@@ -207,8 +210,12 @@ impl Render for AddonsPanel {
             .py_1()
             .rounded_md()
             .border_1()
-            .border_color(rgb(if focused { 0x5b8def } else { 0x3a3f4b }))
-            .bg(rgb(0x0f1114))
+            .border_color(if focused {
+                theme::accent()
+            } else {
+                theme::border()
+            })
+            .bg(theme::bg())
             .truncate()
             .child(field_text);
 
@@ -219,7 +226,9 @@ impl Render for AddonsPanel {
                 .gap_2()
                 .p_3()
                 .rounded_md()
-                .bg(rgb(0x4a3a12))
+                .bg(theme::surface_2())
+                .border_1()
+                .border_color(theme::warning())
                 .child(div().font_weight(FontWeight::BOLD).child("Aviso"))
                 .child(ADDON_WARNING)
                 .child(
@@ -227,15 +236,15 @@ impl Render for AddonsPanel {
                         .flex()
                         .gap_2()
                         .child(
-                            button("accept", "Acepto, agregar", 0x2a5a34)
+                            button("accept", "Acepto, agregar", theme::selection_fill())
                                 .on_click(cx.listener(Self::accept)),
                         )
-                        .child(button("decline", "No acepto", 0x3a3f4b).on_click(
+                        .child(button("decline", "No acepto", theme::surface_2()).on_click(
                             cx.listener(|panel, _: &ClickEvent, _, cx| panel.decline(cx)),
                         )),
                 )
                 .into_any_element(),
-            None => button("add", "Agregar addon", 0x2f4b7a)
+            None => button("add", "Agregar addon", theme::selection_fill())
                 .on_click(cx.listener(|panel, _: &ClickEvent, _, cx| panel.request_add(cx)))
                 .into_any_element(),
         };
@@ -245,7 +254,7 @@ impl Render for AddonsPanel {
             .collect();
         let list = if rows.is_empty() {
             div()
-                .text_color(rgb(0x9aa0ab))
+                .text_color(theme::text_secondary())
                 .child("No hay addons instalados.")
                 .into_any_element()
         } else {
@@ -277,11 +286,15 @@ impl Render for AddonsPanel {
             .child(field)
             .child(action)
             .children(self.busy.then(|| div().child("Un momento…")))
-            .children(
-                self.message
-                    .clone()
-                    .map(|m| div().p_2().rounded_md().bg(rgb(0x4a1d1d)).child(m)),
-            )
+            .children(self.message.clone().map(|m| {
+                div()
+                    .p_2()
+                    .rounded_md()
+                    .bg(theme::surface_2())
+                    .border_1()
+                    .border_color(theme::error())
+                    .child(m)
+            }))
             .child(list)
     }
 }

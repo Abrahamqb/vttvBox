@@ -2,8 +2,9 @@
 //! apagarlo. Sin lógica de negocio: llama al caso de uso `Torrents`.
 
 use crate::addons_panel::button;
+use crate::theme;
 use application::{TORRENT_WARNING, Torrents};
-use gpui::{ClickEvent, Context, FontWeight, SharedString, Window, div, prelude::*, px, rgb};
+use gpui::{ClickEvent, Context, FontWeight, SharedString, Window, div, prelude::*, px};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Engine {
@@ -118,15 +119,15 @@ impl Render for TorrentPanel {
         let line = match (&self.service, &self.engine) {
             (Err(why), _) => line.child(
                 div()
-                    .text_color(rgb(0x9aa0ab))
+                    .text_color(theme::text_secondary())
                     .child(SharedString::from(format!("(no disponible: {why})"))),
             ),
             (Ok(_), Engine::Off | Engine::Failed(_)) => line.child(
-                button("torrents-on", "Activar", 0x2f4b7a)
+                button("torrents-on", "Activar", theme::selection_fill())
                     .on_click(cx.listener(|panel, _: &ClickEvent, _, cx| panel.ask(cx))),
             ),
             (Ok(_), Engine::On) => line.child(
-                button("torrents-off", "Apagar", 0x3a3f4b)
+                button("torrents-off", "Apagar", theme::surface_2())
                     .on_click(cx.listener(|panel, _: &ClickEvent, _, cx| panel.turn_off(cx))),
             ),
             _ => line,
@@ -138,7 +139,9 @@ impl Render for TorrentPanel {
                 .gap_2()
                 .p_3()
                 .rounded_md()
-                .bg(rgb(0x4a3a12))
+                .bg(theme::surface_2())
+                .border_1()
+                .border_color(theme::warning())
                 .child(div().font_weight(FontWeight::BOLD).child("Aviso"))
                 .child(TORRENT_WARNING)
                 .child(
@@ -146,13 +149,18 @@ impl Render for TorrentPanel {
                         .flex()
                         .gap_2()
                         .child(
-                            button("torrents-accept", "Acepto, activar", 0x2a5a34).on_click(
-                                cx.listener(|panel, _: &ClickEvent, _, cx| panel.accept(cx)),
-                            ),
+                            button(
+                                "torrents-accept",
+                                "Acepto, activar",
+                                theme::selection_fill(),
+                            )
+                            .on_click(cx.listener(|panel, _: &ClickEvent, _, cx| panel.accept(cx))),
                         )
-                        .child(button("torrents-reject", "No acepto", 0x3a3f4b).on_click(
-                            cx.listener(|panel, _: &ClickEvent, _, cx| panel.reject(cx)),
-                        )),
+                        .child(
+                            button("torrents-reject", "No acepto", theme::surface_2()).on_click(
+                                cx.listener(|panel, _: &ClickEvent, _, cx| panel.reject(cx)),
+                            ),
+                        ),
                 )
         });
         div()

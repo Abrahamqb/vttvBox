@@ -6,6 +6,7 @@ mod compose;
 mod movie_view;
 mod screens;
 mod series_view;
+mod theme;
 mod torrent_panel;
 
 use compose::compose;

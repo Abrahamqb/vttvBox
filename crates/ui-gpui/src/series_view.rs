@@ -6,12 +6,12 @@
 
 use crate::addons_panel::button;
 use crate::movie_view::{Back, MovieView, Watch, selectable};
+use crate::theme;
 use crate::torrent_panel::TorrentPanel;
 use application::{BrowseCatalog, ListStreams, MetadataError, Player};
 use domain::{Episode, Season, Title};
 use gpui::{
     ClickEvent, Context, Entity, EventEmitter, FontWeight, SharedString, Window, div, prelude::*,
-    rgb,
 };
 use std::sync::Arc;
 
@@ -191,9 +191,9 @@ impl SeriesView {
                     .flex_shrink_0()
                     .p_2()
                     .rounded_md()
-                    .bg(rgb(0x1e2128))
+                    .bg(theme::surface_color())
                     .cursor_pointer()
-                    .hover(|row| row.bg(rgb(0x2a3040)))
+                    .hover(|row| row.bg(theme::surface_2()))
                     .on_click(cx.listener(move |view, _: &ClickEvent, window, cx| {
                         view.open_episode(opened.clone(), window, cx);
                     }))
@@ -223,7 +223,7 @@ impl Render for SeriesView {
                     .items_center()
                     .gap_3()
                     .child(
-                        button("back", "Volver", 0x3a3f4b)
+                        button("back", "Volver", theme::surface_2())
                             .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(Back))),
                     )
                     .child(
@@ -267,7 +267,9 @@ fn error_box(message: String) -> gpui::AnyElement {
     div()
         .p_3()
         .rounded_md()
-        .bg(rgb(0x4a1d1d))
+        .bg(theme::surface_2())
+        .border_1()
+        .border_color(theme::error())
         .child(message)
         .into_any_element()
 }

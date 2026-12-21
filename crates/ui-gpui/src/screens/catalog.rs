@@ -4,12 +4,13 @@ use crate::addons_panel::AddonsPanel;
 use crate::compose::Services;
 use crate::movie_view::{Back, MovieView, Watch};
 use crate::series_view::SeriesView;
+use crate::theme;
 use crate::torrent_panel::TorrentPanel;
 use application::{BrowseCatalog, Catalog, ListStreams, MetadataError, Player};
 use domain::{Title, TitleKind};
 use gpui::{
     ClickEvent, Context, Entity, FontWeight, Image, ImageFormat, SharedString, Window, div, img,
-    prelude::*, px, rgb,
+    prelude::*, px,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -226,7 +227,7 @@ impl CatalogView {
             None => div()
                 .w(px(92.))
                 .h(px(138.))
-                .bg(rgb(0x2a2e37))
+                .bg(theme::surface_2())
                 .into_any_element(),
         };
         let name = match title.year {
@@ -245,9 +246,9 @@ impl CatalogView {
             .gap_3()
             .p_2()
             .rounded_md()
-            .bg(rgb(0x1e2128))
+            .bg(theme::surface_color())
             .cursor_pointer()
-            .hover(|row| row.bg(rgb(0x2a3040)))
+            .hover(|row| row.bg(theme::surface_2()))
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                 this.open(opened.clone(), window, cx);
             }))
@@ -263,7 +264,7 @@ impl CatalogView {
                     .child(
                         div()
                             .text_sm()
-                            .text_color(rgb(0xb8bcc6))
+                            .text_color(theme::text_secondary())
                             .line_clamp(5)
                             .child(SharedString::from(title.synopsis.clone())),
                     ),
@@ -278,7 +279,9 @@ impl Render for CatalogView {
             State::Failed(message) => div()
                 .p_4()
                 .rounded_md()
-                .bg(rgb(0x4a1d1d))
+                .bg(theme::surface_2())
+                .border_1()
+                .border_color(theme::error())
                 .child(message.clone())
                 .into_any_element(),
             State::Ready(catalog) => div()
@@ -296,8 +299,8 @@ impl Render for CatalogView {
             .flex_col()
             .gap_3()
             .p_4()
-            .bg(rgb(0x14161a))
-            .text_color(rgb(0xe8e8e8))
+            .bg(theme::bg())
+            .text_color(theme::text())
             .child(
                 div()
                     .flex()
@@ -334,7 +337,7 @@ impl Render for CatalogView {
             .child(
                 div()
                     .text_xs()
-                    .text_color(rgb(0x9aa0ab))
+                    .text_color(theme::text_secondary())
                     .child("Metadatos e imágenes: TMDB (The Movie Database).")
                     .child(TMDB_NOTICE),
             )
