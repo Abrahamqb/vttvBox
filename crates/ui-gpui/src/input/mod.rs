@@ -295,7 +295,11 @@ fn register(
         },
         |_, _, _, _| {},
     )
+    // Con los bordes fijos: sin ellos la sonda cae donde la dejaría el flujo (tras el texto de
+    // un botón) y su rectángulo no coincide con lo que se ve ni con lo que recibe el clic.
     .absolute()
+    .top_0()
+    .left_0()
     .size_full();
     // shortcut: `.focus` y no `.focus_visible`, que solo pinta tras una tecla física del
     // teclado; el foco movido por acciones sintéticas (mando, `dispatch_action`) no la cambia
@@ -503,6 +507,17 @@ pub fn top_dialog(cx: &mut App) -> Option<&'static str> {
 pub(crate) fn focus_for_test(key: &str, window: &mut Window, cx: &mut App) {
     let handle = cx.default_global::<Nav>().handles[key].clone();
     handle.focus(window, cx);
+}
+
+/// Centro del elemento pintado con esa clave, para hacerle clic en las pruebas.
+#[cfg(test)]
+pub(crate) fn center_for_test(key: &str, cx: &mut App) -> gpui::Point<gpui::Pixels> {
+    let nav = cx.default_global::<Nav>();
+    let item = nav.items.iter().find(|i| i.spot.key == key);
+    let rect = item
+        .map(|i| i.rect)
+        .unwrap_or_else(|| panic!("{key} no está pintado"));
+    point(px(rect.x + rect.w / 2.), px(rect.y + rect.h / 2.))
 }
 
 #[cfg(test)]
