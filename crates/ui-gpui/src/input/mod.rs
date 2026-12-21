@@ -135,6 +135,29 @@ impl Nav {
             .position(|&i| self.items[i].handle.is_focused(window))
     }
 
+    /// Vecino de `pool[at]` en `dir`. Dentro de una lista con desplazamiento se prefiere un
+    /// vecino de la misma lista: con tarjetas altas, uno de fuera (los géneros sobre la
+    /// rejilla) queda geométricamente más cerca que la fila oculta y atraparía las flechas.
+    fn neighbour(&self, pool: &[usize], at: usize, dir: Dir) -> Option<usize> {
+        let item = |p: usize| &self.items[pool[p]];
+        if let Some((list, _)) = &item(at).spot.list {
+            // shortcut: dos listas son la misma si miden igual; `ScrollHandle` no se compara
+            // por identidad. Cambiar si GPUI la expone.
+            let same = |p: &usize| {
+                let other = item(*p).spot.list.as_ref();
+                other.is_some_and(|(other, _)| other.bounds() == list.bounds())
+            };
+            let members: Vec<usize> = (0..pool.len()).filter(same).collect();
+            let rects: Vec<Rect> = members.iter().map(|&p| item(p).rect).collect();
+            let from = members.iter().position(|&p| p == at)?;
+            if let Some(to) = nav::next(&rects, from, dir) {
+                return Some(members[to]);
+            }
+        }
+        let rects: Vec<Rect> = pool.iter().map(|&i| self.items[i].rect).collect();
+        nav::next(&rects, at, dir)
+    }
+
     /// Posición en `pool` del foco de partida.
     fn preferred(&self, pool: &[usize]) -> Option<usize> {
         pool.iter().position(|&i| self.items[i].spot.initial)
@@ -434,10 +457,7 @@ fn move_focus(dir: Dir, window: &mut Window, cx: &mut App) {
         }
         nav.pending = None;
         let to = match nav.focused(&pool, window) {
-            Some(at) => {
-                let rects: Vec<Rect> = pool.iter().map(|&i| nav.items[i].rect).collect();
-                nav::next(&rects, at, dir)
-            }
+            Some(at) => nav.neighbour(&pool, at, dir),
             // Sin foco en la pantalla: la flecha lo devuelve al elemento de partida.
             None => nav.preferred(&pool).or(Some(0)),
         };
@@ -532,6 +552,12 @@ pub fn top_dialog(cx: &mut App) -> Option<&'static str> {
     cx.default_global::<Nav>().active_dialog()
 }
 
+/// Si el elemento con esa clave tiene el foco real: lo usan las tarjetas, que muestran su
+/// sinopsis al enfocarlas.
+pub fn is_focused(key: &str, window: &Window, cx: &mut App) -> bool {
+    focused_key(&cx.default_global::<Nav>().handles, window).as_deref() == Some(key)
+}
+
 #[cfg(test)]
 pub(crate) fn focus_for_test(key: &str, window: &mut Window, cx: &mut App) {
     let handle = cx.default_global::<Nav>().handles[key].clone();
@@ -559,7 +585,7 @@ pub(crate) fn is_painted_for_test(key: &str, cx: &mut App) -> bool {
 
 #[cfg(test)]
 pub(crate) fn is_focused_for_test(key: &str, window: &Window, cx: &mut App) -> bool {
-    focused_key(&cx.default_global::<Nav>().handles, window).as_deref() == Some(key)
+    is_focused(key, window, cx)
 }
 
 #[cfg(test)]

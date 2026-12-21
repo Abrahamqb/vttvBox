@@ -27,11 +27,24 @@ impl Rect {
 /// vecino en la misma columna le gana a uno de otra columna que está una fila más cerca.
 const CROSS_WEIGHT: f32 = 2.;
 
+/// Los rangos de `a` y `b` se solapan en el eje horizontal (`x`) o en el vertical.
+fn overlaps(a: Rect, b: Rect, horizontal: bool) -> bool {
+    if horizontal {
+        a.x < b.x + b.w && b.x < a.x + a.w
+    } else {
+        a.y < b.y + b.h && b.y < a.y + a.h
+    }
+}
+
 /// Vecino de `from` en la dirección `dir`, o `None` si no hay ninguno más allá: en el borde
-/// el foco se queda donde está, no salta al principio. Empata el índice menor.
+/// el foco se queda donde está, no salta al principio. Un elemento enfrente (que comparte
+/// columna o fila con el origen) gana a uno en diagonal aunque este quede más cerca, para que
+/// una rejilla de tarjetas altas no salte a la barra de al lado. Empata el índice menor.
 pub fn next(rects: &[Rect], from: usize, dir: Dir) -> Option<usize> {
-    let (fx, fy) = rects.get(from)?.center();
-    let mut best: Option<(usize, f32)> = None;
+    let origin = *rects.get(from)?;
+    let (fx, fy) = origin.center();
+    let vertical = matches!(dir, Dir::Up | Dir::Down);
+    let mut best: Option<(usize, bool, f32)> = None;
     for (i, rect) in rects.iter().enumerate().filter(|(i, _)| *i != from) {
         let (cx, cy) = rect.center();
         let (along, cross) = match dir {
@@ -44,11 +57,13 @@ pub fn next(rects: &[Rect], from: usize, dir: Dir) -> Option<usize> {
             continue;
         }
         let score = along + CROSS_WEIGHT * cross;
-        if best.is_none_or(|(_, s)| score < s) {
-            best = Some((i, score));
+        let ahead = overlaps(origin, *rect, vertical);
+        // `true` gana: enfrente, y a igual condición el más cercano.
+        if best.is_none_or(|(_, b_ahead, s)| (ahead, -score) > (b_ahead, -s)) {
+            best = Some((i, ahead, score));
         }
     }
-    best.map(|(i, _)| i)
+    best.map(|(i, ..)| i)
 }
 
 /// Diálogo que contiene el foco: el más reciente que espera su primer fotograma o tiene
@@ -236,6 +251,33 @@ mod tests {
         assert_eq!(next(&cells, 1, Dir::Up), Some(0));
         assert_eq!(next(&cells, 1, Dir::Right), Some(2));
         assert_eq!(next(&cells, 0, Dir::Right), Some(2));
+    }
+
+    #[test]
+    fn a_tall_neighbour_ahead_beats_a_closer_one_that_is_offset() {
+        // Tarjeta alta con otra debajo, y un botón estrecho a la izquierda, algo más abajo.
+        let cells = [
+            Rect {
+                x: 100.,
+                y: 0.,
+                w: 160.,
+                h: 240.,
+            },
+            Rect {
+                x: 100.,
+                y: 300.,
+                w: 160.,
+                h: 240.,
+            },
+            Rect {
+                x: 0.,
+                y: 200.,
+                w: 40.,
+                h: 40.,
+            },
+        ];
+        assert_eq!(next(&cells, 0, Dir::Down), Some(1));
+        assert_eq!(next(&cells, 0, Dir::Left), Some(2));
     }
 
     /// Rejilla de `rows` x `cols` celdas de 100 x 50 con 10 de separación, por filas.
