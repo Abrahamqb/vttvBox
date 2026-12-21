@@ -425,6 +425,8 @@ Consequences: cada medición consume hasta 1 MiB del póster de TMDB y mide el c
 Implementation: implementada en `c0860f6`; falta observación de CA-03.5 y CA-03.6 con las condiciones de los criterios.
 Status: active
 
+Corrección (2026-12-21): la aplicación medía de 33 a 41 Mbps en un enlace de cientos. Una sola descarga de 1 MiB termina dentro del arranque lento de TCP. Ahora se pide el primer MiB del póster (cabecera `Range`) hasta tres veces por la misma conexión y vale la descarga más rápida; pasado 1 s no se repite, así que una conexión lenta gasta lo mismo que antes y una rápida hasta 3 MiB. Medido con el código de la aplicación contra TMDB, conexión nueva, cuatro veces: antes 34 a 38 Mbps, después 355 a 619 Mbps; una descarga sostenida de 50 MB desde otro servidor dio en el mismo equipo de 545 a 797 Mbps. La clasificación sigue igual (`<= 15 Mbps` es `Slow`).
+
 ## AD-26: Las capturas de evidencia se versionan sin recortar
 
 Date: 2026-12-19

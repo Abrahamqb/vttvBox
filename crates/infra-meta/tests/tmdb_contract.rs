@@ -735,11 +735,13 @@ async fn sample(server: &MockServer, poster: &'static str) -> Result<SpeedSample
 #[tokio::test(flavor = "multi_thread")]
 async fn the_probe_reads_at_most_one_mebibyte_of_the_original_poster_without_credentials() {
     let server = MockServer::start().await;
+    // Una descarga para abrir la conexión y otras dos, en la misma, para medir su velocidad.
     Mock::given(method("GET"))
         .and(path("/t/p/original/p1.jpg"))
         .and(query_param_is_missing("api_key"))
+        .and(header("range", "bytes=0-1048575"))
         .respond_with(ResponseTemplate::new(200).set_body_bytes(vec![7u8; 3 * 1024 * 1024]))
-        .expect(1)
+        .expect(3)
         .mount(&server)
         .await;
     let sample = sample(&server, "/p1.jpg").await.unwrap();

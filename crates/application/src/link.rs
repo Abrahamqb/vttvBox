@@ -7,7 +7,7 @@ use std::time::Duration;
 
 /// Con esta velocidad o menos la conexión es lenta (RNF-04.1: "15 Mbps o menos").
 pub const SLOW_AT_OR_BELOW_MBPS: f64 = 15.0;
-/// Descarga máxima de una medición.
+/// Máximo de cada descarga de una medición.
 pub const SAMPLE_BYTES: u64 = 1024 * 1024;
 /// Con menos bytes que estos no hay medida (el póster era pequeño o la lectura falló).
 pub const MIN_SAMPLE_BYTES: u64 = 256 * 1024;
@@ -31,8 +31,8 @@ impl SpeedSample {
     }
 }
 
-/// Puerto de la medición: descarga hasta `SAMPLE_BYTES` de un recurso del proveedor de
-/// metadatos, que la aplicación ya contacta (AD-25).
+/// Puerto de la medición: descarga hasta `SAMPLE_BYTES`, alguna vez más en una conexión
+/// rápida, de un recurso del proveedor de metadatos, que la aplicación ya contacta (AD-25).
 pub trait LinkProbe: Send + Sync {
     /// Mide con el póster `poster` (el de `Title::poster`).
     fn sample(&self, poster: &str) -> Result<SpeedSample, MetadataError>;

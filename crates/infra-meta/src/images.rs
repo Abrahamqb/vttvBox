@@ -1,7 +1,8 @@
 use super::TmdbClient;
 use application::{LinkProbe, MetadataError, SAMPLE_BYTES, SpeedSample};
+use reqwest::header::RANGE;
 use std::io::Read;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// Tamaños de las imágenes de una ficha: foto de fondo, retrato del reparto y miniatura de
 /// episodio.
@@ -33,10 +34,16 @@ impl TmdbClient {
     }
 }
 
+/// Descargas de una medición: la primera se queda en el arranque lento de TCP (con 1 MiB, una
+/// décima parte de la velocidad real) y las siguientes reutilizan la conexión ya abierta.
+const SAMPLE_ROUNDS: u32 = 3;
+/// Pasado este tiempo no se repite: en una conexión lenta la primera descarga ya la mide.
+const SAMPLE_BUDGET: Duration = Duration::from_secs(1);
+
 impl LinkProbe for TmdbClient {
-    /// Lee hasta `SAMPLE_BYTES` del póster en tamaño `original` y mide cuánto tarda desde
-    /// que llegan las cabeceras. Sin reintentos: repetir la descarga falsearía la medida.
-    /// Si la lectura se corta, se devuelve lo leído hasta ahí (una caída es parte de la medida).
+    /// Lee hasta `SAMPLE_BYTES` del póster en tamaño `original`, varias veces, y devuelve la
+    /// descarga más rápida. Cada una se mide desde que llegan las cabeceras. Un fallo no se
+    /// reintenta; si ya había una medida, vale esa.
     fn sample(&self, poster: &str) -> Result<SpeedSample, MetadataError> {
         let path = poster
             .strip_prefix(&self.image_base)
@@ -44,9 +51,33 @@ impl LinkProbe for TmdbClient {
             .ok_or_else(|| {
                 MetadataError::InvalidResponse("dirección de póster no reconocida".into())
             })?;
+        let url = format!("{}/original{path}", self.image_root);
+        let started = Instant::now();
+        let mut best = self.download_sample(&url)?;
+        for _ in 1..SAMPLE_ROUNDS {
+            if started.elapsed() > SAMPLE_BUDGET {
+                break;
+            }
+            let Ok(sample) = self.download_sample(&url) else {
+                break;
+            };
+            if sample.mbps() > best.mbps() {
+                best = sample;
+            }
+        }
+        Ok(best)
+    }
+}
+
+impl TmdbClient {
+    /// Se pide solo el primer `SAMPLE_BYTES`: leída entera, la respuesta deja la conexión
+    /// abierta para la siguiente. Si la lectura se corta, se devuelve lo leído hasta ahí (una
+    /// caída es parte de la medida).
+    fn download_sample(&self, url: &str) -> Result<SpeedSample, MetadataError> {
         let response = self
             .http
-            .get(format!("{}/original{path}", self.image_root))
+            .get(url)
+            .header(RANGE, format!("bytes=0-{}", SAMPLE_BYTES - 1))
             .send()
             .map_err(|e| MetadataError::Unavailable(e.without_url().to_string()))?;
         if !response.status().is_success() {
