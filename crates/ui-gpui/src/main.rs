@@ -6,6 +6,7 @@ mod app;
 mod compose;
 mod input;
 mod movie_view;
+mod player;
 mod screens;
 mod series_view;
 mod theme;
@@ -31,6 +32,7 @@ fn main() {
 
     gpui_platform::application().run(move |cx: &mut App| {
         cx.bind_keys(input::actions::bindings());
+        cx.bind_keys(player::controls::bindings());
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
                 cx.quit();

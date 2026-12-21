@@ -3,7 +3,7 @@
 use crate::addons_panel::{self, AddonsPanel};
 use crate::compose::Services;
 use crate::input::{self, Spot, actions::GoBack};
-use crate::movie_view::{Back, MovieView, Watch};
+use crate::movie_view::{Back, MovieView, PlaybackChanged, Watch};
 use crate::screens::profiles::initial;
 use crate::series_view::SeriesView;
 use crate::theme;
@@ -109,6 +109,8 @@ impl CatalogView {
                     cx.new(|cx| MovieView::new(watch, streams, player, torrents, window, cx));
                 cx.subscribe(&movie, |this, _, _: &Back, cx| this.close(cx))
                     .detach();
+                cx.subscribe(&movie, |_, _, _: &PlaybackChanged, cx| cx.notify())
+                    .detach();
                 Opened::Movie(movie)
             }
             TitleKind::Series => {
@@ -119,6 +121,8 @@ impl CatalogView {
                 let series =
                     cx.new(|cx| SeriesView::new(title, catalog, streams, player, torrents, cx));
                 cx.subscribe(&series, |this, _, _: &Back, cx| this.close(cx))
+                    .detach();
+                cx.subscribe(&series, |_, _, _: &PlaybackChanged, cx| cx.notify())
                     .detach();
                 Opened::Series(series)
             }
@@ -403,6 +407,15 @@ impl CatalogView {
 
 impl Render for CatalogView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let playback = match &self.opened {
+            Some(Opened::Movie(movie)) => movie.read(cx).playback(),
+            Some(Opened::Series(series)) => series.read(cx).playback(cx),
+            None => None,
+        };
+        if let Some(player) = playback {
+            return div().size_full().child(player.clone());
+        }
+
         let fill = || div().flex_1().min_w_0().min_h_0();
         let screen = match &self.opened {
             Some(Opened::Movie(movie)) => vec![fill().child(movie.clone())],

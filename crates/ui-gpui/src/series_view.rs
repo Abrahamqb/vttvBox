@@ -6,19 +6,21 @@
 
 use crate::addons_panel::button;
 use crate::input::{self, Spot};
-use crate::movie_view::{Back, MovieView, Watch, selectable};
+use crate::movie_view::{Back, MovieView, PlaybackChanged, Watch, selectable};
+use crate::player::view::PlayerView;
 use crate::theme;
 use crate::torrent_panel::TorrentPanel;
 use crate::widgets::row::scroll_row;
 use application::{BrowseCatalog, ListStreams, MetadataError, Player};
 use domain::{Episode, Season, Title};
 use gpui::{
-    ClickEvent, Context, Entity, EventEmitter, FontWeight, ScrollHandle, SharedString, Window, div,
-    prelude::*,
+    App, ClickEvent, Context, Entity, EventEmitter, FontWeight, ScrollHandle, SharedString, Window,
+    div, prelude::*,
 };
 use std::sync::Arc;
 
 impl EventEmitter<Back> for SeriesView {}
+impl EventEmitter<PlaybackChanged> for SeriesView {}
 
 enum Load<T> {
     Loading,
@@ -148,8 +150,16 @@ impl SeriesView {
             cx.notify();
         })
         .detach();
+        cx.subscribe(&view, |_, _, _: &PlaybackChanged, cx| {
+            cx.emit(PlaybackChanged)
+        })
+        .detach();
         self.episode = Some(view);
         cx.notify();
+    }
+
+    pub(crate) fn playback<'a>(&'a self, cx: &'a App) -> Option<&'a Entity<PlayerView>> {
+        self.episode.as_ref()?.read(cx).playback()
     }
 
     fn seasons_row(&self, cx: &mut Context<Self>) -> gpui::AnyElement {

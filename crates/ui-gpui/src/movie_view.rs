@@ -1,26 +1,19 @@
-//! Vista de una película (HU-03) o de un episodio (HU-06, AD-33): sus streams y la
-//! reproducción. Sin lógica de negocio: pide los streams a `application` y dibuja los
-//! fotogramas que entrega el reproductor.
+//! Fuentes de una película (HU-03) o de un episodio (HU-06, AD-33).
 
 use crate::addons_panel::button;
 use crate::input::{self, Spot};
+use crate::player::view::{PlayerAction, PlayerView};
 use crate::theme;
 use crate::torrent_panel::{Engine, TorrentPanel};
 use application::{
-    Connection, ExternalSubtitle, ListStreams, PlaybackInfo, PlaybackState, Player, StreamError,
-    StreamsReport, Torrents, Track,
+    Connection, ExternalSubtitle, ListStreams, Player, StreamError, StreamsReport, Torrents,
 };
 use domain::{Episode, Stream, StreamSource, Subtitle, Title, TorrentFile};
-use futures::StreamExt;
-use futures::channel::mpsc;
 use gpui::{
-    ClickEvent, Context, Entity, EventEmitter, FontWeight, RenderImage, ScrollHandle, SharedString,
-    Window, div, img, prelude::*, px,
+    ClickEvent, Context, Entity, EventEmitter, FontWeight, ScrollHandle, SharedString, Window, div,
+    prelude::*,
 };
-use image::{Frame, RgbaImage};
-use smallvec::SmallVec;
 use std::sync::Arc;
-use std::time::Duration;
 
 /// El usuario quiere volver a la vista anterior.
 pub struct Back;
@@ -57,6 +50,10 @@ impl Watch {
 
 impl EventEmitter<Back> for MovieView {}
 
+pub(crate) struct PlaybackChanged;
+
+impl EventEmitter<PlaybackChanged> for MovieView {}
+
 enum StreamsState {
     Loading,
     Failed(String),
@@ -68,14 +65,8 @@ pub struct MovieView {
     service: Result<ListStreams, String>,
     streams: StreamsState,
     streams_scroll: ScrollHandle,
-    /// Lista de pistas; se renueva con cada reproducción para empezar arriba.
-    tracks_scroll: ScrollHandle,
     player: Result<Arc<dyn Player>, String>,
-    /// Descripción del stream elegido; `Some` mientras se muestra el reproductor.
-    playing: Option<String>,
-    frame: Option<Arc<RenderImage>>,
-    shown: u64,
-    info: PlaybackInfo,
+    playing: Option<Entity<PlayerView>>,
     message: Option<String>,
     /// Cuenta las reproducciones, para descartar un subtítulo que llega cuando ya se eligió otro stream.
     play_id: u64,
@@ -98,8 +89,10 @@ impl MovieView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        cx.observe(&torrents, |view, panel, cx| view.engine_changed(&panel, cx))
-            .detach();
+        cx.observe_in(&torrents, window, |view, panel, window, cx| {
+            view.engine_changed(&panel, window, cx);
+        })
+        .detach();
         let streams = match service.clone() {
             Ok(service) => {
                 let wanted = watch.clone();
@@ -135,20 +128,13 @@ impl MovieView {
             }
             Err(message) => StreamsState::Failed(message),
         };
-        if let Ok(player) = &player {
-            Self::watch_player(player, window, cx);
-        }
         Self {
             watch,
             service,
             streams,
             streams_scroll: ScrollHandle::new(),
-            tracks_scroll: ScrollHandle::new(),
             player,
             playing: None,
-            frame: None,
-            shown: 0,
-            info: PlaybackInfo::default(),
             message: None,
             play_id: 0,
             torrents,
@@ -158,11 +144,16 @@ impl MovieView {
 
     /// Si el usuario activó el motor tras elegir un torrent, se reproduce; si lo rechazó, la
     /// lista sigue igual (CA-08.3).
-    fn engine_changed(&mut self, panel: &Entity<TorrentPanel>, cx: &mut Context<Self>) {
+    fn engine_changed(
+        &mut self,
+        panel: &Entity<TorrentPanel>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         match panel.read(cx).engine() {
             Engine::On => {
                 if let Some(stream) = self.waiting.take() {
-                    self.play(&stream, cx);
+                    self.play(&stream, window, cx);
                 }
             }
             Engine::Asking | Engine::Starting => {}
@@ -175,69 +166,7 @@ impl MovieView {
         cx.notify();
     }
 
-    /// Dibuja cuando el reproductor avisa de un fotograma (AD-11), no con un temporizador;
-    /// y refresca el texto de estado con un temporizador, que no es parte del dibujo.
-    fn watch_player(player: &Arc<dyn Player>, window: &Window, cx: &mut Context<Self>) {
-        let (tx, mut frames) = mpsc::unbounded::<()>();
-        player.on_frame(Box::new(move || {
-            tx.unbounded_send(()).ok();
-        }));
-        cx.spawn_in(window, async move |this, cx| {
-            while frames.next().await.is_some() {
-                // Si se acumularon avisos, basta un dibujo: el fotograma es el último.
-                while frames.try_recv().is_ok() {}
-                if this
-                    .update_in(cx, |view, window, cx| view.show_frame(window, cx))
-                    .is_err()
-                {
-                    break;
-                }
-            }
-        })
-        .detach();
-        cx.spawn(async move |this, cx| {
-            loop {
-                cx.background_executor()
-                    .timer(Duration::from_millis(400))
-                    .await;
-                if this
-                    .update(cx, |view, cx| {
-                        if let (Some(_), Ok(player)) = (&view.playing, &view.player) {
-                            view.info = player.info();
-                            cx.notify();
-                        }
-                    })
-                    .is_err()
-                {
-                    break;
-                }
-            }
-        })
-        .detach();
-    }
-
-    fn show_frame(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Ok(player) = &self.player else { return };
-        let Some(frame) = player.take_frame() else {
-            return;
-        };
-        // Los bytes de libmpv son BGRA, que es el orden que GPUI espera de un `RenderImage`.
-        let Some(pixels) = RgbaImage::from_raw(frame.width, frame.height, frame.bgra) else {
-            return;
-        };
-        let image = Arc::new(RenderImage::new(SmallVec::<[Frame; 1]>::from_elem(
-            Frame::new(pixels),
-            1,
-        )));
-        // Sin esto, cada imagen reemplazada se queda en el atlas de texturas.
-        if let Some(old) = self.frame.replace(image) {
-            window.drop_image(old).ok();
-        }
-        self.shown += 1;
-        cx.notify();
-    }
-
-    fn play(&mut self, stream: &Stream, cx: &mut Context<Self>) {
+    fn play(&mut self, stream: &Stream, window: &mut Window, cx: &mut Context<Self>) {
         let player = match &self.player {
             Ok(player) => player,
             Err(why) => {
@@ -254,17 +183,24 @@ impl MovieView {
         match &stream.source {
             StreamSource::Url(url) => match player.load(url) {
                 Ok(()) => {
-                    self.started(stream, &player);
+                    self.started(stream, &player, window, cx);
                     self.fetch_subtitles(stream, cx);
                 }
-                Err(error) => self.message = Some(format!("No se pudo reproducir: {error}")),
+                Err(error) => {
+                    let message = format!("No se pudo reproducir: {error}");
+                    if self.playing.is_some() {
+                        self.playback_message(Some(message), cx);
+                    } else {
+                        self.message = Some(message);
+                    }
+                }
             },
             StreamSource::Torrent(file) => {
                 let panel = self.torrents.read(cx);
                 match (panel.engine(), panel.torrents()) {
                     (Engine::On, Some(torrents)) => {
-                        self.started(stream, &player);
-                        self.message = Some("Buscando el torrent en la red…".into());
+                        let playback = self.started(stream, &player, window, cx);
+                        playback.update(cx, PlayerView::wait_for_source);
                         self.open_torrent(torrents, file.clone(), stream.clone(), player, cx);
                     }
                     _ => {
@@ -278,12 +214,43 @@ impl MovieView {
         cx.notify();
     }
 
-    fn started(&mut self, stream: &Stream, player: &Arc<dyn Player>) {
-        self.playing = Some(describe(stream));
-        self.tracks_scroll = ScrollHandle::new();
-        self.shown = 0;
-        self.info = player.info();
+    fn started(
+        &mut self,
+        stream: &Stream,
+        player: &Arc<dyn Player>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<PlayerView> {
         self.play_id += 1;
+        if let Some(view) = &self.playing {
+            view.update(cx, |view, cx| view.restart(window, cx));
+            return view.clone();
+        }
+        input::open_screen(window, cx);
+        let view = cx.new(|cx| PlayerView::new(self.watch.heading(), player.clone(), window, cx));
+        let stream = stream.clone();
+        cx.subscribe_in(
+            &view,
+            window,
+            move |movie, _, action, window, cx| match action {
+                PlayerAction::Back => movie.leave_player(window, cx),
+                PlayerAction::Replay => movie.play(&stream, window, cx),
+            },
+        )
+        .detach();
+        self.playing = Some(view.clone());
+        cx.emit(PlaybackChanged);
+        view
+    }
+
+    pub(crate) fn playback(&self) -> Option<&Entity<PlayerView>> {
+        self.playing.as_ref()
+    }
+
+    fn playback_message(&self, message: Option<String>, cx: &mut Context<Self>) {
+        if let Some(view) = &self.playing {
+            view.update(cx, |view, cx| view.set_message(message, cx));
+        }
     }
 
     /// Abre el archivo del torrent fuera del hilo de la interfaz (puede tardar hasta conocer
@@ -304,24 +271,24 @@ impl MovieView {
                 .await;
             let unused = this
                 .update(cx, |view, cx| {
-                    if play_id != view.play_id || view.playing.is_none() {
+                    let Some(playback) = view.playing.as_ref().filter(|_| play_id == view.play_id)
+                    else {
                         return result.ok();
-                    }
-                    view.message = None;
-                    match result {
-                        Ok(source) => match player.load_source(source) {
-                            // Los subtítulos van después: cargar un medio vacía su cola.
-                            Ok(()) => view.fetch_subtitles(&stream, cx),
-                            Err(error) => {
-                                view.message = Some(format!("No se pudo reproducir: {error}"));
-                            }
-                        },
+                    };
+                    let result = match result {
+                        Ok(source) => player
+                            .load_source(source)
+                            .map_err(|error| format!("No se pudo reproducir: {error}")),
                         Err(error) => {
                             tracing::warn!(%error, "no se pudo abrir un torrent");
-                            view.message = Some(error.to_string());
+                            Err(error.to_string())
                         }
+                    };
+                    // Cargar un medio vacía la cola de subtítulos.
+                    if result.is_ok() {
+                        view.fetch_subtitles(&stream, cx);
                     }
-                    cx.notify();
+                    playback.update(cx, |player, cx| player.source_ready(result, cx));
                     None
                 })
                 .ok()
@@ -380,47 +347,32 @@ impl MovieView {
             }),
             Err(error) => {
                 tracing::warn!(%error, "no se pudo descargar un subtítulo del addon");
-                self.message = Some(format!(
-                    "No se pudo descargar un subtítulo del addon: {}",
-                    describe_error(&error)
-                ));
+                self.playback_message(
+                    Some(format!(
+                        "No se pudo descargar un subtítulo del addon: {}",
+                        describe_error(&error)
+                    )),
+                    cx,
+                );
             }
         }
         cx.notify();
     }
 
-    fn pick_audio(&mut self, id: u32, cx: &mut Context<Self>) {
-        let Ok(player) = &self.player else { return };
-        player.select_audio(id);
-        mark_selected(&mut self.info.audio_tracks, Some(id));
-        cx.notify();
+    fn leave_player(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.stop(window, cx);
+        if matches!(self.watch, Watch::Episode(..)) {
+            cx.emit(Back);
+        }
     }
 
-    /// `None` oculta los subtítulos (CA-05.4).
-    fn pick_subtitle(&mut self, id: Option<u32>, cx: &mut Context<Self>) {
-        let Ok(player) = &self.player else { return };
-        player.select_subtitle(id);
-        mark_selected(&mut self.info.subtitle_tracks, id);
-        cx.notify();
-    }
-
-    fn toggle_pause(&mut self, cx: &mut Context<Self>) {
-        let Ok(player) = &self.player else { return };
-        player.set_paused(self.info.state == PlaybackState::Playing);
-        cx.notify();
-    }
-
-    /// Detiene la reproducción y vuelve a la lista de streams.
     fn stop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Ok(player) = &self.player {
-            player.stop();
+        if let Some(view) = self.playing.take() {
+            view.update(cx, |view, cx| view.stop(window, cx));
+            input::close_screen(cx);
+            cx.emit(PlaybackChanged);
+            cx.notify();
         }
-        self.playing = None;
-        self.info = PlaybackInfo::default();
-        if let Some(old) = self.frame.take() {
-            window.drop_image(old).ok();
-        }
-        cx.notify();
     }
 
     pub(crate) fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -499,7 +451,7 @@ impl MovieView {
                     row,
                     if i == 0 { spot.initial() } else { spot },
                     cx,
-                    move |view, _: &ClickEvent, _, cx| view.play(&chosen, cx),
+                    move |view, _: &ClickEvent, window, cx| view.play(&chosen, window, cx),
                 )
                 .into_any_element(),
             );
@@ -549,163 +501,12 @@ impl MovieView {
             .children(notes)
             .into_any_element()
     }
-
-    fn player_area(&self, chosen: &str, cx: &mut Context<Self>) -> gpui::AnyElement {
-        let picture = match &self.frame {
-            Some(image) => img(image.clone())
-                .w(px(768.))
-                .h(px(432.))
-                .into_any_element(),
-            None => div()
-                .w(px(768.))
-                .h(px(432.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .bg(theme::video_bg())
-                .child("Cargando…")
-                .into_any_element(),
-        };
-        let pause_label = if self.info.state == PlaybackState::Paused {
-            "Reanudar"
-        } else {
-            "Pausar"
-        };
-        let video = div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .child(picture)
-            .child(
-                div()
-                    .text_sm()
-                    .text_color(theme::text_secondary())
-                    .child(SharedString::from(status_line(&self.info, self.shown))),
-            )
-            .child(
-                div()
-                    .flex()
-                    .gap_2()
-                    .child(input::clickable(
-                        button("pause", pause_label, theme::selection_fill()),
-                        Spot::new("movie/pause").initial(),
-                        cx,
-                        |view, _: &ClickEvent, _, cx| view.toggle_pause(cx),
-                    ))
-                    .child(input::clickable(
-                        button("stop", "Detener", theme::surface_2()).text_color(theme::error()),
-                        Spot::new("movie/stop"),
-                        cx,
-                        |view, _: &ClickEvent, window, cx| view.stop(window, cx),
-                    )),
-            );
-        div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .child(
-                div()
-                    .font_weight(FontWeight::BOLD)
-                    .child(SharedString::from(chosen.to_owned())),
-            )
-            .child(
-                div()
-                    .flex()
-                    .gap_3()
-                    .child(video)
-                    .child(self.tracks_panel(cx)),
-            )
-            .into_any_element()
-    }
-
-    /// Pistas de audio y de subtítulos del medio en reproducción (HU-04, HU-05).
-    fn tracks_panel(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
-        let heading = |text: &'static str| div().font_weight(FontWeight::BOLD).child(text);
-        let note = |text: &str| {
-            div()
-                .text_sm()
-                .text_color(theme::text_secondary())
-                .child(SharedString::from(text.to_owned()))
-                .into_any_element()
-        };
-        let audio = &self.info.audio_tracks;
-        let scroll = self.tracks_scroll.clone();
-        // Cada fila es hijo de la lista: tras el título «Audio» (0) vienen las de audio.
-        let mut audio_rows: Vec<gpui::AnyElement> = audio
-            .iter()
-            .enumerate()
-            .map(|(n, track)| {
-                let id = track.id;
-                input::clickable(
-                    track_button(("audio", id as usize), track),
-                    Spot::new(format!("movie/audio/{id}")).in_list(&scroll, 1 + n),
-                    cx,
-                    move |view, _: &ClickEvent, _, cx| view.pick_audio(id, cx),
-                )
-                .into_any_element()
-            })
-            .collect();
-        if audio.is_empty() {
-            audio_rows.push(note("Sin pistas de audio."));
-        } else if audio.len() == 1 {
-            audio_rows.push(note("No hay otras pistas de audio."));
-        }
-        let subtitles = &self.info.subtitle_tracks;
-        let none_selected = subtitles.iter().all(|t| !t.selected);
-        let mut subtitle_rows: Vec<gpui::AnyElement> = Vec::new();
-        if subtitles.is_empty() {
-            subtitle_rows.push(note(&format!(
-                "No hay subtítulos disponibles para {}.",
-                self.watch.this()
-            )));
-        } else {
-            // Tras las filas de audio, el espacio y el título «Subtítulos».
-            let first = audio_rows.len() + 3;
-            subtitle_rows.push(
-                input::clickable(
-                    selectable("sub-off", "Ocultar subtítulos".to_owned(), none_selected),
-                    Spot::new("movie/sub/off").in_list(&scroll, first),
-                    cx,
-                    |view, _: &ClickEvent, _, cx| view.pick_subtitle(None, cx),
-                )
-                .into_any_element(),
-            );
-            subtitle_rows.extend(subtitles.iter().enumerate().map(|(n, track)| {
-                let id = track.id;
-                input::clickable(
-                    track_button(("sub", id as usize), track),
-                    Spot::new(format!("movie/sub/{id}")).in_list(&scroll, first + 1 + n),
-                    cx,
-                    move |view, _: &ClickEvent, _, cx| view.pick_subtitle(Some(id), cx),
-                )
-                .into_any_element()
-            }));
-        }
-        div()
-            .id("tracks")
-            .track_scroll(&scroll)
-            .w(px(260.))
-            .max_h(px(480.))
-            .overflow_y_scroll()
-            .flex()
-            .flex_col()
-            .gap_1()
-            .child(heading("Audio"))
-            .children(audio_rows)
-            .child(div().h(px(8.)))
-            .child(heading("Subtítulos"))
-            .children(subtitle_rows)
-            .into_any_element()
-    }
 }
 
 impl Render for MovieView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let name = self.watch.heading();
-        let body = match self.playing.clone() {
-            Some(chosen) => self.player_area(&chosen, cx),
-            None => self.streams_area(cx),
-        };
+        let body = self.streams_area(cx);
         let back = Spot::new("movie/back");
         let back = match &self.streams {
             StreamsState::Ready(report) if report.streams().next().is_some() => back,
@@ -772,32 +573,6 @@ pub fn selectable(
         .child(SharedString::from(label))
 }
 
-fn track_button(id: impl Into<gpui::ElementId>, track: &Track) -> gpui::Stateful<gpui::Div> {
-    selectable(id, track_label(track), track.selected)
-}
-
-/// Texto de una pista: título e idioma si los hay, y si viene de un addon.
-fn track_label(track: &Track) -> String {
-    let base = match (&track.title, &track.lang) {
-        (Some(title), Some(lang)) => format!("{title} ({lang})"),
-        (Some(name), None) | (None, Some(name)) => name.clone(),
-        (None, None) => format!("Pista {}", track.id),
-    };
-    if track.external {
-        format!("{base} · del addon")
-    } else {
-        base
-    }
-}
-
-/// Marca como elegida la pista `id` (ninguna con `None`) sin esperar al reproductor, para
-/// que la lista responda al clic al instante; el reproductor confirma en su siguiente lectura.
-fn mark_selected(tracks: &mut [Track], id: Option<u32>) {
-    for track in tracks {
-        track.selected = Some(track.id) == id;
-    }
-}
-
 /// Qué conexión se midió y cuánto se espera por ello a cada addon (AD-25).
 fn connection_line(report: &StreamsReport) -> String {
     let speed = match report.mbps {
@@ -841,10 +616,6 @@ fn origin(stream: &Stream) -> String {
     }
 }
 
-fn describe(stream: &Stream) -> String {
-    format!("{} (addon: {})", stream_label(stream), stream.addon)
-}
-
 fn describe_error(error: &StreamError) -> String {
     match error {
         StreamError::TimedOut => "no respondió a tiempo; se dejó de esperar".into(),
@@ -852,41 +623,12 @@ fn describe_error(error: &StreamError) -> String {
     }
 }
 
-fn clock(secs: f64) -> String {
-    let total = secs.max(0.0) as u64;
-    format!("{:02}:{:02}", total / 60, total % 60)
-}
-
-/// Texto de estado de la reproducción. Muestra la salida de audio y su reloj, y cuántos
-/// fotogramas se dibujaron, que es con lo que se comprueba que hay imagen y sonido.
-fn status_line(info: &PlaybackInfo, shown: u64) -> String {
-    let state = match &info.state {
-        PlaybackState::Idle | PlaybackState::Loading => "Cargando".to_owned(),
-        PlaybackState::Playing => "Reproduciendo".to_owned(),
-        PlaybackState::Paused => "En pausa".to_owned(),
-        PlaybackState::Ended => "Terminó".to_owned(),
-        PlaybackState::Failed(why) => format!("Error de reproducción: {why}"),
-    };
-    let time = match (info.position_secs, info.duration_secs) {
-        (Some(p), Some(d)) => format!(" · {} / {}", clock(p), clock(d)),
-        (Some(p), None) => format!(" · {}", clock(p)),
-        _ => String::new(),
-    };
-    let audio = match &info.audio {
-        Some(audio) => match audio.clock_secs {
-            Some(pts) => format!("audio por {} (reloj {pts:.1} s)", audio.output),
-            None => format!("audio por {}", audio.output),
-        },
-        None => "sin salida de audio".to_owned(),
-    };
-    format!("{state}{time} · {audio} · {shown} fotogramas dibujados")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use application::{AddonStreams, AudioInfo};
-    use gpui::{TestAppContext, point};
+    use crate::player::view::tests::{Call, FakePlayer};
+    use application::AddonStreams;
+    use gpui::{TestAppContext, point, px};
 
     fn movie(
         id: u64,
@@ -923,6 +665,9 @@ mod tests {
 
     impl Render for MoviePage {
         fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            if let Some(playback) = self.movie.read(cx).playback() {
+                return div().size_full().child(playback.clone());
+            }
             let activate = input::clickable(
                 button("activate", "Activar", theme::selection_fill()),
                 Spot::new("torrents/on"),
@@ -931,6 +676,57 @@ mod tests {
             );
             input::root(div().child(activate).child(self.movie.clone()), cx)
         }
+    }
+
+    #[gpui::test]
+    fn replay_reopens_the_source_and_back_stops_and_restores_the_movie(cx: &mut TestAppContext) {
+        use application::PlaybackState;
+
+        let player = Arc::new(FakePlayer::default());
+        cx.update(|cx| {
+            cx.bind_keys(input::actions::bindings());
+            cx.bind_keys(crate::player::controls::bindings());
+        });
+        let (page, cx) = cx.add_window_view(|window, cx| {
+            let movie = cx.new(|cx| {
+                let mut movie = movie(1, StreamsState::Loading, window, cx);
+                movie.player = Ok(player.clone());
+                movie.play(
+                    &Stream {
+                        addon: "Prueba".into(),
+                        name: "Prueba".into(),
+                        description: String::new(),
+                        source: StreamSource::Url("http://127.0.0.1/prueba.mp4".into()),
+                        subtitles: vec![],
+                    },
+                    window,
+                    cx,
+                );
+                movie
+            });
+            MoviePage {
+                movie,
+                consent_requested: false,
+                went_back: false,
+            }
+        });
+        player.info.lock().unwrap().state = PlaybackState::Ended;
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(200));
+        cx.simulate_keystrokes("left right");
+        let replay = cx.debug_bounds("player-pause").unwrap().center();
+        cx.simulate_click(replay, gpui::Modifiers::default());
+        assert_eq!(*player.calls.lock().unwrap(), [Call::Load, Call::Load]);
+
+        let back = cx.debug_bounds("player-back").unwrap().center();
+        cx.simulate_click(back, gpui::Modifiers::default());
+        assert_eq!(
+            *player.calls.lock().unwrap(),
+            [Call::Load, Call::Load, Call::Stop]
+        );
+        page.read_with(cx, |page, cx| {
+            assert!(page.movie.read(cx).playback().is_none())
+        });
     }
 
     #[gpui::test]
@@ -1025,61 +821,6 @@ mod tests {
             );
         });
         assert_eq!(first_scroll.offset(), offset);
-    }
-
-    #[test]
-    fn status_line_shows_time_audio_and_frames() {
-        let info = PlaybackInfo {
-            state: PlaybackState::Playing,
-            position_secs: Some(65.4),
-            duration_secs: Some(120.0),
-            audio: Some(AudioInfo {
-                output: "wasapi".into(),
-                clock_secs: Some(65.3),
-            }),
-            ..PlaybackInfo::default()
-        };
-        assert_eq!(
-            status_line(&info, 90),
-            "Reproduciendo · 01:05 / 02:00 · audio por wasapi (reloj 65.3 s) · 90 fotogramas dibujados"
-        );
-        assert!(status_line(&PlaybackInfo::default(), 0).starts_with("Cargando"));
-    }
-
-    fn track(id: u32, lang: Option<&str>, title: Option<&str>, external: bool) -> Track {
-        Track {
-            id,
-            lang: lang.map(Into::into),
-            title: title.map(Into::into),
-            selected: false,
-            external,
-        }
-    }
-
-    #[test]
-    fn track_labels_use_title_language_and_origin() {
-        assert_eq!(
-            track_label(&track(1, Some("spa"), Some("Español"), false)),
-            "Español (spa)"
-        );
-        assert_eq!(track_label(&track(2, Some("eng"), None, false)), "eng");
-        assert_eq!(track_label(&track(3, None, None, false)), "Pista 3");
-        assert_eq!(
-            track_label(&track(4, Some("fra"), None, true)),
-            "fra · del addon"
-        );
-    }
-
-    #[test]
-    fn marking_a_track_selects_only_that_one_and_none_clears_all() {
-        let mut tracks = vec![track(1, None, None, false), track(2, None, None, false)];
-        mark_selected(&mut tracks, Some(2));
-        assert_eq!(
-            tracks.iter().map(|t| t.selected).collect::<Vec<_>>(),
-            [false, true]
-        );
-        mark_selected(&mut tracks, None);
-        assert!(tracks.iter().all(|t| !t.selected));
     }
 
     #[test]

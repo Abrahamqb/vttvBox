@@ -1,0 +1,489 @@
+use super::controls::{self, Command, Slider, Tracks};
+use crate::input::{self, actions::*};
+use crate::theme;
+use application::{PlaybackInfo, PlaybackState, Player};
+use futures::{StreamExt, channel::mpsc};
+use gpui::{
+    Bounds, Context, DispatchPhase, EventEmitter, FocusHandle, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, ObjectFit, Pixels, RenderImage, ScrollEvent, SharedString, Task,
+    Window, canvas, deferred, div, img, prelude::*,
+};
+use image::{Frame, RgbaImage};
+use smallvec::smallvec;
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+const HIDE_AFTER: Duration = Duration::from_secs(4);
+const REFRESH_INFO: Duration = Duration::from_millis(200);
+
+pub(crate) enum PlayerAction {
+    Back,
+    Replay,
+}
+
+impl EventEmitter<PlayerAction> for PlayerView {}
+
+struct Drag {
+    slider: Slider,
+    bounds: Bounds<Pixels>,
+    value: f64,
+}
+
+impl Drag {
+    fn new(slider: Slider, bounds: Bounds<Pixels>, x: Pixels) -> Self {
+        let value = f64::from((x - bounds.left()) / bounds.size.width).clamp(0., 1.);
+        Self {
+            slider,
+            bounds,
+            value,
+        }
+    }
+}
+
+pub(crate) struct PlayerView {
+    title: SharedString,
+    player: Arc<dyn Player>,
+    frame: Option<Arc<RenderImage>>,
+    pub(super) info: PlaybackInfo,
+    waiting_for_source: bool,
+    message: Option<String>,
+    focus: FocusHandle,
+    was_fullscreen: bool,
+    visible: bool,
+    last_input: Instant,
+    hide: Option<Task<()>>,
+    pub(super) tracks: Tracks,
+    drag: Option<Drag>,
+    volume_target: Option<f64>,
+    muted_target: Option<bool>,
+    _frames: Task<()>,
+    _status: Task<()>,
+}
+
+impl PlayerView {
+    pub(crate) fn new(
+        title: String,
+        player: Arc<dyn Player>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        let (tx, mut frames) = mpsc::unbounded();
+        player.on_frame(Box::new(move || {
+            tx.unbounded_send(()).ok();
+        }));
+        let frame_task = cx.spawn_in(window, async move |this, cx| {
+            while frames.next().await.is_some() {
+                // Si se acumulan avisos solo hace falta el último fotograma (AD-11).
+                while frames.try_recv().is_ok() {}
+                if this.update_in(cx, Self::show_frame).is_err() {
+                    break;
+                }
+            }
+        });
+        let status_task = cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(REFRESH_INFO).await;
+                if this.update(cx, Self::refresh_info).is_err() {
+                    break;
+                }
+            }
+        });
+        let mut view = Self {
+            title: title.into(),
+            info: player.info(),
+            waiting_for_source: false,
+            player,
+            frame: None,
+            message: None,
+            focus,
+            was_fullscreen: window.is_fullscreen(),
+            visible: true,
+            last_input: cx.background_executor().now(),
+            hide: None,
+            tracks: Tracks::default(),
+            drag: None,
+            volume_target: None,
+            muted_target: None,
+            _frames: frame_task,
+            _status: status_task,
+        };
+        view.activity(cx);
+        view
+    }
+
+    fn show_frame(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(frame) = self.player.take_frame() else {
+            return;
+        };
+        // GPUI espera el mismo orden BGRA que entrega el puerto.
+        let Some(pixels) = RgbaImage::from_raw(frame.width, frame.height, frame.bgra) else {
+            return;
+        };
+        self.drop_frame(window);
+        self.frame = Some(Arc::new(RenderImage::new(smallvec![Frame::new(pixels)])));
+        cx.notify();
+    }
+
+    fn drop_frame(&mut self, window: &mut Window) {
+        if let Some(old) = self.frame.take() {
+            // El atlas de GPUI conserva la textura si no la damos de baja.
+            window.drop_image(old).ok();
+        }
+    }
+
+    fn refresh_info(&mut self, cx: &mut Context<Self>) {
+        if self.waiting_for_source {
+            return;
+        }
+        let info = self.player.info();
+        if self.info.state != PlaybackState::Ended && info.state == PlaybackState::Ended {
+            self.activity(cx);
+        }
+        if self.info != info {
+            self.info = info;
+            if self.visible {
+                cx.notify();
+            }
+        }
+    }
+
+    pub(crate) fn restart(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.drop_frame(window);
+        self.info = self.player.info();
+        self.message = None;
+        self.tracks.reset();
+        self.drag = None;
+        self.activity(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn wait_for_source(&mut self, cx: &mut Context<Self>) {
+        self.waiting_for_source = true;
+        self.info.state = PlaybackState::Loading;
+        self.info.position_secs = None;
+        self.info.duration_secs = None;
+        self.set_message(Some("Buscando el torrent en la red…".into()), cx);
+    }
+
+    pub(crate) fn source_ready(&mut self, result: Result<(), String>, cx: &mut Context<Self>) {
+        match result {
+            Ok(()) => {
+                self.waiting_for_source = false;
+                self.refresh_info(cx);
+                self.set_message(None, cx);
+            }
+            Err(message) => {
+                self.info.state = PlaybackState::Failed(message);
+                self.set_message(None, cx);
+            }
+        }
+    }
+
+    pub(crate) fn stop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.player.stop();
+        self.drop_frame(window);
+        self.close_tracks(window, cx);
+        if window.is_fullscreen() != self.was_fullscreen {
+            window.toggle_fullscreen();
+        }
+    }
+
+    pub(crate) fn set_message(&mut self, message: Option<String>, cx: &mut Context<Self>) {
+        self.message = message;
+        self.activity(cx);
+        cx.notify();
+    }
+
+    fn activity(&mut self, cx: &mut Context<Self>) {
+        self.last_input = cx.background_executor().now();
+        if !self.visible {
+            self.visible = true;
+            cx.notify();
+        }
+        if self.hide.is_none() {
+            self.hide = Some(cx.spawn(async move |this, cx| {
+                let mut wait = HIDE_AFTER;
+                loop {
+                    cx.background_executor().timer(wait).await;
+                    match this.update(cx, Self::hide_if_idle) {
+                        Ok(Some(remaining)) => wait = remaining,
+                        _ => break,
+                    }
+                }
+            }));
+        }
+    }
+
+    fn hide_if_idle(&mut self, cx: &mut Context<Self>) -> Option<Duration> {
+        if self.tracks.open || self.drag.is_some() {
+            return Some(HIDE_AFTER);
+        }
+        let remaining = (self.last_input + HIDE_AFTER)
+            .saturating_duration_since(cx.background_executor().now());
+        if !remaining.is_zero() {
+            return Some(remaining);
+        }
+        self.visible = false;
+        self.hide = None;
+        cx.notify();
+        None
+    }
+
+    pub(super) fn perform(
+        &mut self,
+        command: Command,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.activity(cx);
+        // Mientras se elige una pista, las flechas y el botón principal recorren el diálogo.
+        if self.tracks.open {
+            match command {
+                Command::Back | Command::Tracks => self.close_tracks(window, cx),
+                _ => cx.propagate(),
+            }
+            return;
+        }
+        match command {
+            Command::Back => cx.emit(PlayerAction::Back),
+            Command::Pause => self.toggle_pause(cx),
+            Command::Seek(offset) => {
+                if self.can_seek() {
+                    self.player.seek_by(offset);
+                }
+            }
+            Command::Volume(offset) => self.set_volume(self.volume() + offset),
+            Command::Mute => {
+                let muted = !self.muted();
+                self.player.set_muted(muted);
+                self.muted_target = Some(muted);
+            }
+            Command::Fullscreen => window.toggle_fullscreen(),
+            Command::Tracks if self.has_tracks() => {
+                self.tracks.open = true;
+                input::open_dialog(controls::TRACKS, cx);
+            }
+            Command::Tracks => {}
+        }
+        cx.notify();
+    }
+
+    fn toggle_pause(&mut self, cx: &mut Context<Self>) {
+        match self.info.state {
+            PlaybackState::Ended => cx.emit(PlayerAction::Replay),
+            PlaybackState::Playing | PlaybackState::Paused => {
+                let paused = self.info.state == PlaybackState::Playing;
+                self.player.set_paused(paused);
+                self.info.state = if paused {
+                    PlaybackState::Paused
+                } else {
+                    PlaybackState::Playing
+                };
+            }
+            _ => {}
+        }
+    }
+
+    fn close_tracks(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.tracks.open {
+            self.tracks.open = false;
+            input::close_dialog(controls::TRACKS, cx);
+            window.focus(&self.focus, cx);
+            cx.notify();
+        }
+    }
+
+    pub(super) fn pick_audio(&mut self, id: u32, cx: &mut Context<Self>) {
+        self.player.select_audio(id);
+        controls::mark_selected(&mut self.info.audio_tracks, Some(id));
+        cx.notify();
+    }
+
+    pub(super) fn pick_subtitle(&mut self, id: Option<u32>, cx: &mut Context<Self>) {
+        self.player.select_subtitle(id);
+        controls::mark_selected(&mut self.info.subtitle_tracks, id);
+        cx.notify();
+    }
+
+    pub(super) fn has_tracks(&self) -> bool {
+        self.info.audio_tracks.len() > 1 || !self.info.subtitle_tracks.is_empty()
+    }
+
+    pub(super) fn duration(&self) -> Option<f64> {
+        self.info
+            .duration_secs
+            .filter(|secs| secs.is_finite() && *secs > 0.)
+    }
+
+    pub(super) fn can_seek(&self) -> bool {
+        matches!(
+            self.info.state,
+            PlaybackState::Playing | PlaybackState::Paused
+        )
+    }
+
+    pub(super) fn volume(&self) -> f64 {
+        self.volume_target
+            .or(self.info.volume_percent)
+            .unwrap_or(100.)
+    }
+
+    pub(super) fn muted(&self) -> bool {
+        self.muted_target.unwrap_or(self.info.muted)
+    }
+
+    fn set_volume(&mut self, percent: f64) {
+        let target = percent.clamp(0., 100.);
+        self.player.set_volume(target);
+        self.volume_target = Some(target);
+    }
+
+    pub(super) fn start_drag(
+        &mut self,
+        slider: Slider,
+        bounds: Bounds<Pixels>,
+        x: Pixels,
+        cx: &mut Context<Self>,
+    ) {
+        if bounds.size.width > gpui::px(0.) {
+            self.drag = Some(Drag::new(slider, bounds, x));
+            cx.notify();
+        }
+    }
+
+    pub(super) fn preview(&self, slider: Slider) -> Option<f64> {
+        self.drag
+            .as_ref()
+            .filter(|drag| drag.slider == slider)
+            .map(|drag| drag.value)
+    }
+
+    fn pointer_move(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
+        self.activity(cx);
+        if let Some(drag) = &self.drag {
+            // Si el botón se soltó fuera de la ventana, el próximo movimiento descarta el gesto.
+            self.drag = (event.pressed_button == Some(MouseButton::Left))
+                .then(|| Drag::new(drag.slider, drag.bounds, event.position.x));
+            cx.notify();
+        }
+    }
+
+    fn pointer_up(&mut self, event: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+        self.activity(cx);
+        if event.button != MouseButton::Left {
+            return;
+        }
+        if let Some(drag) = self.drag.take() {
+            let drag = Drag::new(drag.slider, drag.bounds, event.position.x);
+            match drag.slider {
+                Slider::Progress => {
+                    if let Some(duration) = self.duration().filter(|_| self.can_seek()) {
+                        self.player.seek_to(duration * drag.value);
+                    }
+                }
+                Slider::Volume => self.set_volume(100. * drag.value),
+            }
+            cx.notify();
+        }
+    }
+}
+
+impl Render for PlayerView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let pointer_move = cx.listener(Self::pointer_move);
+        let pointer_up = cx.listener(Self::pointer_up);
+        let pointer_down = cx.listener(|this, _: &MouseDownEvent, _, cx| this.activity(cx));
+        let wheel = cx.listener(|this, _: &ScrollEvent, _, cx| this.activity(cx));
+        let pointer = canvas(
+            |_, _, _| (),
+            move |_, (), window, _| {
+                // La banda y el diálogo ocluyen el vídeo; aun allí la entrada cuenta como actividad.
+                window.on_mouse_event(move |event, phase, window, cx| {
+                    if phase == DispatchPhase::Capture {
+                        pointer_move(event, window, cx);
+                    }
+                });
+                window.on_mouse_event(move |event, phase, window, cx| {
+                    if phase == DispatchPhase::Capture {
+                        pointer_up(event, window, cx);
+                    }
+                });
+                window.on_mouse_event(move |event, phase, window, cx| {
+                    if phase == DispatchPhase::Capture {
+                        pointer_down(event, window, cx);
+                    }
+                });
+                window.on_mouse_event(move |event, phase, window, cx| {
+                    if phase == DispatchPhase::Capture {
+                        wheel(event, window, cx);
+                    }
+                });
+            },
+        )
+        .absolute()
+        .size_0();
+
+        let mut player = div()
+            .size_full()
+            .relative()
+            .bg(theme::video_bg())
+            .text_color(theme::text())
+            .track_focus(&self.focus)
+            .key_context(controls::CONTEXT)
+            .on_key_down(cx.listener(|this, _: &gpui::KeyDownEvent, _, cx| this.activity(cx)))
+            .on_action(cx.listener(|this, _: &Activate, w, cx| this.perform(Command::Pause, w, cx)))
+            .on_action(
+                cx.listener(|this, _: &MoveLeft, w, cx| this.perform(Command::Seek(-10.), w, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &MoveRight, w, cx| this.perform(Command::Seek(10.), w, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &MoveUp, w, cx| this.perform(Command::Volume(5.), w, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &MoveDown, w, cx| this.perform(Command::Volume(-5.), w, cx)),
+            )
+            .on_action(cx.listener(|this, _: &GoBack, w, cx| this.perform(Command::Back, w, cx)))
+            .on_action(cx.listener(|this, _: &controls::Fullscreen, w, cx| {
+                this.perform(Command::Fullscreen, w, cx)
+            }))
+            .on_action(
+                cx.listener(|this, _: &controls::Mute, w, cx| this.perform(Command::Mute, w, cx)),
+            )
+            .on_action(cx.listener(|this, _: &controls::ChooseTracks, w, cx| {
+                this.perform(Command::Tracks, w, cx)
+            }))
+            .children(self.frame.as_ref().map(|frame| {
+                img(frame.clone())
+                    .size_full()
+                    .object_fit(ObjectFit::Contain)
+            }))
+            .child(pointer);
+
+        if self.visible {
+            let message = self.message.as_deref().or(match &self.info.state {
+                PlaybackState::Idle | PlaybackState::Loading => Some("Cargando…"),
+                PlaybackState::Failed(error) => Some(error),
+                _ => None,
+            });
+            player = player
+                .child(deferred(
+                    controls::header(self.title.clone(), message, cx).occlude(),
+                ))
+                .child(deferred(controls::band(self, window, cx).occlude()));
+        }
+        if self.tracks.open {
+            player = player.child(controls::tracks_panel(self, cx));
+        }
+        input::root(div().size_full().child(player), cx)
+    }
+}
+
+#[cfg(test)]
+#[path = "tests.rs"]
+pub(crate) mod tests;

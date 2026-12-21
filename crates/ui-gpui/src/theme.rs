@@ -32,6 +32,10 @@ pub fn pointer(el: Stateful<Div>) -> Stateful<Div> {
 pub fn scrim() -> Rgba {
     rgba(0x111315D9)
 }
+/// Tinte uniforme para superponer los controles al vídeo (AD-42).
+pub fn video_glass() -> Rgba {
+    Rgba { a: 0.72, ..bg() }
+}
 pub fn border() -> Rgba {
     rgb(0x3A4045)
 }
