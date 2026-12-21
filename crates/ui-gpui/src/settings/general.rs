@@ -88,3 +88,42 @@ pub fn general<V: 'static>(
         )
         .child(div().flex().gap_3().children(cards))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::TestAppContext;
+
+    struct Host(DisplayMode);
+
+    impl Render for Host {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let mode = self.0;
+            input::root(
+                div()
+                    .size_full()
+                    .child(general(mode, cx, |this, to, _, cx| {
+                        this.0 = to;
+                        cx.notify();
+                    })),
+                cx,
+            )
+        }
+    }
+
+    /// Cambiar de modo con Enter cambia la disposición sin soltar el foco, en ambos sentidos.
+    #[gpui::test]
+    fn enter_switches_the_mode_in_both_directions_and_keeps_the_focus(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let (host, cx) = cx.add_window_view(|_, _| Host(DisplayMode::Desktop));
+        for (key, expected) in [
+            ("settings/mode-television", DisplayMode::Television),
+            ("settings/mode-desktop", DisplayMode::Desktop),
+        ] {
+            cx.update(|window, cx| input::focus_for_test(key, window, cx));
+            cx.simulate_keystrokes("enter");
+            assert_eq!(host.read_with(cx, |h, _| h.0), expected);
+            cx.update(|window, cx| assert!(input::is_focused_for_test(key, window, cx), "{key}"));
+        }
+    }
+}
