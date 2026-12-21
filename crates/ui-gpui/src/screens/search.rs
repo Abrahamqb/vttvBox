@@ -421,10 +421,7 @@ mod tests {
 
     fn focused(key: &str, cx: &mut Cx) {
         cx.update(|window, cx| {
-            assert!(
-                input::is_focused_for_test(key, window, cx),
-                "foco esperado: {key}"
-            );
+            assert!(input::is_focused(key, window, cx), "foco esperado: {key}");
         });
     }
 
@@ -596,8 +593,7 @@ mod tests {
         let (catalog, cx) = open(&fake, cx);
         let mut send = connect_for_test(cx);
         send(Command::Down, cx);
-        let still_in_field =
-            cx.update(|window, cx| input::is_focused_for_test("search/field", window, cx));
+        let still_in_field = cx.update(|window, cx| input::is_focused("search/field", window, cx));
         assert!(!still_in_field, "el foco sale del campo hacia el teclado");
         cx.update(|window, cx| input::focus_for_test("osk/M", window, cx));
         send(Command::Activate, cx);

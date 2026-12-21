@@ -367,7 +367,6 @@ El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal co
 
 **Límites conocidos (aceptados).**
 - La sinopsis se corta sin puntos suspensivos: `line_clamp` de esta versión de GPUI no los dibuja y `text_ellipsis` no tiene efecto con él. La sinopsis completa está en la ficha. Marcado con `shortcut:` en `poster_card.rs`.
-- No se deduplican títulos repetidos entre páginas de TMDB.
 - Un póster liberado de la rejilla se vuelve a descargar al volver a verlo. Los de Inicio no se liberan (se cargan fuera de la rejilla, como antes).
 - En televisión, el contenedor lateral vacío que dejó HU-10 sigue en `catalog.rs`, anotado para la revisión de la fase Z.
 
@@ -377,7 +376,9 @@ El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal co
 - Capturas con los pósters pixelados (neutralidad, regla 6): `evidencia/hu21-01-peliculas-sinopsis-al-pasar-el-raton.png` y `evidencia/hu21-02-genero-activo-sinopsis-al-enfocar.png`.
 - Comparación con el mockup 07: encabezado, chips con flechas ‹ ›, rejilla de cinco columnas y pie «año · género» coinciden. Difieren la ausencia del botón «Filtros» y del orden (CA-21.3) y el ancho sobrante a la derecha, vacío.
 
-**Estado.** Implementada, pendiente de revisión cruzada. `blocked`: mando físico y modo televisión observados en pantalla.
+**Revisión cruzada (2026-12-21).** Cupo de pósters sobre las URL aún no pedidas (un póster fallido ya no bloquea el séptimo); los pósters fallidos ocupan lugar en el tope de 120 y al salir pueden pedirse de nuevo; «Reintentar» también en el pie cuando falla una página posterior a la primera; títulos deduplicados por ID al incorporar cada página; `generation` se sustituye por la página en vuelo por (género, página): una respuesta se acepta si sigue siendo la esperada, así Acción, Drama, Acción comparte la petición; las imágenes del catálogo se liberan al cerrar la vista o cambiar de perfil; `input::is_focused` consulta el foco por clave y se quitó el alias de prueba.
+
+**Estado.** Implementada y revisada. `blocked`: mando físico y modo televisión observados en pantalla.
 
 ## AD-66: Pantalla de búsqueda y teclado en pantalla de HU-22
 

@@ -123,7 +123,7 @@ mod tests {
             cx.update(|window, cx| input::focus_for_test(key, window, cx));
             cx.simulate_keystrokes("enter");
             assert_eq!(host.read_with(cx, |h, _| h.0), expected);
-            cx.update(|window, cx| assert!(input::is_focused_for_test(key, window, cx), "{key}"));
+            cx.update(|window, cx| assert!(input::is_focused(key, window, cx), "{key}"));
         }
     }
 }

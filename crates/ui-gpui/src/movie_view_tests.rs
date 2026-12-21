@@ -117,12 +117,7 @@ fn update_sources(page: &Entity<MoviePage>, state: StreamsState, cx: &mut Visual
 }
 
 fn focus_is(key: &str, cx: &mut VisualTestContext) {
-    cx.update(|window, cx| {
-        assert!(
-            input::is_focused_for_test(key, window, cx),
-            "foco esperado en {key}"
-        )
-    });
+    cx.update(|window, cx| assert!(input::is_focused(key, window, cx), "foco esperado en {key}"));
 }
 
 fn click(key: &str, cx: &mut VisualTestContext) {

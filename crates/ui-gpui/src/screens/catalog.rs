@@ -122,6 +122,13 @@ impl CatalogView {
             })
             .detach();
         }
+        // Al cerrar la vista o cambiar de perfil se liberan las imágenes decodificadas.
+        cx.on_release(|view, cx| {
+            for (_, image) in view.posters.drain() {
+                image.remove_asset(cx);
+            }
+        })
+        .detach();
         Self {
             library: Library::new(progress, profile.id),
             search: Search::new(search, cx),
@@ -674,10 +681,7 @@ mod tests {
 
     fn focused(key: &str, cx: &mut gpui::VisualTestContext) {
         cx.update(|window, cx| {
-            assert!(
-                input::is_focused_for_test(key, window, cx),
-                "foco esperado: {key}"
-            );
+            assert!(input::is_focused(key, window, cx), "foco esperado: {key}");
         });
     }
 
@@ -840,7 +844,7 @@ mod tests {
 
         assert!(catalog.read_with(cx, |view, _| view.opened.is_none()));
         cx.update(|window, cx| {
-            assert!(input::is_focused_for_test("catalog/movie/1", window, cx));
+            assert!(input::is_focused("catalog/movie/1", window, cx));
         });
     }
 

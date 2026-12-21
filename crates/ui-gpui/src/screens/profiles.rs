@@ -649,7 +649,7 @@ mod tests {
     }
 
     fn focused(key: &str, cx: &mut gpui::VisualTestContext) -> bool {
-        cx.update(|window, cx| input::is_focused_for_test(key, window, cx))
+        cx.update(|window, cx| input::is_focused(key, window, cx))
     }
 
     fn click(key: &str, cx: &mut gpui::VisualTestContext) {

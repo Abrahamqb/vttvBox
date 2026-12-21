@@ -600,12 +600,12 @@ mod tests {
         cx.update(|window, cx| {
             window.activate_window();
             listen(window, cx, receiver);
-            assert!(input::is_focused_for_test("first", window, cx));
+            assert!(input::is_focused("first", window, cx));
         });
         cx.simulate_keystrokes("right");
-        cx.update(|window, cx| assert!(input::is_focused_for_test("second", window, cx)));
+        cx.update(|window, cx| assert!(input::is_focused("second", window, cx)));
         cx.simulate_keystrokes("left");
-        cx.update(|window, cx| assert!(input::is_focused_for_test("first", window, cx)));
+        cx.update(|window, cx| assert!(input::is_focused("first", window, cx)));
 
         let pad = XINPUT_GAMEPAD {
             wButtons: XINPUT_GAMEPAD_DPAD_RIGHT,
@@ -615,7 +615,7 @@ mod tests {
             .try_send(Input::default().commands(pad, Instant::now()))
             .unwrap();
         cx.run_until_parked();
-        cx.update(|window, cx| assert!(input::is_focused_for_test("second", window, cx)));
+        cx.update(|window, cx| assert!(input::is_focused("second", window, cx)));
     }
 
     #[gpui::test]
@@ -625,7 +625,7 @@ mod tests {
         cx.update(|window, cx| {
             window.activate_window();
             listen(window, cx, receiver);
-            assert!(input::is_focused_for_test("first", window, cx));
+            assert!(input::is_focused("first", window, cx));
         });
         cx.deactivate_window();
         let right = [Some(Command::Right), None, None, None];
@@ -633,12 +633,12 @@ mod tests {
         cx.run_until_parked();
         cx.update(|window, cx| {
             assert!(!window.is_window_active());
-            assert!(input::is_focused_for_test("first", window, cx));
+            assert!(input::is_focused("first", window, cx));
             window.activate_window();
         });
         sender.try_send(right).unwrap();
         cx.run_until_parked();
-        cx.update(|window, cx| assert!(input::is_focused_for_test("second", window, cx)));
+        cx.update(|window, cx| assert!(input::is_focused("second", window, cx)));
     }
 
     #[gpui::test]

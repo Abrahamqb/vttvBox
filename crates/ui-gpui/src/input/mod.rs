@@ -560,7 +560,10 @@ pub fn top_dialog(cx: &mut App) -> Option<&'static str> {
 /// Si el elemento con esa clave tiene el foco real: lo usan las tarjetas, que muestran su
 /// sinopsis al enfocarlas.
 pub fn is_focused(key: &str, window: &Window, cx: &mut App) -> bool {
-    focused_key(&cx.default_global::<Nav>().handles, window).as_deref() == Some(key)
+    cx.default_global::<Nav>()
+        .handles
+        .get(key)
+        .is_some_and(|handle| handle.is_focused(window))
 }
 
 #[cfg(test)]
@@ -586,11 +589,6 @@ pub(crate) fn is_painted_for_test(key: &str, cx: &mut App) -> bool {
         .items
         .iter()
         .any(|i| i.spot.key == key)
-}
-
-#[cfg(test)]
-pub(crate) fn is_focused_for_test(key: &str, window: &Window, cx: &mut App) -> bool {
-    is_focused(key, window, cx)
 }
 
 #[cfg(test)]

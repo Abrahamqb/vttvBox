@@ -16,6 +16,7 @@ use gpui::{
     AnyElement, ClickEvent, Context, FontWeight, Image, ImageFormat, ScrollHandle, Size, Window,
     canvas, div, point, prelude::*, px,
 };
+use std::collections::HashSet;
 use std::num::NonZeroU16;
 use std::sync::Arc;
 
@@ -44,8 +45,10 @@ pub(super) struct Browse {
     /// Página que falta por pedir; `None` al llegar al final.
     pub(super) next: Option<NonZeroU16>,
     pub(super) status: Status,
-    /// Cambia con el género: una respuesta de otra generación se descarta.
-    pub(super) generation: u64,
+    /// IDs ya incorporados: TMDB repite títulos entre páginas.
+    pub(super) seen: HashSet<u64>,
+    /// Páginas en vuelo (género, página): Acción, Drama, Acción comparte la petición.
+    pub(super) pending: HashSet<(Option<u32>, NonZeroU16)>,
     pub(super) scroll: ScrollHandle,
     pub(super) chips: ScrollHandle,
     /// Fila de la tarjeta enfocada, que se sigue pintando aunque la rueda la saque de la vista
@@ -62,7 +65,8 @@ impl Browse {
             entries: Vec::new(),
             next: NonZeroU16::new(1),
             status: Status::Idle,
-            generation: 0,
+            seen: HashSet::new(),
+            pending: HashSet::new(),
             scroll: ScrollHandle::new(),
             chips: ScrollHandle::new(),
             focused_row: None,
@@ -125,6 +129,30 @@ fn describe(error: &MetadataError) -> String {
     }
 }
 
+/// «Reintentar»: vuelve a pedir la página que falló.
+fn retry_button(kind: TitleKind, cx: &mut Context<CatalogView>) -> impl IntoElement {
+    let (id, _) = names(kind);
+    input::clickable(
+        button("retry", "Reintentar", theme::surface_2()),
+        Spot::new(format!("catalog/{id}/retry")),
+        cx,
+        move |this, _: &ClickEvent, _, cx| {
+            this.browse_mut(kind).status = Status::Idle;
+            cx.notify();
+        },
+    )
+}
+
+/// Pósters por pedir ahora: sin los ya pedidos o fallidos, para que el cupo no se lo coman.
+fn to_request(missing: Vec<String>, requested: &HashSet<String>, inflight: usize) -> Vec<String> {
+    let mut seen = HashSet::new();
+    missing
+        .into_iter()
+        .filter(|url| !requested.contains(url) && seen.insert(url.clone()))
+        .take(MAX_INFLIGHT.saturating_sub(inflight))
+        .collect()
+}
+
 impl CatalogView {
     pub(super) fn browse_mut(&mut self, kind: TitleKind) -> &mut Browse {
         match kind {
@@ -146,8 +174,8 @@ impl CatalogView {
             return;
         }
         browse.genre = genre;
-        browse.generation += 1;
         browse.entries.clear();
+        browse.seen.clear();
         browse.next = NonZeroU16::new(1);
         browse.status = Status::Idle;
         browse.focused_row = None;
@@ -183,7 +211,7 @@ impl CatalogView {
     fn fetch_page(&mut self, kind: TitleKind, cx: &mut Context<Self>) {
         let browse = self.browse_mut(kind);
         let Some(page) = browse.next else { return };
-        let (genre, generation) = (browse.genre, browse.generation);
+        let genre = browse.genre;
         let service = match self.discover.clone() {
             Ok(service) => service,
             Err(message) => {
@@ -191,14 +219,19 @@ impl CatalogView {
                 return;
             }
         };
-        self.browse_mut(kind).status = Status::Loading;
+        let browse = self.browse_mut(kind);
+        browse.status = Status::Loading;
+        if !browse.pending.insert((genre, page)) {
+            return;
+        }
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
                 .spawn(async move { service.page(kind, genre, page) })
                 .await;
             this.update(cx, |view, cx| {
-                view.page_loaded(kind, generation, result, cx)
+                view.browse_mut(kind).pending.remove(&(genre, page));
+                view.page_loaded(kind, genre, page, result, cx)
             })
             .ok();
         })
@@ -208,17 +241,21 @@ impl CatalogView {
     fn page_loaded(
         &mut self,
         kind: TitleKind,
-        generation: u64,
+        genre: Option<u32>,
+        asked: NonZeroU16,
         result: Result<CatalogPage, MetadataError>,
         cx: &mut Context<Self>,
     ) {
         let browse = self.browse_mut(kind);
-        if browse.generation != generation {
+        // Una respuesta que ya no es la página esperada (otro género u otra página) se descarta.
+        if browse.genre != genre || browse.next != Some(asked) {
             return;
         }
         match result {
             Ok(page) => {
-                browse.entries.extend(page.entries);
+                let seen = &mut browse.seen;
+                let fresh = page.entries.into_iter().filter(|e| seen.insert(e.title.id));
+                browse.entries.extend(fresh);
                 browse.next = page.next_page;
                 browse.status = Status::Idle;
                 tracing::info!(
@@ -237,10 +274,7 @@ impl CatalogView {
 
     /// Pide los pósters que faltan, sin pasar del tope de descargas a la vez.
     pub(in crate::screens) fn fetch_posters(&mut self, urls: Vec<String>, cx: &mut Context<Self>) {
-        for url in urls
-            .into_iter()
-            .take(MAX_INFLIGHT.saturating_sub(self.inflight))
-        {
+        for url in to_request(urls, &self.requested, self.inflight) {
             self.fetch_poster(url, cx);
         }
     }
@@ -271,7 +305,12 @@ impl CatalogView {
                         view.poster_order.push_back(url);
                         view.evict_posters(cx);
                     }
-                    Err(error) => tracing::warn!(%error, "no se pudo cargar un póster"),
+                    // Un póster fallido ocupa un lugar del tope: al salir se puede pedir de nuevo.
+                    Err(error) => {
+                        tracing::warn!(%error, "no se pudo cargar un póster");
+                        view.poster_order.push_back(url);
+                        view.evict_posters(cx);
+                    }
                 }
                 // Con el hueco libre, la rejilla pide los pósters que esperaban.
                 cx.notify();
@@ -326,17 +365,6 @@ impl CatalogView {
     fn browse_message(&self, kind: TitleKind, cx: &mut Context<Self>) -> AnyElement {
         let (id, _) = names(kind);
         let browse = self.browse_ref(kind);
-        let retry = |cx: &mut Context<Self>| {
-            input::clickable(
-                button("retry", "Reintentar", theme::surface_2()),
-                Spot::new(format!("catalog/{id}/retry")),
-                cx,
-                move |this, _: &ClickEvent, _, cx| {
-                    this.browse_mut(kind).status = Status::Idle;
-                    cx.notify();
-                },
-            )
-        };
         let panel = div().flex().flex_col().items_start().gap_3();
         match &browse.status {
             Status::Failed(message) => panel
@@ -349,7 +377,7 @@ impl CatalogView {
                         .border_color(theme::error())
                         .child(message.clone()),
                 )
-                .child(retry(cx))
+                .child(retry_button(kind, cx))
                 .into_any_element(),
             _ if browse.next.is_none() => {
                 let panel = panel.child("No hay títulos para mostrar con este filtro.");
@@ -447,7 +475,15 @@ impl CatalogView {
         }
         let footer = match &browse.status {
             Status::Loading if len > 0 => Some(div().child("Cargando más títulos…")),
-            Status::Failed(message) if len > 0 => Some(div().child(message.clone())),
+            Status::Failed(message) if len > 0 => Some(
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_start()
+                    .gap_3()
+                    .child(message.clone())
+                    .child(retry_button(kind, cx)),
+            ),
             _ => None,
         };
         let more = browse.next.is_some()
@@ -678,10 +714,7 @@ mod tests {
 
     fn focused(key: &str, cx: &mut Cx) {
         cx.update(|window, cx| {
-            assert!(
-                input::is_focused_for_test(key, window, cx),
-                "foco esperado: {key}"
-            );
+            assert!(input::is_focused(key, window, cx), "foco esperado: {key}");
         });
     }
 
@@ -884,6 +917,122 @@ mod tests {
             assert!(!view.posters.contains_key("p0") && !view.requested.contains("p5"));
             assert!(view.posters.contains_key(&format!("p{}", MAX_POSTERS + 5)));
         });
+    }
+
+    #[test]
+    fn failed_posters_do_not_eat_the_quota_of_the_next_ones() {
+        let requested: HashSet<String> = (0..6).map(|n| format!("bad{n}")).collect();
+        let missing = (0..6)
+            .map(|n| format!("bad{n}"))
+            .chain(["ok".into()])
+            .collect();
+        assert_eq!(to_request(missing, &requested, 0), ["ok"]);
+        // El cupo sigue contando lo que está en vuelo.
+        let many = (0..9).map(|n| format!("p{n}")).collect();
+        assert_eq!(to_request(many, &HashSet::new(), 4).len(), 2);
+    }
+
+    #[gpui::test]
+    fn failed_posters_are_bounded_and_can_be_asked_again_after_leaving(cx: &mut TestAppContext) {
+        let fake = Fake::new(20);
+        let (catalog, cx) = open(&fake, cx);
+        catalog.update(cx, |view, cx| {
+            for n in 0..MAX_POSTERS + 30 {
+                view.fetch_poster(format!("f{n}"), cx);
+            }
+        });
+        cx.run_until_parked();
+        catalog.read_with(cx, |view, _| {
+            assert!(
+                view.requested.len() <= MAX_POSTERS + 20,
+                "{}",
+                view.requested.len()
+            );
+            assert!(view.poster_order.len() <= MAX_POSTERS);
+            assert!(!view.requested.contains("f0"));
+        });
+    }
+
+    #[gpui::test]
+    fn a_failed_later_page_offers_retry_in_the_footer(cx: &mut TestAppContext) {
+        let fake = Fake::new(200);
+        let (catalog, cx) = open(&fake, cx);
+        let loaded = movies(&catalog, cx, |b| b.entries.len());
+        fake.offline.store(true, Ordering::SeqCst);
+        let scroll = movies(&catalog, cx, |b| b.scroll.clone());
+        scroll_to(&catalog, f32::from(scroll.max_offset().y), cx);
+        assert!(movies(&catalog, cx, |b| matches!(
+            b.status,
+            Status::Failed(_)
+        )));
+        assert_eq!(movies(&catalog, cx, |b| b.entries.len()), loaded);
+        assert!(painted("catalog/movie/retry", cx));
+
+        fake.offline.store(false, Ordering::SeqCst);
+        // El pie recién apareció: se baja hasta él para que el botón quede a la vista.
+        scroll_to(&catalog, f32::from(scroll.max_offset().y), cx);
+        click("catalog/movie/retry", cx);
+        settle(cx);
+        assert!(movies(&catalog, cx, |b| b.entries.len()) > loaded);
+    }
+
+    #[gpui::test]
+    fn titles_repeated_between_pages_are_added_once(cx: &mut TestAppContext) {
+        let fake = Fake::new(20);
+        let (catalog, cx) = open_unparked(&fake, cx);
+        let entry = |id| CatalogEntry {
+            title: domain::Title {
+                id,
+                kind: TitleKind::Movie,
+                name: format!("t{id}"),
+                year: None,
+                synopsis: String::new(),
+                poster: None,
+            },
+            primary_genre_id: None,
+        };
+        let page = |ids: &[u64], next| {
+            Ok(CatalogPage {
+                entries: ids.iter().map(|id| entry(*id)).collect(),
+                next_page: NonZeroU16::new(next),
+            })
+        };
+        catalog.update(cx, |view, cx| {
+            let one = NonZeroU16::new(1).unwrap();
+            view.page_loaded(TitleKind::Movie, None, one, page(&[1, 2, 2, 3], 2), cx);
+            view.page_loaded(
+                TitleKind::Movie,
+                None,
+                NonZeroU16::new(2).unwrap(),
+                page(&[4, 2, 5, 1], 0),
+                cx,
+            );
+            let ids: Vec<u64> = view.movies.entries.iter().map(|e| e.title.id).collect();
+            assert_eq!(ids, [1, 2, 3, 4, 5]);
+        });
+    }
+
+    #[gpui::test]
+    fn leaving_a_genre_and_coming_back_shares_the_pending_page(cx: &mut TestAppContext) {
+        let fake = Fake::new(100);
+        let (catalog, cx) = open_unparked(&fake, cx);
+        // Todo en una sola actualización: la respuesta no llega entre un paso y otro.
+        catalog.update(cx, |view, cx| {
+            view.fetch_page(TitleKind::Movie, cx);
+            view.pick_genre(TitleKind::Movie, Some(28), cx);
+            view.pick_genre(TitleKind::Movie, None, cx);
+            view.fetch_page(TitleKind::Movie, cx);
+        });
+        cx.run_until_parked();
+        let asked = fake
+            .calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|c| **c == (None, 1))
+            .count();
+        assert_eq!(asked, 1);
+        assert_eq!(movies(&catalog, cx, |b| b.entries.len()), 20);
     }
 
     #[gpui::test]

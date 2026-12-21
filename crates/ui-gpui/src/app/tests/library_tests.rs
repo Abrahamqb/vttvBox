@@ -144,10 +144,7 @@ fn open_with_lists(cx: &mut TestAppContext, lists: Arc<Lists>) -> &mut VisualTes
 
 fn focused(key: &str, cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
-        assert!(
-            input::is_focused_for_test(key, window, cx),
-            "foco esperado: {key}"
-        );
+        assert!(input::is_focused(key, window, cx), "foco esperado: {key}");
     });
 }
 

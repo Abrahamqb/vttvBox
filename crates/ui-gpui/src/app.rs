@@ -162,10 +162,7 @@ mod tests {
 
         fn focused(key: &str, cx: &mut VisualTestContext) {
             cx.update(|window, cx| {
-                assert!(
-                    input::is_focused_for_test(key, window, cx),
-                    "foco esperado: {key}"
-                );
+                assert!(input::is_focused(key, window, cx), "foco esperado: {key}");
             });
         }
 
@@ -338,7 +335,7 @@ mod tests {
         cx.update(|_, cx| assert!(input::is_painted_for_test("shell/home", cx)));
         click("shell/avatar", cx);
         assert_eq!(catalog_of(&app, cx), None);
-        cx.update(|window, cx| assert!(input::is_focused_for_test("profiles/tile/1", window, cx)));
+        cx.update(|window, cx| assert!(input::is_focused("profiles/tile/1", window, cx)));
         cx.simulate_keystrokes("enter");
         assert_eq!(catalog_of(&app, cx).as_deref(), Some("ana"));
     }
@@ -401,7 +398,7 @@ mod tests {
         click("profiles/retry", cx);
         assert_eq!(catalog_of(&app, cx), None);
         click("profiles/retry", cx);
-        cx.update(|window, cx| assert!(input::is_focused_for_test("profiles/tile/1", window, cx)));
+        cx.update(|window, cx| assert!(input::is_focused("profiles/tile/1", window, cx)));
         cx.simulate_keystrokes("enter");
         assert_eq!(catalog_of(&app, cx).as_deref(), Some("Ana"));
     }
@@ -419,6 +416,6 @@ mod tests {
         click("shell/avatar", cx);
 
         assert_eq!(catalog_of(&app, cx), None);
-        cx.update(|window, cx| assert!(input::is_focused_for_test("profiles/tile/1", window, cx)));
+        cx.update(|window, cx| assert!(input::is_focused("profiles/tile/1", window, cx)));
     }
 }

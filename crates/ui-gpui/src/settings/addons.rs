@@ -567,7 +567,7 @@ mod tests {
         cx.update(|window, cx| {
             assert_eq!(input::top_dialog(cx), Some(DIALOG));
             // La acción segura es el foco de partida y el mando la alcanza como el teclado.
-            assert!(input::is_focused_for_test("addons/decline", window, cx));
+            assert!(input::is_focused("addons/decline", window, cx));
         });
         cx.simulate_keystrokes("enter");
         assert_eq!(names(&panel, cx), ["Prueba"]);
@@ -607,7 +607,7 @@ mod tests {
         cx.simulate_input("x");
         for next in ["addons/accept", "addons/cancel"] {
             cx.simulate_keystrokes("down");
-            cx.update(|window, cx| assert!(input::is_focused_for_test(next, window, cx), "{next}"));
+            cx.update(|window, cx| assert!(input::is_focused(next, window, cx), "{next}"));
         }
         // Enter alterna la casilla, como el botón principal del mando.
         focus("addons/accept", cx);
@@ -642,6 +642,6 @@ mod tests {
         });
         cx.run_until_parked();
 
-        cx.update(|window, cx| assert!(input::is_focused_for_test(&remove_b, window, cx)));
+        cx.update(|window, cx| assert!(input::is_focused(&remove_b, window, cx)));
     }
 }
