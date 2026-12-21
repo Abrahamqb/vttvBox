@@ -127,11 +127,14 @@ pub(super) struct Library {
     removal: Option<ProgressEntry>,
     remove_error: Option<String>,
     scroll: ScrollHandle,
+    /// «Continuar viendo» de Inicio (HU-15): la misma fila, con su propia lista y desplazamiento.
+    home: Vec<ProgressEntry>,
+    home_scroll: ScrollHandle,
 }
 
 impl Library {
     pub fn new(service: Result<ManageProgress, String>, profile: ProfileId) -> Self {
-        Self {
+        let mut library = Self {
             service,
             profile,
             tab: Tab::Summary,
@@ -142,7 +145,39 @@ impl Library {
             removal: None,
             remove_error: None,
             scroll: ScrollHandle::new(),
-        }
+            home: Vec::new(),
+            home_scroll: ScrollHandle::new(),
+        };
+        library.reload_home();
+        library
+    }
+
+    pub fn reload_home(&mut self) {
+        self.home = self
+            .service
+            .as_ref()
+            .ok()
+            .and_then(|service| service.continue_watching(self.profile).ok())
+            .unwrap_or_default();
+    }
+
+    /// Fila «Continuar viendo» de Inicio y, si hay una baja pendiente, su confirmación. Sin
+    /// progreso no hay fila ni título (CA-15.6).
+    pub fn home_row(
+        &self,
+        cx: &mut Context<CatalogView>,
+    ) -> (Option<Div>, Option<gpui::AnyElement>) {
+        let row = continue_row::row(
+            &self.home,
+            &self.home_scroll,
+            cx,
+            CatalogView::resume,
+            Self::request_remove,
+        );
+        (
+            row,
+            self.removal.as_ref().map(|entry| self.confirm(entry, cx)),
+        )
     }
 
     pub fn progress(&self) -> Option<(ManageProgress, ProfileId)> {
@@ -150,6 +185,7 @@ impl Library {
     }
 
     pub fn reload(&mut self) {
+        self.reload_home();
         self.saved = None;
         self.remove_error = None;
         self.collections.data = None;
@@ -170,7 +206,7 @@ impl Library {
             });
     }
 
-    fn request_remove(
+    pub(super) fn request_remove(
         view: &mut CatalogView,
         entry: ProgressEntry,
         _: &mut Window,

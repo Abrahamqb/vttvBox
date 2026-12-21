@@ -3,6 +3,9 @@ use domain::{Title, TitleKind};
 use std::num::NonZeroU16;
 use std::sync::Arc;
 
+/// Destacados que ofrece Inicio como máximo (HU-15).
+pub const MAX_FEATURED: usize = 5;
+
 /// Las dos listas que muestra la interfaz al abrirse.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Catalog {
@@ -30,15 +33,17 @@ impl BrowseCatalog {
         })
     }
 
-    /// Inicio reutiliza las dos listas de populares. El destacado es la primera
-    /// película con año conocido, lista para abrir el diálogo de fuentes.
+    /// Inicio reutiliza las dos listas de populares. Los destacados son las primeras
+    /// películas con año conocido (hasta `MAX_FEATURED`), listas para abrir el diálogo de fuentes.
     pub fn load_home(&self) -> Result<Home, MetadataError> {
         let popular = self.load()?;
         let featured = popular
             .movies
             .iter()
-            .find(|title| title.year.is_some())
-            .cloned();
+            .filter(|title| title.year.is_some())
+            .take(MAX_FEATURED)
+            .cloned()
+            .collect();
         Ok(Home { featured, popular })
     }
 
@@ -59,7 +64,7 @@ pub(super) fn has_card_metadata(title: &Title) -> bool {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Home {
-    pub featured: Option<Title>,
+    pub featured: Vec<Title>,
     pub popular: Catalog,
 }
 
@@ -306,8 +311,9 @@ mod tests {
         ]))
         .load_home()
         .unwrap();
-        let featured = home.featured.unwrap();
+        let featured = home.featured[0].clone();
         assert_eq!(featured, home.popular.movies[1]);
+        assert_eq!(home.featured.len(), 2);
         assert_eq!(featured.name, "Destacada");
         assert_eq!(featured.year, Some(2024));
         assert_eq!(home.popular.movies.len(), 3);
@@ -317,7 +323,7 @@ mod tests {
     #[test]
     fn home_handles_empty_data_and_propagates_provider_failure() {
         let home = service(Ok(vec![])).load_home().unwrap();
-        assert_eq!(home.featured, None);
+        assert!(home.featured.is_empty());
         assert!(home.popular.movies.is_empty());
         assert!(home.popular.series.is_empty());
         let error = MetadataError::Unavailable("sin conexión".into());

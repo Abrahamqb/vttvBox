@@ -350,3 +350,67 @@ fn history_retains_watched_on_rewatch_and_both_tabs_confirm_removal(cx: &mut Tes
     assert!(!visible("continue/0", cx));
     assert!(progress.continue_watching(profile).unwrap().is_empty());
 }
+
+#[gpui::test]
+fn home_shows_continue_watching_only_with_progress_and_play_opens_the_sources(
+    cx: &mut TestAppContext,
+) {
+    let (catalog, player, _, _, _, cx) = open(cx);
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("continue-row").is_none(),
+        "CA-15.6 sin progreso"
+    );
+    assert!(!visible("home/play", cx), "sin destacado no hay Reproducir");
+
+    let mut featured = movie(7);
+    featured.year = Some(2024);
+    catalog.update(cx, |view, cx| {
+        view.state = State::Ready(Catalog {
+            movies: Vec::new(),
+            series: Vec::new(),
+        });
+        view.featured = vec![featured.clone(), movie(8)];
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("home-hero").is_some());
+    assert!(visible("home/info", cx) && visible("home/dot/1", cx));
+    click("home/dot/1", cx);
+    assert_eq!(catalog.read_with(cx, |view, _| view.featured_at), 1);
+    click("home/dot/0", cx);
+
+    click("home/play", cx);
+    assert!(visible("sources/row/0", cx), "CA-15.2: abre las fuentes");
+    click("sources/row/0", cx);
+    sample(&player, PlaybackState::Playing, 120., 600.);
+    cx.executor().advance_clock(Duration::from_secs(5));
+    cx.simulate_keystrokes("escape escape escape");
+
+    assert!(
+        cx.debug_bounds("continue-row").is_some(),
+        "con progreso aparece"
+    );
+    click("continue/0", cx);
+    assert!(visible("sources/row/0", cx));
+}
+
+#[gpui::test]
+fn offline_home_shows_the_error_and_retry_recovers_without_closing_the_app(
+    cx: &mut TestAppContext,
+) {
+    let (catalog, _, _, _, _, cx) = open(cx);
+    catalog.update(cx, |view, cx| {
+        view.service = Some(BrowseCatalog::new(Arc::new(Sources)));
+        view.loaded(Err(MetadataError::Unavailable("sin conexión".into())), cx);
+    });
+    cx.run_until_parked();
+    assert!(visible("home/retry", cx), "CA-15.8");
+    assert!(visible("shell/library", cx), "la barra sigue funcionando");
+    cx.update(|window, cx| assert!(input::is_focused("home/retry", window, cx)));
+
+    click("home/retry", cx);
+
+    assert!(!visible("home/retry", cx));
+    assert!(catalog.read_with(cx, |view, _| matches!(view.state, State::Ready(_))));
+}

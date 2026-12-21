@@ -1,10 +1,12 @@
 //! Pantalla principal: listas de películas y series, y la ficha abierta.
 
 mod browse;
+#[path = "home.rs"]
+mod home;
 
 use self::browse::Browse;
 use crate::compose::Services;
-use crate::input::{self, Spot, actions::GoBack};
+use crate::input::{self, actions::GoBack};
 use crate::movie_view::{Back, MovieView, OpenTitle, PlaybackChanged, Watch};
 use crate::screens::library::{self, Library};
 use crate::screens::search::Search;
@@ -17,18 +19,18 @@ use crate::theme;
 use crate::torrent_panel::{self, Engine, TorrentPanel};
 use application::ProgressEntry;
 use application::{
-    BrowseCatalog, Catalog, DiscoverCatalog, DisplayMode, ListStreams, ManageSettings,
+    BrowseCatalog, Catalog, DiscoverCatalog, DisplayMode, Home, ListStreams, ManageSettings,
     MetadataError, Player,
 };
 use domain::{Profile, Title, TitleKind};
 use gpui::{
-    ClickEvent, Context, Entity, EventEmitter, FontWeight, Image, ImageFormat, ScrollHandle,
-    SharedString, Window, div, img, prelude::*, px,
+    Context, Entity, EventEmitter, FontWeight, Image, ImageFormat, ScrollHandle, Window, div,
+    prelude::*, px,
 };
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
-enum State {
+pub(super) enum State {
     Loading,
     Failed(String),
     Ready(Catalog),
@@ -48,6 +50,9 @@ pub struct CatalogView {
     poster_order: VecDeque<String>,
     requested: HashSet<String>,
     inflight: usize,
+    /// Destacados de Inicio y el que se muestra (HU-15).
+    featured: Vec<Title>,
+    featured_at: usize,
     /// Películas y Series: género, títulos cargados y posición (HU-21).
     movies: Browse,
     series: Browse,
@@ -114,16 +119,6 @@ impl CatalogView {
             Ok(service) => (Some(service), State::Loading),
             Err(message) => (None, State::Failed(message)),
         };
-        if let Some(service) = service.clone() {
-            cx.spawn(async move |this, cx| {
-                let result = cx
-                    .background_executor()
-                    .spawn(async move { service.load() })
-                    .await;
-                this.update(cx, |view, cx| view.loaded(result, cx)).ok();
-            })
-            .detach();
-        }
         // Al cerrar la vista o cambiar de perfil se liberan las imágenes decodificadas.
         cx.on_release(|view, cx| {
             for (_, image) in view.posters.drain() {
@@ -131,7 +126,7 @@ impl CatalogView {
             }
         })
         .detach();
-        Self {
+        let mut view = Self {
             library: Library::new(progress, profile.id),
             search: Search::new(search, cx),
             profile,
@@ -141,6 +136,8 @@ impl CatalogView {
             poster_order: VecDeque::new(),
             requested: HashSet::new(),
             inflight: 0,
+            featured: Vec::new(),
+            featured_at: 0,
             movies: Browse::new(),
             series: Browse::new(),
             discover,
@@ -156,6 +153,32 @@ impl CatalogView {
             section: Section::default(),
             mode,
             settings,
+        };
+        view.start_load(cx);
+        view
+    }
+
+    /// Pide a TMDB las listas de Inicio; también es el Reintentar del estado sin conexión.
+    fn start_load(&mut self, cx: &mut Context<Self>) {
+        let Some(service) = self.service.clone() else {
+            return;
+        };
+        self.state = State::Loading;
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { service.load_home() })
+                .await;
+            this.update(cx, |view, cx| view.loaded(result, cx)).ok();
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn opened_movie(&self) -> Option<Entity<MovieView>> {
+        match &self.opened {
+            Some(Opened::Movie(movie)) => Some(movie.clone()),
+            _ => None,
         }
     }
 
@@ -188,6 +211,7 @@ impl CatalogView {
         self.destination = to;
         match to {
             Destination::Library => self.library.reload(),
+            Destination::Home => self.library.reload_home(),
             // CA-22.1: Buscar abre con el campo enfocado.
             Destination::Search => input::focus_initial(cx),
             _ => {}
@@ -302,6 +326,7 @@ impl CatalogView {
     fn close(&mut self, cx: &mut Context<Self>) {
         input::close_screen(cx);
         self.opened = self.trail.pop();
+        self.library.reload_home();
         if self.opened.is_none() && self.destination == Destination::Library {
             self.library.reload();
         }
@@ -330,11 +355,13 @@ impl CatalogView {
         .detach();
     }
 
-    fn loaded(&mut self, result: Result<Catalog, MetadataError>, cx: &mut Context<Self>) {
+    fn loaded(&mut self, result: Result<Home, MetadataError>, cx: &mut Context<Self>) {
         self.state = match result {
-            Ok(catalog) => {
-                self.measure_then_load_posters(&catalog, cx);
-                State::Ready(catalog)
+            Ok(Home { featured, popular }) => {
+                self.measure_then_load_posters(&popular, cx);
+                self.featured = featured;
+                self.featured_at = 0;
+                State::Ready(popular)
             }
             Err(error) => {
                 tracing::error!(%error, "no se pudieron cargar las listas");
@@ -369,141 +396,6 @@ impl CatalogView {
                 }
             })
             .detach();
-        }
-    }
-
-    fn column(
-        &self,
-        id: &'static str,
-        heading: &'static str,
-        titles: &[Title],
-        scroll: &ScrollHandle,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        let body = if titles.is_empty() {
-            div()
-                .child("No hay títulos para mostrar.")
-                .into_any_element()
-        } else {
-            div()
-                .id(id)
-                .track_scroll(scroll)
-                .flex_1()
-                .min_h_0()
-                .overflow_y_scroll()
-                .flex()
-                .flex_col()
-                .gap_2()
-                .children(
-                    titles
-                        .iter()
-                        .enumerate()
-                        .map(|(i, t)| self.row(i, t, scroll, cx).into_any_element())
-                        .collect::<Vec<_>>(),
-                )
-                .into_any_element()
-        };
-        div()
-            .flex_1()
-            .min_w_0()
-            .min_h_0()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .child(div().text_xl().font_weight(FontWeight::BOLD).child(heading))
-            .child(body)
-    }
-
-    /// Fila de un título. Una película se abre para ver sus streams (HU-03) y una serie para
-    /// elegir temporada y episodio (HU-06).
-    fn row(
-        &self,
-        index: usize,
-        title: &Title,
-        scroll: &ScrollHandle,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        let poster = title.poster.as_ref().and_then(|url| self.posters.get(url));
-        let picture = match poster {
-            Some(image) => img(image.clone()).w(px(92.)).h(px(138.)).into_any_element(),
-            None => div()
-                .w(px(92.))
-                .h(px(138.))
-                .bg(theme::surface_2())
-                .into_any_element(),
-        };
-        let name = match title.year {
-            Some(year) => format!("{} ({year})", title.name),
-            None => title.name.clone(),
-        };
-        let opened = title.clone();
-        let id = match title.kind {
-            TitleKind::Movie => "movie",
-            TitleKind::Series => "series",
-        };
-        // La primera película es el foco de partida de la pantalla (CA-11.5).
-        let first_movie = index == 0 && title.kind == TitleKind::Movie;
-        let spot = Spot::new(format!("catalog/{id}/{index}")).in_list(scroll, index);
-        let row = theme::pointer(div().id((id, index)))
-            .flex()
-            .flex_shrink_0()
-            .gap_3()
-            .p_2()
-            .rounded_md()
-            .bg(theme::surface_color())
-            .child(picture)
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .child(div().font_weight(FontWeight::BOLD).child(name))
-                    .child(
-                        div()
-                            .text_sm()
-                            .text_color(theme::text_secondary())
-                            .line_clamp(5)
-                            .child(SharedString::from(title.synopsis.clone())),
-                    ),
-            );
-        input::clickable(
-            row,
-            if first_movie { spot.initial() } else { spot },
-            cx,
-            move |this, _: &ClickEvent, window, cx| this.open(opened.clone(), window, cx),
-        )
-    }
-}
-
-impl CatalogView {
-    /// Las dos listas de Inicio (o su estado de carga), hasta que HU-15 las reemplace.
-    fn lists(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
-        match &self.state {
-            State::Loading => div().child("Cargando títulos…").into_any_element(),
-            State::Failed(message) => div()
-                .p_4()
-                .rounded_md()
-                .bg(theme::surface_2())
-                .border_1()
-                .border_color(theme::error())
-                .child(message.clone())
-                .into_any_element(),
-            State::Ready(catalog) => div()
-                .flex()
-                .gap_4()
-                .size_full()
-                .min_h_0()
-                .child(self.column(
-                    "movies",
-                    "Películas",
-                    &catalog.movies,
-                    &self.movies_scroll,
-                    cx,
-                ))
-                .child(self.column("series", "Series", &catalog.series, &self.series_scroll, cx))
-                .into_any_element(),
         }
     }
 }
@@ -579,7 +471,7 @@ impl Render for CatalogView {
                 vec![fill().child(self.browse(TitleKind::Series, window, cx))]
             }
             (None, Destination::Search) => vec![fill().child(self.search_screen(window, cx))],
-            (None, Destination::Home) => vec![fill().child(self.lists(cx))],
+            (None, Destination::Home) => vec![fill().child(self.home(window, cx))],
         };
         let page = div()
             .flex_1()
@@ -661,7 +553,7 @@ mod tests {
     use super::browse::fake;
     use super::*;
     use domain::Addon;
-    use gpui::{Modifiers, ScrollDelta, ScrollEvent, TestAppContext, point};
+    use gpui::{Modifiers, TestAppContext, point};
 
     fn title(id: u64) -> Title {
         Title {
@@ -839,7 +731,7 @@ mod tests {
         // La primera película tiene el foco de partida; la rueda la saca de la vista, una vez
         // aplicado el desplazamiento pendiente de enfocarla.
         cx.update(|window, _| window.refresh());
-        scroll.set_offset(point(px(0.), -scroll.max_offset().y));
+        scroll.set_offset(point(-scroll.max_offset().x, px(0.)));
         cx.update(|window, _| window.refresh());
 
         cx.simulate_keystrokes("enter");
@@ -909,22 +801,6 @@ mod tests {
         cx.update(|window, cx| {
             assert!(input::is_focused("catalog/movie/1", window, cx));
         });
-    }
-
-    #[gpui::test]
-    fn the_wheel_scrolls_a_vertical_list(cx: &mut TestAppContext) {
-        let (catalog, cx) = cx.add_window_view(catalog(30));
-        let scroll = catalog.read_with(cx, |view, _| view.movies_scroll.clone());
-        cx.update(|window, _| window.refresh());
-        assert_eq!(scroll.offset().y, px(0.));
-
-        cx.simulate_event(ScrollEvent {
-            position: point(px(150.), px(180.)),
-            delta: ScrollDelta::Pixels(point(px(0.), px(-200.))),
-            ..ScrollEvent::default()
-        });
-
-        assert!(scroll.offset().y < px(0.));
     }
 
     #[gpui::test]

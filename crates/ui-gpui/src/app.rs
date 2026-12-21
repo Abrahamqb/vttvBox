@@ -128,7 +128,7 @@ mod tests {
     mod gamepad {
         use super::*;
         use crate::input::gamepad::{
-            Command::{Activate, Back, Left, Right},
+            Command::{Activate, Back, Down, Left, Right},
             connect_for_test,
         };
         use application::{BrowseCatalog, MetadataError, MetadataProvider};
@@ -186,8 +186,14 @@ mod tests {
             focused("profiles/tile/2", cx);
             send(Activate, cx);
             assert_eq!(catalog_of(&app, cx).as_deref(), Some("Luis"));
-            focused("catalog/movie/0", cx);
+            // Con destacado, el foco de partida es Reproducir, que abre las fuentes.
+            focused("home/play", cx);
+            send(Activate, cx);
+            focused("sources/close", cx);
+            send(Back, cx);
+            focused("home/play", cx);
 
+            cx.update(|window, cx| input::focus_for_test("catalog/movie/0", window, cx));
             send(Activate, cx);
             focused(crate::screens::sources::TRIGGER, cx);
             send(Activate, cx);
@@ -197,7 +203,7 @@ mod tests {
             send(Back, cx);
             focused("catalog/movie/0", cx);
 
-            send(Right, cx);
+            send(Down, cx);
             focused("catalog/series/0", cx);
             send(Activate, cx);
             focused("series/back", cx);
