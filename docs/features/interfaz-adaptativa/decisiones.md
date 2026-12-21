@@ -73,6 +73,10 @@ Los fondos generales de la interfaz serán sólidos y neutros, sin degradados de
 
 **Estado** Activa. Evidencia: `experiments/spikes/fullscreen-video/README.md`.
 
+**Integración de HU-18 (2026-12-21).** Una sola ventana mantiene la ficha en memoria y dedica todo el área de contenido a `PlayerView` mientras reproduce. Pantalla completa alterna el modo nativo de GPUI y Volver restaura el modo previo. La película vuelve a sus fuentes y el episodio a la temporada que lo abrió. El título y la banda se pintan con `deferred` y `occlude`. Las teclas y las acciones del mando comparten saltos de 10 s y pasos de volumen de 5 puntos porcentuales. El arrastre previsualiza la posición y ejecuta un salto al soltar. «Ver de nuevo» vuelve a abrir la misma fuente, incluidos los subtítulos externos, porque el puerto ignora los saltos en `Ended` (AD-51).
+
+La selección de pistas que ofrecía la vista anterior se conserva en un diálogo de la banda para medios con varias pistas de audio o con subtítulos. Las flechas recorren sus opciones mientras está abierto (AD-44, AD-50). La banda también admite M para silenciar y T para abrir o cerrar Pistas. HU-19 completará la pantalla de pistas.
+
 ## AD-43: Vistas existentes en la raíz de ui-gpui y revisores de HU-11 y HU-14
 
 **Fecha** 2026-12-20

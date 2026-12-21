@@ -148,7 +148,7 @@ Tamaño de las entregas de pantalla: S = 1, M = 2, L = 3 puntos (revisión: la m
 | 4 | HU-09 navegación lateral | B1 | M |
 | 5 | HU-27 configuración por secciones | ninguno | S |
 | 6 | HU-28 addons con aviso previo y campo de texto | ninguno | M |
-| 7 | HU-18 vista y controles del reproductor, hito M2 | B3 | M |
+| 7 | HU-18 vista y controles del reproductor, implementada. Pendientes revisión cruzada y M2 | B3 | M |
 | 8 | HU-17 elegir fuente | ninguno (HU-18 hecha) | M |
 | 9 | HU-19 audio y subtítulos | ninguno (HU-18 hecha) | M |
 | 10 | HU-10 modo televisión y selector de modo | B4 | M |
@@ -194,7 +194,7 @@ La observación en pantalla es una por fase, corta, con lista de pasos escrita a
 - **HU-09 (M):** `shell/{mod,sidebar}.rs` y rutas en `main.rs`. Seis destinos, destino activo con relleno sólido, avatar que abre el cambio de perfil, barra oculta en perfiles y reproducción, pila de navegación que restaura el foco (CA-09.6).
 - **HU-27 (S):** `settings/mod.rs`. Menú General, Perfiles y Addons, con la sección elegida conservada en la sesión. Control y aviso de torrents mantienen CA-07.1 a CA-07.5. C-2 y C-3 esperan aprobación.
 - **HU-28 (M):** `settings/addons.rs`, `widgets/text_field.rs`; retira `addons_panel.rs`. Campo de texto con cursor, selección y pegado (IME donde GPUI lo permita), aviso con casilla "Entiendo los riesgos", error de instalación que conserva la dirección, ejemplo `.invalid`. Repetir CA-02.1 a CA-02.8.
-- **HU-18 (M):** `player/{view,controls}.rs`; extrae el reproductor de `movie_view.rs`. Vista a pantalla completa con título y Volver, banda de controles de cristal (AD-42), barra de progreso con clic, flechas y arrastre, atajos, ocultar tras 4 s, botón de pantalla completa, sin engranaje. Evidencia: HLS, MKV y MP4 con fotogramas por segundo y CPU, y salto de 10 s con tolerancia de 1 s.
+- **HU-18 (M):** implementada (2026-12-21) en `player/{view,controls}.rs`, pendiente de revisión cruzada y del hito M2. Pantalla completa con título y Volver, banda de controles de cristal (AD-42), barra de progreso con clic, flechas y arrastre, atajos y ocultamiento tras 4 s. El registro de calidad incluye HLS, MKV y MP4, fotogramas por segundo, CPU y saltos de 10 s.
 - **HU-17 (M):** `screens/sources.rs`; retira la zona de fuentes de `movie_view.rs`. Diálogo "Elegir fuente", etiquetas solo si el addon las declara, estados de carga, vacío, error y espera, marca y activación del motor de torrents, foco y pie con atajos. Corrige D-01 y D-02 si siguen abiertos.
 - **HU-19 (M):** `player/tracks.rs`. Panel con listas separadas, activa marcada, "Desactivados" y "Pista N", sin "Ajustar subtítulos".
 - **HU-10 (M):** `shell/topbar.rs`, `settings/general.rs`. Selector con vista previa, barra superior con cinco destinos y avatar, sin reiniciar, mismas pantallas y datos en ambos modos. C-4 espera aprobación.

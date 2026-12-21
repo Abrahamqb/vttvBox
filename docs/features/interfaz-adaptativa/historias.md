@@ -205,7 +205,7 @@ Cubre: RF-05.2. Mockup: 04.
 9. CA-18.9: Volver detiene la reproducción y regresa a la ficha; desde un episodio, a la lista de episodios de la misma temporada (CA-06.6).
 10. CA-18.10: El engranaje del mockup no se muestra hasta definir su contenido.
 
-**Estado.** pendiente. Reutiliza CA-03.2 a CA-03.4. La confirmación del sonido sigue siendo del usuario, como en CA-04.2.
+**Estado.** Implementada (2026-12-21), pendiente de revisión cruzada y del hito M2 con confirmación de oído y mando físico. Reutiliza CA-03.2 a CA-03.4.
 
 ## HU-19: Menú de audio y subtítulos
 
