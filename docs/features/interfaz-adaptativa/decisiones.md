@@ -99,15 +99,6 @@ Los fondos generales de la interfaz serán sólidos y neutros, sin degradados de
 
 **Estado** Activa.
 
-
-## AD-47: Soporte de pruebas de GPUI para la navegación
-
-**Fecha** 2026-12-21.
-
-**Decisión.** Activar `test-support` de GPUI 0.3.0 en las dependencias de desarrollo de `ui-gpui`. `TestAppContext` permite probar el despacho de teclas, el foco y los clics con la plataforma de prueba de GPUI.
-
-**Consecuencia.** `Cargo.lock` incorpora las dependencias transitivas de la característica. Las compilaciones de la aplicación sin pruebas conservan su configuración de GPUI.
-
 ## AD-47: El plan se reorganiza en una pista de backend previa y una de frontend
 
 **Fecha** 2026-12-21
@@ -124,3 +115,11 @@ Los fondos generales de la interfaz serán sólidos y neutros, sin degradados de
 **Consecuencias.** Las letras de fase de B a J del plan anterior dejan de existir y se redefinen (B a H, más Z). El frontend puede esperar al backend, lo que se mitiga con las historias sin backend. Revertir es volver a parear historias por fase.
 
 **Estado** Activa.
+
+## AD-48: Soporte de pruebas de GPUI para la navegación
+
+**Fecha** 2026-12-21.
+
+**Decisión.** Activar `test-support` de GPUI 0.3.0 en las dependencias de desarrollo de `ui-gpui`. `TestAppContext` permite probar el despacho de teclas, el foco y los clics con la plataforma de prueba de GPUI.
+
+**Consecuencia.** `Cargo.lock` incorpora las dependencias transitivas de la característica. Las compilaciones de la aplicación sin pruebas conservan su configuración de GPUI.

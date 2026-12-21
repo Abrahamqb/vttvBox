@@ -486,8 +486,44 @@ pub fn top_dialog(cx: &mut App) -> Option<&'static str> {
 }
 
 #[cfg(test)]
+pub(crate) fn focus_for_test(key: &str, window: &mut Window, cx: &mut App) {
+    let handle = cx.default_global::<Nav>().handles[key].clone();
+    handle.focus(window, cx);
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::{Modifiers, TestAppContext};
+
+    #[derive(Default)]
+    struct ClickCounter(usize);
+
+    impl Render for ClickCounter {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            // Sin la capa de root(), para que el clic llegue a la guarda de clickable.
+            clickable(
+                div().id("row").size_full(),
+                Spot::new("row"),
+                cx,
+                |view, _, _, _| view.0 += 1,
+            )
+        }
+    }
+
+    #[gpui::test]
+    fn clickable_ignores_a_background_click_while_a_dialog_is_open(cx: &mut TestAppContext) {
+        let (counter, cx) = cx.add_window_view(|_, _| ClickCounter::default());
+        let position = point(px(20.), px(20.));
+        cx.simulate_click(position, Modifiers::default());
+        assert_eq!(counter.read_with(cx, |view, _| view.0), 1);
+
+        cx.update(|_, cx| open_dialog("addons", cx));
+        cx.simulate_click(position, Modifiers::default());
+
+        assert_eq!(counter.read_with(cx, |view, _| view.0), 1);
+        cx.update(|_, cx| assert!(cx.default_global::<Nav>().pool().is_empty()));
+    }
 
     fn luminance(c: gpui::Rgba) -> f32 {
         let f = |v: f32| {
@@ -537,19 +573,30 @@ mod tests {
             focus_key: Some("add".into()),
             prev_keys: vec!["first-movie".into(), "field".into(), "add".into()],
             dialogs: vec![nav::Dialog::new("addons", Vec::new())],
+            pending: Some(Pending::Initial { landed: None }),
             ..Nav::default()
         };
         let dialog = vec!["accept".into(), "decline".into()];
 
         assert_eq!(nav.resolve_target(dialog, None, Some(1)), Some(1));
         assert_eq!(nav.focus_key.as_deref(), Some("decline"));
+    }
 
-        // Si desaparece el botón enfocado, solo se considera el ámbito del diálogo.
+    #[test]
+    fn a_dialog_focuses_the_surviving_neighbour_when_its_focused_button_disappears() {
+        let mut nav = Nav {
+            focus_key: Some("decline".into()),
+            prev_keys: vec!["accept".into(), "decline".into(), "cancel".into()],
+            dialogs: vec![nav::Dialog::new("addons", Vec::new())],
+            pending: None,
+            ..Nav::default()
+        };
+        // El heredero gana aunque otro botón sea el inicial.
         assert_eq!(
-            nav.resolve_target(vec!["accept".into()], None, None),
-            Some(0)
+            nav.resolve_target(vec!["accept".into(), "cancel".into()], None, Some(0)),
+            Some(1)
         );
-        assert_eq!(nav.focus_key.as_deref(), Some("accept"));
+        assert_eq!(nav.focus_key.as_deref(), Some("cancel"));
     }
 
     #[test]

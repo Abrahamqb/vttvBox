@@ -379,3 +379,65 @@ impl Render for CatalogView {
         input::root(page, cx)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::TestAppContext;
+
+    fn catalog(window: &mut Window, cx: &mut Context<CatalogView>) -> CatalogView {
+        let services = Services {
+            catalog: Err("sin catálogo".into()),
+            addons: Err("sin almacén".into()),
+            streams: Err("sin fuentes".into()),
+            player: Err("sin reproductor".into()),
+            torrents: Err("sin motor".into()),
+        };
+        let mut view = CatalogView::new(services, window, cx);
+        view.state = State::Ready(Catalog {
+            movies: vec![Title {
+                id: 1,
+                kind: TitleKind::Movie,
+                name: "Película de prueba".into(),
+                year: None,
+                synopsis: String::new(),
+                poster: None,
+            }],
+            series: Vec::new(),
+        });
+        view
+    }
+
+    #[gpui::test]
+    fn enter_on_a_catalog_row_opens_its_movie(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let (catalog, cx) = cx.add_window_view(catalog);
+        assert!(catalog.read_with(cx, |view, _| view.opened.is_none()));
+
+        cx.simulate_keystrokes("enter");
+
+        assert!(catalog.read_with(cx, |view, _| matches!(view.opened, Some(Opened::Movie(_)))));
+    }
+
+    #[gpui::test]
+    fn escape_closes_only_the_top_dialog(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let (catalog, cx) = cx.add_window_view(catalog);
+        cx.update(|window, cx| input::focus_for_test("addons/field", window, cx));
+        cx.simulate_keystrokes("x enter");
+        cx.update(|_, cx| assert_eq!(input::top_dialog(cx), Some("addons")));
+
+        let torrents = catalog.read_with(cx, |view, _| view.torrents.clone());
+        torrents.update(cx, TorrentPanel::ask);
+        cx.run_until_parked();
+        cx.update(|_, cx| assert_eq!(input::top_dialog(cx), Some("torrents")));
+
+        cx.simulate_keystrokes("escape");
+
+        cx.update(|_, cx| assert_eq!(input::top_dialog(cx), Some("addons")));
+
+        cx.simulate_keystrokes("escape");
+
+        cx.update(|_, cx| assert_eq!(input::top_dialog(cx), None));
+    }
+}
