@@ -22,7 +22,7 @@ Los fondos generales de la interfaz serán sólidos y neutros, sin degradados de
 
 | Referencia | Diferencia | Resolución | Estado |
 | --- | --- | --- | --- |
-| C-1 | RF-02 y CA-01.2 requieren póster, nombre y sinopsis por título. Las tarjetas de Inicio y Catálogo de los mockups 01 y 07 no muestran la sinopsis. | Mantener el póster y el nombre en la tarjeta y mostrar la sinopsis del título al enfocarlo con teclado o mando, o al pasar el ratón. | Aprobada. |
+| C-1 | RF-02 y CA-01.2 requieren póster, nombre y sinopsis por título. Las tarjetas de Inicio y Catálogo de los mockups 01 y 07 no muestran la sinopsis. | Mantener el póster y el nombre en la tarjeta y mostrar la sinopsis del título al enfocarlo con teclado o mando, o al pasar el ratón. | Revertida por el usuario (2026-12-21). |
 | C-2 | Las referencias omiten la atribución que piden RF-10 y CA-01.4. AD-19 la sitúa en el pie de la interfaz principal. | Mostrar el crédito de TMDB de forma discreta y legible en el pie de Inicio. Repetirlo en Configuración → Acerca de sigue como propuesta. | Crédito en Inicio aprobado. |
 | C-3 | Las referencias no ubican el control de torrents de RF-11 ni la marca de las fuentes que lo requieren (HU-07 y HU-08). | Ubicar el encendido y apagado en Configuración → Privacidad y marcar qué fuentes necesitan el motor. Mantener el motor apagado al iniciar y pedir consentimiento explícito antes de encenderlo desde Configuración o desde una fuente. | Aprobada (2026-12-21). |
 | C-4 | La barra superior del modo Televisión carece de un acceso a Configuración. | Abrir Configuración desde el menú del avatar, accesible con ratón, teclado y mando. | Propuesta. |
@@ -30,6 +30,8 @@ Los fondos generales de la interfaz serán sólidos y neutros, sin degradados de
 | C-6 | El mockup 11 presenta el cambio automático de modo activado y RF-23 deja pendiente la regla de detección. | Ofrecer la elección manual de Escritorio o Televisión. Dejar el cambio automático para cuando se apruebe un criterio de detección. | Propuesta. |
 
 **Estado** C-1 y el crédito en Inicio de C-2 aprobados. Las demás medidas siguen pendientes de respuesta del usuario.
+
+**2026-12-21, C-1 revertida por decisión del usuario.** Tras probar la aplicación, el usuario rechaza la sinopsis superpuesta en la tarjeta de póster. La tarjeta muestra póster, nombre y «año · género», y al enfocarla o pasar el ratón solo cambia el realce. La sinopsis que piden RF-02 y CA-01.2 se lee en la ficha del título (y en el destacado de Inicio), ya no por cada elemento de las listas: esa contradicción queda registrada y aceptada por el usuario. CA-15.5 y CA-21.5 se ajustan.
 
 **2026-12-21, C-3 aprobada.** El usuario pidió quitar de la cabecera «Motor de torrents: … / Activar / Apagar». El control queda solo en Configuración → Privacidad. El aviso de consentimiento se desacopla del control: se superpone a la ventana desde cualquier pantalla que pida encender el motor (una fuente torrent), y nunca se enciende sin aceptarlo (AD-34).
 
@@ -371,13 +373,12 @@ El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal co
 - **Límites de memoria y red.** Como máximo 6 descargas de póster a la vez y 120 pósters decodificados; al pasar de 120 se libera el más antiguo (`Arc<Image>::remove_asset`). Un póster que falla no se vuelve a pedir mientras siga cargado el título. Se piden solo los pósters de la ventana. Se cargan 2 filas antes del final (`PREFETCH`) y nunca dos veces la misma página (`generation` descarta respuestas de otro género).
 - **Orientación del foco.** `nav::next` prefiere lo que está enfrente (vecino que solapa en el eje cruzado) sobre uno en diagonal, y `Nav::neighbour` prefiere un vecino de la misma lista con desplazamiento. Sin eso, Abajo desde una tarjeta saltaba a la barra lateral y Arriba desde la primera fila visible saltaba a los chips. La misma lista se detecta comparando `ScrollHandle::bounds()`; es un atajo marcado con `shortcut:` en el código.
 - **Repintado.** `window.refresh()` se ignora mientras se pinta; la sonda de la rejilla usa `request_animation_frame()` cuando cambia la ventana.
-- **Sinopsis (C-1, aprobada).** Velo uniforme `#000000E6` (`theme::poster_veil`) con texto claro, unos 15:1 sobre un póster blanco (prueba `synopsis_text_reaches_4_5_over_a_white_poster`). Aparece al enfocar o al pasar el ratón. Sin degradados ni luz ambiente (AD-38).
+- **Sinopsis (C-1, revertida el 2026-12-21 por decisión del usuario, ver AD-39).** La tarjeta ya no superpone la sinopsis: se quitaron el velo, `theme::poster_veil` y su prueba. Con el foco o el puntero encima solo cambia el realce (anillo y fondo `theme::hover`). Los dos primeros «límites conocidos» y las capturas de abajo describen el diseño anterior.
 - **Chips.** El género activo lleva «✓» además del relleno (no solo color). «Todo» quita el filtro.
 - **Estados.** Cargando, vacío (con «Ver todo»), error con «Reintentar» y sin conexión («Sin conexión con TMDB. Revisa tu red e inténtalo de nuevo.», para `MetadataError::Unavailable`). La aplicación sigue operativa en todos. El registro anota solo el tipo y el número de títulos, sin direcciones ni datos personales.
 - **No se muestran** «Filtros» ni otros órdenes (CA-21.3). Inicio conserva sus dos listas hasta HU-15; se quitó `Destination::has_screen`, que ya no se usa.
 
 **Límites conocidos (aceptados).**
-- La sinopsis se corta sin puntos suspensivos: `line_clamp` de esta versión de GPUI no los dibuja y `text_ellipsis` no tiene efecto con él. La sinopsis completa está en la ficha. Marcado con `shortcut:` en `poster_card.rs`.
 - Un póster liberado de la rejilla se vuelve a descargar al volver a verlo. Los de Inicio no se liberan (se cargan fuera de la rejilla, como antes).
 - En televisión, el contenedor lateral vacío que dejó HU-10 sigue en `catalog.rs`, anotado para la revisión de la fase Z.
 

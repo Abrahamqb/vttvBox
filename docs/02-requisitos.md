@@ -15,7 +15,7 @@ Fuente: declaración del usuario (usar TMDB para los metadatos).
 
 ### RF-02: Listas de películas y series
 
-El sistema debe mostrar en la interfaz una lista de películas y una lista de series, cada elemento con su póster, nombre y sinopsis.
+El sistema debe mostrar en la interfaz una lista de películas y una lista de series, cada elemento con su póster y nombre; la sinopsis se lee en la ficha de cada título (decisión del usuario del 2026-12-21, AD-39, que revierte C-1).
 Fuente: declaración del usuario (primera prueba: interfaz básica con películas y series).
 
 ### RF-03: Gestión de addons

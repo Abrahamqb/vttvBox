@@ -140,7 +140,7 @@ Cubre: RF-02.2, RF-10.1. Mockup: 01.
 2. CA-15.2: Reproducir abre el diálogo de fuentes de HU-17; si ningún addon ofrece streams, muestra el mensaje de CA-03.1.
 3. CA-15.3: Si hay más de un destacado, se muestran indicadores y se cambia de uno a otro con flechas, clic o mando; no hay rotación automática.
 4. CA-15.4: Hay una fila de películas populares y otra de series populares, con póster y nombre, y ninguna está vacía.
-5. CA-15.5: Al enfocar o pasar el ratón sobre un póster, se muestra su sinopsis (C-1, aprobado).
+5. CA-15.5: Al enfocar o pasar el ratón sobre un póster solo cambia su realce; no se superpone texto (C-1 revertida el 2026-12-21, AD-39).
 6. CA-15.6: La fila "Continuar viendo" aparece solo si el perfil tiene progreso (HU-25). Sin progreso no hay fila ni título de fila.
 7. CA-15.7: La atribución a TMDB aparece de forma discreta y legible en el pie de Inicio (C-2, aprobado).
 8. CA-15.8: Sin conexión, el Inicio muestra un mensaje de error y la aplicación sigue funcionando.
@@ -257,7 +257,7 @@ Cubre: RF-02.2. Mockup: 07.
 2. CA-21.2: Los chips de género filtran la rejilla; "Todo" quita el filtro. Los géneros son los que entrega TMDB.
 3. CA-21.3: El orden por defecto es "Más populares". Otros órdenes y el botón "Filtros" no aparecen hasta aprobarse.
 4. CA-21.4: Al llegar al final de la rejilla se cargan más títulos sin congelar la interfaz.
-5. CA-21.5: Enfocar o pasar el ratón sobre un póster muestra su sinopsis (C-1, aprobado). Elegirlo abre su ficha.
+5. CA-21.5: Enfocar o pasar el ratón sobre un póster solo cambia su realce, sin superponer texto (C-1 revertida el 2026-12-21, AD-39). Elegirlo abre su ficha.
 6. CA-21.6: Al volver desde una ficha se conservan el género elegido y la posición.
 7. CA-21.7: Sin conexión, se muestra un mensaje de error y la aplicación sigue funcionando.
 

@@ -41,10 +41,6 @@ pub fn pointer(el: Stateful<Div>) -> Stateful<Div> {
 pub fn scrim() -> Rgba {
     rgba(0x111315D9)
 }
-/// Velo negro plano y uniforme sobre un póster, detrás de su sinopsis (AD-38, HU-21).
-pub fn poster_veil() -> Rgba {
-    rgba(0x000000E6)
-}
 /// Velo uniforme local detrás del texto que se pone sobre la foto de fondo de una ficha
 /// (CA-14.3, AD-38). Su opacidad se calcula contra el peor fondo: una foto blanca.
 pub fn backdrop_veil() -> Rgba {
@@ -184,22 +180,6 @@ mod tests {
             let ratio = contrast(on_ivory(), surface);
             assert!(ratio >= 4.5, "texto sobre marfil: {ratio:.2}:1 < 4,5:1");
         }
-    }
-
-    #[test]
-    fn synopsis_text_reaches_4_5_over_a_white_poster() {
-        let veil = poster_veil();
-        let over_white = Rgba {
-            r: veil.r * veil.a + 1. - veil.a,
-            g: veil.g * veil.a + 1. - veil.a,
-            b: veil.b * veil.a + 1. - veil.a,
-            a: 1.,
-        };
-        let ratio = contrast(text(), over_white);
-        assert!(
-            ratio >= 4.5,
-            "sinopsis sobre póster blanco: {ratio:.2}:1 < 4,5:1"
-        );
     }
 
     #[test]

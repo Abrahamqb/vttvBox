@@ -1,6 +1,6 @@
-//! Tarjeta de póster (HU-21): imagen 2:3, nombre y «año · género». Al enfocarla con teclado o
-//! mando, o al pasar el ratón, un velo uniforme muestra la sinopsis (C-1, AD-65). La usan el
-//! catálogo y, después, Inicio y «Más como esta».
+//! Tarjeta de póster (HU-21): imagen 2:3, nombre y «año · género». Con el foco o el puntero encima
+//! solo cambia el realce; la sinopsis está en la ficha. La usan el catálogo, Inicio, Buscar y
+//! «Más como esta».
 
 use crate::input::{self, Spot};
 use crate::theme;
@@ -19,11 +19,8 @@ const CAPTION_HEIGHT: f32 = 2.5;
 /// y la separación de 0,25 rem entre ambos.
 pub const HEIGHT: f32 = POSTER_HEIGHT + CAPTION_HEIGHT + 0.75;
 
-/// Nombre del grupo de pasar el ratón: los velos de todas las tarjetas lo comparten.
-const GROUP: &str = "poster";
-
 /// Lo que muestra una tarjeta. `image` es `None` mientras el póster se descarga y `focused` dice
-/// si la tarjeta tiene el foco real (`input::is_focused`), que muestra la sinopsis.
+/// si la tarjeta tiene el foco real (`input::is_focused`), que la realza como el puntero.
 pub struct Card<'a> {
     pub title: &'a Title,
     pub genre: Option<&'a str>,
@@ -62,22 +59,6 @@ pub fn poster_card<V: 'static>(
             .child(SharedString::from(title.name.clone()))
             .into_any_element(),
     };
-    let veil = div()
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full()
-        .p_2()
-        .overflow_hidden()
-        .bg(theme::poster_veil())
-        .text_xs()
-        .text_color(theme::text())
-        // shortcut: line_clamp de GPUI no dibuja puntos suspensivos y la sinopsis puede cortarse a media frase; la completa está en la ficha, mejorar al subir GPUI.
-        .line_clamp(13)
-        .child(SharedString::from(title.synopsis.clone()))
-        .when(!focused, |veil| {
-            veil.invisible().group_hover(GROUP, |style| style.visible())
-        });
     let detail = match (title.year, genre) {
         (Some(year), Some(genre)) => format!("{year} · {genre}"),
         (Some(year), None) => year.to_string(),
@@ -85,7 +66,7 @@ pub fn poster_card<V: 'static>(
         (None, None) => String::new(),
     };
     let card = theme::pointer(div().id(id))
-        .group(GROUP)
+        .when(focused, |card| card.bg(theme::hover()))
         .w(rems(WIDTH))
         .h(rems(HEIGHT))
         .flex_none()
@@ -96,15 +77,13 @@ pub fn poster_card<V: 'static>(
         .rounded_lg()
         .child(
             div()
-                .relative()
                 .w_full()
                 .h(rems(POSTER_HEIGHT))
                 .flex_none()
                 .rounded_md()
                 .overflow_hidden()
                 .bg(theme::surface_2())
-                .child(picture)
-                .child(veil),
+                .child(picture),
         )
         .child(
             div()
