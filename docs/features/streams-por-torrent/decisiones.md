@@ -41,5 +41,17 @@ Alternatives considered:
 - A) Quitar todos los límites de licencia: sin sección `[licenses]` en `deny.toml`, el CI y `AGENTS.md` ejecutan `cargo deny check advisories bans sources`, y AD-06 queda reemplazada.
 - B) Mantener la comprobación de licencias solo como informe, sin hacer fallar el CI. Conserva un límite que el usuario pidió quitar.
 Decision: A (decisión del usuario, 2026-12-20).
-Consequences: se pueden usar dependencias con cualquier licencia, incluidas GPL y AGPL. Si el proyecto se publica, la licencia del propio proyecto tendrá que ser compatible con las de sus dependencias; nadie lo comprueba automáticamente. `cargo deny` sigue revisando avisos de seguridad, crates prohibidos y orígenes.
+Consequences: el usuario aprobó el mismo día quitar también la condición "que sirvan contenido sin licencia" de `AGENTS.md` §6: la aplicación no incluye listas ni enlaces a repositorios de addons, de ningún tipo. Se pueden usar dependencias con cualquier licencia, incluidas GPL y AGPL. Si el proyecto se publica, la licencia del propio proyecto tendrá que ser compatible con las de sus dependencias; nadie lo comprueba automáticamente. `cargo deny` sigue revisando avisos de seguridad, crates prohibidos y orígenes.
+Status: active
+
+## AD-36: Forma del motor de torrents en el código
+
+Date: 2026-12-20
+Context: AD-34 fija `librqbit` dentro del proceso y la lectura desde libmpv. Quedan detalles de implementación que alguien podría querer cambiar.
+Alternatives considered:
+- A) `Stream` pasa de `url` a `source: StreamSource` (`Url` o `Torrent` con hash, índice de archivo y trackers). `application` define `MediaSource` (lectura y salto bloqueantes, tamaño y una función para cancelar desde otro hilo) y `Player::load_source`. `infra-player` registra el protocolo `vttvbox://` y entrega cada medio una sola vez, por número de carga. Al cerrar el stream, el motor quita su torrent y borra sus datos. Sin `fileIdx`, se elige el archivo más grande. El motor tiene su propio runtime de `tokio` con 2 hilos.
+- B) Lectura asíncrona en el puerto (`AsyncRead`). Haría depender `application` de `tokio` o `futures-io`, que `AGENTS.md` §2 prohíbe para `tokio`, y libmpv llama de forma bloqueante igualmente.
+- C) Conservar el torrent descargado tras cerrar el stream, para volver a verlo sin descargarlo. Sigue compartiendo y ocupando disco con algo que ya no se ve.
+Decision: A (propuesta del asistente, aprobada por el usuario el 2026-12-20).
+Consequences: cambiar de stream o detener la reproducción descarta lo descargado de ese torrent; volver a verlo lo descarga de nuevo. La lectura bloquea un hilo de mpv mientras faltan piezas; detener la reproducción la cancela. El addon de prueba ofrece un torrent solo si se le da `TORRENT_HASH`.
 Status: active

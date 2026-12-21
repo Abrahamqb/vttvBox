@@ -16,6 +16,7 @@ infra-meta = { path = "crates/infra-meta" }
 infra-addons = { path = "crates/infra-addons" }
 infra-store = { path = "crates/infra-store" }
 infra-player = { path = "crates/infra-player" }
+infra-streaming = { path = "crates/infra-streaming" }
 
 gpui = "0.3.0"
 gpui_platform = "0.3.0"
@@ -34,6 +35,8 @@ libloading = "0.8"
 # Fotogramas de libmpv como imagen de GPUI (AD-24). Ya viene con gpui, misma versión.
 image = { version = "0.25", default-features = false }
 smallvec = "1"
+# Motor de torrents integrado en el proceso, sin puertos de escucha (AD-34).
+librqbit = "9.1"
 # SQLite compilado dentro del binario, ver AD-21.
 rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }

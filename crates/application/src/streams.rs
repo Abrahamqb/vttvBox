@@ -302,7 +302,7 @@ mod tests {
             addon: addon.into(),
             name: "HLS".into(),
             description: String::new(),
-            url: url.into(),
+            source: domain::StreamSource::Url(url.into()),
             subtitles: vec![],
         }
     }

@@ -5,6 +5,7 @@ mod addons;
 mod link;
 mod player;
 mod streams;
+mod torrents;
 
 pub use addons::{ADDON_WARNING, AddonError, AddonSource, AddonStore, ManageAddons};
 use domain::{Episode, Season, Title, TitleKind};
@@ -13,14 +14,15 @@ pub use link::{
     SpeedSample,
 };
 pub use player::{
-    AudioInfo, ExternalSubtitle, PlaybackInfo, PlaybackState, Player, PlayerError, Track,
-    VideoFrame,
+    AudioInfo, ExternalSubtitle, MediaSource, PlaybackInfo, PlaybackState, Player, PlayerError,
+    Track, VideoFrame,
 };
 use std::sync::Arc;
 pub use streams::{
     AddonStreams, Connection, ListStreams, StreamError, StreamProvider, StreamTarget, StreamsError,
     StreamsReport,
 };
+pub use torrents::{TORRENT_WARNING, TorrentEngine, TorrentError, Torrents};
 
 /// Error de un proveedor de metadatos, sin detalles del proveedor concreto.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

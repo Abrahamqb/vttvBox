@@ -5,12 +5,14 @@
 //! software, sincronizado con ese aviso y no con un temporizador.
 
 mod api;
+mod source;
 
 use api::{Api, Core, Event};
 use application::{
-    AudioInfo, ExternalSubtitle, PlaybackInfo, PlaybackState, Player, PlayerError, Track,
-    VideoFrame,
+    AudioInfo, ExternalSubtitle, MediaSource, PlaybackInfo, PlaybackState, Player, PlayerError,
+    Track, VideoFrame,
 };
+use source::Pending;
 use std::collections::VecDeque;
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
@@ -78,6 +80,8 @@ pub fn default_library_path() -> PathBuf {
 
 enum Command {
     Load(String),
+    /// Medio leído dentro del proceso (AD-34).
+    LoadSource(Box<dyn MediaSource>),
     AddSubtitle(ExternalSubtitle),
     SelectAudio(u32),
     SelectSubtitle(Option<u32>),
@@ -100,6 +104,8 @@ struct Shared {
     frame: Mutex<Option<VideoFrame>>,
     info: Mutex<PlaybackInfo>,
     notify: Mutex<Option<Box<dyn Fn() + Send + Sync>>>,
+    /// Medio que espera a que mpv lo abra por `vttvbox://`.
+    pending: Pending,
 }
 
 /// Un hilo que murió con un candado tomado no deja de ser usable: los datos son simples.
@@ -189,9 +195,8 @@ fn check_url(url: &str) -> Result<(), PlayerError> {
     Ok(())
 }
 
-impl Player for MpvPlayer {
-    fn load(&self, url: &str) -> Result<(), PlayerError> {
-        check_url(url)?;
+impl MpvPlayer {
+    fn start_loading(&self, command: Command) {
         *lock(&self.shared.frame) = None;
         {
             let mut info = lock(&self.shared.info);
@@ -199,8 +204,19 @@ impl Player for MpvPlayer {
             info.audio_tracks.clear();
             info.subtitle_tracks.clear();
         }
-        self.shared
-            .send(|s| s.commands.push_back(Command::Load(url.to_owned())));
+        self.shared.send(|s| s.commands.push_back(command));
+    }
+}
+
+impl Player for MpvPlayer {
+    fn load(&self, url: &str) -> Result<(), PlayerError> {
+        check_url(url)?;
+        self.start_loading(Command::Load(url.to_owned()));
+        Ok(())
+    }
+
+    fn load_source(&self, source: Box<dyn MediaSource>) -> Result<(), PlayerError> {
+        self.start_loading(Command::LoadSource(source));
         Ok(())
     }
 
@@ -257,6 +273,13 @@ fn run(api: Arc<Api>, shared: Arc<Shared>, started: mpsc::Sender<Result<(), Stri
     let data = Arc::as_ptr(&shared).cast_mut().cast::<c_void>();
     let core = match Core::new(api, OPTIONS, on_wakeup, on_render_update, data) {
         Ok(core) => {
+            // `shared` vive más que `core` (se suelta al salir de esta función, después).
+            let pending = std::ptr::from_ref(&shared.pending)
+                .cast_mut()
+                .cast::<c_void>();
+            if let Err(why) = core.add_protocol(source::PROTOCOL, pending, source::open) {
+                tracing::warn!(%why, "mpv no aceptó el protocolo propio; los torrents no se reproducirán");
+            }
             started.send(Ok(())).ok();
             core
         }
@@ -308,15 +331,12 @@ fn run(api: Arc<Api>, shared: Arc<Shared>, started: mpsc::Sender<Result<(), Stri
 fn apply(core: &Core, shared: &Shared, command: Command, subtitles: &mut SubtitleQueue) {
     let result = match command {
         Command::Load(url) => {
-            subtitles.reset();
-            // mpv conserva la pista elegida con `aid` y `sid` para el medio siguiente: cada
-            // medio empieza con la pista por defecto y sin subtítulos.
-            for (name, value) in [("aid", "auto"), ("sid", "no")] {
-                if let Err(why) = core.set_property(name, value) {
-                    tracing::warn!(%why, name, "no se pudo restablecer la pista elegida");
-                }
-            }
-            core.command(&["loadfile", &url, "replace"])
+            shared.pending.clear();
+            load(core, subtitles, &url)
+        }
+        Command::LoadSource(source) => {
+            let url = shared.pending.put(source);
+            load(core, subtitles, &url)
         }
         Command::SelectAudio(id) => core.set_property("aid", &id.to_string()),
         Command::SelectSubtitle(id) => core.set_property(
@@ -338,6 +358,7 @@ fn apply(core: &Core, shared: &Shared, command: Command, subtitles: &mut Subtitl
             Ok(())
         }
         Command::Stop => {
+            shared.pending.clear();
             subtitles.reset();
             core.command(&["stop"])
         }
@@ -347,6 +368,18 @@ fn apply(core: &Core, shared: &Shared, command: Command, subtitles: &mut Subtitl
         tracing::warn!(%why, "mpv rechazó una orden");
         shared.set_state(PlaybackState::Failed(why));
     }
+}
+
+fn load(core: &Core, subtitles: &mut SubtitleQueue, url: &str) -> Result<(), String> {
+    subtitles.reset();
+    // mpv conserva la pista elegida con `aid` y `sid` para el medio siguiente: cada
+    // medio empieza con la pista por defecto y sin subtítulos.
+    for (name, value) in [("aid", "auto"), ("sid", "no")] {
+        if let Err(why) = core.set_property(name, value) {
+            tracing::warn!(%why, name, "no se pudo restablecer la pista elegida");
+        }
+    }
+    core.command(&["loadfile", url, "replace"])
 }
 
 /// Vacía la cola de eventos; `true` si el medio acaba de cargarse.

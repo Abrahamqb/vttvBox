@@ -10,7 +10,7 @@
 //! dirección de Cinemeta en el binario (AD-22, AD-23).
 
 use application::{AddonError, AddonSource, StreamError, StreamProvider, StreamTarget};
-use domain::{Addon, Stream, Subtitle};
+use domain::{Addon, Stream, StreamSource, Subtitle, TorrentFile};
 use futures::future;
 use http::Request;
 use reqwest::blocking::Client;
@@ -38,6 +38,8 @@ const ATTEMPTS: u32 = 3;
 const FIRST_BACKOFF: Duration = Duration::from_millis(250);
 /// Subtítulos que se aceptan por stream: un addon no puede llenar la interfaz ni a mpv (AD-28).
 const MAX_SUBTITLES: usize = 30;
+/// Trackers que se aceptan por torrent (AD-34).
+const MAX_TRACKERS: usize = 20;
 
 /// Cliente del protocolo de addons para el puerto `AddonSource`.
 pub struct StremioAddons;
@@ -164,11 +166,18 @@ struct StreamsBody {
     streams: Option<Vec<serde_json::Value>>,
 }
 
-/// Forma mínima de un stream del protocolo. Los que no traen `url` (torrents, YouTube,
-/// enlaces externos) necesitan otro módulo y no se ofrecen.
+/// Forma mínima de un stream del protocolo: una `url` http(s) o un torrent (`infoHash`, con
+/// `fileIdx` y `sources` opcionales, AD-34). Los demás (YouTube, enlaces externos) no se ofrecen.
 #[derive(Deserialize)]
 struct RawStream {
-    url: String,
+    url: Option<String>,
+    #[serde(rename = "infoHash")]
+    info_hash: Option<String>,
+    #[serde(rename = "fileIdx")]
+    file_idx: Option<u32>,
+    /// `tracker:<dirección>` o `dht:<hash>`; un elemento mal formado se descarta solo.
+    #[serde(default)]
+    sources: Vec<serde_json::Value>,
     name: Option<String>,
     #[serde(alias = "title")]
     description: Option<String>,
@@ -188,6 +197,35 @@ fn is_http(url: &str) -> bool {
     Url::parse(url).is_ok_and(|u| matches!(u.scheme(), "http" | "https"))
 }
 
+/// Hash de torrent v1 en hexadecimal (40 caracteres), que se pasa a minúscula.
+fn info_hash(hash: &str) -> Option<String> {
+    let hash = hash.trim();
+    (hash.len() == 40 && hash.bytes().all(|b| b.is_ascii_hexdigit()))
+        .then(|| hash.to_ascii_lowercase())
+}
+
+/// De dónde se lee el stream: la `url` si es http(s); si no trae `url`, el torrent.
+fn source(raw: &RawStream) -> Option<StreamSource> {
+    if let Some(url) = &raw.url {
+        // La dirección llega de un tercero y mpv abre también `file://` o `edl://`.
+        return is_http(url).then(|| StreamSource::Url(url.clone()));
+    }
+    let info_hash = info_hash(raw.info_hash.as_deref()?)?;
+    let trackers = raw
+        .sources
+        .iter()
+        .filter_map(|v| v.as_str()?.strip_prefix("tracker:"))
+        .filter(|t| Url::parse(t).is_ok_and(|u| matches!(u.scheme(), "udp" | "http" | "https")))
+        .take(MAX_TRACKERS)
+        .map(str::to_owned)
+        .collect();
+    Some(StreamSource::Torrent(TorrentFile {
+        info_hash,
+        file_index: raw.file_idx,
+        trackers,
+    }))
+}
+
 fn parse_streams(body: &[u8], addon: &str) -> Result<Vec<Stream>, StreamError> {
     let body: StreamsBody = serde_json::from_slice(body)
         .map_err(|_| StreamError::InvalidResponse("no es una respuesta de streams".into()))?;
@@ -196,13 +234,12 @@ fn parse_streams(body: &[u8], addon: &str) -> Result<Vec<Stream>, StreamError> {
         .unwrap_or_default()
         .into_iter()
         .filter_map(|value| serde_json::from_value::<RawStream>(value).ok())
-        // La dirección llega de un tercero y mpv abre también `file://` o `edl://`.
-        .filter(|raw| is_http(&raw.url))
-        .map(|raw| Stream {
+        .filter_map(|raw| source(&raw).map(|source| (raw, source)))
+        .map(|(raw, source)| Stream {
             addon: addon.to_owned(),
             name: raw.name.unwrap_or_default().trim().to_owned(),
             description: raw.description.unwrap_or_default().trim().to_owned(),
-            url: raw.url,
+            source,
             subtitles: raw
                 .subtitles
                 .into_iter()
@@ -434,6 +471,13 @@ mod tests {
         assert_eq!(url.path_segments().map(Iterator::count), Some(3));
     }
 
+    fn url_of(stream: &Stream) -> &str {
+        match &stream.source {
+            StreamSource::Url(url) => url,
+            StreamSource::Torrent(_) => "torrent",
+        }
+    }
+
     #[test]
     fn only_http_streams_with_a_url_are_kept() {
         let body = serde_json::json!({"streams": [
@@ -441,13 +485,12 @@ mod tests {
             {"url": "https://127.0.0.1:1/b.mp4", "description": "otra"},
             {"url": "file:///C:/secreto.mkv"},
             {"url": "edl://x"},
-            {"infoHash": "abc", "fileIdx": 1},
             {"ytId": "xyz"},
             {"url": 5},
             "no es un objeto"
         ]});
         let streams = parse_streams(body.to_string().as_bytes(), "Prueba").unwrap();
-        let urls: Vec<_> = streams.iter().map(|s| s.url.as_str()).collect();
+        let urls: Vec<_> = streams.iter().map(url_of).collect();
         assert_eq!(
             urls,
             ["http://127.0.0.1:1/a.m3u8", "https://127.0.0.1:1/b.mp4"]
@@ -455,6 +498,32 @@ mod tests {
         assert_eq!(streams[0].name, "HLS");
         assert_eq!(streams[0].description, "Calidad alta");
         assert_eq!(streams[1].addon, "Prueba");
+    }
+
+    #[test]
+    fn torrent_streams_keep_hash_file_and_valid_trackers() {
+        let hash = "A".repeat(40);
+        let body = serde_json::json!({"streams": [
+            {"infoHash": hash, "fileIdx": 2, "name": "T", "sources": [
+                "tracker:udp://tracker.example:1337/announce",
+                "tracker:file:///C:/x",
+                "dht:aaaa",
+                5
+            ]},
+            {"infoHash": "corto"},
+            {"infoHash": "g".repeat(40)},
+            {"url": "file:///C:/x.mkv", "infoHash": "b".repeat(40)}
+        ]});
+        let streams = parse_streams(body.to_string().as_bytes(), "A").unwrap();
+        assert_eq!(streams.len(), 1);
+        assert_eq!(
+            streams[0].source,
+            StreamSource::Torrent(TorrentFile {
+                info_hash: "a".repeat(40),
+                file_index: Some(2),
+                trackers: vec!["udp://tracker.example:1337/announce".into()],
+            })
+        );
     }
 
     #[test]
@@ -533,6 +602,15 @@ mod tests {
         fn any_loopback_manifest_path_is_accepted(segment in "[a-z0-9-]{1,20}") {
             let input = format!("http://127.0.0.1:8765/{segment}/manifest.json");
             proptest::prop_assert!(parse_manifest_url(&input).is_ok());
+        }
+
+        /// Cualquier texto: o no es un hash, o sale con 40 dígitos hexadecimales en minúscula.
+        #[test]
+        fn info_hashes_are_normalized_or_rejected(input in ".{0,50}") {
+            if let Some(hash) = info_hash(&input) {
+                proptest::prop_assert_eq!(hash.len(), 40);
+                proptest::prop_assert!(hash.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)));
+            }
         }
     }
 }

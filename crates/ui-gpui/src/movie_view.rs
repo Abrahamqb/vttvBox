@@ -3,16 +3,17 @@
 //! fotogramas que entrega el reproductor.
 
 use crate::addons_panel::button;
+use crate::torrent_panel::{Engine, TorrentPanel};
 use application::{
     Connection, ExternalSubtitle, ListStreams, PlaybackInfo, PlaybackState, Player, StreamError,
-    StreamsReport, Track,
+    StreamsReport, Torrents, Track,
 };
-use domain::{Episode, Stream, Subtitle, Title};
+use domain::{Episode, Stream, StreamSource, Subtitle, Title, TorrentFile};
 use futures::StreamExt;
 use futures::channel::mpsc;
 use gpui::{
-    ClickEvent, Context, EventEmitter, FontWeight, RenderImage, SharedString, Window, div, img,
-    prelude::*, px, rgb,
+    ClickEvent, Context, Entity, EventEmitter, FontWeight, RenderImage, SharedString, Window, div,
+    img, prelude::*, px, rgb,
 };
 use image::{Frame, RgbaImage};
 use smallvec::SmallVec;
@@ -73,16 +74,27 @@ pub struct MovieView {
     message: Option<String>,
     /// Cuenta las reproducciones, para descartar un subtítulo que llega cuando ya se eligió otro stream.
     play_id: u64,
+    /// Motor de torrents, que se muestra en la cabecera de la ventana.
+    torrents: Entity<TorrentPanel>,
+    /// Stream de torrent elegido con el motor apagado: se reproduce si el usuario lo activa
+    /// (CA-08.3).
+    waiting: Option<Stream>,
 }
+
+const NEEDS_ENGINE: &str = "Este stream necesita el motor de torrents. Para reproducirlo, acepta \
+el aviso de arriba; si no lo aceptas, el motor sigue apagado.";
 
 impl MovieView {
     pub fn new(
         watch: Watch,
         service: Result<ListStreams, String>,
         player: Result<Arc<dyn Player>, String>,
+        torrents: Entity<TorrentPanel>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        cx.observe(&torrents, |view, panel, cx| view.engine_changed(&panel, cx))
+            .detach();
         let streams = match service.clone() {
             Ok(service) => {
                 let wanted = watch.clone();
@@ -132,7 +144,28 @@ impl MovieView {
             info: PlaybackInfo::default(),
             message: None,
             play_id: 0,
+            torrents,
+            waiting: None,
         }
+    }
+
+    /// Si el usuario activó el motor tras elegir un torrent, se reproduce; si lo rechazó, la
+    /// lista sigue igual (CA-08.3).
+    fn engine_changed(&mut self, panel: &Entity<TorrentPanel>, cx: &mut Context<Self>) {
+        match panel.read(cx).engine() {
+            Engine::On => {
+                if let Some(stream) = self.waiting.take() {
+                    self.play(&stream, cx);
+                }
+            }
+            Engine::Asking | Engine::Starting => {}
+            Engine::Off | Engine::Stopping | Engine::Failed(_) => {
+                if self.waiting.take().is_some() {
+                    self.message = None;
+                }
+            }
+        }
+        cx.notify();
     }
 
     /// Dibuja cuando el reproductor avisa de un fotograma (AD-11), no con un temporizador;
@@ -209,18 +242,91 @@ impl MovieView {
                 return;
             }
         };
+        let player = player.clone();
         self.message = None;
-        match player.load(&stream.url) {
-            Ok(()) => {
-                self.playing = Some(describe(stream));
-                self.shown = 0;
-                self.info = player.info();
-                self.play_id += 1;
-                self.fetch_subtitles(stream, cx);
+        match &stream.source {
+            StreamSource::Url(url) => match player.load(url) {
+                Ok(()) => {
+                    self.started(stream, &player);
+                    self.fetch_subtitles(stream, cx);
+                }
+                Err(error) => self.message = Some(format!("No se pudo reproducir: {error}")),
+            },
+            StreamSource::Torrent(file) => {
+                let panel = self.torrents.read(cx);
+                match (panel.engine(), panel.torrents()) {
+                    (Engine::On, Some(torrents)) => {
+                        self.started(stream, &player);
+                        self.message = Some("Buscando el torrent en la red…".into());
+                        self.open_torrent(torrents, file.clone(), stream.clone(), player, cx);
+                    }
+                    _ => {
+                        self.waiting = Some(stream.clone());
+                        self.message = Some(NEEDS_ENGINE.into());
+                        self.torrents.update(cx, |panel, cx| panel.ask(cx));
+                    }
+                }
             }
-            Err(error) => self.message = Some(format!("No se pudo reproducir: {error}")),
         }
         cx.notify();
+    }
+
+    fn started(&mut self, stream: &Stream, player: &Arc<dyn Player>) {
+        self.playing = Some(describe(stream));
+        self.shown = 0;
+        self.info = player.info();
+        self.play_id += 1;
+    }
+
+    /// Abre el archivo del torrent fuera del hilo de la interfaz (puede tardar hasta conocer
+    /// el torrent) y se lo da al reproductor, que lo lee dentro del proceso (AD-34).
+    fn open_torrent(
+        &self,
+        torrents: Torrents,
+        file: TorrentFile,
+        stream: Stream,
+        player: Arc<dyn Player>,
+        cx: &mut Context<Self>,
+    ) {
+        let play_id = self.play_id;
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { torrents.open(&file) })
+                .await;
+            let unused = this
+                .update(cx, |view, cx| {
+                    if play_id != view.play_id || view.playing.is_none() {
+                        return result.ok();
+                    }
+                    view.message = None;
+                    match result {
+                        Ok(source) => match player.load_source(source) {
+                            // Los subtítulos van después: cargar un medio vacía su cola.
+                            Ok(()) => view.fetch_subtitles(&stream, cx),
+                            Err(error) => {
+                                view.message = Some(format!("No se pudo reproducir: {error}"));
+                            }
+                        },
+                        Err(error) => {
+                            tracing::warn!(%error, "no se pudo abrir un torrent");
+                            view.message = Some(error.to_string());
+                        }
+                    }
+                    cx.notify();
+                    None
+                })
+                .ok()
+                .flatten();
+            // Un torrent que ya no se quiere ver se suelta fuera del hilo de la interfaz:
+            // al soltarlo, el motor lo quita y borra sus datos.
+            if let Some(source) = unused {
+                cx.background_executor()
+                    .spawn(async move { drop(source) })
+                    .await;
+            }
+        })
+        .detach();
     }
 
     /// Descarga los subtítulos que ofrece el addon para este stream y los añade al
@@ -325,8 +431,15 @@ impl MovieView {
             StreamsState::Ready(report) => report,
         };
         let mut rows: Vec<gpui::AnyElement> = Vec::new();
+        let engine_on = *self.torrents.read(cx).engine() == Engine::On;
         for (i, stream) in report.streams().enumerate() {
             let chosen = stream.clone();
+            let torrent = matches!(stream.source, StreamSource::Torrent(_));
+            let action = if torrent && !engine_on {
+                "Necesita el motor de torrents"
+            } else {
+                "Reproducir"
+            };
             rows.push(
                 div()
                     .id(("stream", i))
@@ -356,7 +469,7 @@ impl MovieView {
                                 div()
                                     .text_xs()
                                     .text_color(rgb(0x9aa0ab))
-                                    .child(SharedString::from(format!("Addon: {}", stream.addon))),
+                                    .child(SharedString::from(origin(stream))),
                             ),
                     )
                     .child(
@@ -364,8 +477,12 @@ impl MovieView {
                             .px_3()
                             .py_1()
                             .rounded_md()
-                            .bg(rgb(0x2a5a34))
-                            .child("Reproducir"),
+                            .bg(rgb(if action == "Reproducir" {
+                                0x2a5a34
+                            } else {
+                                0x4a3a12
+                            }))
+                            .child(action),
                     )
                     .into_any_element(),
             );
@@ -661,6 +778,14 @@ fn stream_label(stream: &Stream) -> String {
     }
 }
 
+/// Addon que ofrece el stream y, si es un torrent, que lo es (CA-08.2).
+fn origin(stream: &Stream) -> String {
+    match stream.source {
+        StreamSource::Url(_) => format!("Addon: {}", stream.addon),
+        StreamSource::Torrent(_) => format!("Addon: {} · Torrent", stream.addon),
+    }
+}
+
 fn describe(stream: &Stream) -> String {
     format!("{} (addon: {})", stream_label(stream), stream.addon)
 }
@@ -785,11 +910,29 @@ mod tests {
             addon: "A".into(),
             name: name.into(),
             description: description.into(),
-            url: String::new(),
+            source: StreamSource::Url(String::new()),
             subtitles: vec![],
         };
         assert_eq!(stream_label(&stream("HLS", "alta")), "HLS: alta");
         assert_eq!(stream_label(&stream("", "alta")), "alta");
         assert_eq!(stream_label(&stream("", "")), "Stream sin nombre");
+    }
+
+    #[test]
+    fn torrent_streams_say_so() {
+        let mut stream = Stream {
+            addon: "A".into(),
+            name: String::new(),
+            description: String::new(),
+            source: StreamSource::Url(String::new()),
+            subtitles: vec![],
+        };
+        assert_eq!(origin(&stream), "Addon: A");
+        stream.source = StreamSource::Torrent(TorrentFile {
+            info_hash: "a".repeat(40),
+            file_index: None,
+            trackers: vec![],
+        });
+        assert_eq!(origin(&stream), "Addon: A · Torrent");
     }
 }

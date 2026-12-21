@@ -218,7 +218,10 @@ async fn streams_are_requested_under_the_addon_path_and_parsed() {
     let (result, _) = streams(&server, Duration::from_secs(5)).await;
     let result = result.unwrap();
     assert_eq!(result.len(), 1);
-    assert_eq!(result[0].url, "http://127.0.0.1:1/video.m3u8");
+    assert_eq!(
+        result[0].source,
+        domain::StreamSource::Url("http://127.0.0.1:1/video.m3u8".into())
+    );
     assert_eq!(result[0].addon, "Prueba");
 }
 
@@ -251,7 +254,10 @@ async fn episode_streams_are_requested_with_the_series_path() {
     .unwrap()
     .unwrap();
     assert_eq!(result.len(), 1);
-    assert_eq!(result[0].url, "http://127.0.0.1:1/e.mkv");
+    assert_eq!(
+        result[0].source,
+        domain::StreamSource::Url("http://127.0.0.1:1/e.mkv".into())
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

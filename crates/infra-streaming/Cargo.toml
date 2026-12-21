@@ -4,5 +4,13 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
+[dependencies]
+application.workspace = true
+domain.workspace = true
+librqbit.workspace = true
+tokio = { workspace = true, features = ["io-util", "sync", "time"] }
+tracing.workspace = true
+url.workspace = true
+
 [lints]
 workspace = true

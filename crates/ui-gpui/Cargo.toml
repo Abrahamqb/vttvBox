@@ -20,6 +20,7 @@ image.workspace = true
 infra-meta.workspace = true
 infra-player.workspace = true
 infra-store.workspace = true
+infra-streaming.workspace = true
 smallvec.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true

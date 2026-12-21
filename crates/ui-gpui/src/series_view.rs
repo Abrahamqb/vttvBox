@@ -6,6 +6,7 @@
 
 use crate::addons_panel::button;
 use crate::movie_view::{Back, MovieView, Watch, selectable};
+use crate::torrent_panel::TorrentPanel;
 use application::{BrowseCatalog, ListStreams, MetadataError, Player};
 use domain::{Episode, Season, Title};
 use gpui::{
@@ -27,6 +28,7 @@ pub struct SeriesView {
     catalog: BrowseCatalog,
     streams: Result<ListStreams, String>,
     player: Result<Arc<dyn Player>, String>,
+    torrents: Entity<TorrentPanel>,
     seasons: Load<Vec<Season>>,
     /// Temporada elegida y sus episodios.
     season: Option<u16>,
@@ -41,6 +43,7 @@ impl SeriesView {
         catalog: BrowseCatalog,
         streams: Result<ListStreams, String>,
         player: Result<Arc<dyn Player>, String>,
+        torrents: Entity<TorrentPanel>,
         cx: &mut Context<Self>,
     ) -> Self {
         let (service, wanted) = (catalog.clone(), series.clone());
@@ -58,6 +61,7 @@ impl SeriesView {
             catalog,
             streams,
             player,
+            torrents,
             seasons: Load::Loading,
             season: None,
             episodes: Load::Loading,
@@ -118,7 +122,8 @@ impl SeriesView {
     fn open_episode(&mut self, episode: Episode, window: &mut Window, cx: &mut Context<Self>) {
         let watch = Watch::Episode(self.series.clone(), episode);
         let (streams, player) = (self.streams.clone(), self.player.clone());
-        let view = cx.new(|cx| MovieView::new(watch, streams, player, window, cx));
+        let torrents = self.torrents.clone();
+        let view = cx.new(|cx| MovieView::new(watch, streams, player, torrents, window, cx));
         cx.subscribe(&view, |this, _, _: &Back, cx| {
             this.episode = None;
             cx.notify();

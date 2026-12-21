@@ -40,10 +40,30 @@ pub struct Stream {
     /// Nombre que le da el addon (calidad, formato, etc.); puede venir vacío.
     pub name: String,
     pub description: String,
-    /// Dirección `http(s)` del medio.
-    pub url: String,
+    /// De dónde se lee el medio.
+    pub source: StreamSource,
     /// Subtítulos externos que el addon ofrece junto con este stream (RF-07.1).
     pub subtitles: Vec<Subtitle>,
+}
+
+/// De dónde se lee un stream.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StreamSource {
+    /// Dirección `http(s)` del medio.
+    Url(String),
+    /// Archivo de un torrent; lo reproduce el motor de torrents (RF-11.2, AD-34).
+    Torrent(TorrentFile),
+}
+
+/// Archivo de un torrent que ofrece un addon (`infoHash`, `fileIdx` y `sources`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TorrentFile {
+    /// Hash del torrent: 40 caracteres hexadecimales en minúscula.
+    pub info_hash: String,
+    /// Índice del archivo dentro del torrent; sin él, se elige el más grande.
+    pub file_index: Option<u32>,
+    /// Trackers que sugiere el addon (`udp://`, `http://`…).
+    pub trackers: Vec<String>,
 }
 
 /// Subtítulo externo que ofrece un addon. Su dirección es dato de un tercero: no se

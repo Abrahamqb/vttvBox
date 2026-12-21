@@ -76,11 +76,26 @@ pub struct PlaybackInfo {
     pub subtitle_tracks: Vec<Track>,
 }
 
+/// Medio que se lee por partes desde la propia aplicación, sin dirección de red: por ejemplo,
+/// el archivo de un torrent (AD-34). Los métodos pueden bloquear mientras faltan datos.
+pub trait MediaSource: Send {
+    /// Lee hasta `buf.len()` bytes desde la posición actual; `0` es el final.
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize>;
+    /// Va a la posición absoluta `offset` y la devuelve.
+    fn seek(&mut self, offset: u64) -> std::io::Result<u64>;
+    /// Tamaño total en bytes, si se conoce.
+    fn size(&self) -> Option<u64>;
+    /// Función que, llamada desde otro hilo, hace que una lectura en espera termine con error.
+    fn canceller(&self) -> Box<dyn Fn() + Send + Sync>;
+}
+
 /// Reproductor de un stream a la vez. Los métodos no bloquean.
 pub trait Player: Send + Sync {
     /// Empieza a reproducir `url` (`http` o `https`), reemplazando lo que hubiera. Ningún
     /// subtítulo se muestra hasta que `select_subtitle` lo pida.
     fn load(&self, url: &str) -> Result<(), PlayerError>;
+    /// Como `load`, pero leyendo de `source` dentro del proceso, sin red ni puertos (AD-34).
+    fn load_source(&self, source: Box<dyn MediaSource>) -> Result<(), PlayerError>;
     /// Añade un subtítulo al medio en reproducción, sin seleccionarlo. Si el medio aún no
     /// terminó de cargar, se añade al terminar. El reproductor no accede a la red por él.
     fn add_subtitle(&self, subtitle: ExternalSubtitle);

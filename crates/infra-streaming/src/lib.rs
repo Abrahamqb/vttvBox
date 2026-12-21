@@ -1,1 +1,368 @@
-//! Módulo opcional del servidor de streaming (AD-12). Sin implementar en este corte.
+//! Motor de torrents integrado (AD-34) sobre `librqbit`, para el puerto `TorrentEngine`.
+//!
+//! Todo corre dentro del proceso: sin servidor HTTP y sin puertos TCP de escucha
+//! (`listen: None`); el DHT usa un puerto UDP que elige el sistema. Los datos descargados van
+//! a `data_dir`, que se borra al crear el motor y al apagarlo (CA-07.3).
+
+use application::{MediaSource, TorrentEngine, TorrentError};
+use domain::TorrentFile;
+use librqbit::api::TorrentIdOrHash;
+use librqbit::{
+    AddTorrent, AddTorrentOptions, AddTorrentResponse, DhtSessionConfig, Session, SessionOptions,
+};
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncSeek, AsyncSeekExt};
+use tokio::runtime::{Handle, Runtime};
+use tokio::sync::Notify;
+
+/// Espera máxima a conocer el contenido de un torrent (sus metadatos) por DHT y trackers.
+const OPEN_TIMEOUT: Duration = Duration::from_secs(60);
+/// Hilos del runtime del motor: el equipo de referencia tiene 2 núcleos (AD-30).
+const WORKERS: usize = 2;
+const SHUTDOWN_WAIT: Duration = Duration::from_secs(5);
+
+struct Running {
+    runtime: Runtime,
+    session: Arc<Session>,
+    /// Pasa a `false` al apagar, para que las lecturas pendientes fallen en vez de usar un
+    /// runtime que se está cerrando.
+    alive: Arc<AtomicBool>,
+}
+
+/// Motor de torrents de `librqbit`. Apagado al crearse (CA-07.5).
+pub struct RqbitEngine {
+    data_dir: PathBuf,
+    running: Mutex<Option<Running>>,
+}
+
+impl RqbitEngine {
+    /// `data_dir` es solo del motor: se borra entero al crear el motor y al apagarlo.
+    pub fn new(data_dir: PathBuf) -> Self {
+        remove_dir(&data_dir);
+        Self {
+            data_dir,
+            running: Mutex::new(None),
+        }
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+fn remove_dir(dir: &Path) {
+    if dir.exists()
+        && let Err(error) = std::fs::remove_dir_all(dir)
+    {
+        tracing::warn!(%error, "no se pudieron borrar los datos de torrents");
+    }
+}
+
+/// Sin escucha TCP, sin descubrimiento local por multidifusión y sin nada guardado entre
+/// sesiones (AD-34, RNF-05.1).
+fn session_options() -> SessionOptions {
+    SessionOptions {
+        dht: Some(DhtSessionConfig {
+            bootstrap_addrs: None,
+            port: None,
+            persistence: None,
+        }),
+        listen: None,
+        persistence: None,
+        fastresume: false,
+        disable_local_service_discovery: true,
+        ..SessionOptions::default()
+    }
+}
+
+impl TorrentEngine for RqbitEngine {
+    fn is_on(&self) -> bool {
+        lock(&self.running).is_some()
+    }
+
+    fn turn_on(&self) -> Result<(), TorrentError> {
+        let mut running = lock(&self.running);
+        if running.is_some() {
+            return Ok(());
+        }
+        let start = |e: &dyn std::fmt::Display| TorrentError::Start(e.to_string());
+        std::fs::create_dir_all(&self.data_dir).map_err(|e| start(&e))?;
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(WORKERS)
+            .enable_all()
+            .thread_name("vttvbox-torrents")
+            .build()
+            .map_err(|e| start(&e))?;
+        let session = runtime
+            .block_on(Session::new_with_opts(
+                self.data_dir.clone(),
+                session_options(),
+            ))
+            .map_err(|e| start(&format!("{e:#}")))?;
+        tracing::info!("motor de torrents encendido");
+        *running = Some(Running {
+            runtime,
+            session,
+            alive: Arc::new(AtomicBool::new(true)),
+        });
+        Ok(())
+    }
+
+    fn turn_off(&self) {
+        let Some(running) = lock(&self.running).take() else {
+            return;
+        };
+        running.alive.store(false, Ordering::SeqCst);
+        running.runtime.block_on(running.session.stop());
+        drop(running.session);
+        running.runtime.shutdown_timeout(SHUTDOWN_WAIT);
+        remove_dir(&self.data_dir);
+        tracing::info!("motor de torrents apagado");
+    }
+
+    fn open(&self, file: &TorrentFile) -> Result<Box<dyn MediaSource>, TorrentError> {
+        let (runtime, session, alive) = {
+            let running = lock(&self.running);
+            let running = running.as_ref().ok_or(TorrentError::Off)?;
+            (
+                running.runtime.handle().clone(),
+                running.session.clone(),
+                running.alive.clone(),
+            )
+        };
+        let (stream, size, id) = runtime
+            .block_on(async { tokio::time::timeout(OPEN_TIMEOUT, open_file(&session, file)).await })
+            .map_err(|_| TorrentError::Open("no se encontró el torrent a tiempo".into()))??;
+        Ok(Box::new(TorrentSource {
+            runtime,
+            session,
+            id,
+            stream,
+            size,
+            alive,
+            cancel: Arc::new(Cancel::default()),
+        }))
+    }
+}
+
+/// `magnet:?xt=urn:btih:<hash>&tr=<tracker>…`. El hash ya viene validado por el adaptador de
+/// addons; los trackers se codifican.
+fn magnet(file: &TorrentFile) -> String {
+    let mut magnet = format!("magnet:?xt=urn:btih:{}", file.info_hash);
+    for tracker in &file.trackers {
+        magnet.push_str("&tr=");
+        magnet.extend(url::form_urlencoded::byte_serialize(tracker.as_bytes()));
+    }
+    magnet
+}
+
+/// Índice del archivo más grande, que en un torrent de video suele ser el video.
+fn largest(lengths: impl IntoIterator<Item = u64>) -> Option<usize> {
+    lengths
+        .into_iter()
+        .enumerate()
+        .max_by_key(|&(i, len)| (len, std::cmp::Reverse(i)))
+        .map(|(i, _)| i)
+}
+
+trait ReadSeek: AsyncRead + AsyncSeek + Unpin + Send {}
+impl<T: AsyncRead + AsyncSeek + Unpin + Send> ReadSeek for T {}
+
+async fn open_file(
+    session: &Arc<Session>,
+    file: &TorrentFile,
+) -> Result<(Box<dyn ReadSeek>, u64, TorrentId), TorrentError> {
+    let open = |e: &dyn std::fmt::Display| TorrentError::Open(e.to_string());
+    let index = match file.file_index {
+        Some(index) => usize::try_from(index).map_err(|e| open(&e))?,
+        None => {
+            let listed = session
+                .add_torrent(
+                    AddTorrent::from_url(magnet(file)),
+                    Some(AddTorrentOptions {
+                        list_only: true,
+                        ..AddTorrentOptions::default()
+                    }),
+                )
+                .await
+                .map_err(|e| open(&format!("{e:#}")))?;
+            let AddTorrentResponse::ListOnly(listed) = listed else {
+                return Err(open(&"respuesta inesperada al listar el torrent"));
+            };
+            largest(listed.info.iter_file_lengths())
+                .ok_or_else(|| open(&"el torrent no tiene archivos"))?
+        }
+    };
+    let added = session
+        .add_torrent(
+            AddTorrent::from_url(magnet(file)),
+            Some(AddTorrentOptions {
+                only_files: Some(vec![index]),
+                overwrite: true,
+                ..AddTorrentOptions::default()
+            }),
+        )
+        .await
+        .map_err(|e| open(&format!("{e:#}")))?;
+    let handle = added
+        .into_handle()
+        .ok_or_else(|| open(&"el torrent no se añadió"))?;
+    let id = handle.id();
+    let stream = handle
+        .stream(index)
+        .await
+        .map_err(|e| open(&format!("{e:#}")))?;
+    let size = stream.len();
+    Ok((Box::new(stream), size, id))
+}
+
+#[derive(Default)]
+struct Cancel {
+    cancelled: AtomicBool,
+    notify: Notify,
+}
+
+type TorrentId = usize;
+
+/// Archivo de un torrent leído mientras se descarga. Las lecturas esperan a que lleguen las
+/// piezas que faltan, salvo que se cancelen o se apague el motor. Al soltarlo se quita el
+/// torrent y sus datos: no se sigue descargando ni compartiendo lo que ya no se ve.
+///
+/// Se usa desde hilos que no son del runtime (el de mpv), así que `block_on` es válido.
+struct TorrentSource {
+    runtime: Handle,
+    session: Arc<Session>,
+    id: TorrentId,
+    stream: Box<dyn ReadSeek>,
+    size: u64,
+    alive: Arc<AtomicBool>,
+    cancel: Arc<Cancel>,
+}
+
+fn interrupted() -> io::Error {
+    io::Error::new(io::ErrorKind::Interrupted, "lectura cancelada")
+}
+
+impl TorrentSource {
+    fn usable(&self) -> io::Result<()> {
+        if !self.alive.load(Ordering::SeqCst) {
+            return Err(io::Error::other("el motor de torrents está apagado"));
+        }
+        if self.cancel.cancelled.load(Ordering::SeqCst) {
+            return Err(interrupted());
+        }
+        Ok(())
+    }
+}
+
+impl Drop for TorrentSource {
+    fn drop(&mut self) {
+        // Con el motor apagado, la sesión ya se cerró y sus datos se borraron.
+        if !self.alive.load(Ordering::SeqCst) {
+            return;
+        }
+        let (session, id) = (&self.session, self.id);
+        if let Err(error) = self
+            .runtime
+            .block_on(session.delete(TorrentIdOrHash::from(id), true))
+        {
+            tracing::warn!(error = format!("{error:#}"), "no se pudo quitar un torrent");
+        }
+    }
+}
+
+impl MediaSource for TorrentSource {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.usable()?;
+        let (stream, cancel) = (&mut self.stream, &self.cancel);
+        self.runtime.block_on(async {
+            tokio::select! {
+                read = stream.read(buf) => read,
+                () = cancel.notify.notified() => Err(interrupted()),
+            }
+        })
+    }
+
+    fn seek(&mut self, offset: u64) -> io::Result<u64> {
+        self.usable()?;
+        let stream = &mut self.stream;
+        self.runtime
+            .block_on(async { stream.seek(io::SeekFrom::Start(offset)).await })
+    }
+
+    fn size(&self) -> Option<u64> {
+        Some(self.size)
+    }
+
+    fn canceller(&self) -> Box<dyn Fn() + Send + Sync> {
+        let cancel = self.cancel.clone();
+        Box::new(move || {
+            cancel.cancelled.store(true, Ordering::SeqCst);
+            // `notify_one` guarda el aviso si todavía no hay una lectura esperando.
+            cancel.notify.notify_one();
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn file(trackers: &[&str], file_index: Option<u32>) -> TorrentFile {
+        TorrentFile {
+            info_hash: "0123456789abcdef0123456789abcdef01234567".into(),
+            file_index,
+            trackers: trackers.iter().map(|t| (*t).to_owned()).collect(),
+        }
+    }
+
+    #[test]
+    fn the_magnet_carries_the_hash_and_encoded_trackers() {
+        let magnet = magnet(&file(&["udp://t.example:1337/announce?a=b&c"], None));
+        assert_eq!(
+            magnet,
+            "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567\
+             &tr=udp%3A%2F%2Ft.example%3A1337%2Fannounce%3Fa%3Db%26c"
+        );
+    }
+
+    #[test]
+    fn the_largest_file_is_chosen_and_ties_go_to_the_first() {
+        assert_eq!(largest([10, 300, 20]), Some(1));
+        assert_eq!(largest([5, 5]), Some(0));
+        assert_eq!(largest(std::iter::empty()), None);
+    }
+
+    #[test]
+    fn a_new_engine_is_off_and_removes_old_torrent_data() {
+        let dir = std::env::temp_dir().join(format!("vttvbox-torrents-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("viejo")).unwrap();
+        std::fs::write(dir.join("viejo/pieza"), b"x").unwrap();
+        let engine = RqbitEngine::new(dir.clone());
+        assert!(!engine.is_on());
+        assert!(!dir.exists());
+        assert_eq!(
+            engine.open(&file(&[], Some(0))).err(),
+            Some(TorrentError::Off)
+        );
+        // Apagar un motor apagado no hace nada.
+        engine.turn_off();
+    }
+
+    #[test]
+    fn no_listening_port_and_nothing_persisted() {
+        let options = session_options();
+        assert!(options.listen.is_none());
+        assert!(options.persistence.is_none());
+        assert!(!options.fastresume);
+        assert!(options.disable_local_service_discovery);
+        let dht = options.dht.unwrap();
+        assert!(dht.port.is_none() && dht.persistence.is_none());
+    }
+}

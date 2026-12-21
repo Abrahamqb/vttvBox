@@ -4,10 +4,12 @@
 mod addons_panel;
 mod movie_view;
 mod series_view;
+mod torrent_panel;
 
 use addons_panel::AddonsPanel;
 use application::{
     BrowseCatalog, Catalog, ConnectionMonitor, ListStreams, ManageAddons, MetadataError, Player,
+    Torrents,
 };
 use domain::{Title, TitleKind};
 use gpui::{
@@ -18,10 +20,12 @@ use infra_addons::StremioAddons;
 use infra_meta::TmdbClient;
 use infra_player::MpvPlayer;
 use infra_store::SqliteStore;
+use infra_streaming::RqbitEngine;
 use movie_view::{Back, MovieView, Watch};
 use series_view::SeriesView;
 use std::collections::HashMap;
 use std::sync::Arc;
+use torrent_panel::TorrentPanel;
 
 /// Aviso que piden los términos de TMDB (AD-19).
 const TMDB_NOTICE: &str =
@@ -39,6 +43,7 @@ struct Services {
     addons: Result<ManageAddons, String>,
     streams: Result<ListStreams, String>,
     player: Result<Arc<dyn Player>, String>,
+    torrents: Result<Torrents, String>,
 }
 
 struct CatalogView {
@@ -48,6 +53,7 @@ struct CatalogView {
     addons: Entity<AddonsPanel>,
     streams: Result<ListStreams, String>,
     player: Result<Arc<dyn Player>, String>,
+    torrents: Entity<TorrentPanel>,
     /// Película o serie abierta, que ocupa el lugar de las listas.
     opened: Option<Opened>,
 }
@@ -65,8 +71,10 @@ impl CatalogView {
             addons,
             streams,
             player,
+            torrents,
         } = services;
         let addons = cx.new(|cx| AddonsPanel::new(addons, window, cx));
+        let torrents = cx.new(|_| TorrentPanel::new(torrents));
         let (service, state) = match service {
             Ok(service) => (Some(service), State::Loading),
             Err(message) => (None, State::Failed(message)),
@@ -88,6 +96,7 @@ impl CatalogView {
             addons,
             streams,
             player,
+            torrents,
             opened: None,
         }
     }
@@ -95,10 +104,12 @@ impl CatalogView {
     /// Abre una película (HU-03) o una serie (HU-06) en lugar de las listas.
     fn open(&mut self, title: Title, window: &mut Window, cx: &mut Context<Self>) {
         let (streams, player) = (self.streams.clone(), self.player.clone());
+        let torrents = self.torrents.clone();
         let opened = match title.kind {
             TitleKind::Movie => {
                 let watch = Watch::Movie(title);
-                let movie = cx.new(|cx| MovieView::new(watch, streams, player, window, cx));
+                let movie =
+                    cx.new(|cx| MovieView::new(watch, streams, player, torrents, window, cx));
                 cx.subscribe(&movie, |this, _, _: &Back, cx| this.close(cx))
                     .detach();
                 Opened::Movie(movie)
@@ -108,7 +119,8 @@ impl CatalogView {
                 let Some(catalog) = self.service.clone() else {
                     return;
                 };
-                let series = cx.new(|cx| SeriesView::new(title, catalog, streams, player, cx));
+                let series =
+                    cx.new(|cx| SeriesView::new(title, catalog, streams, player, torrents, cx));
                 cx.subscribe(&series, |this, _, _: &Back, cx| this.close(cx))
                     .detach();
                 Opened::Series(series)
@@ -310,9 +322,17 @@ impl Render for CatalogView {
             .text_color(rgb(0xe8e8e8))
             .child(
                 div()
-                    .text_2xl()
-                    .font_weight(FontWeight::BOLD)
-                    .child("vttvBox"),
+                    .flex()
+                    .items_start()
+                    .gap_4()
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_2xl()
+                            .font_weight(FontWeight::BOLD)
+                            .child("vttvBox"),
+                    )
+                    .child(self.torrents.clone()),
             )
             .child(
                 div()
@@ -364,6 +384,11 @@ fn compose() -> Services {
             tracing::warn!(%error, "el reproductor no está disponible");
             error.to_string()
         });
+    // Carpeta solo del motor, que se borra al arrancar y al apagarlo (AD-34).
+    let torrents = infra_store::default_database_path()
+        .and_then(|db| db.parent().map(|dir| dir.join("torrents")))
+        .map(|dir| Torrents::new(Arc::new(RqbitEngine::new(dir))))
+        .ok_or_else(|| "no se encontró el directorio de datos del usuario".to_owned());
     Services {
         catalog: metadata
             .clone()
@@ -378,6 +403,7 @@ fn compose() -> Services {
             })
         }),
         player,
+        torrents,
     }
 }
 

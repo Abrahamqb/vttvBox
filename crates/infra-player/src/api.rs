@@ -1,9 +1,11 @@
 //! Capa FFI de libmpv: carga la biblioteca en ejecución y envuelve las llamadas que usa
-//! el reproductor. Es el único lugar con `unsafe` de este crate (AGENTS.md §3).
+//! el reproductor. Junto con `source`, es el único lugar con `unsafe` de este crate
+//! (AGENTS.md §3).
 //!
 //! `Core` no es `Send` (guarda punteros crudos) a propósito: todas las llamadas de
 //! cliente y de render salen del hilo que lo creó.
 
+use crate::source::OpenFn;
 use libloading::Library;
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::path::Path;
@@ -67,6 +69,7 @@ pub struct Api {
     render_update: unsafe extern "C" fn(Handle) -> u64,
     render_set_update_callback: unsafe extern "C" fn(Handle, Callback, *mut c_void),
     render_free: unsafe extern "C" fn(Handle),
+    stream_cb_add_ro: unsafe extern "C" fn(Handle, *const c_char, *mut c_void, OpenFn) -> c_int,
     _lib: Library,
 }
 
@@ -104,6 +107,7 @@ impl Api {
             render_update: symbol!("mpv_render_context_update"),
             render_set_update_callback: symbol!("mpv_render_context_set_update_callback"),
             render_free: symbol!("mpv_render_context_free"),
+            stream_cb_add_ro: symbol!("mpv_stream_cb_add_ro"),
             _lib: lib,
         }))
     }
@@ -203,6 +207,25 @@ impl Core {
         let code = unsafe { (self.api.set_option_string)(self.handle, n.as_ptr(), v.as_ptr()) };
         if code < 0 {
             return Err(format!("opción {name}: {}", self.api.error(code)));
+        }
+        Ok(())
+    }
+
+    /// Registra el protocolo `name://`, que mpv abre llamando a `open` con `user_data`.
+    /// `user_data` debe seguir vivo mientras exista este `Core`.
+    pub fn add_protocol(
+        &self,
+        name: &str,
+        user_data: *mut c_void,
+        open: OpenFn,
+    ) -> Result<(), String> {
+        let name = cstring(name)?;
+        // SAFETY: manejador válido; mpv copia el nombre. `open` cumple la firma de
+        // `mpv_stream_cb_open_ro_fn` y quien llama mantiene vivo `user_data`.
+        let code =
+            unsafe { (self.api.stream_cb_add_ro)(self.handle, name.as_ptr(), user_data, open) };
+        if code < 0 {
+            return Err(self.api.error(code));
         }
         Ok(())
     }

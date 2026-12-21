@@ -157,3 +157,57 @@ fn lists_and_switches_audio_and_subtitle_tracks() {
     assert!(info.subtitle_tracks.iter().all(|t| !t.selected), "{info:?}");
     player.stop();
 }
+
+/// Archivo local leído por partes, como lo entrega el motor de torrents (AD-34).
+struct FileSource(std::fs::File);
+
+impl application::MediaSource for FileSource {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        std::io::Read::read(&mut self.0, buf)
+    }
+    fn seek(&mut self, offset: u64) -> std::io::Result<u64> {
+        std::io::Seek::seek(&mut self.0, std::io::SeekFrom::Start(offset))
+    }
+    fn size(&self) -> Option<u64> {
+        self.0.metadata().ok().map(|m| m.len())
+    }
+    fn canceller(&self) -> Box<dyn Fn() + Send + Sync> {
+        Box::new(|| {})
+    }
+}
+
+/// `load_source` contra la libmpv real: mpv lee el medio por el protocolo `vttvbox://`, sin
+/// red. Solo corre si `VTTVBOX_TEST_MEDIA_FILE` (ruta de un video con audio) está definida.
+#[test]
+fn plays_a_source_read_inside_the_process() {
+    let Some(path) = std::env::var("VTTVBOX_TEST_MEDIA_FILE").ok() else {
+        return;
+    };
+    let player = MpvPlayer::open_default().unwrap();
+    let file = std::fs::File::open(path).unwrap();
+    player.load_source(Box::new(FileSource(file))).unwrap();
+    let started = Instant::now();
+    while player.info().state != PlaybackState::Playing {
+        assert!(
+            started.elapsed() < Duration::from_secs(15),
+            "{:?}",
+            player.info()
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let first = player.info().position_secs.unwrap_or(0.0);
+    std::thread::sleep(Duration::from_secs(3));
+    let info = player.info();
+    eprintln!(
+        "pos {first:?}->{:?} audio {:?}",
+        info.position_secs, info.audio
+    );
+    assert!(info.position_secs.unwrap() > first + 2.0);
+    assert!(info.audio.is_some());
+    let frame = player.take_frame().unwrap();
+    assert!(
+        frame.bgra.chunks(4).any(|p| p[..3] != [0, 0, 0]),
+        "fotograma negro"
+    );
+    player.stop();
+}
