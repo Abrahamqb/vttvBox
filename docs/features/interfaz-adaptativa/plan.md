@@ -111,7 +111,7 @@ Cada prueba exploratoria deja su `README.md` con lo medido, las máquinas y el r
 
 **Puerta de la fase A:** CI local verde, revisión cruzada cerrada, CA-11.1, CA-11.2, CA-11.4, CA-11.5, CA-14.1, CA-14.2 y CA-14.4 observados en las vistas disponibles. CA-14.3 queda `blocked` hasta que estén disponibles las tres pantallas que pide el criterio.
 
-## Pista de backend (entregas B1 a B10)
+## Pista de backend (entregas B1 a B11)
 
 Cada entrega cierra la parte de `domain`, `application` e `infra-*` que sus pantallas necesitan, con pruebas con dobles y de contrato (`wiremock`, `proptest` en parsers), antes de que la pantalla empiece. Una entrega de backend está cerrada cuando sus pruebas están en verde, `cargo clippy` y `cargo deny`/`cargo audit` (si cambió una dependencia) pasan, y la otra herramienta cerró su revisión. Las entregas se hacen en este orden, una a la vez. Las tareas de pantalla de cada historia están en la pista de frontend.
 
@@ -127,8 +127,9 @@ Cada entrega cierra la parte de `domain`, `application` e `infra-*` que sus pant
 | B8 | HU-25 | **Cerrada (2026-12-21), revisión ponytail aplicada** ([AD-56](decisiones.md#ad-56-progreso-e-historial-por-perfil)). Progreso e historial por perfil con umbral de visto al 90 %, eliminación de entradas y migración 005. | `crates/application/src/progress.rs`, `crates/infra-store/src/{progress,migrations}.rs` | M | B1, B3, B7 |
 | B9 | HU-26 | **Cerrada (2026-12-21), revisión ponytail aplicada** ([AD-58](decisiones.md#ad-58-colecciones-por-perfil)). Colecciones por perfil con creación, renombrado, borrado, recuento y altas y bajas de títulos en orden de incorporación. La migración 006 conserva las listas y demás datos previos. | `crates/application/src/collections.rs`, `crates/infra-store/src/{collections,migrations}.rs` | S | B7 |
 | B10 | HU-22 | **Cerrada (2026-12-21), revisión ponytail aplicada** ([AD-59](decisiones.md#ad-59-búsqueda-de-títulos-en-tmdb)). Búsqueda en TMDB con filtros Todo, Películas y Series, descarte de respuestas desfasadas y estados de error y sin conexión. Consulta vacía sin llamada de red y solicitudes sin datos del perfil. | `crates/application/src/search.rs`, `crates/infra-meta/src/search.rs` | M | B5 (módulos de `infra-meta`) |
+| B11 | HU-28 | Versión, recursos y tipos globales del manifiesto en la lista de addons. La migración 008 conserva las instalaciones previas ([AD-64](decisiones.md#ad-64-addons-con-aviso-previo-y-campo-de-texto-de-hu-28)). | `crates/domain/`, `crates/infra-addons/`, `crates/infra-store/` | S | ninguna |
 
-Sin backend nuevo: HU-09, HU-11, HU-12, HU-14, HU-17, HU-19, HU-27 y HU-28. Si al implementar una de ellas aparece trabajo de `application` o `infra-*`, se anota y se añade como entrega B antes de continuar. La migración 001 es la tabla `addons` existente; la base con solo esa tabla debe abrir sin pérdida.
+Sin backend nuevo: HU-09, HU-11, HU-12, HU-14, HU-17, HU-19 y HU-27. Si al implementar una de ellas aparece trabajo de `application` o `infra-*`, se anota y se añade como entrega B antes de continuar. La migración 001 es la tabla `addons` existente; la base con solo esa tabla debe abrir sin pérdida.
 
 **B1 implementada (2026-12-21), pendiente de revisión cruzada.** Decisión [AD-49](decisiones.md#ad-49-perfiles-locales-y-migraciones-sqlite).
 
@@ -147,7 +148,7 @@ Tamaño de las entregas de pantalla: S = 1, M = 2, L = 3 puntos (revisión: la m
 | 3 | HU-13 cableado del mando y hito M1 | B2 | S |
 | 4 | HU-09 navegación lateral | B1 | M |
 | 5 | HU-27 configuración por secciones | ninguno | S |
-| 6 | HU-28 addons con aviso previo y campo de texto | ninguno | M |
+| 6 | HU-28 addons con aviso previo y campo de texto | B11 para versión y capacidades | M |
 | 7 | HU-18 vista y controles del reproductor, cerrada. Pendiente M2 | B3 | M |
 | 8 | HU-17 elegir fuente, cerrada | ninguno (HU-18 hecha) | M |
 | 9 | HU-19 audio y subtítulos | ninguno (HU-18 hecha) | M |

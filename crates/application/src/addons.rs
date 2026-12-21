@@ -116,6 +116,9 @@ mod tests {
         Addon {
             manifest_url: String::new(),
             name: name.into(),
+            version: Some("1.0.0".into()),
+            resources: vec!["stream".into()],
+            types: vec!["movie".into()],
         }
     }
 
@@ -138,7 +141,7 @@ mod tests {
             list,
             [Addon {
                 manifest_url: URL.into(),
-                name: "Prueba".into()
+                ..addon("Prueba")
             }]
         );
     }

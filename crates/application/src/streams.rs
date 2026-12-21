@@ -301,6 +301,9 @@ mod tests {
         Addon {
             manifest_url: format!("http://127.0.0.1:1/{name}/manifest.json"),
             name: name.into(),
+            version: None,
+            resources: Vec::new(),
+            types: Vec::new(),
         }
     }
 

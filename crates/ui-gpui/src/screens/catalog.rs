@@ -819,6 +819,9 @@ mod tests {
         let addon = Addon {
             manifest_url: "https://a.invalid/manifest.json".into(),
             name: "A".into(),
+            version: None,
+            resources: Vec::new(),
+            types: Vec::new(),
         };
         addons.update(cx, |panel, cx| panel.ask_remove(addon, cx));
         cx.run_until_parked();

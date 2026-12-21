@@ -156,6 +156,15 @@ impl AddonsPanel {
 
     fn row(&self, index: usize, addon: &Addon, cx: &mut Context<Self>) -> impl IntoElement {
         let target = addon.clone();
+        let details = [
+            addon
+                .version
+                .as_ref()
+                .map(|version| format!("Versión {version}")),
+            (!addon.resources.is_empty())
+                .then(|| format!("Recursos: {}", addon.resources.join(", "))),
+            (!addon.types.is_empty()).then(|| format!("Tipos: {}", addon.types.join(", "))),
+        ];
         div()
             .flex()
             .gap_2()
@@ -180,7 +189,14 @@ impl AddonsPanel {
                             .text_color(theme::text_secondary())
                             .truncate()
                             .child(addon.manifest_url.clone()),
-                    ),
+                    )
+                    .children(details.into_iter().flatten().map(|text| {
+                        div()
+                            .debug_selector(|| text.clone())
+                            .text_xs()
+                            .text_color(theme::text_secondary())
+                            .child(text)
+                    })),
             )
             .child(input::clickable(
                 button(("remove", index), "Quitar", theme::surface_2()).text_color(theme::error()),
@@ -392,6 +408,9 @@ mod tests {
                 true => Ok(Addon {
                     manifest_url: url.into(),
                     name: "Prueba".into(),
+                    version: Some("1.2.3".into()),
+                    resources: vec!["stream".into()],
+                    types: vec!["movie".into()],
                 }),
                 false => Err(AddonError::NotAnAddon("no hay manifiesto".into())),
             }
@@ -477,6 +496,9 @@ mod tests {
 
         // Instalado: aparece en la lista y el formulario queda limpio (CA-28.4).
         assert_eq!(names(&panel, cx), ["Prueba"]);
+        for text in ["Versión 1.2.3", "Recursos: stream", "Tipos: movie"] {
+            assert!(cx.debug_bounds(text).is_some(), "{text}");
+        }
         assert_eq!(typed(&panel, cx), "");
         assert!(!panel.read_with(cx, |p, _| p.accepted));
         assert!(!painted("addons/install", cx));
@@ -562,6 +584,9 @@ mod tests {
         let addon = Addon {
             manifest_url: "https://a.invalid/m".into(),
             name: "A".into(),
+            version: None,
+            resources: Vec::new(),
+            types: Vec::new(),
         };
         panel.update(cx, |p, cx| {
             p.addons = vec![addon.clone()];
@@ -596,12 +621,18 @@ mod tests {
         let addon = |name: &str| Addon {
             manifest_url: format!("https://{name}.invalid/manifest.json"),
             name: name.into(),
+            version: None,
+            resources: Vec::new(),
+            types: Vec::new(),
         };
         panel.update(cx, |p, cx| {
             p.addons = vec![addon("a"), addon("b"), addon("c")];
             cx.notify();
         });
         cx.run_until_parked();
+        for text in ["Versión ", "Recursos: ", "Tipos: "] {
+            assert!(cx.debug_bounds(text).is_none(), "{text}");
+        }
         let remove_b = format!("addons/remove/{}", addon("b").manifest_url);
         focus(&remove_b, cx);
 

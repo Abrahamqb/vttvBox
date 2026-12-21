@@ -71,13 +71,28 @@ impl AddonStore for SqliteStore {
     fn list(&self) -> Result<Vec<Addon>, AddonError> {
         let conn = self.conn().map_err(storage)?;
         let mut stmt = conn
-            .prepare("SELECT manifest_url, name FROM addons ORDER BY rowid")
+            .prepare(
+                "SELECT manifest_url, name, version, resources, types FROM addons ORDER BY rowid",
+            )
             .map_err(storage)?;
         let rows = stmt
             .query_map([], |row| {
+                let list = |column| {
+                    let json: String = row.get(column)?;
+                    serde_json::from_str(&json).map_err(|error| {
+                        rusqlite::Error::FromSqlConversionFailure(
+                            column,
+                            rusqlite::types::Type::Text,
+                            Box::new(error),
+                        )
+                    })
+                };
                 Ok(Addon {
                     manifest_url: row.get(0)?,
                     name: row.get(1)?,
+                    version: row.get(2)?,
+                    resources: list(3)?,
+                    types: list(4)?,
                 })
             })
             .map_err(storage)?;
@@ -85,13 +100,17 @@ impl AddonStore for SqliteStore {
     }
 
     fn save(&self, addon: &Addon) -> Result<(), AddonError> {
+        let resources = serde_json::to_string(&addon.resources).map_err(storage)?;
+        let types = serde_json::to_string(&addon.types).map_err(storage)?;
         // Con ON CONFLICT el addon conserva su posición en la lista.
         self.conn()
             .map_err(storage)?
             .execute(
-                "INSERT INTO addons (manifest_url, name) VALUES (?1, ?2)
-                 ON CONFLICT(manifest_url) DO UPDATE SET name = excluded.name",
-                (&addon.manifest_url, &addon.name),
+                "INSERT INTO addons (manifest_url, name, version, resources, types)
+                 VALUES (?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT(manifest_url) DO UPDATE SET name = excluded.name,
+                    version = excluded.version, resources = excluded.resources, types = excluded.types",
+                (&addon.manifest_url, &addon.name, &addon.version, resources, types),
             )
             .map_err(storage)?;
         Ok(())
@@ -117,6 +136,9 @@ mod tests {
         Addon {
             manifest_url: url.into(),
             name: name.into(),
+            version: None,
+            resources: Vec::new(),
+            types: Vec::new(),
         }
     }
 
@@ -148,6 +170,12 @@ mod tests {
     #[test]
     fn addons_survive_reopening_and_removal_is_persisted() {
         let path = temp_db("persist");
+        let updated = Addon {
+            version: Some("1.2.3".into()),
+            resources: vec!["catalog".into(), "stream".into()],
+            types: vec!["movie".into(), "series".into()],
+            ..addon("http://127.0.0.1:1/a/manifest.json", "A2")
+        };
         {
             let store = SqliteStore::open(&path).unwrap();
             store
@@ -156,17 +184,12 @@ mod tests {
             store
                 .save(&addon("http://127.0.0.1:1/b/manifest.json", "B"))
                 .unwrap();
-            store
-                .save(&addon("http://127.0.0.1:1/a/manifest.json", "A2"))
-                .unwrap();
+            store.save(&updated).unwrap();
         }
         let store = SqliteStore::open(&path).unwrap();
         assert_eq!(
             store.list().unwrap(),
-            [
-                addon("http://127.0.0.1:1/a/manifest.json", "A2"),
-                addon("http://127.0.0.1:1/b/manifest.json", "B")
-            ]
+            [updated, addon("http://127.0.0.1:1/b/manifest.json", "B")]
         );
         store.remove("http://127.0.0.1:1/a/manifest.json").unwrap();
         drop(store);
@@ -187,10 +210,10 @@ mod tests {
     }
 
     #[test]
-    fn new_database_has_version_seven_and_no_profiles() {
+    fn new_database_has_version_eight_and_no_profiles() {
         with_temp_db("profile-schema", |path| {
             let store = Arc::new(SqliteStore::open(path).unwrap());
-            assert_eq!(schema_version(&store.conn().unwrap()), 7);
+            assert_eq!(schema_version(&store.conn().unwrap()), 8);
             assert!(ManageProfiles::new(store).list().unwrap().is_empty());
         });
     }
@@ -210,7 +233,7 @@ mod tests {
 
             for _ in 0..2 {
                 let store = SqliteStore::open(path).unwrap();
-                assert_eq!(schema_version(&store.conn().unwrap()), 7);
+                assert_eq!(schema_version(&store.conn().unwrap()), 8);
                 assert_eq!(
                     store.list().unwrap(),
                     [
@@ -229,14 +252,14 @@ mod tests {
             store
                 .conn()
                 .unwrap()
-                .pragma_update(None, "user_version", 8)
+                .pragma_update(None, "user_version", 9)
                 .unwrap();
             drop(store);
 
             assert!(
-                matches!(SqliteStore::open(path), Err(AddonError::Storage(message)) if message.contains("no compatible: 8"))
+                matches!(SqliteStore::open(path), Err(AddonError::Storage(message)) if message.contains("no compatible: 9"))
             );
-            assert_eq!(schema_version(&Connection::open(path).unwrap()), 8);
+            assert_eq!(schema_version(&Connection::open(path).unwrap()), 9);
         });
     }
 

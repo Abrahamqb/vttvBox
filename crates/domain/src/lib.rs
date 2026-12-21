@@ -54,6 +54,11 @@ pub struct Addon {
     pub manifest_url: String,
     /// Nombre que declara el manifiesto.
     pub name: String,
+    /// Versión del manifiesto, ausente en instalaciones migradas.
+    pub version: Option<String>,
+    /// Nombres de los recursos y tipos globales que declara el manifiesto.
+    pub resources: Vec<String>,
+    pub types: Vec<String>,
 }
 
 /// Stream reproducible que ofrece un addon para una película (RF-04.1).

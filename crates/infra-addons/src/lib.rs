@@ -58,6 +58,13 @@ impl AddonSource for StremioAddons {
         Ok(Addon {
             manifest_url: url.into(),
             name: name.to_owned(),
+            version: Some(manifest.version.to_string()),
+            resources: manifest
+                .resources
+                .iter()
+                .map(|resource| resource.name().to_owned())
+                .collect(),
+            types: manifest.types,
         })
     }
 }

@@ -63,6 +63,10 @@ const MIGRATIONS: &[&str] = &[
     // Marca pegajosa de visto (AD-56). El 0,9 repite el umbral de `ProgressEntry::is_watched`.
     "ALTER TABLE playback_progress ADD COLUMN watched INTEGER NOT NULL DEFAULT 0;
     UPDATE playback_progress SET watched = coalesce(position_secs >= duration_secs * 0.9, 0);",
+    // Metadatos del manifiesto (AD-64).
+    "ALTER TABLE addons ADD COLUMN version TEXT;
+    ALTER TABLE addons ADD COLUMN resources TEXT NOT NULL DEFAULT '[]';
+    ALTER TABLE addons ADD COLUMN types TEXT NOT NULL DEFAULT '[]';",
 ];
 
 pub(super) fn migrate(conn: &mut Connection) -> Result<(), AddonError> {
@@ -98,14 +102,16 @@ mod tests {
     #[test]
     fn upgrades_previous_databases_preserving_complete_rows() {
         let queries = [
-            "SELECT rowid, * FROM addons ORDER BY rowid",
+            "SELECT rowid, manifest_url, name FROM addons ORDER BY rowid",
             "SELECT * FROM profiles ORDER BY id",
             "SELECT * FROM settings ORDER BY key",
             "SELECT * FROM library_entries ORDER BY id",
             "SELECT rowid, profile_id, title_kind, title_id, name, poster, season, episode,
                     position_secs, duration_secs, updated_at_ms FROM playback_progress ORDER BY rowid",
+            "SELECT * FROM collections ORDER BY id",
+            "SELECT * FROM collection_titles ORDER BY id",
         ];
-        for version in [3, 4, 5] {
+        for version in [3, 4, 5, 7] {
             with_temp_db("progress-upgrade", |path| {
                 std::fs::create_dir_all(path.parent().unwrap()).unwrap();
                 let legacy = Connection::open(path).unwrap();
@@ -126,11 +132,19 @@ mod tests {
                          (7, 9, 'watchlist', 'series', '41', 'Serie', NULL);",
                     ).unwrap();
                 }
-                if version == 5 {
+                if version >= 5 {
                     legacy.execute_batch(
-                        "INSERT INTO playback_progress VALUES
+                        "INSERT INTO playback_progress (profile_id, title_kind, title_id, name,
+                            poster, season, episode, position_secs, duration_secs, updated_at_ms) VALUES
                          (3, 'movie', '18446744073709551615', 'Película', 'https://example.com/a.jpg', NULL, NULL, 91.5, 100, 123),
                          (9, 'series', '41', 'Serie', NULL, 0, 2, 20.5, NULL, 456);",
+                    ).unwrap();
+                }
+                if version == 7 {
+                    legacy.execute_batch(
+                        "UPDATE playback_progress SET watched = 1 WHERE profile_id = 3;
+                         INSERT INTO collections VALUES (4, 3, 'Para ver');
+                         INSERT INTO collection_titles VALUES (6, 4, 'movie', '41', 'Película', NULL);",
                     ).unwrap();
                 }
                 legacy
@@ -143,7 +157,7 @@ mod tests {
 
                 let store = SqliteStore::open(path).unwrap();
                 let conn = store.conn().unwrap();
-                assert_eq!(schema_version(&conn), 7);
+                assert_eq!(schema_version(&conn), 8);
                 let after: Vec<_> = queries.iter().map(|sql| rows(&conn, sql)).collect();
                 assert_eq!(after, before);
                 if version < 5 {
@@ -156,8 +170,24 @@ mod tests {
                     );
                     assert_eq!(flags, [[Value::Integer(1)], [Value::Integer(0)]]);
                 }
-                assert!(rows(&conn, "SELECT * FROM collections").is_empty());
-                assert!(rows(&conn, "SELECT * FROM collection_titles").is_empty());
+                if version < 7 {
+                    assert!(rows(&conn, "SELECT * FROM collections").is_empty());
+                    assert!(rows(&conn, "SELECT * FROM collection_titles").is_empty());
+                }
+                assert_eq!(
+                    rows(
+                        &conn,
+                        "SELECT version, resources, types FROM addons ORDER BY rowid"
+                    ),
+                    vec![
+                        vec![
+                            Value::Null,
+                            Value::Text("[]".into()),
+                            Value::Text("[]".into())
+                        ];
+                        2
+                    ]
+                );
             });
         }
     }

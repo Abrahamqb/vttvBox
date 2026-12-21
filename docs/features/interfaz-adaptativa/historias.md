@@ -394,6 +394,7 @@ Cubre: RF-03.2, RF-12.1, RNF-02.2. Mockup: 12.
 8. CA-28.8: Cada addon instalado tiene un control para quitarlo (CA-02.6).
 9. CA-28.9: El ejemplo del campo es un dominio reservado `.invalid` y ninguna dirección real está en el código ni en la configuración por defecto (CA-02.2).
 10. CA-28.10: Funciona con teclado, ratón y mando, y en televisión se escribe la dirección con el teclado en pantalla.
+11. CA-28.11: Cada addon instalado muestra la versión, los recursos y los tipos globales que declara el manifiesto. Las instalaciones migradas conservan su fila y muestran estos datos cuando se vuelve a instalar la misma dirección.
 
 **Estado.** Implementada (2026-12-21), pendiente de revisión cruzada. Reubica la gestión de HU-02; se mantienen CA-02.1, CA-02.5 y CA-02.9. Decisión [AD-64](decisiones.md#ad-64-addons-con-aviso-previo-y-campo-de-texto-de-hu-28). Capturas `evidencia/hu28-0N-*.png`.
 

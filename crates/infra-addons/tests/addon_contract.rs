@@ -18,8 +18,8 @@ fn manifest(name: &str) -> serde_json::Value {
         "version": "1.0.0",
         "name": name,
         "description": "Addon falso para pruebas",
-        "resources": ["stream"],
-        "types": ["movie"],
+        "resources": ["stream", {"name": "catalog", "types": ["series"]}],
+        "types": ["movie", "series"],
         "catalogs": []
     })
 }
@@ -42,7 +42,7 @@ async fn serve(response: ResponseTemplate, calls: u64) -> MockServer {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn valid_manifest_gives_the_addon_name() {
+async fn valid_manifest_gives_the_addon_name_version_and_capabilities() {
     let server = serve(
         ResponseTemplate::new(200).set_body_json(manifest(" Addon de prueba ")),
         1,
@@ -54,9 +54,26 @@ async fn valid_manifest_gives_the_addon_name() {
         addon,
         Addon {
             manifest_url: url,
-            name: "Addon de prueba".into()
+            name: "Addon de prueba".into(),
+            version: Some("1.0.0".into()),
+            resources: vec!["stream".into(), "catalog".into()],
+            types: vec!["movie".into(), "series".into()],
         }
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn manifest_without_version_or_resources_is_rejected() {
+    for field in ["version", "resources"] {
+        let mut body = manifest("Prueba");
+        body.as_object_mut().unwrap().remove(field);
+        let server = serve(ResponseTemplate::new(200).set_body_json(body), 1).await;
+        let result = fetch(format!("{}{MANIFEST}", server.uri())).await;
+        assert!(
+            matches!(result, Err(AddonError::NotAnAddon(_))),
+            "{field}: {result:?}"
+        );
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -193,6 +210,9 @@ async fn streams(
     let addon = Addon {
         manifest_url: format!("{}{MANIFEST}", server.uri()),
         name: "Prueba".into(),
+        version: None,
+        resources: Vec::new(),
+        types: Vec::new(),
     };
     tokio::task::spawn_blocking(move || {
         let started = Instant::now();
@@ -241,6 +261,9 @@ async fn episode_streams_are_requested_with_the_series_path() {
     let addon = Addon {
         manifest_url: format!("{}{MANIFEST}", server.uri()),
         name: "Prueba".into(),
+        version: None,
+        resources: Vec::new(),
+        types: Vec::new(),
     };
     let episode = StreamTarget::Episode {
         imdb_id: "tt0903747".into(),
@@ -328,6 +351,9 @@ async fn a_web_page_instead_of_streams_is_invalid_and_errors_do_not_leak_the_add
     let dead = Addon {
         manifest_url: format!("http://127.0.0.1:9{MANIFEST}"),
         name: "Muerto".into(),
+        version: None,
+        resources: Vec::new(),
+        types: Vec::new(),
     };
     let error = tokio::task::spawn_blocking(move || {
         StremioAddons.streams(&dead, &movie(), Duration::from_secs(2))
