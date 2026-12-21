@@ -165,49 +165,114 @@ fn magnet(file: &TorrentFile) -> String {
     magnet
 }
 
-/// Índice del archivo más grande, que en un torrent de video suele ser el video.
-fn largest(lengths: impl IntoIterator<Item = u64>) -> Option<usize> {
-    lengths
-        .into_iter()
-        .enumerate()
-        .max_by_key(|&(i, len)| (len, std::cmp::Reverse(i)))
-        .map(|(i, _)| i)
+const VIDEO: &[&str] = &[
+    "3gp", "avi", "flv", "m2ts", "m4v", "mkv", "mov", "mp4", "mpeg", "mpg", "mts", "ogm", "ogv",
+    "ts", "vob", "webm", "wmv",
+];
+/// Lo que Windows u otro sistema ejecuta. Un torrent de video no necesita traer nada de esto.
+const PROGRAMS: &[&str] = &[
+    "apk", "bat", "cmd", "com", "cpl", "exe", "hta", "jar", "js", "jse", "lnk", "msi", "msp",
+    "pif", "ps1", "reg", "scr", "vbe", "vbs", "wsf", "wsh",
+];
+
+fn has_extension(path: &Path, list: &[&str]) -> bool {
+    // Windows descarta los puntos y espacios finales: «a.exe. » abre `a.exe`.
+    let name = path.to_string_lossy();
+    name.trim_end_matches(['.', ' '])
+        .rsplit_once('.')
+        .is_some_and(|(_, ext)| list.iter().any(|known| ext.eq_ignore_ascii_case(known)))
+}
+
+/// Nombre de un archivo del torrent apto para un mensaje: lo elige quien publica el torrent.
+fn shown(path: &Path) -> String {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    name.chars()
+        // Sin controles ni marcas de dirección, que disfrazan la extensión.
+        .filter(|c| {
+            !c.is_control() && !matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        })
+        .take(80)
+        .collect()
+}
+
+/// Archivo a abrir (el que pide el addon o, sin `fileIdx`, el video más grande) y, si el
+/// torrent trae programas, el aviso. Lo que no es un video no se abre.
+fn choose(
+    files: &[(PathBuf, u64)],
+    wanted: Option<u32>,
+) -> Result<(usize, Option<String>), TorrentError> {
+    let fail = |why: String| TorrentError::Open(why);
+    let index = match wanted {
+        Some(wanted) => {
+            let index = usize::try_from(wanted).unwrap_or(usize::MAX);
+            let (path, _) = files
+                .get(index)
+                .ok_or_else(|| fail("el torrent no tiene el archivo que pide el addon".into()))?;
+            if !has_extension(path, VIDEO) {
+                return Err(fail(format!("«{}» no es un archivo de video", shown(path))));
+            }
+            index
+        }
+        None => files
+            .iter()
+            .enumerate()
+            .filter(|(_, (path, _))| has_extension(path, VIDEO))
+            .max_by_key(|&(i, (_, len))| (*len, std::cmp::Reverse(i)))
+            .map(|(i, _)| i)
+            .ok_or_else(|| fail("el torrent no tiene ningún archivo de video".into()))?,
+    };
+    let mut programs = files
+        .iter()
+        .filter(|(path, _)| has_extension(path, PROGRAMS));
+    let warning = programs.next().map(|(first, _)| {
+        let others = match programs.count() {
+            0 => String::new(),
+            n => format!(" y {n} más"),
+        };
+        format!(
+            "Fuente sospechosa: el torrent incluye programas ({}{others}).",
+            shown(first)
+        )
+    });
+    Ok((index, warning))
 }
 
 trait ReadSeek: AsyncRead + AsyncSeek + Unpin + Send {}
 impl<T: AsyncRead + AsyncSeek + Unpin + Send> ReadSeek for T {}
 
-async fn open_file(
-    session: &Arc<Session>,
-    file: &TorrentFile,
-) -> Result<(Box<dyn ReadSeek>, u64), TorrentError> {
+/// Flujo de un archivo, su tamaño y el aviso sobre el torrent, si lo hay.
+type Opened = (Box<dyn ReadSeek>, u64, Option<String>);
+
+async fn open_file(session: &Arc<Session>, file: &TorrentFile) -> Result<Opened, TorrentError> {
     let open = |e: &dyn std::fmt::Display| TorrentError::Open(e.to_string());
-    let index = match file.file_index {
-        Some(index) => usize::try_from(index).map_err(|e| open(&e))?,
-        None => {
-            let listed = session
-                .add_torrent(
-                    AddTorrent::from_url(magnet(file)),
-                    Some(AddTorrentOptions {
-                        list_only: true,
-                        ..AddTorrentOptions::default()
-                    }),
-                )
-                .await
-                .map_err(|e| open(&format!("{e:#}")))?;
-            let AddTorrentResponse::ListOnly(listed) = listed else {
-                return Err(open(&"respuesta inesperada al listar el torrent"));
-            };
-            largest(listed.info.iter_file_lengths())
-                .ok_or_else(|| open(&"el torrent no tiene archivos"))?
-        }
-    };
-    let added = session
+    // Primero solo los metadatos: se decide por los nombres antes de descargar o crear nada.
+    let listed = session
         .add_torrent(
             AddTorrent::from_url(magnet(file)),
             Some(AddTorrentOptions {
+                list_only: true,
+                ..AddTorrentOptions::default()
+            }),
+        )
+        .await
+        .map_err(|e| open(&format!("{e:#}")))?;
+    let AddTorrentResponse::ListOnly(listed) = listed else {
+        return Err(open(&"respuesta inesperada al listar el torrent"));
+    };
+    let files: Vec<_> = listed
+        .info
+        .iter_file_details()
+        .map(|details| (details.filename.to_pathbuf(), details.len))
+        .collect();
+    let (index, warning) = choose(&files, file.file_index)?;
+    // Con los metadatos y los pares ya conocidos no hay que volver a buscarlos.
+    let added = session
+        .add_torrent(
+            AddTorrent::from_bytes(listed.torrent_bytes),
+            Some(AddTorrentOptions {
                 only_files: Some(vec![index]),
                 overwrite: true,
+                initial_peers: Some(listed.seen_peers),
                 ..AddTorrentOptions::default()
             }),
         )
@@ -221,7 +286,7 @@ async fn open_file(
         .await
         .map_err(|e| open(&format!("{e:#}")))?;
     let size = stream.len();
-    Ok((Box::new(stream), size))
+    Ok((Box::new(stream), size, warning))
 }
 
 #[derive(Default)]
@@ -307,6 +372,7 @@ struct TorrentSource {
     runtime: Handle,
     stream: Box<dyn ReadSeek>,
     size: u64,
+    warning: Option<String>,
     stopped: watch::Receiver<()>,
     cancel: Arc<Cancel>,
     // Se suelta después de cerrar el archivo.
@@ -323,11 +389,11 @@ impl TorrentSource {
         mut stopped: watch::Receiver<()>,
         lease: Lease,
         timeout: Duration,
-        open_file: impl Future<Output = Result<(Box<dyn ReadSeek>, u64), TorrentError>>,
+        open_file: impl Future<Output = Result<Opened, TorrentError>>,
     ) -> Result<Self, TorrentError> {
         // La reserva vive fuera de block_on. Si falla la apertura, su destructor
         // puede entrar en el runtime para quitar el torrent sin anidar block_on.
-        let (stream, size) = runtime.block_on(async {
+        let (stream, size, warning) = runtime.block_on(async {
             tokio::select! {
                 biased;
                 _ = stopped.changed() => Err(TorrentError::Off),
@@ -339,6 +405,7 @@ impl TorrentSource {
             runtime,
             stream,
             size,
+            warning,
             stopped,
             cancel: Arc::default(),
             _lease: lease,
@@ -384,6 +451,10 @@ impl MediaSource for TorrentSource {
 
     fn size(&self) -> Option<u64> {
         Some(self.size)
+    }
+
+    fn warning(&self) -> Option<String> {
+        self.warning.clone()
     }
 
     fn canceller(&self) -> Box<dyn Fn() + Send + Sync> {
@@ -456,7 +527,7 @@ mod tests {
             stopped,
             users.reserve("a"),
             OPEN_TIMEOUT,
-            async { Ok((Box::new(Waiting(started)) as Box<dyn ReadSeek>, 1)) },
+            async { Ok((Box::new(Waiting(started)) as Box<dyn ReadSeek>, 1, None)) },
         )
         .unwrap();
         let reader = std::thread::spawn(move || {
@@ -528,7 +599,13 @@ mod tests {
                 stopped.clone(),
                 lease,
                 OPEN_TIMEOUT,
-                async { Ok((Box::new(io::Cursor::new([42u8])) as Box<dyn ReadSeek>, 1)) },
+                async {
+                    Ok((
+                        Box::new(io::Cursor::new([42u8])) as Box<dyn ReadSeek>,
+                        1,
+                        None,
+                    ))
+                },
             )
             .unwrap()
         };
@@ -561,11 +638,50 @@ mod tests {
         );
     }
 
+    fn files(names: &[(&str, u64)]) -> Vec<(PathBuf, u64)> {
+        names
+            .iter()
+            .map(|(n, len)| (PathBuf::from(n), *len))
+            .collect()
+    }
+
     #[test]
-    fn the_largest_file_is_chosen_and_ties_go_to_the_first() {
-        assert_eq!(largest([10, 300, 20]), Some(1));
-        assert_eq!(largest([5, 5]), Some(0));
-        assert_eq!(largest(std::iter::empty()), None);
+    fn without_an_index_the_largest_video_is_chosen_and_ties_go_to_the_first() {
+        let list = files(&[
+            ("a.MKV", 10),
+            ("b.mp4", 300),
+            ("setup.zip", 900),
+            ("c.mp4", 300),
+        ]);
+        assert_eq!(choose(&list, None), Ok((1, None)));
+        assert!(choose(&files(&[("leeme.txt", 5)]), None).is_err());
+        assert!(choose(&[], None).is_err());
+    }
+
+    #[test]
+    fn a_file_that_is_not_a_video_is_never_opened() {
+        let list = files(&[("peli.mkv", 9), ("peli.mkv.exe", 900), ("x.mp4.lnk", 1)]);
+        for index in [1, 2, 7] {
+            assert!(
+                matches!(choose(&list, Some(index)), Err(TorrentError::Open(_))),
+                "{index}"
+            );
+        }
+    }
+
+    #[test]
+    fn programs_in_the_torrent_raise_a_warning_with_a_safe_name() {
+        let list = files(&[
+            ("peli.mkv", 9),
+            ("d/Codec\u{202e}4pm.EXE. ", 1),
+            ("leeme.scr", 1),
+        ]);
+        let (index, warning) = choose(&list, Some(0)).unwrap();
+        assert_eq!(index, 0);
+        assert_eq!(
+            warning.as_deref(),
+            Some("Fuente sospechosa: el torrent incluye programas (Codec4pm.EXE.  y 1 más).")
+        );
     }
 
     #[test]
