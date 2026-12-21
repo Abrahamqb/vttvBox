@@ -425,20 +425,32 @@ fn attempt(request: &Request<()>, timeout: Duration) -> Result<Vec<u8>, (EnvErro
 
 /// GET con límite de tamaño y reintentos con backoff, dentro de `budget` en total.
 fn get_with_retries(request: &Request<()>, budget: Duration) -> Result<Vec<u8>, EnvError> {
-    let deadline = Instant::now() + budget;
+    retry_within(budget, Instant::now, std::thread::sleep, |remaining| {
+        attempt(request, remaining)
+    })
+}
+
+/// Los reintentos, con el reloj aparte para probar el presupuesto sin esperar.
+fn retry_within<T>(
+    budget: Duration,
+    now: impl Fn() -> Instant,
+    sleep: impl Fn(Duration),
+    mut attempt: impl FnMut(Duration) -> Result<T, (EnvError, bool)>,
+) -> Result<T, EnvError> {
+    let deadline = now() + budget;
     let mut backoff = FIRST_BACKOFF;
     for n in 1.. {
-        let remaining = deadline.saturating_duration_since(Instant::now());
+        let remaining = deadline.saturating_duration_since(now());
         if remaining.is_zero() {
             break;
         }
-        match attempt(request, remaining) {
+        match attempt(remaining) {
             // Solo se espera si después del backoff aún queda presupuesto.
             Err((reason, true))
-                if n < ATTEMPTS && deadline.saturating_duration_since(Instant::now()) > backoff =>
+                if n < ATTEMPTS && deadline.saturating_duration_since(now()) > backoff =>
             {
                 tracing::warn!(attempt = n, %reason, "fallo transitorio en un addon; se reintenta");
-                std::thread::sleep(backoff);
+                sleep(backoff);
                 backoff *= 2;
             }
             result => return result.map_err(|(error, _)| error),
@@ -694,6 +706,36 @@ mod tests {
         );
         assert!(streams[1].subtitles.is_empty());
         assert_eq!(streams[2].subtitles.len(), MAX_SUBTITLES);
+    }
+
+    #[test]
+    fn attempts_and_backoffs_never_exceed_the_budget() {
+        use std::cell::Cell;
+        // Cada intento dura `cost`, o lo que quede si es más.
+        let run = |cost: Duration| {
+            let start = Instant::now();
+            let clock = Cell::new(start);
+            let mut waits = Vec::new();
+            let result: Result<(), _> = retry_within(
+                BUDGET,
+                || clock.get(),
+                |pause| clock.set(clock.get() + pause),
+                |remaining| {
+                    waits.push(remaining);
+                    clock.set(clock.get() + cost.min(remaining));
+                    Err((EnvError::Fetch(TIMED_OUT.into()), true))
+                },
+            );
+            assert!(result.is_err());
+            (waits, clock.get() - start)
+        };
+        // Un addon mudo agota el presupuesto en el primer intento (RNF-04.1).
+        assert_eq!(run(Duration::from_secs(30)), (vec![BUDGET], BUDGET));
+        // Con fallos rápidos hay tres intentos y cada uno solo recibe lo que queda.
+        let (waits, total) = run(Duration::from_secs(4));
+        assert_eq!(waits.len(), 3);
+        assert_eq!(waits[1], BUDGET - Duration::from_secs(4) - FIRST_BACKOFF);
+        assert!(total <= BUDGET, "{total:?}");
     }
 
     #[test]

@@ -338,7 +338,6 @@ mod tests {
     use domain::{TitleDetails, TitleKind};
     use std::collections::HashMap;
     use std::sync::Mutex;
-    use std::time::Instant;
 
     struct FakeMetadata(Option<String>);
 
@@ -383,6 +382,8 @@ mod tests {
     struct FakeProvider {
         replies: HashMap<String, (Duration, Result<Vec<Stream>, StreamError>)>,
         asked: Mutex<Vec<(String, StreamTarget, Duration)>>,
+        /// Si está, nadie responde hasta que se haya preguntado a todos.
+        meeting: Option<(Mutex<usize>, std::sync::Condvar)>,
     }
 
     impl StreamProvider for FakeProvider {
@@ -398,6 +399,20 @@ mod tests {
                 .push((addon.name.clone(), target.clone(), wait));
             let (delay, reply) = self.replies[&addon.name].clone();
             std::thread::sleep(delay);
+            if let Some((met, all)) = &self.meeting {
+                let mut arrived = met.lock().unwrap();
+                *arrived += 1;
+                all.notify_all();
+                // Plazo solo para no colgar la prueba si se preguntara de uno en uno.
+                let (_arrived, timeout) = all
+                    .wait_timeout_while(arrived, Duration::from_secs(30), |n| {
+                        *n < self.replies.len()
+                    })
+                    .unwrap();
+                if timeout.timed_out() {
+                    return Err(StreamError::TimedOut);
+                }
+            }
             reply
         }
 
@@ -718,16 +733,19 @@ mod tests {
 
     #[test]
     fn addons_are_asked_in_parallel() {
-        let mut provider = FakeProvider::default();
+        // Cada addon responde solo cuando los tres ya fueron preguntados.
+        let mut provider = FakeProvider {
+            meeting: Some(Default::default()),
+            ..FakeProvider::default()
+        };
         for name in ["A", "B", "C"] {
             provider
                 .replies
-                .insert(name.into(), (Duration::from_millis(300), Ok(vec![])));
+                .insert(name.into(), (Duration::ZERO, Ok(vec![])));
         }
         let (service, _) = service(Some("tt1"), &["A", "B", "C"], provider);
-        let started = Instant::now();
-        service.for_movie(&movie()).unwrap();
-        assert!(started.elapsed() < Duration::from_millis(800));
+        let report = service.for_movie(&movie()).unwrap();
+        assert_eq!(report.failures().count(), 0);
     }
 
     #[test]
