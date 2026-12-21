@@ -2,9 +2,11 @@
 //! El cliente es bloqueante, así que se usa dentro de `spawn_blocking`.
 #![allow(clippy::unwrap_used)] // archivo de pruebas: unwrap es la aserción.
 
-use application::{AddonError, AddonSource, StreamError, StreamProvider, StreamTarget};
+use application::{
+    AddonError, AddonSource, StreamError, StreamProvider, StreamTarget, SubtitleFinder,
+};
 use domain::Addon;
-use infra_addons::StremioAddons;
+use infra_addons::{FallbackSubtitles, StremioAddons};
 use serde_json::json;
 use std::time::{Duration, Instant};
 use wiremock::matchers::{method, path};
@@ -468,4 +470,62 @@ async fn a_subtitle_address_that_is_not_http_is_not_requested() {
     .await
     .unwrap();
     assert!(matches!(result, Err(StreamError::InvalidResponse(_))));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn fallback_subtitles_are_requested_for_the_episode_and_validated() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/subtitles/series/tt1:2:3.json"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json!({"subtitles": [
+                {"id": "1", "url": "https://127.0.0.1:1/1", "lang": "spa", "season": 2},
+                {"id": "2", "url": "file:///C:/secreto.srt", "lang": "spa"},
+                {"id": "3", "lang": "eng"},
+                "no es un objeto"
+            ]})),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    let finder = FallbackSubtitles::at(&format!("{}/manifest.json", server.uri()));
+    let target = StreamTarget::Episode {
+        imdb_id: "tt1".into(),
+        season: 2,
+        episode: 3,
+    };
+    let (found, missing) = tokio::task::spawn_blocking(move || {
+        let wait = Duration::from_secs(5);
+        let movie = StreamTarget::Movie {
+            imdb_id: "tt2".into(),
+        };
+        (finder.find(&target, wait), finder.find(&movie, wait))
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        found.unwrap(),
+        [domain::Subtitle {
+            url: "https://127.0.0.1:1/1".into(),
+            lang: "spa".into(),
+        }]
+    );
+    assert!(matches!(missing, Err(StreamError::Unavailable(_))));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "usa la red: consulta el servicio real de respaldo"]
+async fn the_real_fallback_service_answers_and_its_files_are_readable() {
+    let text = tokio::task::spawn_blocking(|| {
+        let wait = Duration::from_secs(20);
+        let movie = StreamTarget::Movie {
+            imdb_id: "tt0111161".into(),
+        };
+        let found = FallbackSubtitles::default().find(&movie, wait).unwrap();
+        let spanish = found.iter().find(|s| s.lang == "spa").unwrap();
+        StremioAddons.subtitle(spanish, wait).unwrap()
+    })
+    .await
+    .unwrap();
+    assert!(text.contains("-->"));
 }

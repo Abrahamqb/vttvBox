@@ -24,6 +24,13 @@ Estado: propuesta.
 El sistema debe pedir subtítulos a los addons que declaran el recurso de subtítulos para el título en reproducción y ofrecerlos en el selector de pistas, junto con los que traiga el stream. Un fallo de un addon de subtítulos no impide la reproducción. Posible revisión de AD-28 (hoy solo se usan los subtítulos de cada stream); se registra en `decisiones.md` y no se cambia aquí.
 Fuente: RF-07 ya prevé subtítulos "que entreguen los addons"; hallazgo de la prueba del 2026-12-21 (un addon de subtítulos con 16 subtítulos en español para la película y ninguno visible).
 
+### RF-25.2: Subtítulos de respaldo
+
+Refines: RF-07
+Estado: aprobado por el usuario (2026-12-21).
+El sistema debe buscar subtítulos en un servicio público de respaldo (OpenSubtitles v3) cuando ni el addon ni el medio en reproducción traen ninguno, y ofrecerlos en el selector de pistas.
+Fuente: declaración del usuario (2026-12-21): "Opensubtitles pro o el V3 por defecto en caso de que algún addon o proveedor no traiga".
+
 ### RF-26.1: Pedir a cada addon solo lo que declara
 
 Refines: RF-26, RF-04

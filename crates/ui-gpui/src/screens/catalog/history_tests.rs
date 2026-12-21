@@ -8,7 +8,7 @@ use crate::player::{
 use application::{
     AddonStore, ConnectionMonitor, LinkProbe, ManageAddons, ManageProfiles, ManageProgress,
     MetadataProvider, PlaybackInfo, PlaybackState, SavedTitle, SpeedSample, StreamError,
-    StreamProvider, StreamTarget,
+    StreamProvider, StreamTarget, SubtitleFinder, Track,
 };
 use domain::{Addon, Episode, Profile, ProfileId, Stream, StreamSource, Subtitle, TitleDetails};
 use gpui::{Modifiers, TestAppContext, VisualTestContext, size};
@@ -67,6 +67,15 @@ impl StreamProvider for Sources {
     }
 }
 
+impl SubtitleFinder for Sources {
+    fn find(&self, _: &StreamTarget, _: Duration) -> Result<Vec<Subtitle>, StreamError> {
+        Ok(vec![Subtitle {
+            url: "https://example.invalid/1".into(),
+            lang: "spa".into(),
+        }])
+    }
+}
+
 fn services() -> (
     Services,
     Arc<FakePlayer>,
@@ -95,7 +104,8 @@ fn services() -> (
         store.clone(),
         sources.clone(),
         Arc::new(ConnectionMonitor::new(sources)),
-    );
+    )
+    .with_fallback_subtitles(Arc::new(Sources));
     let services = Services {
         catalog: Err("sin catálogo".into()),
         discover: Err("sin catálogo".into()),
@@ -163,6 +173,47 @@ fn movie(id: u64) -> Title {
         year: None,
         poster: None,
     }
+}
+
+/// HU-41: el respaldo espera a conocer las pistas del medio y solo actúa si no trae ninguna.
+#[gpui::test]
+fn fallback_subtitles_are_added_only_when_the_media_has_none(cx: &mut TestAppContext) {
+    let (catalog, player, _, _, _, cx) = open(cx);
+    let title = movie(1);
+    cx.update(|window, cx| catalog.update(cx, |view, cx| view.open(title, window, cx)));
+    cx.run_until_parked();
+    let added = Call::AddSubtitle(Some("spa".into()), Some("OpenSubtitles".into()));
+    let count = |player: &FakePlayer| {
+        let calls = player.calls.lock().unwrap();
+        calls.iter().filter(|call| **call == added).count()
+    };
+    let wait = |cx: &mut VisualTestContext| {
+        cx.executor().advance_clock(Duration::from_secs(2));
+        cx.run_until_parked();
+    };
+    click("movie/play", cx);
+    click("sources/row/0", cx);
+    wait(cx);
+    assert_eq!(count(&player), 0, "el medio aún no ha cargado");
+    sample(&player, PlaybackState::Playing, 1., 600.);
+    player.info.lock().unwrap().subtitle_tracks = vec![Track {
+        id: 1,
+        lang: None,
+        title: None,
+        selected: false,
+        external: false,
+    }];
+    wait(cx);
+    player.info.lock().unwrap().subtitle_tracks.clear();
+    wait(cx);
+    assert_eq!(count(&player), 0, "el medio ya traía subtítulos");
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    click("sources/row/0", cx);
+    sample(&player, PlaybackState::Playing, 1., 600.);
+    wait(cx);
+    wait(cx);
+    assert_eq!(count(&player), 1);
 }
 
 #[gpui::test]

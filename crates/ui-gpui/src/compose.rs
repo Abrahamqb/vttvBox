@@ -5,7 +5,7 @@ use application::{
     ManageSettings, Player, SearchProvider, Torrents,
 };
 use application::{ManageCollections, ManageLibrary, ManageProgress};
-use infra_addons::StremioAddons;
+use infra_addons::{FallbackSubtitles, StremioAddons};
 use infra_meta::TmdbClient;
 use infra_player::MpvPlayer;
 use infra_store::SqliteStore;
@@ -59,6 +59,7 @@ pub fn compose() -> (Services, Result<ManageLibrary, String>, OpenStore) {
             streams: metadata.clone().map(|metadata| {
                 let monitor = Arc::new(ConnectionMonitor::new(metadata.clone()));
                 ListStreams::new(metadata, store, Arc::new(StremioAddons), monitor)
+                    .with_fallback_subtitles(Arc::new(FallbackSubtitles::default()))
             }),
         };
         Ok((services, library))

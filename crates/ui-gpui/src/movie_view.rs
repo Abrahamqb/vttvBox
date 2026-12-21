@@ -9,14 +9,20 @@ use crate::theme;
 use crate::torrent_panel::{Engine, TorrentPanel};
 use crate::widgets::{add_to_panel::AddToPanel, button::button};
 use application::{
-    BrowseCatalog, ExternalSubtitle, ListStreams, ManageProgress, Player, ProgressEntry,
-    StreamError, Torrents,
+    BrowseCatalog, Connection, ExternalSubtitle, ListStreams, ManageProgress, PlaybackState,
+    Player, ProgressEntry, StreamError, Torrents,
 };
 use domain::{Episode, ProfileId, Stream, StreamSource, Subtitle, Title, TitleKind, TorrentFile};
 use gpui::{
     ClickEvent, Context, Entity, EventEmitter, ScrollHandle, Task, Window, div, prelude::*,
 };
 use std::sync::Arc;
+use std::time::Duration;
+
+/// Cada cuánto se mira si el medio ya cargó, para saber si trae subtítulos (HU-41).
+const TRACKS_POLL: Duration = Duration::from_millis(500);
+/// Origen que se muestra en los subtítulos de respaldo.
+const FALLBACK_ORIGIN: &str = "OpenSubtitles";
 
 /// El usuario quiere volver a la vista anterior.
 pub struct Back;
@@ -455,6 +461,9 @@ impl MovieView {
             return;
         };
         let (play_id, connection) = (self.play_id, report.connection);
+        if stream.subtitles.is_empty() {
+            self.fetch_fallback_subtitles(service.clone(), connection, cx);
+        }
         for subtitle in stream.subtitles.clone() {
             let service = service.clone();
             cx.spawn(async move |this, cx| {
@@ -470,6 +479,93 @@ impl MovieView {
             })
             .detach();
         }
+    }
+
+    /// Si el addon no dio subtítulos y el medio, ya cargado, tampoco los trae, los pide al
+    /// servicio de respaldo (HU-41, AD-70). Un fallo solo se registra: el usuario no los pidió.
+    fn fetch_fallback_subtitles(
+        &self,
+        service: ListStreams,
+        connection: Connection,
+        cx: &mut Context<Self>,
+    ) {
+        let Ok(player) = self.player.clone() else {
+            return;
+        };
+        let play_id = self.play_id;
+        let (title, episode) = match &self.watch {
+            Watch::Movie(title) => (title.clone(), None),
+            Watch::Episode(title, episode) => (title.clone(), Some(episode.clone())),
+        };
+        cx.spawn(async move |this, cx| {
+            let current = |view: &Self| view.play_id == play_id && view.playing.is_some();
+            let mut loaded = false;
+            loop {
+                cx.background_executor().timer(TRACKS_POLL).await;
+                if !this.read_with(cx, |view, _| current(view)).unwrap_or(false) {
+                    return;
+                }
+                let info = player.info();
+                match info.state {
+                    PlaybackState::Ended | PlaybackState::Failed(_) => return,
+                    // El reproductor avisa de la carga un instante antes de leer las pistas:
+                    // se decide en la segunda lectura.
+                    PlaybackState::Playing | PlaybackState::Paused
+                        if info.position_secs.is_some() =>
+                    {
+                        if !info.subtitle_tracks.is_empty() {
+                            return;
+                        }
+                        if loaded {
+                            break;
+                        }
+                        loaded = true;
+                    }
+                    _ => {}
+                }
+            }
+            let finder = service.clone();
+            let found = cx
+                .background_executor()
+                .spawn(
+                    async move { finder.fallback_subtitles(&title, episode.as_ref(), connection) },
+                )
+                .await;
+            let found = match found {
+                Ok(found) => found,
+                Err(error) => {
+                    tracing::warn!(%error, "no se pudieron pedir subtítulos de respaldo");
+                    return;
+                }
+            };
+            for subtitle in found {
+                let (service, wanted) = (service.clone(), subtitle.clone());
+                let text = cx
+                    .background_executor()
+                    .spawn(async move { service.subtitle(&wanted, connection) })
+                    .await;
+                let added = this.read_with(cx, |view, _| {
+                    if !current(view) {
+                        return false;
+                    }
+                    match text {
+                        Ok(text) => player.add_subtitle(ExternalSubtitle {
+                            text,
+                            lang: Some(subtitle.lang),
+                            title: Some(FALLBACK_ORIGIN.into()),
+                        }),
+                        Err(error) => {
+                            tracing::warn!(%error, "no se pudo descargar un subtítulo de respaldo");
+                        }
+                    }
+                    true
+                });
+                if !added.unwrap_or(false) {
+                    return;
+                }
+            }
+        })
+        .detach();
     }
 
     fn subtitle_ready(

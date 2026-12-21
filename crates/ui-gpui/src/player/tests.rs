@@ -14,6 +14,8 @@ pub(crate) enum Call {
     Mute(bool),
     Audio(u32),
     Subtitle(Option<u32>),
+    /// Idioma y título.
+    AddSubtitle(Option<String>, Option<String>),
     Stop,
 }
 
@@ -54,7 +56,9 @@ impl Player for FakePlayer {
         self.load("")
     }
 
-    fn add_subtitle(&self, _: ExternalSubtitle) {}
+    fn add_subtitle(&self, subtitle: ExternalSubtitle) {
+        self.record(Call::AddSubtitle(subtitle.lang, subtitle.title));
+    }
     fn select_audio(&self, id: u32) {
         self.record(Call::Audio(id));
     }

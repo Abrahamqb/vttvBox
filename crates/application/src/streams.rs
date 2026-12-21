@@ -66,6 +66,30 @@ pub trait StreamProvider: Send + Sync {
     fn subtitle(&self, subtitle: &Subtitle, wait: Duration) -> Result<String, StreamError>;
 }
 
+/// Puerto del servicio de subtítulos de respaldo (HU-41, AD-70).
+pub trait SubtitleFinder: Send + Sync {
+    /// Subtítulos que conoce para `target`. Espera como máximo `wait`.
+    fn find(&self, target: &StreamTarget, wait: Duration) -> Result<Vec<Subtitle>, StreamError>;
+}
+
+/// Idiomas del respaldo, por orden: español, español latino e inglés (AD-70).
+const FALLBACK_LANGS: [&str; 3] = ["spa", "spl", "eng"];
+/// Subtítulos del respaldo por idioma: el servicio puede tener decenas y se descargan todos.
+const FALLBACK_PER_LANG: usize = 3;
+
+fn pick_fallback(found: &[Subtitle]) -> Vec<Subtitle> {
+    FALLBACK_LANGS
+        .iter()
+        .flat_map(|lang| {
+            found
+                .iter()
+                .filter(move |subtitle| subtitle.lang.eq_ignore_ascii_case(lang))
+                .take(FALLBACK_PER_LANG)
+        })
+        .cloned()
+        .collect()
+}
+
 /// Error de `ListStreams`: lo que impide consultar a los addons. El fallo de un addon
 /// concreto va en `StreamsReport`, no aquí.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -76,6 +100,8 @@ pub enum StreamsError {
     Metadata(#[from] MetadataError),
     #[error(transparent)]
     Addons(#[from] AddonError),
+    #[error("el servicio de subtítulos falló: {0}")]
+    Subtitles(#[from] StreamError),
 }
 
 /// Resultado de un addon.
@@ -120,6 +146,7 @@ pub struct ListStreams {
     addons: Arc<dyn AddonStore>,
     provider: Arc<dyn StreamProvider>,
     monitor: Arc<ConnectionMonitor>,
+    subtitles: Option<Arc<dyn SubtitleFinder>>,
 }
 
 impl ListStreams {
@@ -134,7 +161,41 @@ impl ListStreams {
             addons,
             provider,
             monitor,
+            subtitles: None,
         }
+    }
+
+    /// Añade el servicio de subtítulos de respaldo (AD-70).
+    #[must_use]
+    pub fn with_fallback_subtitles(mut self, finder: Arc<dyn SubtitleFinder>) -> Self {
+        self.subtitles = Some(finder);
+        self
+    }
+
+    /// Subtítulos del servicio de respaldo para `title`, o para `episode` si es una serie
+    /// (HU-41). Vacío si no hay servicio o el título no tiene id de IMDb.
+    pub fn fallback_subtitles(
+        &self,
+        title: &Title,
+        episode: Option<&Episode>,
+        connection: Connection,
+    ) -> Result<Vec<Subtitle>, StreamsError> {
+        let Some(finder) = &self.subtitles else {
+            return Ok(vec![]);
+        };
+        let Some(imdb_id) = self.metadata.imdb_id(title.kind, title.id)? else {
+            return Ok(vec![]);
+        };
+        let target = match episode {
+            None => StreamTarget::Movie { imdb_id },
+            Some(episode) => StreamTarget::Episode {
+                imdb_id,
+                season: episode.season,
+                episode: episode.number,
+            },
+        };
+        let found = finder.find(&target, connection.addon_wait())?;
+        Ok(pick_fallback(&found))
     }
 
     /// Mide la conexión con `poster` (AD-25). Se llama al arrancar, con el primer póster
@@ -386,6 +447,85 @@ mod tests {
                 .insert((*name).into(), (Duration::ZERO, reply.clone()));
         }
         provider
+    }
+
+    #[derive(Default)]
+    struct FakeFinder(Mutex<Vec<(StreamTarget, Duration)>>);
+
+    impl SubtitleFinder for FakeFinder {
+        fn find(
+            &self,
+            target: &StreamTarget,
+            wait: Duration,
+        ) -> Result<Vec<Subtitle>, StreamError> {
+            self.0.lock().unwrap().push((target.clone(), wait));
+            Ok(["ara", "eng", "spl", "spa", "spa", "SPA", "spa"]
+                .iter()
+                .enumerate()
+                .map(|(i, lang)| Subtitle {
+                    url: i.to_string(),
+                    lang: (*lang).into(),
+                })
+                .collect())
+        }
+    }
+
+    #[test]
+    fn fallback_subtitles_are_spanish_first_and_limited_by_language() {
+        let finder = Arc::new(FakeFinder::default());
+        let (service, _) = service(Some("tt1"), &[], FakeProvider::default());
+        let service = service.with_fallback_subtitles(finder.clone());
+        let episode = Episode {
+            season: 2,
+            number: 3,
+            name: String::new(),
+            runtime_minutes: None,
+            thumbnail: None,
+        };
+        let found = service
+            .fallback_subtitles(&movie(), None, Connection::Stable)
+            .unwrap();
+        let urls: Vec<_> = found.iter().map(|s| s.url.as_str()).collect();
+        assert_eq!(urls, ["3", "4", "5", "2", "1"]);
+        service
+            .fallback_subtitles(&movie(), Some(&episode), Connection::Slow)
+            .unwrap();
+        let imdb_id = || "tt1".to_owned();
+        assert_eq!(
+            *finder.0.lock().unwrap(),
+            [
+                (
+                    StreamTarget::Movie { imdb_id: imdb_id() },
+                    Duration::from_secs(10)
+                ),
+                (
+                    StreamTarget::Episode {
+                        imdb_id: imdb_id(),
+                        season: 2,
+                        episode: 3
+                    },
+                    Duration::from_secs(45)
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn without_a_service_or_an_imdb_id_there_are_no_fallback_subtitles() {
+        let none = Ok(vec![]);
+        let (plain, _) = service(Some("tt1"), &[], FakeProvider::default());
+        assert_eq!(
+            plain.fallback_subtitles(&movie(), None, Connection::Stable),
+            none
+        );
+        let finder = Arc::new(FakeFinder::default());
+        let (unknown, _) = service(None, &[], FakeProvider::default());
+        let unknown = unknown.with_fallback_subtitles(finder.clone());
+        assert_eq!(
+            unknown.fallback_subtitles(&movie(), None, Connection::Stable),
+            none
+        );
+        assert!(finder.0.lock().unwrap().is_empty());
     }
 
     #[test]

@@ -4,7 +4,7 @@
 
 # Historias de usuario: addons completos
 
-Origen: la prueba con addons externos del usuario del 2026-12-21 (`docs/04-calidad.md`). Todas son propuestas: **sin aprobar. No planificar ni implementar.** Las pruebas usan el addon de prueba propio (`experiments/test-addon/`) y `wiremock`; ningún criterio exige contenido protegido ni nombra addons de terceros (RNF-02). Los requisitos están en `requisitos.md`.
+Origen: la prueba con addons externos del usuario del 2026-12-21 (`docs/04-calidad.md`). HU-35 a HU-39 son propuestas: **sin aprobar. No planificar ni implementar.** HU-41 la pidió el usuario el 2026-12-21. Las pruebas usan el addon de prueba propio (`experiments/test-addon/`) y `wiremock`; ningún criterio exige contenido protegido ni nombra addons de terceros (RNF-02). Los requisitos están en `requisitos.md`.
 
 ## HU-35: Ver los catálogos de los addons instalados (propuesta)
 
@@ -81,3 +81,18 @@ Cubre: RF-28.1, RNF-13. **Sin aprobar. No planificar.**
 4. CA-39.4: Con una respuesta sin descartes, no se emite aviso ni registro de descarte.
 
 **Estado.** propuesta.
+
+## HU-41: Subtítulos de respaldo cuando la fuente no trae ninguno
+
+Cubre: RF-25.2, RF-07. Pedida por el usuario el 2026-12-21.
+
+**Historia.** Como espectador, quiero que la aplicación busque subtítulos en OpenSubtitles cuando ni el addon ni el video traen ninguno, para no quedarme sin ellos.
+
+**Criterios de aceptación.**
+
+1. CA-41.1: Al reproducir una fuente sin subtítulos del addon ni del propio video, aparecen en el selector de pistas subtítulos en español o inglés, si el servicio los tiene, con el origen "OpenSubtitles".
+2. CA-41.2: Si el addon o el video ya traen subtítulos, no se consulta el servicio.
+3. CA-41.3: Un fallo del servicio no retrasa ni detiene el video y no muestra ningún error.
+4. CA-41.4: Ningún subtítulo se activa solo: lo elige el usuario, como hoy.
+
+**Estado.** en progreso (2026-12-21): implementada según AD-70, con pruebas automáticas. Falta la observación en la aplicación (ver `docs/04-calidad.md`).

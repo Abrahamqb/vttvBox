@@ -34,3 +34,25 @@
 **Consecuencias.** Mientras tanto, HU-36 es solo una propuesta y el código sigue como está.
 
 **Estado** Propuesta.
+
+## AD-70: OpenSubtitles v3 como servicio de subtítulos de respaldo
+
+**Fecha** 2026-12-21
+
+**Contexto.** El usuario pidió "OpenSubtitles pro o el V3 por defecto" para cuando un addon o proveedor no traiga subtítulos. Contradice lo registrado: `AGENTS.md` §6 dice que la aplicación se distribuye sin ningún addon preinstalado, y RNF-02 exige 0 direcciones de addons preconfiguradas en el código. Por la regla de la casa del 2026-12-20 se acepta la solicitud, se pregunta y se registra aquí.
+
+**Opciones.**
+- A) Servicio interno de respaldo con OpenSubtitles v3, detrás de un puerto propio (`SubtitleFinder`). No es un addon instalado: no aparece en Configuración, no se consulta para streams y solo entrega texto de subtítulos.
+- B) Preinstalar el addon v3 en la lista de addons. Contradice de lleno §6, y además la aplicación no pide subtítulos a los addons (HU-36, sin aprobar).
+- C) La versión Pro. Necesita una configuración propia de cada usuario, así que no puede venir por defecto.
+
+**Decisión.** A (pedido del usuario; la forma la propuso el asistente).
+- Solo se consulta si el stream no trae subtítulos y el medio, ya cargado, no tiene pistas de subtítulos.
+- Se ofrecen hasta 3 por idioma, en este orden: español (`spa`), español latino (`spl`) e inglés (`eng`). El servicio puede devolver más de 200 y se descargan al ofrecerlos.
+- Los fallos se registran sin avisar en pantalla.
+
+**Consecuencias.** Excepción a RNF-02, limitada a esta dirección. Al usarse el respaldo, el servicio recibe el identificador de IMDb del título (con temporada y episodio) y la dirección IP del usuario; no hay ajuste para apagarlo. Es un servicio de terceros sin garantía de disponibilidad, y sus condiciones de uso no se han revisado: hay que hacerlo antes de distribuir la aplicación. HU-36 sigue como propuesta.
+
+**Pregunta abierta.** Si `AGENTS.md` §6 y RNF-02 deben cambiar su texto para recoger esta excepción.
+
+**Estado** Activa.

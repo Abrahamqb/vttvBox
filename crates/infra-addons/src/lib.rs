@@ -9,7 +9,9 @@
 //! `AddonTransport::resource()`: esa función referencia `CINEMETA_URL` y enlazaría la
 //! dirección de Cinemeta en el binario (AD-22, AD-23).
 
-use application::{AddonError, AddonSource, StreamError, StreamProvider, StreamTarget};
+use application::{
+    AddonError, AddonSource, StreamError, StreamProvider, StreamTarget, SubtitleFinder,
+};
 use domain::{Addon, Stream, StreamSource, Subtitle, TorrentFile, is_known_non_media};
 use futures::future;
 use http::Request;
@@ -100,7 +102,7 @@ impl StreamProvider for StremioAddons {
         target: &StreamTarget,
         wait: Duration,
     ) -> Result<Vec<Stream>, StreamError> {
-        let url = stream_url(&addon.manifest_url, target)
+        let url = resource_url(&addon.manifest_url, "stream", target)
             .map_err(|why| StreamError::InvalidResponse(why.into()))?;
         let request = Request::get(url.as_str())
             .body(())
@@ -119,6 +121,64 @@ impl StreamProvider for StremioAddons {
         let body = get_with_retries(&request, wait).map_err(stream_error)?;
         decode_subtitle(&body)
     }
+}
+
+/// Servicio público de subtítulos que se usa de respaldo (HU-41, AD-70). Habla el protocolo de
+/// addons, pero no es un addon instalado: no aparece en Configuración ni ofrece streams.
+const OPENSUBTITLES_V3: &str = "https://opensubtitles-v3.strem.io/manifest.json";
+/// Subtítulos que se leen de su respuesta, antes de elegir por idioma.
+const MAX_FOUND: usize = 1000;
+
+pub struct FallbackSubtitles {
+    manifest_url: String,
+}
+
+impl Default for FallbackSubtitles {
+    fn default() -> Self {
+        Self::at(OPENSUBTITLES_V3)
+    }
+}
+
+impl FallbackSubtitles {
+    /// Servicio en otra dirección, para las pruebas.
+    pub fn at(manifest_url: &str) -> Self {
+        Self {
+            manifest_url: manifest_url.into(),
+        }
+    }
+}
+
+impl SubtitleFinder for FallbackSubtitles {
+    fn find(&self, target: &StreamTarget, wait: Duration) -> Result<Vec<Subtitle>, StreamError> {
+        let url = resource_url(&self.manifest_url, "subtitles", target)
+            .map_err(|why| StreamError::InvalidResponse(why.into()))?;
+        let request = Request::get(url.as_str())
+            .body(())
+            .map_err(|_| StreamError::InvalidResponse("dirección no válida".into()))?;
+        let body = get_with_retries(&request, wait).map_err(stream_error)?;
+        let body: SubtitlesBody = serde_json::from_slice(&body).map_err(|_| {
+            StreamError::InvalidResponse("no es una respuesta de subtítulos".into())
+        })?;
+        Ok(parse_subtitles(body.subtitles, MAX_FOUND))
+    }
+}
+
+#[derive(Deserialize)]
+struct SubtitlesBody {
+    subtitles: Vec<serde_json::Value>,
+}
+
+/// Descarta uno a uno los mal formados y los que no son http(s): mpv abre también `file://`.
+fn parse_subtitles(raw: Vec<serde_json::Value>, max: usize) -> Vec<Subtitle> {
+    raw.into_iter()
+        .filter_map(|v| serde_json::from_value::<RawSubtitle>(v).ok())
+        .filter(|sub| is_http(&sub.url))
+        .map(|sub| Subtitle {
+            url: sub.url,
+            lang: sub.lang.unwrap_or_default().trim().to_owned(),
+        })
+        .take(max)
+        .collect()
 }
 
 fn stream_error(error: EnvError) -> StreamError {
@@ -147,10 +207,14 @@ fn decode_subtitle(bytes: &[u8]) -> Result<String, StreamError> {
     Ok(text)
 }
 
-/// `…/manifest.json` pasa a `…/stream/movie/<id>.json` o, para un episodio, a
+/// Con el recurso `stream`, `…/manifest.json` pasa a `…/stream/movie/<id>.json` o, para un episodio, a
 /// `…/stream/series/<id>:<temporada>:<episodio>.json` (AD-32), conservando lo que haya antes
 /// del manifiesto en la ruta (algunos addons llevan ahí su configuración).
-fn stream_url(manifest_url: &str, target: &StreamTarget) -> Result<Url, &'static str> {
+fn resource_url(
+    manifest_url: &str,
+    resource: &str,
+    target: &StreamTarget,
+) -> Result<Url, &'static str> {
     let (kind, id) = match target {
         StreamTarget::Movie { imdb_id } => ("movie", imdb_id.clone()),
         StreamTarget::Episode {
@@ -164,7 +228,7 @@ fn stream_url(manifest_url: &str, target: &StreamTarget) -> Result<Url, &'static
     url.path_segments_mut()
         .map_err(|_| "la dirección del addon no es válida")?
         .pop()
-        .extend(["stream", kind, &format!("{id}.json")]);
+        .extend([resource, kind, &format!("{id}.json")]);
     Ok(url)
 }
 
@@ -276,18 +340,7 @@ fn parse_streams(body: &[u8], addon: &str) -> Result<Vec<Stream>, StreamError> {
                 .and_then(|hints| hints.video_size)
                 .filter(|size| *size > 0),
             source,
-            subtitles: raw
-                .subtitles
-                .into_iter()
-                .filter_map(|v| serde_json::from_value::<RawSubtitle>(v).ok())
-                // Igual que el stream: mpv abre también `file://` o `edl://`.
-                .filter(|sub| is_http(&sub.url))
-                .map(|sub| Subtitle {
-                    url: sub.url,
-                    lang: sub.lang.unwrap_or_default().trim().to_owned(),
-                })
-                .take(MAX_SUBTITLES)
-                .collect(),
+            subtitles: parse_subtitles(raw.subtitles, MAX_SUBTITLES),
         })
         .collect())
 }
@@ -474,8 +527,9 @@ mod tests {
 
     #[test]
     fn stream_url_keeps_the_path_before_the_manifest() {
-        let url = stream_url(
+        let url = resource_url(
             "http://127.0.0.1:1/secreto/manifest.json",
+            "stream",
             &movie("tt0111161"),
         )
         .unwrap();
@@ -483,7 +537,8 @@ mod tests {
             url.as_str(),
             "http://127.0.0.1:1/secreto/stream/movie/tt0111161.json"
         );
-        let url = stream_url("http://127.0.0.1:1/manifest.json", &movie("tt1")).unwrap();
+        let url =
+            resource_url("http://127.0.0.1:1/manifest.json", "stream", &movie("tt1")).unwrap();
         assert_eq!(url.path(), "/stream/movie/tt1.json");
     }
 
@@ -494,13 +549,18 @@ mod tests {
             season: 1,
             episode: 2,
         };
-        let url = stream_url("http://127.0.0.1:1/cfg/manifest.json", &episode).unwrap();
+        let url = resource_url("http://127.0.0.1:1/cfg/manifest.json", "stream", &episode).unwrap();
         assert_eq!(url.path(), "/cfg/stream/series/tt0903747:1:2.json");
     }
 
     #[test]
     fn stream_url_cannot_be_redirected_by_the_id() {
-        let url = stream_url("http://127.0.0.1:1/manifest.json", &movie("../../x?y#z")).unwrap();
+        let url = resource_url(
+            "http://127.0.0.1:1/manifest.json",
+            "stream",
+            &movie("../../x?y#z"),
+        )
+        .unwrap();
         assert_eq!(url.host_str(), Some("127.0.0.1"));
         assert!(url.query().is_none() && url.fragment().is_none(), "{url}");
         assert!(url.path().starts_with("/stream/movie/"), "{url}");

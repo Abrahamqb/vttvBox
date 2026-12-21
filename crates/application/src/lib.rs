@@ -42,6 +42,6 @@ pub use search::{
 pub use settings::{DisplayMode, ManageSettings, SettingsError, SettingsStore};
 pub use streams::{
     AddonStreams, Connection, ListStreams, StreamError, StreamProvider, StreamTarget, StreamsError,
-    StreamsReport,
+    StreamsReport, SubtitleFinder,
 };
 pub use torrents::{TORRENT_WARNING, TorrentEngine, TorrentError, Torrents};
