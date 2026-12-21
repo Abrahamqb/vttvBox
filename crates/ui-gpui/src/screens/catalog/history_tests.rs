@@ -403,6 +403,27 @@ fn home_shows_continue_watching_only_with_progress_and_play_opens_the_sources(
     cx.run_until_parked();
     assert!(cx.debug_bounds("home-hero").is_some());
     assert!(visible("home/info", cx) && visible("home/dot/1", cx));
+    click("add-to/open", cx);
+    assert!(cx.update(|_, cx| input::has_dialog_for_test("add-to", cx)));
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(!cx.update(|_, cx| input::has_dialog_for_test("add-to", cx)));
+
+    // La caja del título, que es la que recorta, deja sitio a los descendentes (1,215 em).
+    for name in ["gjpqyÇ", "gjpqyÇ gjpqyÇ gjpqyÇ gjpqyÇ gjpqyÇ"] {
+        catalog.update(cx, |view, cx| {
+            view.featured[0].name = name.into();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let height = f32::from(cx.debug_bounds("home-title").unwrap().size.height);
+        let size = 48.;
+        let lines = ((height - size * 0.2) / (size * 1.1)).round();
+        assert!(
+            height >= size * (1.1 * (lines - 1.) + 1.215),
+            "{name}: {height}"
+        );
+    }
     click("home/dot/1", cx);
     assert_eq!(catalog.read_with(cx, |view, _| view.featured_at), 1);
     click("home/dot/0", cx);
