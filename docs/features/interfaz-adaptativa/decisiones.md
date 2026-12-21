@@ -51,7 +51,7 @@ Los fondos generales de la interfaz serán sólidos y neutros, sin degradados de
 
 **Decisión aprobada por el usuario.** WinMM como vía principal y XInput para los mandos que lo expongan, ambas mediante `windows-sys` 0.61.2. Esa versión ya está en el `Cargo.lock` del producto (Microsoft, licencia MIT o Apache-2.0), así que no se añade ninguna dependencia nueva. El mapa 1 = aceptar, 2 = volver solo está verificado con el mando genérico del usuario; otros modelos necesitan su propia verificación.
 
-**Consecuencias.** Quedan `blocked` y se reobservan en HU-13: cruceta frente a stick, repetición física al mantener y conexión en caliente. Los criterios CA-13.x de `docs/04-calidad.md` siguen `blocked`, porque son de la historia de producción.
+**Consecuencias.** Quedan `blocked` y se reobservan en HU-13: cruceta frente a stick, repetición física al mantener y conexión en caliente. La vía XInput es una extrapolación sin observación: el mando del usuario es DirectInput y no se probó XInput con un dispositivo real, así que queda `blocked`. CA-13.1 (mando de disposición estándar) sigue sin observarse. Los criterios CA-13.x de `docs/04-calidad.md` siguen `blocked`, porque son de la historia de producción.
 
 **Estado** Activa. Evidencia: `experiments/spikes/gamepad/README.md`.
 

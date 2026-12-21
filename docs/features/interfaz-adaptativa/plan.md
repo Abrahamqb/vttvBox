@@ -105,7 +105,7 @@ Cada prueba exploratoria deja su `README.md` con lo medido, las máquinas y el r
 
 **Puerta de la fase 0:** ambos informes revisados por la otra herramienta y las decisiones propuestas en manos del usuario. Si V1 o V2 fallan, se vuelve a este plan antes de seguir.
 
-**Fase 0 hecha (2026-12-20):** V1 y V2 hechas y puerta superada, con las decisiones AD-40, AD-41 y AD-42. La revisión de V2 la hizo Claude Sonnet (AD-40). La revisión cruzada de V1 está pendiente: no consta en su README.
+**Fase 0 hecha (2026-12-20):** V1 y V2 hechas y puerta superada, con las decisiones AD-40, AD-41 y AD-42. La revisión de V2 la hizo Claude Sonnet (AD-40). La revisión cruzada de V1 está hecha (Claude Sonnet, aprobar con cambios, aplicados).
 
 ## Fase A
 
