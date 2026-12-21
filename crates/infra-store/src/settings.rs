@@ -3,6 +3,7 @@
 use crate::SqliteStore;
 use application::{DisplayMode, SettingsError, SettingsStore};
 use rusqlite::OptionalExtension;
+use rusqlite::types::ValueRef;
 
 const DISPLAY_MODE: &str = "display_mode";
 
@@ -12,21 +13,23 @@ fn error(e: impl std::fmt::Display) -> SettingsError {
 
 impl SettingsStore for SqliteStore {
     fn display_mode(&self) -> Result<Option<DisplayMode>, SettingsError> {
-        let value: Option<String> = self
+        let mode = self
             .conn()
             .map_err(error)?
             .query_row(
                 "SELECT value FROM settings WHERE key = ?1",
                 [DISPLAY_MODE],
-                |row| row.get(0),
+                |row| {
+                    Ok(match row.get_ref(0)? {
+                        ValueRef::Text(b"desktop") => Some(DisplayMode::Desktop),
+                        ValueRef::Text(b"television") => Some(DisplayMode::Television),
+                        _ => None,
+                    })
+                },
             )
             .optional()
             .map_err(error)?;
-        Ok(match value.as_deref() {
-            Some("desktop") => Some(DisplayMode::Desktop),
-            Some("television") => Some(DisplayMode::Television),
-            _ => None,
-        })
+        Ok(mode.flatten())
     }
 
     fn set_display_mode(&self, mode: DisplayMode) -> Result<(), SettingsError> {
@@ -49,25 +52,16 @@ impl SettingsStore for SqliteStore {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::DB_FILE;
-    use application::{ManageProfiles, ManageSettings};
-    use rusqlite::Connection;
+    use crate::tests::{addon, schema_version, with_temp_db};
+    use application::{AddonStore, ManageProfiles, ManageSettings};
     use std::sync::Arc;
-
-    fn with_db(name: &str, test: impl FnOnce(&std::path::Path)) {
-        let dir =
-            std::env::temp_dir().join(format!("vttvbox-settings-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        test(&dir.join(DB_FILE));
-        std::fs::remove_dir_all(dir).unwrap();
-    }
 
     #[test]
     fn defaults_to_desktop_and_persists_across_reopening() {
-        with_db("persist", |path| {
+        with_temp_db("settings-persist", |path| {
             let settings = ManageSettings::new(Arc::new(SqliteStore::open(path).unwrap()));
             assert_eq!(settings.display_mode(), Ok(DisplayMode::Desktop));
-            settings.set_display_mode(DisplayMode::Television).unwrap();
+            settings.set_display_mode(DisplayMode::Desktop).unwrap();
             settings.set_display_mode(DisplayMode::Television).unwrap();
             drop(settings);
             let settings = ManageSettings::new(Arc::new(SqliteStore::open(path).unwrap()));
@@ -77,8 +71,9 @@ mod tests {
 
     #[test]
     fn unknown_stored_value_falls_back_to_the_default() {
-        with_db("unknown", |path| {
+        with_temp_db("settings-invalid", |path| {
             let store = Arc::new(SqliteStore::open(path).unwrap());
+            let settings = ManageSettings::new(store.clone());
             store
                 .conn()
                 .unwrap()
@@ -88,38 +83,64 @@ mod tests {
                 )
                 .unwrap();
             assert_eq!(store.display_mode(), Ok(None));
-            assert_eq!(
-                ManageSettings::new(store).display_mode(),
-                Ok(DisplayMode::Desktop)
-            );
+            assert_eq!(settings.display_mode(), Ok(DisplayMode::Desktop));
+            store
+                .conn()
+                .unwrap()
+                .execute("UPDATE settings SET value = X'FF'", [])
+                .unwrap();
+            assert_eq!(store.display_mode(), Ok(None));
+            assert_eq!(settings.display_mode(), Ok(DisplayMode::Desktop));
+        });
+    }
+
+    #[test]
+    fn propagates_sqlite_errors() {
+        with_temp_db("settings-sqlite-error", |path| {
+            let store = SqliteStore::open(path).unwrap();
+            store
+                .conn()
+                .unwrap()
+                .execute_batch("DROP TABLE settings")
+                .unwrap();
+            assert!(matches!(
+                store.display_mode(),
+                Err(SettingsError::Storage(_))
+            ));
         });
     }
 
     #[test]
     fn version_two_database_upgrades_keeping_profiles_and_addons() {
-        with_db("upgrade", |path| {
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            {
-                let store = SqliteStore::open(path).unwrap();
-                ManageProfiles::new(Arc::new(store)).create("Ana").unwrap();
-            }
-            let conn = Connection::open(path).unwrap();
-            conn.execute_batch(
-                "DROP TABLE settings; PRAGMA user_version = 2;
-                 INSERT INTO addons VALUES ('https://example.com/a', 'A');",
-            )
-            .unwrap();
-            drop(conn);
-
+        with_temp_db("settings-upgrade", |path| {
             let store = Arc::new(SqliteStore::open(path).unwrap());
-            let version: i32 = store
+            let profiles = ManageProfiles::new(store.clone());
+            let expected_profiles = [
+                profiles.create("Ana").unwrap(),
+                profiles.create("Luis").unwrap(),
+            ];
+            let expected_addons = [
+                addon("https://example.com/z", "Z"),
+                addon("https://example.com/a", "A"),
+            ];
+            for addon in &expected_addons {
+                store.save(addon).unwrap();
+            }
+            store
                 .conn()
                 .unwrap()
-                .pragma_query_value(None, "user_version", |r| r.get(0))
+                .execute_batch("DROP TABLE settings; PRAGMA user_version = 2;")
                 .unwrap();
-            assert_eq!(version, 3);
-            assert_eq!(ManageProfiles::new(store.clone()).list().unwrap().len(), 1);
-            assert_eq!(application::AddonStore::list(&*store).unwrap().len(), 1);
+            drop(profiles);
+            drop(store);
+
+            let store = Arc::new(SqliteStore::open(path).unwrap());
+            assert_eq!(schema_version(&store.conn().unwrap()), 3);
+            assert_eq!(
+                ManageProfiles::new(store.clone()).list().unwrap(),
+                expected_profiles
+            );
+            assert_eq!(store.list().unwrap(), expected_addons);
             assert_eq!(store.display_mode(), Ok(None));
         });
     }

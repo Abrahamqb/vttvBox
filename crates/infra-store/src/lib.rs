@@ -110,7 +110,7 @@ mod tests {
     use rusqlite::{Error, ffi::SQLITE_CONSTRAINT_UNIQUE};
     use std::sync::Arc;
 
-    fn addon(url: &str, name: &str) -> Addon {
+    pub(super) fn addon(url: &str, name: &str) -> Addon {
         Addon {
             manifest_url: url.into(),
             name: name.into(),
@@ -124,13 +124,13 @@ mod tests {
         dir.join("sub").join(DB_FILE)
     }
 
-    fn with_temp_db(name: &str, test: impl FnOnce(&Path)) {
+    pub(super) fn with_temp_db(name: &str, test: impl FnOnce(&Path)) {
         let path = temp_db(name);
         test(&path);
         std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap()).unwrap();
     }
 
-    fn schema_version(conn: &Connection) -> i32 {
+    pub(super) fn schema_version(conn: &Connection) -> i32 {
         conn.pragma_query_value(None, "user_version", |row| row.get(0))
             .unwrap()
     }

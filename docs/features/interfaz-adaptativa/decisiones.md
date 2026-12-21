@@ -175,7 +175,7 @@ Elegir un perfil solo comprueba que su identificador existe en la lista. El perf
 
 **Decisión.** El modo de HU-10 (escritorio o televisión) es del dispositivo, no del perfil: describe la pantalla en la que corre la aplicación, ni el plan ni HU-10 lo ligan a un perfil y CA-10.5 pide conservarlo al reabrir. Se guarda en la tabla `settings (key, value)` de la migración 003 (AD-49), con la clave `display_mode` y los valores `desktop` y `television`. Sin fila, o con un valor que no se reconoce, el modo es escritorio. La tabla clave-valor admite las siguientes preferencias del dispositivo sin otra migración. `application` expone `ManageSettings` sobre el puerto `SettingsStore`.
 
-**Estado** Implementada en B4, pendiente de revisión cruzada.
+**Estado** Implementada y cerrada en B4. La revisión la hizo Codex por la cuota disponible de Claude. Los valores ilegibles se tratan como ausentes y los errores de SQLite se propagan.
 
 ## AD-53: Selector de perfiles de HU-23 (raíz de la ventana, avatares y flujo)
 
