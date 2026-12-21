@@ -119,3 +119,4 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-61](features/interfaz-adaptativa/decisiones.md#ad-61-barra-lateral-compacta-de-hu-09-destinos-y-pantallas-existentes) Barra lateral compacta de HU-09
 - [AD-62](features/interfaz-adaptativa/decisiones.md#ad-62-configuración-por-secciones-de-hu-27) Configuración por secciones de HU-27
 - [AD-64](features/interfaz-adaptativa/decisiones.md#ad-64-addons-con-aviso-previo-y-campo-de-texto-de-hu-28) Addons con aviso previo y campo de texto de HU-28
+- [AD-65](features/interfaz-adaptativa/decisiones.md#ad-65-catálogo-de-películas-y-series-y-tarjeta-de-póster-de-hu-21) Catálogo de Películas y Series y tarjeta de póster de HU-21

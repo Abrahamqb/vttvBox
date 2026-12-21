@@ -346,3 +346,33 @@ El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal co
 
 **Estado.** Cerrada en HU-10. `blocked`: mando físico (CA-10.3 espera a HU-22).
 
+
+## AD-65: Catálogo de Películas y Series y tarjeta de póster de HU-21
+
+**Fecha** 2026-12-21.
+
+**Decisión.**
+- **Dónde vive.** La rejilla está en `screens/catalog/browse.rs`, módulo hijo de `catalog.rs` (el plan decía `catalog.rs`): así toca los campos privados de `CatalogView` sin abrirlos y el archivo principal no crece. La tarjeta es `widgets/poster_card.rs` (`poster_card`, `Card`, `WIDTH`, `HEIGHT` en rem), reutilizable por HU-16 y HU-15.
+- **Servicio.** `Services.discover` (`DiscoverCatalog` sobre el mismo `TmdbClient`) entrega géneros y páginas por género, ordenadas por popularidad (CA-21.3). Las imágenes siguen siendo las de AD-54: w342, 2 MiB y 10 s de tiempo de espera.
+- **Ventana de filas propia, no `uniform_list`.** `uniform_list` solo pinta lo visible y no permite una fila de más para la navegación con flechas. Cada fila es un hijo del contenedor de desplazamiento (el índice del hijo es el de la fila, que es lo que pide `Spot::in_list`); se pintan las filas visibles, una más a cada lado y la del foco, y las demás son huecos de altura fija. `measure()` es una función pura con prueba propia.
+- **Límites de memoria y red.** Como máximo 6 descargas de póster a la vez y 120 pósters decodificados; al pasar de 120 se libera el más antiguo (`Arc<Image>::remove_asset`). Un póster que falla no se vuelve a pedir mientras siga cargado el título. Se piden solo los pósters de la ventana. Se cargan 2 filas antes del final (`PREFETCH`) y nunca dos veces la misma página (`generation` descarta respuestas de otro género).
+- **Orientación del foco.** `nav::next` prefiere lo que está enfrente (vecino que solapa en el eje cruzado) sobre uno en diagonal, y `Nav::neighbour` prefiere un vecino de la misma lista con desplazamiento. Sin eso, Abajo desde una tarjeta saltaba a la barra lateral y Arriba desde la primera fila visible saltaba a los chips. La misma lista se detecta comparando `ScrollHandle::bounds()`; es un atajo marcado con `shortcut:` en el código.
+- **Repintado.** `window.refresh()` se ignora mientras se pinta; la sonda de la rejilla usa `request_animation_frame()` cuando cambia la ventana.
+- **Sinopsis (C-1, aprobada).** Velo uniforme `#000000E6` (`theme::poster_veil`) con texto claro, unos 15:1 sobre un póster blanco (prueba `synopsis_text_reaches_4_5_over_a_white_poster`). Aparece al enfocar o al pasar el ratón. Sin degradados ni luz ambiente (AD-38).
+- **Chips.** El género activo lleva «✓» además del relleno (no solo color). «Todo» quita el filtro.
+- **Estados.** Cargando, vacío (con «Ver todo»), error con «Reintentar» y sin conexión («Sin conexión con TMDB. Revisa tu red e inténtalo de nuevo.», para `MetadataError::Unavailable`). La aplicación sigue operativa en todos. El registro anota solo el tipo y el número de títulos, sin direcciones ni datos personales.
+- **No se muestran** «Filtros» ni otros órdenes (CA-21.3). Inicio conserva sus dos listas hasta HU-15; se quitó `Destination::has_screen`, que ya no se usa.
+
+**Límites conocidos (aceptados).**
+- La sinopsis se corta sin puntos suspensivos: `line_clamp` de esta versión de GPUI no los dibuja y `text_ellipsis` no tiene efecto con él. La sinopsis completa está en la ficha. Marcado con `shortcut:` en `poster_card.rs`.
+- No se deduplican títulos repetidos entre páginas de TMDB.
+- Un póster liberado de la rejilla se vuelve a descargar al volver a verlo. Los de Inicio no se liberan (se cargan fuera de la rejilla, como antes).
+- En televisión, el contenedor lateral vacío que dejó HU-10 sigue en `catalog.rs`, anotado para la revisión de la fase Z.
+
+**Evidencia (Windows, versión release, TMDB real, ventana de 1100 por 760).**
+- Memoria: Inicio, unos 407 a 420 MB. Película, primera página, unos 420 MB. Al recorrer 800 pasos de rueda (unos 1 044 títulos en 56 páginas) sube a unos 507 MB hacia el paso 120 y se queda entre 507 y 514 MB (unos 90 MB sobre Inicio), con una deriva de unos 7 MB en los 680 pasos siguientes.
+- Conexiones TCP establecidas: 29 en Inicio, 30 o 31 en la primera página y **31 de pico** durante todo el recorrido; bajan a 6 o 9 en reposo.
+- Capturas con los pósters pixelados (neutralidad, regla 6): `evidencia/hu21-01-peliculas-sinopsis-al-pasar-el-raton.png` y `evidencia/hu21-02-genero-activo-sinopsis-al-enfocar.png`.
+- Comparación con el mockup 07: encabezado, chips con flechas ‹ ›, rejilla de cinco columnas y pie «año · género» coinciden. Difieren la ausencia del botón «Filtros» y del orden (CA-21.3) y el ancho sobrante a la derecha, vacío.
+
+**Estado.** Implementada, pendiente de revisión cruzada. `blocked`: mando físico y modo televisión observados en pantalla.

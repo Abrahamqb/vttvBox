@@ -261,7 +261,7 @@ Cubre: RF-02.2. Mockup: 07.
 6. CA-21.6: Al volver desde una ficha se conservan el género elegido y la posición.
 7. CA-21.7: Sin conexión, se muestra un mensaje de error y la aplicación sigue funcionando.
 
-**Estado.** pendiente.
+**Estado.** Implementada (2026-12-21), pendiente de revisión cruzada. Decisión [AD-65](decisiones.md#ad-65-catálogo-de-películas-y-series-y-tarjeta-de-póster-de-hu-21). Capturas `evidencia/hu21-0N-*.png`. El mando físico y el modo televisión quedan `blocked`.
 
 ## HU-22: Búsqueda
 
