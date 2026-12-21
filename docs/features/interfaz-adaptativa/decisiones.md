@@ -168,3 +168,11 @@ Elegir un perfil solo comprueba que su identificador existe en la lista. El perf
 `PlaybackInfo` reutiliza posición y duración y expone el volumen de 0 a 100 y el silencio por separado. El adaptador lee y escribe `volume` y `mute` en el mismo hilo, de modo que silenciar y restaurar conserva el volumen. Ignora valores no finitos y posiciones absolutas negativas, y limita el volumen al rango. El rechazo de un control se registra sin pasar la reproducción a `Failed`.
 
 **Estado** Implementada en B3, pendiente de revisión cruzada.
+
+## AD-52: Modo de pantalla como preferencia del dispositivo
+
+**Fecha** 2026-12-21.
+
+**Decisión.** El modo de HU-10 (escritorio o televisión) es del dispositivo, no del perfil: describe la pantalla en la que corre la aplicación, ni el plan ni HU-10 lo ligan a un perfil y CA-10.5 pide conservarlo al reabrir. Se guarda en la tabla `settings (key, value)` de la migración 003 (AD-49), con la clave `display_mode` y los valores `desktop` y `television`. Sin fila, o con un valor que no se reconoce, el modo es escritorio. La tabla clave-valor admite las siguientes preferencias del dispositivo sin otra migración. `application` expone `ManageSettings` sobre el puerto `SettingsStore`.
+
+**Estado** Implementada en B4, pendiente de revisión cruzada.

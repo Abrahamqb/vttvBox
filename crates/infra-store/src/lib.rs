@@ -2,6 +2,7 @@
 
 mod migrations;
 mod profiles;
+mod settings;
 
 use application::{AddonError, AddonStore};
 use domain::Addon;
@@ -183,10 +184,10 @@ mod tests {
     }
 
     #[test]
-    fn new_database_has_version_two_and_no_profiles() {
+    fn new_database_has_version_three_and_no_profiles() {
         with_temp_db("profile-schema", |path| {
             let store = Arc::new(SqliteStore::open(path).unwrap());
-            assert_eq!(schema_version(&store.conn().unwrap()), 2);
+            assert_eq!(schema_version(&store.conn().unwrap()), 3);
             assert!(ManageProfiles::new(store).list().unwrap().is_empty());
         });
     }
@@ -206,7 +207,7 @@ mod tests {
 
             for _ in 0..2 {
                 let store = SqliteStore::open(path).unwrap();
-                assert_eq!(schema_version(&store.conn().unwrap()), 2);
+                assert_eq!(schema_version(&store.conn().unwrap()), 3);
                 assert_eq!(
                     store.list().unwrap(),
                     [
@@ -225,14 +226,14 @@ mod tests {
             store
                 .conn()
                 .unwrap()
-                .pragma_update(None, "user_version", 3)
+                .pragma_update(None, "user_version", 4)
                 .unwrap();
             drop(store);
 
             assert!(
-                matches!(SqliteStore::open(path), Err(AddonError::Storage(message)) if message.contains("no compatible: 3"))
+                matches!(SqliteStore::open(path), Err(AddonError::Storage(message)) if message.contains("no compatible: 4"))
             );
-            assert_eq!(schema_version(&Connection::open(path).unwrap()), 3);
+            assert_eq!(schema_version(&Connection::open(path).unwrap()), 4);
         });
     }
 
