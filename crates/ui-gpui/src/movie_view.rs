@@ -1,13 +1,16 @@
 //! Fuentes de una película (HU-03) o de un episodio (HU-06, AD-33).
 
 use crate::input::{self, Spot};
+use crate::player::progress::PlaybackProgress;
 use crate::player::view::{PlayerAction, PlayerView};
 use crate::screens::sources::{self, StreamsState, describe_error};
 use crate::theme;
 use crate::torrent_panel::{Engine, TorrentPanel};
 use crate::widgets::button::button;
-use application::{ExternalSubtitle, ListStreams, Player, StreamError, Torrents};
-use domain::{Episode, Stream, StreamSource, Subtitle, Title, TorrentFile};
+use application::{
+    ExternalSubtitle, ListStreams, ManageProgress, Player, ProgressEntry, StreamError, Torrents,
+};
+use domain::{Episode, ProfileId, Stream, StreamSource, Subtitle, Title, TitleKind, TorrentFile};
 use gpui::{
     ClickEvent, Context, Entity, EventEmitter, FontWeight, ScrollHandle, Task, Window, div,
     prelude::*, px,
@@ -25,17 +28,45 @@ pub enum Watch {
 }
 
 impl Watch {
+    pub(crate) fn from_progress(entry: &ProgressEntry) -> Option<Self> {
+        let title = Title {
+            id: entry.title.id,
+            kind: entry.title.kind,
+            name: entry.title.name.clone(),
+            poster: entry.title.poster.clone(),
+            year: None,
+            synopsis: String::new(),
+        };
+        Some(match title.kind {
+            TitleKind::Movie => Self::Movie(title),
+            TitleKind::Series => Self::Episode(
+                title,
+                Episode {
+                    season: entry.season?,
+                    number: entry.episode?,
+                    name: String::new(),
+                    runtime_minutes: None,
+                    thumbnail: None,
+                },
+            ),
+        })
+    }
+
     fn heading(&self) -> String {
         match self {
             Self::Movie(movie) => title_heading(movie),
             Self::Episode(series, episode) => {
-                format!(
-                    "{} · T{}E{} · {}",
+                let mut heading = format!(
+                    "{} · T{}E{}",
                     title_heading(series),
                     episode.season,
-                    episode.number,
-                    episode.name
-                )
+                    episode.number
+                );
+                if !episode.name.is_empty() {
+                    heading.push_str(" · ");
+                    heading.push_str(&episode.name);
+                }
+                heading
             }
         }
     }
@@ -77,6 +108,9 @@ pub struct MovieView {
     streams_scroll: ScrollHandle,
     player: Result<Arc<dyn Player>, String>,
     playing: Option<Entity<PlayerView>>,
+    progress: Option<(ManageProgress, ProfileId)>,
+    resume: Option<f64>,
+    from_library: bool,
     message: Option<String>,
     /// Cuenta las reproducciones, para descartar un subtítulo que llega cuando ya se eligió otro stream.
     play_id: u64,
@@ -109,11 +143,28 @@ impl MovieView {
             streams_scroll: ScrollHandle::new(),
             player,
             playing: None,
+            progress: None,
+            resume: None,
+            from_library: false,
             message: None,
             play_id: 0,
             torrents,
             waiting: None,
         }
+    }
+
+    pub(crate) fn track_progress(
+        &mut self,
+        progress: Option<(ManageProgress, ProfileId)>,
+        resume: Option<f64>,
+    ) {
+        self.progress = progress;
+        self.resume = resume;
+    }
+
+    pub(crate) fn open_from_library(&mut self, cx: &mut Context<Self>) {
+        self.from_library = true;
+        self.open_sources(cx);
     }
 
     pub(crate) fn open_sources(&mut self, cx: &mut Context<Self>) {
@@ -168,7 +219,7 @@ impl MovieView {
 
     pub(crate) fn dismiss_sources(&mut self, cx: &mut Context<Self>) {
         self.close_sources(cx);
-        if matches!(self.watch, Watch::Episode(..)) {
+        if self.from_library || matches!(self.watch, Watch::Episode(..)) {
             cx.emit(Back);
         }
     }
@@ -268,14 +319,36 @@ impl MovieView {
         }
         self.close_sources(cx);
         input::open_screen(window, cx);
-        let view = cx.new(|cx| PlayerView::new(self.watch.heading(), player.clone(), window, cx));
+        let view = cx.new(|cx| {
+            let mut view = PlayerView::new(self.watch.heading(), player.clone(), window, cx);
+            if let Some(progress) = self.progress.clone() {
+                let episode = match &self.watch {
+                    Watch::Episode(_, episode) => Some((episode.season, episode.number)),
+                    Watch::Movie(_) => None,
+                };
+                view.track_progress(
+                    PlaybackProgress::new(
+                        progress,
+                        self.watch.title().into(),
+                        episode,
+                        self.resume.take(),
+                        cx.background_executor().now(),
+                    ),
+                    cx,
+                );
+            }
+            view
+        });
         let stream = stream.clone();
         cx.subscribe_in(
             &view,
             window,
-            move |movie, _, action, window, cx| match action {
+            move |movie, view, action, window, cx| match action {
                 PlayerAction::Back => movie.leave_player(window, cx),
-                PlayerAction::Replay => movie.play(&stream, window, cx),
+                PlayerAction::Replay => {
+                    view.update(cx, |view, _| view.finish_progress());
+                    movie.play(&stream, window, cx);
+                }
             },
         )
         .detach();
@@ -407,7 +480,7 @@ impl MovieView {
 
     fn leave_player(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.stop(window, cx);
-        if matches!(self.watch, Watch::Episode(..)) {
+        if self.from_library || matches!(self.watch, Watch::Episode(..)) {
             cx.emit(Back);
         } else {
             input::restore_dialog(sources::DIALOG, sources::TRIGGER, cx);

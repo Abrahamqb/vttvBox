@@ -14,6 +14,7 @@ proptest.workspace = true
 
 [dependencies]
 application.workspace = true
+chrono.workspace = true
 dotenvy.workspace = true
 domain.workspace = true
 futures.workspace = true

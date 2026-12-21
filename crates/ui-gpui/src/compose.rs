@@ -1,5 +1,6 @@
 //! Raíz de composición: elige los adaptadores concretos de cada puerto.
 
+use application::ManageProgress;
 use application::{
     BrowseCatalog, ConnectionMonitor, ListStreams, ManageAddons, ManageProfiles, ManageSettings,
     Player, Torrents,
@@ -41,6 +42,7 @@ pub fn compose() -> (Services, OpenStore) {
         Ok(StoreServices {
             addons: ManageAddons::new(Arc::new(StremioAddons), store.clone()),
             profiles: ManageProfiles::new(store.clone()),
+            progress: ManageProgress::new(store.clone()),
             settings: ManageSettings::new(store.clone()),
             streams: metadata.clone().map(|metadata| {
                 let monitor = Arc::new(ConnectionMonitor::new(metadata.clone()));
@@ -73,6 +75,7 @@ pub fn compose() -> (Services, OpenStore) {
 pub struct StoreServices {
     pub addons: ManageAddons,
     pub profiles: ManageProfiles,
+    pub progress: ManageProgress,
     pub settings: ManageSettings,
     pub streams: Result<ListStreams, String>,
 }

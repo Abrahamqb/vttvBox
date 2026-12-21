@@ -241,6 +241,7 @@ mod tests {
         StoreServices {
             addons: ManageAddons::new(Arc::new(StremioAddons), database.clone()),
             profiles: service(names),
+            progress: application::ManageProgress::new(database.clone()),
             settings: ManageSettings::new(database),
             streams: Err("sin fuentes".into()),
         }

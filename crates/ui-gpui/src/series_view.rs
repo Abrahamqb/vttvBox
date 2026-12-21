@@ -10,10 +10,13 @@ use crate::player::view::PlayerView;
 use crate::theme;
 use crate::torrent_panel::TorrentPanel;
 use crate::widgets::button::button;
+use crate::widgets::continue_row;
 use crate::widgets::row::scroll_row;
 use crate::widgets::selectable::selectable;
-use application::{BrowseCatalog, ListStreams, MetadataError, Player};
-use domain::{Episode, Season, Title};
+use application::{
+    BrowseCatalog, ListStreams, ManageProgress, MetadataError, Player, ProgressEntry,
+};
+use domain::{Episode, ProfileId, Season, Title};
 use gpui::{
     App, ClickEvent, Context, Entity, EventEmitter, FontWeight, ScrollHandle, SharedString, Window,
     div, prelude::*,
@@ -42,6 +45,8 @@ pub struct SeriesView {
     seasons_scroll: ScrollHandle,
     /// Desplazamiento de los episodios; se renueva con cada temporada para empezar arriba.
     episodes_scroll: ScrollHandle,
+    progress: Option<(ManageProgress, ProfileId)>,
+    saved: Vec<ProgressEntry>,
     /// Episodio abierto, que ocupa el lugar de temporadas y episodios.
     episode: Option<Entity<MovieView>>,
 }
@@ -80,8 +85,30 @@ impl SeriesView {
             episodes: Load::Loading,
             seasons_scroll: ScrollHandle::new(),
             episodes_scroll: ScrollHandle::new(),
+            progress: None,
+            saved: Vec::new(),
             episode: None,
         }
+    }
+
+    pub(crate) fn track_progress(&mut self, progress: Option<(ManageProgress, ProfileId)>) {
+        self.progress = progress;
+        self.reload_progress();
+    }
+
+    fn reload_progress(&mut self) {
+        if let Some((service, profile)) = &self.progress {
+            match service.for_title(*profile, self.series.kind, self.series.id) {
+                Ok(entries) => self.saved = entries,
+                Err(error) => tracing::warn!(%error, "no se pudo leer el progreso de la serie"),
+            }
+        }
+    }
+
+    fn saved_episode(&self, episode: &Episode) -> Option<&ProgressEntry> {
+        self.saved.iter().find(|entry| {
+            entry.season == Some(episode.season) && entry.episode == Some(episode.number)
+        })
     }
 
     /// Con las temporadas cargadas se elige la primera, para que haya episodios a la vista.
@@ -145,13 +172,22 @@ impl SeriesView {
 
     fn open_episode(&mut self, episode: Episode, window: &mut Window, cx: &mut Context<Self>) {
         input::open_screen(window, cx);
+        let resume = self
+            .saved_episode(&episode)
+            .filter(|entry| !entry.is_watched())
+            .map(|entry| entry.position_secs);
         let watch = Watch::Episode(self.series.clone(), episode);
         let (streams, player) = (self.streams.clone(), self.player.clone());
         let torrents = self.torrents.clone();
-        let view = cx.new(|cx| MovieView::new(watch, streams, player, torrents, window, cx));
+        let view = cx.new(|cx| {
+            let mut view = MovieView::new(watch, streams, player, torrents, window, cx);
+            view.track_progress(self.progress.clone(), resume);
+            view
+        });
         cx.subscribe(&view, |this, _, _: &Back, cx| {
             input::close_screen(cx);
             this.episode = None;
+            this.reload_progress();
             cx.notify();
         })
         .detach();
@@ -225,6 +261,7 @@ impl SeriesView {
             .flex_col()
             .gap_2()
             .children(episodes.iter().enumerate().map(|(i, episode)| {
+                let saved = self.saved_episode(episode);
                 let opened = episode.clone();
                 let spot = Spot::new(format!("series/episode/{i}")).in_list(&scroll, i);
                 let row = theme::pointer(div().id(("episode", i)))
@@ -232,7 +269,18 @@ impl SeriesView {
                     .p_2()
                     .rounded_md()
                     .bg(theme::surface_color())
-                    .child(SharedString::from(episode_label(episode)));
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(SharedString::from(episode_label(episode)))
+                    .children(saved.filter(|entry| entry.watched).map(|_| {
+                        div()
+                            .debug_selector(|| "episode-watched".into())
+                            .text_sm()
+                            .text_color(theme::accent())
+                            .child("✓ Visto")
+                    }))
+                    .children(saved.and_then(continue_row::bar));
                 input::clickable(
                     row,
                     if i == 0 { spot.initial() } else { spot },
@@ -503,6 +551,52 @@ mod tests {
 
         let scroll = series.read_with(cx, |view, _| view.episodes_scroll.clone());
         assert_eq!(scroll.offset(), point(px(0.), px(0.)));
+    }
+
+    #[gpui::test]
+    fn the_episodes_show_progress_and_the_watched_mark_only_for_the_active_profile(
+        cx: &mut TestAppContext,
+    ) {
+        use application::{ProfileStore, SavedTitle};
+        use infra_store::SqliteStore;
+        use std::path::Path;
+
+        let store = Arc::new(SqliteStore::open(Path::new(":memory:")).unwrap());
+        let ana = store.insert("Ana").unwrap().id;
+        let luis = store.insert("Luis").unwrap().id;
+        let service = ManageProgress::new(store);
+        service
+            .save(
+                ana,
+                &ProgressEntry {
+                    title: SavedTitle {
+                        kind: domain::TitleKind::Series,
+                        id: 1,
+                        name: "Serie de prueba".into(),
+                        poster: None,
+                    },
+                    season: Some(0),
+                    episode: Some(1),
+                    position_secs: 90.,
+                    duration_secs: Some(100.),
+                    updated_at_ms: 1,
+                    watched: false,
+                },
+            )
+            .unwrap();
+
+        let (page, cx) = cx.add_window_view(series_page(Ok(vec![season(0)])));
+        cx.run_until_parked();
+        let series = page.read_with(cx, |page, _| page.series.clone());
+        for (profile, shown) in [(ana, true), (luis, false)] {
+            series.update(cx, |series, cx| {
+                series.track_progress(Some((service.clone(), profile)));
+                cx.notify();
+            });
+            cx.run_until_parked();
+            assert_eq!(cx.debug_bounds("episode-watched").is_some(), shown);
+            assert_eq!(cx.debug_bounds("progress-bar").is_some(), shown);
+        }
     }
 
     #[test]

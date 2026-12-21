@@ -1,0 +1,281 @@
+use super::*;
+use crate::compose::StoreServices;
+use crate::player::{
+    controls,
+    view::tests::{Call, FakePlayer},
+};
+use application::{
+    AddonStore, ConnectionMonitor, LinkProbe, ManageAddons, ManageProfiles, ManageProgress,
+    MetadataProvider, PlaybackInfo, PlaybackState, SavedTitle, SpeedSample, StreamError,
+    StreamProvider, StreamTarget,
+};
+use domain::{Addon, Episode, ProfileId, Stream, StreamSource, Subtitle, TitleDetails};
+use gpui::{Modifiers, TestAppContext, VisualTestContext, size};
+use infra_store::SqliteStore;
+use std::{path::Path, time::Duration};
+
+struct Sources;
+
+impl LinkProbe for Sources {
+    fn sample(&self, _: &str) -> Result<SpeedSample, MetadataError> {
+        Err(MetadataError::Unauthorized)
+    }
+}
+
+impl MetadataProvider for Sources {
+    fn list(&self, _: TitleKind) -> Result<Vec<Title>, MetadataError> {
+        Ok(Vec::new())
+    }
+
+    fn poster(&self, _: &str) -> Result<Vec<u8>, MetadataError> {
+        Err(MetadataError::Unauthorized)
+    }
+
+    fn imdb_id(&self, _: TitleKind, _: u64) -> Result<Option<String>, MetadataError> {
+        Ok(Some("tt0000001".into()))
+    }
+
+    fn details(&self, _: TitleKind, _: u64) -> Result<TitleDetails, MetadataError> {
+        Err(MetadataError::Unauthorized)
+    }
+
+    fn episodes(&self, _: u64, _: u16) -> Result<Vec<Episode>, MetadataError> {
+        Ok(Vec::new())
+    }
+}
+
+impl StreamProvider for Sources {
+    fn streams(
+        &self,
+        _: &Addon,
+        _: &StreamTarget,
+        _: Duration,
+    ) -> Result<Vec<Stream>, StreamError> {
+        Ok(vec![Stream {
+            addon: "Addon de prueba".into(),
+            name: "MP4".into(),
+            description: String::new(),
+            source: StreamSource::Url("https://example.invalid/fixture.mp4".into()),
+            size_bytes: None,
+            subtitles: Vec::new(),
+        }])
+    }
+
+    fn subtitle(&self, _: &Subtitle, _: Duration) -> Result<String, StreamError> {
+        Ok(String::new())
+    }
+}
+
+fn open(
+    cx: &mut TestAppContext,
+) -> (
+    Entity<CatalogView>,
+    Arc<FakePlayer>,
+    ManageProgress,
+    ProfileId,
+    ProfileId,
+    &mut VisualTestContext,
+) {
+    let store = Arc::new(SqliteStore::open(Path::new(":memory:")).unwrap());
+    let profiles = ManageProfiles::new(store.clone());
+    let profile = profiles.create("Ana").unwrap();
+    let other = profiles.create("Luis").unwrap().id;
+    store
+        .save(&Addon {
+            name: "Addon de prueba".into(),
+            manifest_url: "https://example.invalid/manifest.json".into(),
+            version: Some("1.0.0".into()),
+            resources: Vec::new(),
+            types: Vec::new(),
+        })
+        .unwrap();
+    let progress = ManageProgress::new(store.clone());
+    let player = Arc::new(FakePlayer::default());
+    let sources = Arc::new(Sources);
+    let streams = ListStreams::new(
+        sources.clone(),
+        store.clone(),
+        sources.clone(),
+        Arc::new(ConnectionMonitor::new(sources)),
+    );
+    let services = Services {
+        catalog: Err("sin catálogo".into()),
+        store: Ok(StoreServices {
+            addons: ManageAddons::new(Arc::new(infra_addons::StremioAddons), store.clone()),
+            profiles,
+            progress: progress.clone(),
+            settings: ManageSettings::new(store),
+            streams: Ok(streams),
+        }),
+        player: Ok(player.clone()),
+        torrents: Err("sin motor".into()),
+    };
+    cx.update(|cx| {
+        cx.bind_keys(input::actions::bindings());
+        cx.bind_keys(controls::bindings());
+    });
+    let id = profile.id;
+    let (catalog, cx) = cx.add_window_view(|_, cx| CatalogView::new(services, profile, cx));
+    cx.simulate_resize(size(px(1100.), px(760.)));
+    (catalog, player, progress, id, other, cx)
+}
+
+fn click(key: &str, cx: &mut VisualTestContext) {
+    let at = cx.update(|_, cx| input::center_for_test(key, cx));
+    cx.simulate_click(at, Modifiers::default());
+    cx.run_until_parked();
+}
+
+fn visible(key: &str, cx: &mut VisualTestContext) -> bool {
+    cx.update(|_, cx| input::is_painted_for_test(key, cx))
+}
+
+fn sample(player: &FakePlayer, state: PlaybackState, position: f64, duration: f64) {
+    *player.info.lock().unwrap() = PlaybackInfo {
+        state,
+        position_secs: Some(position),
+        duration_secs: Some(duration),
+        ..PlaybackInfo::default()
+    };
+}
+
+fn movie(id: u64) -> Title {
+    Title {
+        id,
+        kind: TitleKind::Movie,
+        name: format!("Película de prueba {id}"),
+        synopsis: String::new(),
+        year: None,
+        poster: None,
+    }
+}
+
+#[gpui::test]
+fn exit_saves_latest_position_and_resume_waits_for_a_fresh_source(cx: &mut TestAppContext) {
+    let (catalog, player, progress, profile, other, cx) = open(cx);
+    click("shell/library", cx);
+    assert!(!visible("continue/0", cx));
+    assert!(cx.debug_bounds("continue-row").is_none());
+    let title = movie(1);
+    cx.update(|window, cx| catalog.update(cx, |view, cx| view.open(title, window, cx)));
+    cx.run_until_parked();
+    click("movie/play", cx);
+    click("sources/row/0", cx);
+    sample(&player, PlaybackState::Playing, 297., 600.);
+    cx.executor().advance_clock(Duration::from_secs(5));
+    assert_eq!(
+        progress.continue_watching(profile).unwrap()[0].position_secs,
+        297.
+    );
+    sample(&player, PlaybackState::Playing, 303., 600.);
+    cx.simulate_keystrokes("escape escape escape");
+    assert_eq!(
+        progress.continue_watching(profile).unwrap()[0].position_secs,
+        303.
+    );
+    assert!(progress.continue_watching(other).unwrap().is_empty());
+    assert!(visible("continue/0", cx));
+    assert!(cx.debug_bounds("progress-bar").is_some());
+
+    click("continue/0", cx);
+    assert!(visible("sources/row/0", cx));
+    click("sources/row/0", cx);
+    sample(&player, PlaybackState::Loading, 0., 600.);
+    cx.executor().advance_clock(Duration::from_secs(1));
+    assert!(!player.calls.lock().unwrap().contains(&Call::Seek(303.)));
+    sample(&player, PlaybackState::Paused, 0.2, 600.);
+    cx.executor().advance_clock(Duration::from_millis(200));
+    assert!(player.calls.lock().unwrap().contains(&Call::Seek(303.)));
+    cx.simulate_keystrokes("escape");
+    assert_eq!(
+        progress.continue_watching(profile).unwrap()[0].position_secs,
+        303.,
+        "salir antes de que el salto se refleje conserva el avance"
+    );
+
+    player.calls.lock().unwrap().clear();
+    click("continue/0", cx);
+    click("sources/row/0", cx);
+    sample(&player, PlaybackState::Paused, 0., 600.);
+    cx.executor().advance_clock(Duration::from_secs(1));
+    assert_eq!(
+        player
+            .calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|call| **call == Call::Seek(303.))
+            .count(),
+        1
+    );
+    sample(&player, PlaybackState::Paused, 305., 600.);
+    drop(catalog);
+    cx.update(|window, _| window.remove_window());
+    cx.run_until_parked();
+    assert_eq!(
+        progress.continue_watching(profile).unwrap()[0].position_secs,
+        305.
+    );
+}
+
+#[gpui::test]
+fn history_retains_watched_on_rewatch_and_both_tabs_confirm_removal(cx: &mut TestAppContext) {
+    let (catalog, player, progress, profile, _, cx) = open(cx);
+    click("shell/library", cx);
+    click("library/history", cx);
+    assert!(!visible("history/0", cx));
+    assert!(cx.debug_bounds("history-empty").is_some());
+    let title = movie(2);
+    cx.update(|window, cx| catalog.update(cx, |view, cx| view.open(title, window, cx)));
+    cx.run_until_parked();
+    click("movie/play", cx);
+    click("sources/row/0", cx);
+    sample(&player, PlaybackState::Playing, 90., 100.);
+    cx.executor().advance_clock(Duration::from_millis(200));
+    assert!(progress.history(profile).unwrap()[0].watched);
+    cx.simulate_keystrokes("escape escape escape");
+    assert!(visible("history/0", cx));
+    click("library/summary", cx);
+    assert!(!visible("continue/0", cx));
+
+    click("library/history", cx);
+    click("history/0", cx);
+    click("sources/row/0", cx);
+    sample(&player, PlaybackState::Playing, 10., 100.);
+    cx.simulate_keystrokes("escape");
+    assert_eq!(progress.history(profile).unwrap()[0].position_secs, 10.);
+    assert!(visible("history/0", cx));
+    click("history/0/remove", cx);
+    click("library/cancel", cx);
+    assert!(visible("history/0", cx));
+    click("history/0/remove", cx);
+    click("library/confirm", cx);
+    assert!(!visible("history/0", cx));
+    assert!(progress.continue_watching(profile).unwrap().is_empty());
+
+    progress
+        .save(
+            profile,
+            &ProgressEntry {
+                title: SavedTitle {
+                    kind: TitleKind::Series,
+                    id: 4,
+                    name: "Serie de prueba".into(),
+                    poster: None,
+                },
+                season: Some(0),
+                episode: Some(2),
+                position_secs: 35.,
+                duration_secs: Some(100.),
+                updated_at_ms: 100,
+                watched: false,
+            },
+        )
+        .unwrap();
+    click("library/summary", cx);
+    assert!(visible("continue/0", cx));
+    click("continue/0/remove", cx);
+    click("library/confirm", cx);
+    assert!(!visible("continue/0", cx));
+    assert!(progress.continue_watching(profile).unwrap().is_empty());
+}

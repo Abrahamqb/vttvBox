@@ -3,6 +3,7 @@
 use crate::compose::Services;
 use crate::input::{self, Spot, actions::GoBack};
 use crate::movie_view::{Back, MovieView, PlaybackChanged, Watch};
+use crate::screens::library::{self, Library};
 use crate::screens::sources;
 use crate::series_view::SeriesView;
 use crate::settings::addons::{self, AddonsPanel};
@@ -10,6 +11,7 @@ use crate::settings::{self, Section, TMDB_NOTICE};
 use crate::shell::{self, Destination};
 use crate::theme;
 use crate::torrent_panel::{self, Engine, TorrentPanel};
+use application::ProgressEntry;
 use application::{
     BrowseCatalog, Catalog, DisplayMode, ListStreams, ManageSettings, MetadataError, Player,
 };
@@ -46,6 +48,7 @@ pub struct CatalogView {
     /// Película o serie abierta, que ocupa el lugar de las listas.
     opened: Option<Opened>,
     destination: Destination,
+    pub(super) library: Library,
     /// Sección de Configuración, conservada durante la sesión (CA-27.7).
     section: Section,
     /// Modo de pantalla (HU-10), leído al abrir y cambiado sin reiniciar.
@@ -68,9 +71,19 @@ impl CatalogView {
             player,
             torrents,
         } = services;
-        let (addons, streams, settings) = match store {
-            Ok(store) => (Ok(store.addons), store.streams, Ok(store.settings)),
-            Err(error) => (Err(error.clone()), Err(error.clone()), Err(error)),
+        let (addons, streams, settings, progress) = match store {
+            Ok(store) => (
+                Ok(store.addons),
+                store.streams,
+                Ok(store.settings),
+                Ok(store.progress),
+            ),
+            Err(error) => (
+                Err(error.clone()),
+                Err(error.clone()),
+                Err(error.clone()),
+                Err(error),
+            ),
         };
         let mode = settings
             .as_ref()
@@ -94,6 +107,7 @@ impl CatalogView {
             .detach();
         }
         Self {
+            library: Library::new(progress, profile.id),
             profile,
             service,
             state,
@@ -133,6 +147,9 @@ impl CatalogView {
             input::forget_screen(cx);
         }
         self.destination = to;
+        if to == Destination::Library {
+            self.library.reload();
+        }
         cx.notify();
     }
 
@@ -142,23 +159,17 @@ impl CatalogView {
         let (streams, player) = (self.streams.clone(), self.player.clone());
         let torrents = self.torrents.clone();
         let opened = match title.kind {
-            TitleKind::Movie => {
-                let watch = Watch::Movie(title);
-                let movie =
-                    cx.new(|cx| MovieView::new(watch, streams, player, torrents, window, cx));
-                cx.subscribe(&movie, |this, _, _: &Back, cx| this.close(cx))
-                    .detach();
-                cx.subscribe(&movie, |_, _, _: &PlaybackChanged, cx| cx.notify())
-                    .detach();
-                Opened::Movie(movie)
-            }
+            TitleKind::Movie => Opened::Movie(self.movie(Watch::Movie(title), None, window, cx)),
             TitleKind::Series => {
                 // Las series solo se listan si hay catálogo, así que siempre hay servicio.
                 let Some(catalog) = self.service.clone() else {
                     return;
                 };
-                let series =
-                    cx.new(|cx| SeriesView::new(title, catalog, streams, player, torrents, cx));
+                let series = cx.new(|cx| {
+                    let mut series = SeriesView::new(title, catalog, streams, player, torrents, cx);
+                    series.track_progress(self.library.progress());
+                    series
+                });
                 cx.subscribe(&series, |this, _, _: &Back, cx| this.close(cx))
                     .detach();
                 cx.subscribe(&series, |_, _, _: &PlaybackChanged, cx| cx.notify())
@@ -170,10 +181,54 @@ impl CatalogView {
         cx.notify();
     }
 
+    fn movie(
+        &self,
+        watch: Watch,
+        resume: Option<f64>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<MovieView> {
+        let movie = cx.new(|cx| {
+            let mut movie = MovieView::new(
+                watch,
+                self.streams.clone(),
+                self.player.clone(),
+                self.torrents.clone(),
+                window,
+                cx,
+            );
+            movie.track_progress(self.library.progress(), resume);
+            movie
+        });
+        cx.subscribe(&movie, |this, _, _: &Back, cx| this.close(cx))
+            .detach();
+        cx.subscribe(&movie, |_, _, _: &PlaybackChanged, cx| cx.notify())
+            .detach();
+        movie
+    }
+
+    pub(super) fn resume(
+        &mut self,
+        entry: ProgressEntry,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(watch) = Watch::from_progress(&entry) else {
+            return;
+        };
+        input::open_screen(window, cx);
+        let position = (!entry.is_watched()).then_some(entry.position_secs);
+        let movie = self.movie(watch, position, window, cx);
+        movie.update(cx, MovieView::open_from_library);
+        self.opened = Some(Opened::Movie(movie));
+        cx.notify();
+    }
+
     /// Escape cierra el diálogo superior o vuelve en la ficha activa por el mismo camino
     /// que su botón de volver, que detiene la reproducción.
     fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match input::top_dialog(cx) {
+            Some(library::REMOVE) => self.library.dismiss(cx),
             Some(addons::DIALOG) => self.addons.update(cx, |panel, cx| panel.dismiss(cx)),
             Some(torrent_panel::DIALOG) => self.torrents.update(cx, |panel, cx| panel.reject(cx)),
             Some(sources::DIALOG) | None => match self.opened.clone() {
@@ -190,6 +245,9 @@ impl CatalogView {
     fn close(&mut self, cx: &mut Context<Self>) {
         input::close_screen(cx);
         self.opened = None;
+        if self.destination == Destination::Library {
+            self.library.reload();
+        }
         cx.notify();
     }
 
@@ -467,6 +525,7 @@ impl Render for CatalogView {
                 },
                 |this, cx| this.switch_profile(cx),
             ))],
+            (None, Destination::Library) => vec![fill().child(self.library.render(cx))],
             (None, destination) if destination.has_screen() => {
                 vec![fill().child(self.lists(cx))]
             }
@@ -542,6 +601,10 @@ impl Render for CatalogView {
         )
     }
 }
+
+#[cfg(test)]
+#[path = "catalog/history_tests.rs"]
+mod history_tests;
 
 #[cfg(test)]
 mod tests {
@@ -839,9 +902,10 @@ mod tests {
             let store = crate::compose::StoreServices {
                 addons: application::ManageAddons::new(
                     Arc::new(infra_addons::StremioAddons),
-                    database,
+                    database.clone(),
                 ),
                 profiles: crate::screens::profiles::service(&[]),
+                progress: application::ManageProgress::new(database),
                 settings,
                 streams: Err("sin fuentes".into()),
             };

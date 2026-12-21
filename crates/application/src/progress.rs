@@ -93,6 +93,17 @@ impl ManageProgress {
         Ok(entries)
     }
 
+    pub fn for_title(
+        &self,
+        profile: ProfileId,
+        kind: TitleKind,
+        id: u64,
+    ) -> Result<Vec<ProgressEntry>, ProgressError> {
+        let mut entries = self.0.list(profile)?;
+        entries.retain(|entry| entry.title.kind == kind && entry.title.id == id);
+        Ok(entries)
+    }
+
     pub fn remove(
         &self,
         profile: ProfileId,

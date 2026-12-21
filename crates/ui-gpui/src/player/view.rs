@@ -1,4 +1,5 @@
 use super::controls::{self, Command, Slider};
+use super::progress::PlaybackProgress;
 use super::tracks::{self, Tracks};
 use crate::input::{self, actions::*};
 use crate::theme;
@@ -51,6 +52,7 @@ pub(crate) struct PlayerView {
     player: Arc<dyn Player>,
     frame: Option<Arc<RenderImage>>,
     pub(super) info: PlaybackInfo,
+    progress: Option<PlaybackProgress>,
     waiting_for_source: bool,
     message: Option<String>,
     focus: FocusHandle,
@@ -104,6 +106,7 @@ impl PlayerView {
         let mut view = Self {
             title: title.into(),
             info: player.info(),
+            progress: None,
             waiting_for_source: false,
             player,
             frame: None,
@@ -160,6 +163,9 @@ impl PlayerView {
                 .or(info.position_secs)
                 .or(self.info.position_secs);
         }
+        if let Some(progress) = &mut self.progress {
+            progress.update(&*self.player, &info, cx.background_executor().now());
+        }
         // Terminar o fallar devuelve la banda: un error o el final no pueden quedar ocultos.
         let ends = |state: &PlaybackState| {
             matches!(state, PlaybackState::Ended | PlaybackState::Failed(_))
@@ -180,6 +186,9 @@ impl PlayerView {
     pub(crate) fn restart(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.drop_frame(window);
         self.info = self.player.info();
+        if let Some(progress) = &mut self.progress {
+            progress.restart(cx.background_executor().now());
+        }
         self.message = None;
         self.tracks.reset();
         self.drag = None;
@@ -210,11 +219,30 @@ impl PlayerView {
     }
 
     pub(crate) fn stop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.finish_progress();
+        self.progress = None;
         self.player.stop();
         self.drop_frame(window);
         self.close_tracks(window, cx);
         if window.is_fullscreen() != self.was_fullscreen {
             window.toggle_fullscreen();
+        }
+    }
+
+    pub(crate) fn track_progress(&mut self, progress: PlaybackProgress, cx: &mut Context<Self>) {
+        self.progress = Some(progress);
+        cx.on_release(|view, _| view.finish_progress()).detach();
+        cx.on_app_quit(|view, _| {
+            view.finish_progress();
+            std::future::ready(())
+        })
+        .detach();
+    }
+
+    pub(crate) fn finish_progress(&mut self) {
+        if let Some(progress) = &mut self.progress {
+            let info = (!self.waiting_for_source).then(|| self.player.info());
+            progress.finish(info.as_ref());
         }
     }
 
