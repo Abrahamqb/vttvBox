@@ -65,3 +65,21 @@ Cubre: RF-11.4. Pedida por el usuario el 2026-12-21.
 3. CA-42.3: Si un trozo dañado no llega bien en 5 segundos, la reproducción lo salta y sigue, salvo en los primeros y últimos 16 MiB del archivo.
 
 **Estado.** en progreso (2026-12-21): implementada según AD-75, con pruebas automáticas. Falta la observación en la aplicación (ver `docs/04-calidad.md`).
+
+## HU-43: Ver un torrent grande sin descargarlo entero
+
+Cubre: RF-11.5, RNF-15.1. Pedida por el usuario el 2026-12-21.
+
+**Historia.** Como espectador, quiero ver un torrent de cualquier tamaño usando solo una parte fija del disco, para no necesitar espacio libre para el archivo completo.
+
+**Criterios de aceptación.**
+
+1. CA-43.1: Al reproducir un video de torrent mayor que el límite (4 GB por defecto), el espacio real en disco de los datos de torrents no pasa del límite más la tolerancia de AD-78, leyendo de principio a fin y con saltos.
+2. CA-43.2: Lo leído coincide byte a byte con el original, también al volver a una parte que ya se había borrado.
+3. CA-43.3: Tras saltar adelante, atrás, al final y de vuelta, y tras una pausa larga, la reproducción sigue sin quedarse colgada; dos lecturas del mismo torrent avanzan a la vez.
+4. CA-43.4: Si el espacio libre del disco no alcanza para el límite, la ventana se reduce; si no cabe el mínimo de AD-78, un error dice que falta espacio.
+5. CA-43.5: Al quitar el torrent, apagar el motor o cerrar la aplicación, también de forma brusca, no quedan datos de torrents en su directorio.
+6. CA-43.6: Una parte ya borrada no se ofrece a otros pares, y pedirla no corta la conexión.
+7. CA-43.7: En Configuración → Privacidad, junto al motor, «Espacio para streaming» permite elegir 2, 4, 8 o 16 GB con teclado, ratón y mando, y se conserva al reiniciar en ese dispositivo.
+
+**Estado.** en progreso (2026-12-21): ver `docs/04-calidad.md`.

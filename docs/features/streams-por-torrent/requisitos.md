@@ -38,3 +38,16 @@ Refines: RNF-05
 Con el motor de torrents activo, la aplicación debe tener 0 puertos TCP en escucha.
 
 Sigue aplicando RNF-02.1: una instalación nueva tiene el motor apagado.
+
+## Ventana de caché (2026-12-21)
+
+### RF-11.5: Reproducir sin descargar el archivo entero
+
+Refines: RF-11
+El sistema debe reproducir un video de torrent conservando en disco solo una ventana que avanza con la lectura: casi toda por delante, con un margen por detrás, y el usuario puede elegir su tamaño.
+Fuente: declaración del usuario (2026-12-21): ver un torrent de cualquier tamaño sin descargarlo entero, con los mismos datos y sin recomprimir.
+
+### RNF-15.1: Disco acotado
+
+Refines: RNF-15
+Con el motor activo, los datos de torrents en disco deben ocupar como máximo el límite elegido más la tolerancia de AD-78.

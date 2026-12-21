@@ -231,6 +231,13 @@ Característica ISO/IEC 25010: seguridad (confidencialidad e integridad). Clasif
 Con el motor de torrents activo, la aplicación debe tener 0 puertos TCP en escucha.
 Fuente: declaración del usuario del 2026-12-20 (todo en el mismo sistema, para evitar puertos que ya estén en uso) y `AGENTS.md` §6. Reemplaza la versión anterior, que permitía escuchar en `127.0.0.1`.
 
+### RNF-15: El motor de torrents ocupa un disco acotado
+
+Característica ISO/IEC 25010: eficiencia de desempeño (utilización de recursos). Clasificación propuesta por el asistente.
+
+Los datos de torrents en disco deben ocupar como máximo el límite de caché elegido (4 GB por defecto) más la tolerancia registrada en AD-78, sea cual sea el tamaño del torrent.
+Fuente: declaración del usuario del 2026-12-21.
+
 ### Interfaz adaptativa (RNF-06 a RNF-12)
 
 Corte `interfaz-adaptativa` (2026-12-20). Los umbrales marcados `[inferido]` los fijó el asistente para hacerlos verificables y quedan por aprobar. La característica ISO/IEC 25010:2023 la propuso el asistente.

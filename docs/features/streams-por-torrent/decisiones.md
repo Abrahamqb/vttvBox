@@ -124,3 +124,30 @@ Decision: A (decisión del usuario del 2026-12-21). Se retira la pausa forzada y
 - `VTTVBOX_TEST_SILENT` hace que las pruebas con libmpv real usen `ao=null`.
 Consequences: el usuario ya no confirma antes de ver un torrent con programas. Los programas nunca llegan al equipo. El motor sigue dando el nombre del primer programa en `MediaSource::warning`, pero la interfaz no lo muestra. El consentimiento del motor (AD-34) no cambia.
 Status: active
+
+## AD-78: Ventana de caché: `librqbit` parcheado en `vendor/` y almacenamiento en anillo
+
+Date: 2026-12-21
+Context: un torrent se descargaba entero en `%LOCALAPPDATA%\vttvBox\torrents` (un remux son 60 GB). El usuario aprobó verlo conservando en disco solo una ventana de 4 GB. `librqbit` 9.1.0 adelanta 32 MiB por delante de la lectura y después completa el archivo en orden, y no sabe olvidar una pieza que ya tiene (`ChunkTracker`, y `with_chunk_tracker` es privado).
+Alternatives considered:
+- A) Copia parcheada de `librqbit` en `vendor/` más un almacenamiento en anillo (`StorageFactory`, API pública): un solo archivo dividido en huecos del tamaño de una pieza; una pieza expulsada deja su hueco a otra. El parche solo permite elegir cuánto se adelanta, olvidar una pieza y no servirla a otros.
+- B) Almacenamiento en anillo sin parche. `librqbit` seguiría creyendo que tiene las piezas reutilizadas y entregaría datos de otra. No sirve.
+- C) Archivos dispersos y perforar huecos (`FSCTL_SET_ZERO_DATA`). Exige `unsafe` en `infra-streaming` (contra `AGENTS.md` §3), pierde hasta 64 KiB en cada borde sin alinear y solo sirve en Windows.
+- D) Cambiar de motor. Rehace AD-34 y AD-36 y mete bibliotecas nativas.
+- E) Recrear el torrent cuando se llena el disco. Corta los pares, vuelve a descargar lo que había y un salto atrás lo pierde todo.
+Decision: A (propuesta del asistente sobre el objetivo aprobado por el usuario el 2026-12-21).
+- El anillo va dentro del almacenamiento de AD-73 (`VideoOnlyStorage`): lo que iba a un archivo de video va al anillo, y los bytes ajenos siguen en memoria. No hay un segundo camino a disco.
+- El torrent se añade sin ningún archivo seleccionado: `librqbit` solo pide las piezas de la ventana que va de la posición de cada lectura hacia delante. Un video menor que la ventana sigue bajando entero.
+- Reparto del límite: 1/8 por detrás de la lectura; el principio y el final del archivo (cabecera e índice, 16 MiB cada uno como máximo) no se expulsan; 1/16 queda para piezas en vuelo y el resto va por delante, repartido entre las lecturas abiertas.
+- Con el anillo lleno sale la pieza usada hace más tiempo que no esté en la ventana de ninguna lectura. Si no hay ninguna, el archivo crece: ese es el único exceso posible.
+- Tolerancia sobre el límite: 8 piezas.
+- Espacio libre: se deja 1 GiB sin usar. La ventana es el menor entre el ajuste y el espacio libre menos esa reserva; el mínimo es el mayor entre 256 MiB y 32 piezas (o el video entero, si es menor), y sin ese mínimo el torrent no se abre y se dice. Si el disco se llena durante la reproducción, el anillo deja de crecer.
+- El archivo del anillo se abre en Windows con borrado al cerrar, así que un cierre brusco no deja datos. En otros sistemas lo borra el siguiente arranque, como hasta ahora.
+- Conexiones: con la ventana llena no hay nada que pedir y el par calla. `librqbit` cortaba a los 10 s y reintentaba tras 10 s, 60 s y 6 min; en una prueba local, un salto tras 12 s de pausa tardó 12 s. El motor pide por la API pública 150 s de espera y una señal de vida cada 5 s. Un par que deja de responder a mitad de una pieza tarda ahora hasta 150 s en cortarse; sus piezas las roban los demás.
+- Carrera corregida de `librqbit`: mientras se comprobaba el hash de una pieza se podía volver a reservar, y la reserva huérfana se descargaba una y otra vez.
+- Dependencia nueva: `fs4` (mantenida, solo para consultar el espacio libre; `std` no lo ofrece).
+Parche: `vendor/librqbit` es la copia de `librqbit` 9.1.0 de crates.io sin `webui/` (licencia Apache-2.0, cada archivo modificado lo dice) con `vendor/librqbit.patch` aplicado; `[patch.crates-io]` la usa. `vendor/README.md` explica cómo regenerarla y comprobar que no difiere en nada más. No se publica ningún fork.
+Contradicción registrada (regla del usuario del 2026-12-20): CA-40.1 dice que en el directorio de datos solo se crean archivos de video. Con la ventana solo se crea el archivo del anillo (`.ring`), que solo contiene bytes de video, y la aserción de la prueba de AD-73 pasa a comprobarlo así. El programa del torrent sigue sin llegar al disco. Se preguntó cómo redactar el criterio.
+Consequences: actualizar `librqbit` exige volver a aplicar el parche. `cargo audit` y `cargo deny` pueden no avisar sobre un crate por ruta: al actualizar se revisa RustSec a mano. El límite cuenta por torrent; la aplicación reproduce uno a la vez.
+Retirada: cuando `librqbit` publique una versión que permita elegir cuánto adelantar y olvidar piezas, se borran `vendor/` y su entrada de `[patch.crates-io]` y se marca esta decisión como `superseded`.
+Status: active
