@@ -197,7 +197,7 @@ Los saltos se ignoran sin medio activo, durante la carga y en `Ended`. Para `End
 - Los errores de nombre vacío, largo o repetido salen bajo el campo con el mensaje del caso de uso, y se quitan al seguir escribiendo.
 - El campo de texto es el mínimo que ya tenía el panel de addons (`addons_panel::edit_text`: teclas, retroceso y pegar, sin cursor ni selección). HU-28 lo reemplaza por el campo reutilizable.
 - Las llamadas a `ManageProfiles` se hacen en el hilo de la interfaz: el almacén es SQLite local y responde en microsegundos (`shortcut` en el código).
-- El avatar de arriba a la derecha del catálogo es provisional: vuelve al selector (CA-23.5) hasta que HU-09 lo mueva a la barra y lo conecte con el menú.
+- El avatar de arriba a la derecha vuelve al selector (CA-23.5). Desde HU-09 lo pinta `shell::avatar` (AD-61).
 
 **Consecuencias.** Si el almacén local no abre, el selector muestra el error y ofrece «Reintentar». La raíz reabre SQLite en segundo plano y recupera los servicios de perfiles, addons y fuentes con la misma conexión.
 
@@ -264,3 +264,18 @@ El panel de cristal de AD-38 conserva el foco dentro del diálogo. Durante la ca
 El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal como los addons los declaran en el nombre o la descripción. Del protocolo también muestra el tamaño positivo de `behaviorHints.videoSize` y los idiomas de los subtítulos declarados. Para los torrents, la selección conserva el aviso de AD-34 como diálogo superior y la reproducción espera a que arranque el motor. Cerrar el selector cancela la selección pendiente.
 
 **Estado.** Implementada en HU-17, pendiente de revisión cruzada.
+
+## AD-61: Barra lateral compacta de HU-09 (destinos y pantallas existentes)
+
+**Fecha** 2026-12-21.
+
+**Decisión.**
+- `shell/` reúne los seis destinos (Inicio, Buscar, Películas, Series, Biblioteca, Configuración), la barra y el avatar. El destino activo es un campo de `CatalogView`, que ya sabe cuándo se reproduce: al reproducir devuelve solo el reproductor, así que la barra no se pinta (CA-09.5). El selector de perfiles es otra raíz y no la incluye. Sin crate ni entidad nueva.
+- La barra es la compacta de 64 px de `diseno.md`, flotante, en una píldora de superficie sólida. El activo lleva el relleno sólido del acento con el icono oscuro (CA-09.2); un fondo blanco como el del mockup taparía el anillo de foco, que usa el color del texto. Los iconos son SVG de Lucide (ISC) incrustados con `svg().data`, sin `AssetSource`, y el nombre accesible es un tooltip con la etiqueta. GPUI no ofrece API de accesibilidad.
+- Los destinos sin pantalla muestran su nombre y «Esta sección aún no tiene pantalla.». Inicio muestra las dos listas y el panel de addons de hoy; Películas y Series, su lista. Buscar, Biblioteca y Configuración quedan vacíos hasta HU-22, HU-24 a HU-26 y HU-27. El panel de torrents sigue en la cabecera (C-3 de HU-27).
+- Elegir un destino con una ficha abierta la cierra y deja el foco en el elemento de la barra (`input::forget_screen` descarta su origen). Volver desde una ficha usa el retorno de HU-11 y regresa a la misma fila (CA-09.6): no hay pila nueva.
+- Sin destino elegido por el catálogo, el foco de partida cae en el primer elemento pintado, que ahora es la barra.
+
+**Consecuencias.** Quedan fuera la barra expandida de 208 px, la marca lateral del activo y la ubicación bajo el logotipo del mockup (la barra va centrada en vertical), porque ninguna historia las exige. HU-10 reemplaza la barra por la superior en televisión.
+
+**Estado.** Implementada en HU-09, pendiente de revisión cruzada.
