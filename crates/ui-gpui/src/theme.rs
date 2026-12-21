@@ -41,15 +41,14 @@ pub fn pointer(el: Stateful<Div>) -> Stateful<Div> {
 pub fn scrim() -> Rgba {
     rgba(0x111315D9)
 }
-/// Velo uniforme local detrás del texto que se pone sobre la foto de fondo de una ficha
-/// (CA-14.3, AD-38). Su opacidad se calcula contra el peor fondo: una foto blanca.
-pub fn backdrop_veil() -> Rgba {
-    rgba(0x111315E6)
-}
 /// Velo negro uniforme sobre toda la foto de una ficha (AD-70): la opacidad mínima con la que
 /// `text()` llega a 4,5:1 si la foto es blanca. Sobre él no va texto secundario.
 pub fn photo_veil() -> Rgba {
     rgba(0x00000090)
+}
+/// Indicador de un destacado que no se muestra: 3:1 sobre la portada velada.
+pub fn dot_idle() -> Rgba {
+    rgba(0xF2F3F4C0)
 }
 /// Cristal de los paneles flotantes (AD-38).
 pub fn glass_panel() -> Rgba {
@@ -208,6 +207,19 @@ mod tests {
     }
 
     #[test]
+    fn an_idle_dot_reaches_3_over_a_veiled_white_photo() {
+        let blend = |top: Rgba, under: Rgba| Rgba {
+            r: top.r * top.a + under.r * (1. - top.a),
+            g: top.g * top.a + under.g * (1. - top.a),
+            b: top.b * top.a + under.b * (1. - top.a),
+            a: 1.,
+        };
+        let cover = blend(photo_veil(), rgb(0xFFFFFF));
+        let ratio = contrast(blend(dot_idle(), cover), cover);
+        assert!(ratio >= 3., "indicador inactivo: {ratio:.2}:1 < 3:1");
+    }
+
+    #[test]
     fn band_text_reaches_4_5_over_pure_white_video() {
         let glass = video_glass();
         let blend = |c: f32, below: f32| c * glass.a + below * (1. - glass.a);
@@ -222,23 +234,5 @@ mod tests {
             ratio >= 4.5,
             "text sobre video_glass y blanco: {ratio:.2}:1 < 4,5:1"
         );
-    }
-
-    #[test]
-    fn backdrop_text_reaches_4_5_over_a_white_photo() {
-        let veil = backdrop_veil();
-        let over_white = Rgba {
-            r: veil.r * veil.a + 1. - veil.a,
-            g: veil.g * veil.a + 1. - veil.a,
-            b: veil.b * veil.a + 1. - veil.a,
-            a: 1.,
-        };
-        for (name, fg) in [("principal", text()), ("secundario", text_secondary())] {
-            let ratio = contrast(fg, over_white);
-            assert!(
-                ratio >= 4.5,
-                "texto {name} sobre el velo y una foto blanca: {ratio:.2}:1 < 4,5:1"
-            );
-        }
     }
 }

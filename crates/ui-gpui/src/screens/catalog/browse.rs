@@ -14,7 +14,7 @@ use application::{CatalogEntry, CatalogPage, Genre, MetadataError};
 use domain::TitleKind;
 use gpui::{
     AnyElement, ClickEvent, Context, FontWeight, Image, ImageFormat, ScrollHandle, Size, Window,
-    canvas, div, point, prelude::*, px,
+    canvas, div, point, prelude::*, px, rems,
 };
 use std::collections::HashSet;
 use std::num::NonZeroU16;
@@ -352,6 +352,10 @@ impl CatalogView {
             )
             .flex_shrink_0()
             .max_w_full()
+            // «Todo» queda bajo la primera tarjeta, a la que lleva la flecha Arriba.
+            .min_w(rems(5.))
+            .flex()
+            .justify_center()
             .into_any_element()
         });
         let row = match kind {

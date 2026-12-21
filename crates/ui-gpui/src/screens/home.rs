@@ -1,64 +1,210 @@
-//! Inicio (HU-15, AD-65): destacado con Reproducir y «Más información», fila «Continuar
-//! viendo» solo con progreso, y filas de populares con la tarjeta de póster. Sin rotación
-//! automática: los destacados se cambian con los indicadores.
+//! Inicio (HU-15, AD-68): portada a sangre completa del destacado, fila «Continuar viendo» solo
+//! con progreso, filas de populares y, al final, el crédito de TMDB. La cabecera flota sobre la
+//! foto y sube con ella. Sin rotación automática: los destacados se cambian con los indicadores.
 
-use super::{CatalogView, State};
+use super::{CatalogView, State, credit};
 use crate::input::{self, Spot};
 use crate::movie_view::MovieView;
 use crate::theme;
-use crate::widgets::button::{button, glass_button, primary_button};
+use crate::widgets::button::{RING_ROOM, button, glass_button, primary_button};
 use crate::widgets::poster_card::{Card, poster_card};
 use crate::widgets::row::scroll_row;
-use domain::Title;
+use application::DisplayMode;
+use domain::{Title, TitleDetails, TitleKind};
+use gpui::accesskit::Role;
 use gpui::{
-    AnyElement, ClickEvent, Context, FontWeight, ScrollHandle, SharedString, Window, div,
-    prelude::*, rems,
+    AnyElement, ClickEvent, Context, Div, FontWeight, Image, ImageFormat, ObjectFit, ScrollHandle,
+    SharedString, Window, div, img, prelude::*, px, rems,
 };
+use std::collections::HashMap;
+use std::sync::Arc;
+
+/// Ficha de cada título de Inicio, para su foto y sus datos; `None` mientras llega o si falló.
+pub(super) type Art = HashMap<(TitleKind, u64), Option<TitleDetails>>;
+
+/// Parte del alto de la ventana que ocupa la portada.
+const HERO_HEIGHT: f32 = 0.66;
+/// «Continuar viendo» con foto: los demás quedan con su nombre.
+// shortcut: cada foto de 1280 px decodificada pesa unos 3,6 MB; reducir el tamaño si hacen falta más.
+const RESUME_ART: usize = 8;
+
+fn backdrop(
+    art: &Art,
+    images: &HashMap<String, Arc<Image>>,
+    kind: TitleKind,
+    id: u64,
+) -> Option<Arc<Image>> {
+    let url = art.get(&(kind, id))?.as_ref()?.backdrop.as_ref()?;
+    images.get(url).cloned()
+}
 
 impl CatalogView {
-    pub(super) fn home(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn home(
+        &mut self,
+        header: Div,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let viewport = window.viewport_size();
+        let rem = f32::from(window.rem_size());
+        // A la izquierda va la barra lateral, que flota sobre la portada; en televisión no hay.
+        let left = if self.mode == DisplayMode::Television {
+            rems(3.)
+        } else {
+            rems(7.5)
+        };
+        if self.art_ready {
+            let featured = self.featured.iter().map(|title| (title.kind, title.id));
+            let resume = self.library.home_entries().iter().take(RESUME_ART);
+            let wanted: Vec<_> = featured
+                .chain(resume.map(|entry| (entry.title.kind, entry.title.id)))
+                .collect();
+            for (kind, id) in wanted {
+                self.want_art(kind, id, cx);
+            }
+        }
+        // Unas cuatro tarjetas apaisadas y el asomo de la siguiente.
+        let width = rems(((f32::from(viewport.width) / rem - 8.) / 4.4).clamp(14., 24.));
         // «Continuar viendo» es local: también se ve sin conexión.
-        let (resume, confirm) = self.library.home_row(cx);
-        let mut body = div().flex().flex_col().gap_4();
+        let (art, images) = (&self.art, &self.posters);
+        let (resume, confirm) = self.library.home_row(
+            &|entry| backdrop(art, images, entry.title.kind, entry.title.id),
+            width,
+            cx,
+        );
+        let rows = || {
+            div()
+                .flex()
+                .flex_col()
+                .gap_6()
+                .pl(left)
+                .pr_6()
+                .pt_5()
+                .pb_4()
+        };
+        let mut body = div().relative().flex().flex_col();
         match &self.state {
-            State::Loading => body = body.child("Cargando títulos…").children(resume),
+            State::Loading => {
+                body = body.child(
+                    rows()
+                        .pt(rems(6.))
+                        .child("Cargando títulos…")
+                        .children(resume),
+                );
+            }
             State::Failed(message) => {
-                body = body
-                    .child(self.offline(message.clone(), cx))
-                    .children(resume);
+                let message = message.clone();
+                body = body.child(
+                    rows()
+                        .pt(rems(6.))
+                        .child(self.offline(message, cx))
+                        .children(resume),
+                );
             }
             State::Ready(catalog) => {
                 let (movies, series) = (catalog.movies.clone(), catalog.series.clone());
                 let featured = self.featured.get(self.featured_at).cloned();
                 let first_row = featured.is_none() && resume.is_none();
-                body = body
-                    .children(featured.map(|title| self.hero(&title, cx)))
-                    .children(resume)
-                    .children(self.titles(
-                        "movie",
-                        "Películas populares",
-                        &movies,
-                        first_row,
-                        window,
-                        cx,
-                    ))
-                    .children(self.titles(
-                        "series",
-                        "Series populares",
-                        &series,
-                        false,
-                        window,
-                        cx,
-                    ));
+                let hero = featured.map(|title| {
+                    let height = px(f32::from(viewport.height) * HERO_HEIGHT);
+                    let wide = f32::from(viewport.width) >= 1500.;
+                    self.hero(&title, left, height, wide, cx)
+                });
+                let top = if hero.is_some() { rems(1.25) } else { rems(6.) };
+                body = body.children(hero).child(
+                    rows()
+                        .pt(top)
+                        .children(resume)
+                        .children(self.titles(
+                            "movie",
+                            "Películas populares",
+                            &movies,
+                            first_row,
+                            window,
+                            cx,
+                        ))
+                        .children(self.titles(
+                            "series",
+                            "Series populares",
+                            &series,
+                            false,
+                            window,
+                            cx,
+                        )),
+                );
             }
         }
-        body = body.children(confirm);
+        body = body.child(credit().pl(left).pr_6().pb_4()).child(
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .w_full()
+                .px_6()
+                .pt_4()
+                .child(header),
+        );
         let page = div().id("home").size_full().overflow_y_scroll();
-        input::page(page, &self.home_scroll, |page| page.child(body)).into_any_element()
+        div()
+            .size_full()
+            .child(input::page(page, &self.home_scroll, |page| {
+                page.child(body)
+            }))
+            .children(confirm)
+            .into_any_element()
+    }
+
+    /// Pide una vez la ficha de un título y, con ella, su foto de fondo.
+    fn want_art(&mut self, kind: TitleKind, id: u64, cx: &mut Context<Self>) {
+        let Some(service) = self.service.clone() else {
+            return;
+        };
+        if self.art.contains_key(&(kind, id)) {
+            return;
+        }
+        self.art.insert((kind, id), None);
+        cx.spawn(async move |this, cx| {
+            let metadata = service.clone();
+            let details = cx
+                .background_executor()
+                .spawn(async move { metadata.details(kind, id) })
+                .await;
+            let details = match details {
+                Ok(details) => details,
+                Err(error) => {
+                    tracing::warn!(%error, "no se pudo cargar la ficha de un título de Inicio");
+                    return;
+                }
+            };
+            let url = details.backdrop.clone();
+            this.update(cx, |view, cx| {
+                view.art.insert((kind, id), Some(details));
+                cx.notify();
+            })
+            .ok();
+            let Some(url) = url else { return };
+            let fetched = url.clone();
+            let bytes = cx
+                .background_executor()
+                .spawn(async move { service.poster(&fetched) })
+                .await;
+            match bytes {
+                Ok(bytes) => {
+                    this.update(cx, |view, cx| {
+                        let image = Image::from_bytes(ImageFormat::Jpeg, bytes);
+                        view.posters.insert(url, Arc::new(image));
+                        cx.notify();
+                    })
+                    .ok();
+                }
+                Err(error) => tracing::warn!(%error, "no se pudo cargar una foto de fondo"),
+            }
+        })
+        .detach();
     }
 
     /// Sin conexión: el mensaje y Reintentar; el resto de la aplicación sigue funcionando.
-    fn offline(&self, message: String, cx: &mut Context<Self>) -> gpui::Div {
+    fn offline(&self, message: String, cx: &mut Context<Self>) -> Div {
         let retry = self.service.is_some().then(|| {
             input::clickable(
                 button("home-retry", "Reintentar", theme::selection_fill()),
@@ -81,7 +227,16 @@ impl CatalogView {
             .children(retry)
     }
 
-    fn hero(&self, title: &Title, cx: &mut Context<Self>) -> gpui::Div {
+    /// La portada: la foto a todo el ancho bajo un velo uniforme y, encima, título, datos,
+    /// resumen, acciones e indicadores.
+    fn hero(
+        &self,
+        title: &Title,
+        left: gpui::Rems,
+        height: gpui::Pixels,
+        wide: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let (play, info) = (title.clone(), title.clone());
         let play = input::clickable(
             primary_button("home-play", "Reproducir"),
@@ -97,51 +252,108 @@ impl CatalogView {
         );
         let dots = (self.featured.len() > 1).then(|| {
             div()
+                .absolute()
+                .right_6()
+                .bottom_4()
                 .flex()
-                .gap_2()
-                .children((0..self.featured.len()).map(|i| {
-                    let on = i == self.featured_at;
-                    input::clickable(
-                        crate::widgets::selectable::selectable(
-                            ("home-dot", i),
-                            format!("{}", i + 1),
-                            on,
-                        ),
-                        Spot::new(format!("home/dot/{i}")),
-                        cx,
-                        move |this, _: &ClickEvent, _, cx| {
-                            this.featured_at = i;
-                            cx.notify();
-                        },
-                    )
-                }))
+                .items_center()
+                .children((0..self.featured.len()).map(|i| self.dot(i, cx)))
         });
-        let year = title.year.map(|year| year.to_string());
+        let details = self
+            .art
+            .get(&(title.kind, title.id))
+            .and_then(Option::as_ref);
+        let facts = facts(title.year, details);
+        let photo = backdrop(&self.art, &self.posters, title.kind, title.id).map(|image| {
+            div()
+                .absolute()
+                .inset_0()
+                .child(img(image).size_full().object_fit(ObjectFit::Cover))
+                .child(div().absolute().inset_0().bg(theme::photo_veil()))
+        });
+        let text = if wide { rems(1.25) } else { rems(1.) };
         div()
             .debug_selector(|| "home-hero".into())
+            .relative()
+            .flex_shrink_0()
             .w_full()
-            .p_5()
-            .rounded_lg()
-            .bg(theme::backdrop_veil())
+            .min_h(height)
+            .overflow_hidden()
             .flex()
             .flex_col()
-            .items_start()
-            .gap_3()
+            .justify_end()
+            .bg(theme::surface_color())
+            .children(photo)
             .child(
                 div()
-                    .text_3xl()
-                    .font_weight(FontWeight::BOLD)
-                    .child(SharedString::from(title.name.clone())),
+                    .relative()
+                    .pl(left)
+                    .pr_6()
+                    .pt(rems(6.))
+                    .pb(rems(2.75))
+                    .flex()
+                    .flex_col()
+                    .items_start()
+                    .gap_3()
+                    .text_size(text)
+                    .child(
+                        div()
+                            .max_w(rems(48.))
+                            .line_clamp(2)
+                            .text_size(if wide { rems(4.5) } else { rems(3.) })
+                            .line_height(gpui::relative(1.1))
+                            .font_weight(FontWeight::BOLD)
+                            .child(SharedString::from(title.name.clone())),
+                    )
+                    .children((!facts.is_empty()).then(|| div().child(facts)))
+                    .child(
+                        div()
+                            .max_w(rems(if wide { 40. } else { 34. }))
+                            .line_clamp(3)
+                            .child(summary(&title.synopsis)),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .gap_1()
+                            .pt_2()
+                            .ml(px(-RING_ROOM))
+                            .child(play)
+                            .child(info),
+                    ),
             )
-            .children(year.map(|year| div().text_color(theme::text_secondary()).child(year)))
-            .child(
-                div()
-                    .max_w(rems(44.))
-                    .line_clamp(4)
-                    .child(SharedString::from(title.synopsis.clone())),
-            )
-            .child(div().flex().gap_2().child(play).child(info))
             .children(dots)
+    }
+
+    /// Indicador de un destacado: un punto, alargado si es el que se muestra.
+    fn dot(&self, i: usize, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let on = i == self.featured_at;
+        let face = div().h(px(8.)).rounded_full();
+        let face = if on {
+            face.w(px(28.)).bg(theme::ivory())
+        } else {
+            face.w(px(8.)).bg(theme::dot_idle())
+        };
+        let name = &self.featured[i].name;
+        input::clickable(
+            div()
+                .id(("home-dot", i))
+                .h(px(24.))
+                .px(px(6.))
+                .flex()
+                .items_center()
+                .rounded_full()
+                .cursor_pointer()
+                .role(Role::Button)
+                .aria_label(format!("Destacado {}: {name}", i + 1))
+                .child(face),
+            Spot::new(format!("home/dot/{i}")),
+            cx,
+            move |this, _: &ClickEvent, _, cx| {
+                this.featured_at = i;
+                cx.notify();
+            },
+        )
     }
 
     /// Fila de populares. `first` da el foco de partida a su primera tarjeta cuando no hay destacado.
@@ -153,7 +365,7 @@ impl CatalogView {
         first: bool,
         window: &Window,
         cx: &mut Context<Self>,
-    ) -> Option<gpui::Div> {
+    ) -> Option<Div> {
         if titles.is_empty() {
             return None;
         }
@@ -197,7 +409,8 @@ impl CatalogView {
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(heading),
                 )
-                .child(scroll_row(
+                // El relleno de la tarjeta queda fuera: el póster se alinea con el título.
+                .child(div().ml(rems(-0.25)).child(scroll_row(
                     if id == "movie" {
                         "home-movies"
                     } else {
@@ -205,7 +418,7 @@ impl CatalogView {
                     },
                     scroll,
                     cards,
-                )),
+                ))),
         )
     }
 
@@ -216,5 +429,86 @@ impl CatalogView {
         if let Some(movie) = self.opened_movie() {
             movie.update(cx, MovieView::open_from_library);
         }
+    }
+}
+
+/// «año · duración · género», solo con los datos que haya.
+fn facts(year: Option<u16>, details: Option<&TitleDetails>) -> String {
+    let runtime = details
+        .and_then(|details| details.runtime_minutes)
+        .map(|minutes| match (minutes / 60, minutes % 60) {
+            (0, minutes) => format!("{minutes} min"),
+            (hours, minutes) => format!("{hours} h {minutes} min"),
+        });
+    let genre = details.and_then(|details| details.genres.first().cloned());
+    [year.map(|year| year.to_string()), runtime, genre]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join("  ·  ")
+}
+
+/// Las primeras frases de la sinopsis que caben en unas tres líneas, sin cortar una palabra.
+fn summary(synopsis: &str) -> String {
+    const MAX: usize = 180;
+    let Some((cut, _)) = synopsis.char_indices().nth(MAX) else {
+        return synopsis.to_owned();
+    };
+    let head = &synopsis[..cut];
+    match head.rfind(['.', '!', '?']) {
+        Some(end) if end > MAX / 3 => head[..=end].to_owned(),
+        _ => {
+            let words = &head[..head.rfind(' ').unwrap_or(head.len())];
+            format!("{}…", words.trim_end_matches([',', ';', ':', ' ']))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_summary_keeps_whole_sentences_or_whole_words() {
+        assert_eq!(summary("Corta."), "Corta.");
+        let first = format!("{}.", "palabra ".repeat(12).trim_end());
+        let long = format!("{first} {}", "otra ".repeat(40));
+        assert_eq!(summary(&long), first);
+        let endless = "niño, ".repeat(60);
+        let cut = summary(&endless);
+        assert!(
+            cut.ends_with("niño…") && cut.chars().count() <= 181,
+            "{cut}"
+        );
+    }
+
+    #[test]
+    fn the_facts_show_only_what_is_known() {
+        let mut details = TitleDetails {
+            title: Title {
+                id: 1,
+                kind: TitleKind::Movie,
+                name: "A".into(),
+                year: Some(2026),
+                synopsis: String::new(),
+                poster: None,
+            },
+            backdrop: None,
+            genres: vec!["Aventura".into(), "Drama".into()],
+            runtime_minutes: Some(108),
+            directors: Vec::new(),
+            cast: Vec::new(),
+            recommendations: Vec::new(),
+            season_count: None,
+            seasons: Vec::new(),
+        };
+        assert_eq!(
+            facts(Some(2026), Some(&details)),
+            "2026  ·  1 h 48 min  ·  Aventura"
+        );
+        details.runtime_minutes = Some(48);
+        details.genres.clear();
+        assert_eq!(facts(None, Some(&details)), "48 min");
+        assert_eq!(facts(None, None), "");
     }
 }

@@ -161,15 +161,24 @@ impl Library {
             .unwrap_or_default();
     }
 
+    /// Entradas de «Continuar viendo» de Inicio.
+    pub fn home_entries(&self) -> &[ProgressEntry] {
+        &self.home
+    }
+
     /// Fila «Continuar viendo» de Inicio y, si hay una baja pendiente, su confirmación. Sin
     /// progreso no hay fila ni título (CA-15.6).
     pub fn home_row(
         &self,
+        art: continue_row::ArtOf,
+        width: gpui::Rems,
         cx: &mut Context<CatalogView>,
     ) -> (Option<Div>, Option<gpui::AnyElement>) {
         let row = continue_row::row(
             &self.home,
             &self.home_scroll,
+            art,
+            width,
             cx,
             CatalogView::resume,
             Self::request_remove,
@@ -277,6 +286,12 @@ impl Library {
             (Tab::Summary, Ok(entries)) => continue_row::row(
                 entries,
                 &self.scroll,
+                // Aquí no se piden fichas: el póster, recortado, hace de imagen apaisada.
+                &|entry| {
+                    let url = entry.title.poster.as_ref()?;
+                    self.posters.get(url)?.clone()
+                },
+                rems(18.),
                 cx,
                 CatalogView::resume,
                 Self::request_remove,

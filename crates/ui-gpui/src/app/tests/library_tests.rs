@@ -182,7 +182,9 @@ fn saved_tabs_open_titles_and_removals_only_affect_the_current_profile(cx: &mut 
     focused("add-to/open", cx);
     click("movie/back", cx);
 
-    click("catalog/series/0", cx);
+    // La fila de series queda bajo la portada: se llega con las flechas, que desplazan Inicio.
+    cx.update(|window, cx| input::focus_for_test("catalog/movie/0", window, cx));
+    cx.simulate_keystrokes("down enter");
     click("add-to/open", cx);
     click("add-to/favorites", cx);
     click("add-to/close", cx);

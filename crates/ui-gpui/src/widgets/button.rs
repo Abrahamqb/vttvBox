@@ -23,12 +23,12 @@ pub(crate) fn primary_button(
     ringed(
         id,
         face()
-            .px_6()
-            .gap_2()
+            .px_8()
+            .gap_3()
             .bg(theme::ivory())
             .text_color(theme::on_ivory())
             .group_hover(GROUP, |style| style.bg(theme::ivory_hover()))
-            .child(svg().data(PLAY).size_4().text_color(theme::on_ivory()))
+            .child(svg().data(PLAY).size_5().text_color(theme::on_ivory()))
             .child(label.into()),
     )
 }
@@ -45,7 +45,7 @@ pub(crate) fn glass_button(
         face()
             .map(|face| {
                 if round {
-                    face.w_11().text_xl()
+                    face.w_12().text_2xl()
                 } else {
                     face.px_6()
                 }
@@ -59,10 +59,11 @@ pub(crate) fn glass_button(
     )
 }
 
-/// Lo que se ve de un botón en píldora, de 44 px de alto (en rem: crece en televisión).
+/// Lo que se ve de un botón en píldora, de 48 px de alto (en rem: crece en televisión).
 fn face() -> Div {
     div()
-        .h_11()
+        .h_12()
+        .text_lg()
         .flex()
         .items_center()
         .justify_center()
