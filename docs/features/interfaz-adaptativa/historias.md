@@ -464,4 +464,4 @@ Observados en la prueba con addons externos del 2026-12-21 (`docs/04-calidad.md`
 1. D-01 (HU-17): la lista de streams de una ficha nueva abre con el desplazamiento de la anterior. Tras bajar hasta el final en una película, la lista de un episodio abrió ya desplazada al final. Esperado: una ficha nueva abre la lista arriba. Captura: `evidencia/addons-externos-05-lista-abre-desplazada.png`.
 2. D-02 (HU-11): mientras se ve "Pidiendo streams a los addons…", el foco está en "Activar" de la cabecera del motor de torrents, y Enter allí abre el consentimiento (AD-34). Esperado: el foco no cae en un control de consentimiento mientras la lista no ha llegado; Enter no abre el consentimiento por accidente.
 
-**Estado.** D-01 y D-02 corregidos con pruebas de regresión. Pendientes de observación independiente.
+**Estado.** D-01 y D-02 corregidos con pruebas de regresión y observados por un agente independiente en `c905afa` (cierre de la fase A, `docs/04-calidad.md`): la lista de una ficha nueva abre arriba y, mientras se piden streams, el foco está en "Volver".
