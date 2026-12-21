@@ -147,11 +147,14 @@ impl CatalogView {
             .into_any_element()
     }
 
-    /// Tono de la foto del destacado que se ve, si ya llegó.
+    /// Tono del destacado que se ve; `None` mientras su foto no ha llegado.
     pub(super) fn featured_tint(&self) -> Option<gpui::Rgba> {
         let title = self.featured.get(self.featured_at)?;
         let details = self.art.get(&(title.kind, title.id))?.as_ref()?;
-        self.tints.get(details.backdrop.as_ref()?).copied()
+        match &details.backdrop {
+            Some(url) => self.tints.get(url).copied(),
+            None => Some(theme::bg()),
+        }
     }
 
     /// Pide una vez la ficha de un título y, con ella, su foto de fondo.
@@ -202,7 +205,14 @@ impl CatalogView {
                     })
                     .ok();
                 }
-                Err(error) => tracing::warn!(%error, "no se pudo cargar una foto de fondo"),
+                Err(error) => {
+                    tracing::warn!(%error, "no se pudo cargar una foto de fondo");
+                    this.update(cx, |view, cx| {
+                        view.tints.insert(url, theme::bg());
+                        cx.notify();
+                    })
+                    .ok();
+                }
             }
         })
         .detach();

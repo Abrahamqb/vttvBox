@@ -536,9 +536,9 @@ impl Render for CatalogView {
             Some(Opened::Movie(movie)) => movie.read(cx).tint(),
             Some(Opened::Series(series)) => series.read(cx).tint(cx),
             None if at_home => self.featured_tint(),
-            None => None,
+            None => Some(theme::bg()),
         };
-        let color = self.fade.toward(tint.unwrap_or_else(theme::bg), window);
+        let color = self.fade.toward(tint, window);
         cx.set_global(theme::PageColor(color));
         let header = self.header(cx);
         let rail =

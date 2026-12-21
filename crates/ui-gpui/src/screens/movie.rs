@@ -48,8 +48,9 @@ pub(crate) type Loaded<V> = fn(&mut V, Result<(), String>, &mut Context<V>);
 
 pub(crate) struct Detail {
     details: Option<TitleDetails>,
-    /// Foto de fondo y el tono sacado de ella.
-    backdrop: Option<(Arc<Image>, Rgba)>,
+    backdrop: Option<Arc<Image>>,
+    /// Tono de la página; `None` mientras no se sabe si habrá foto.
+    tint: Option<Rgba>,
     /// Pósters de las recomendaciones y retratos del reparto, por su dirección.
     images: HashMap<String, Arc<Image>>,
     more: ScrollHandle,
@@ -61,6 +62,7 @@ impl Detail {
         Self {
             details: None,
             backdrop: None,
+            tint: None,
             images: HashMap::new(),
             more: ScrollHandle::new(),
             page: ScrollHandle::new(),
@@ -86,14 +88,14 @@ impl Detail {
         self.page.offset().y
     }
 
-    /// Tono de la foto, si ya llegó.
     pub(crate) fn tint(&self) -> Option<Rgba> {
-        self.backdrop.as_ref().map(|(_, tint)| *tint)
+        self.tint
     }
 
     /// La foto de la serie, para la vista de uno de sus episodios, que no tiene ficha propia.
     pub(crate) fn borrow_backdrop(&mut self, series: &Detail) {
         self.backdrop = series.backdrop.clone();
+        self.tint = series.tint;
     }
 
     #[cfg(test)]
@@ -121,8 +123,11 @@ impl Detail {
                 Ok(details) => details,
                 Err(error) => {
                     tracing::warn!(%error, "no se pudo cargar la ficha del título");
-                    this.update(cx, |view, cx| done(view, Err(error.to_string()), cx))
-                        .ok();
+                    this.update(cx, |view, cx| {
+                        me(view).tint = Some(theme::bg());
+                        done(view, Err(error.to_string()), cx)
+                    })
+                    .ok();
                     return;
                 }
             };
@@ -147,6 +152,9 @@ impl Detail {
                 .collect();
             let backdrop = details.backdrop.clone();
             this.update(cx, |view, cx| {
+                if details.backdrop.is_none() {
+                    me(view).tint = Some(theme::bg());
+                }
                 me(view).details = Some(details);
                 done(view, Ok(()), cx);
                 cx.notify();
@@ -165,6 +173,13 @@ impl Detail {
                     .await;
                 let Ok((tint, bytes)) = result else {
                     tracing::warn!("no se pudo cargar una imagen de la ficha");
+                    if is_backdrop {
+                        this.update(cx, |view, cx| {
+                            me(view).tint = Some(theme::bg());
+                            cx.notify();
+                        })
+                        .ok();
+                    }
                     continue;
                 };
                 // TMDB sirve las imágenes en JPEG.
@@ -172,7 +187,7 @@ impl Detail {
                 this.update(cx, |view, cx| {
                     let detail = me(view);
                     match tint {
-                        Some(tint) => detail.backdrop = Some((image, tint)),
+                        Some(tint) => (detail.backdrop, detail.tint) = (Some(image), Some(tint)),
                         None => {
                             detail.images.insert(url, image);
                         }
@@ -243,7 +258,7 @@ impl Detail {
     ) -> Div {
         let edge = theme::text_edge(window);
         let full = || div().absolute().top_0().left_0().size_full();
-        let photo = self.backdrop.clone().map(|(image, _)| {
+        let photo = self.backdrop.clone().map(|image| {
             full()
                 .child(img(image).size_full().object_fit(ObjectFit::Cover))
                 .children(theme::photo_shade(color, edge))

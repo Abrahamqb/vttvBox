@@ -136,8 +136,9 @@ pub fn page_color(cx: &App) -> Rgba {
 pub struct Fade(Option<(Rgba, Rgba, Instant)>);
 
 impl Fade {
-    /// Color de este fotograma camino de `target`; mientras no llega, pide otro.
-    pub fn toward(&mut self, target: Rgba, window: &Window) -> Rgba {
+    /// Color de este fotograma camino de `target`; mientras no llega, pide otro. `None` es una
+    /// foto que aún no ha llegado: se sigue con el color que había, sin pasar por el neutro.
+    pub fn toward(&mut self, target: Option<Rgba>, window: &Window) -> Rgba {
         let (color, running) = self.step(target, Instant::now());
         if running {
             window.request_animation_frame();
@@ -145,7 +146,8 @@ impl Fade {
         color
     }
 
-    fn step(&mut self, target: Rgba, now: Instant) -> (Rgba, bool) {
+    fn step(&mut self, target: Option<Rgba>, now: Instant) -> (Rgba, bool) {
+        let target = target.unwrap_or_else(|| self.0.map_or_else(bg, |(_, to, _)| to));
         let (from, to, since) = self.0.get_or_insert((target, target, now));
         let t = (now.duration_since(*since).as_secs_f32() / TINT_FADE.as_secs_f32()).min(1.);
         let mix = |a: f32, b: f32| a + (b - a) * t;
@@ -454,16 +456,17 @@ mod tests {
         let (dark, green, red) = (rgb(0x000000), rgb(0x001000), rgb(0x100000));
         let start = Instant::now();
         let mut fade = Fade::default();
-        assert_eq!(fade.step(dark, start), (dark, false));
-        assert_eq!(fade.step(green, start), (dark, true));
+        assert_eq!(fade.step(Some(dark), start), (dark, false));
+        assert_eq!(fade.step(Some(green), start), (dark, true));
         let half = start + TINT_FADE / 2;
-        let (middle, running) = fade.step(green, half);
+        let (middle, running) = fade.step(Some(green), half);
         assert!(
             running && (middle.g - green.g / 2.).abs() < 1e-4,
             "{middle:?}"
         );
-        assert_eq!(fade.step(red, half), (middle, true));
-        assert_eq!(fade.step(red, half + TINT_FADE), (red, false));
+        assert_eq!(fade.step(Some(red), half), (middle, true));
+        assert_eq!(fade.step(Some(red), half + TINT_FADE), (red, false));
+        assert_eq!(fade.step(None, half + TINT_FADE * 2), (red, false));
     }
 
     #[test]
