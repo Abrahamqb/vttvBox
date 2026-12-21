@@ -19,6 +19,7 @@ impl TmdbClient {
             })?;
         let url = format!("{}{path}", self.image_base);
         self.get_with_retries(|| self.http.get(&url))
+            .map_err(Into::into)
     }
 }
 

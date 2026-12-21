@@ -7,6 +7,7 @@ mod browse;
 mod details;
 mod http;
 mod images;
+mod search;
 
 use application::{MetadataError, MetadataProvider};
 use domain::{Episode, Season, Title, TitleDetails, TitleKind};

@@ -4,7 +4,7 @@
 
 use application::{
     CatalogPage, CatalogProvider, LinkProbe, MetadataError, MetadataProvider, SAMPLE_BYTES,
-    SpeedSample,
+    SearchError, SearchFilter, SearchProvider, SpeedSample,
 };
 use domain::{CastMember, Title, TitleDetails, TitleKind};
 use infra_meta::TmdbClient;
@@ -809,5 +809,157 @@ fn real_tmdb_details() {
         assert!(!episode.name.is_empty());
         assert!(episode.runtime_minutes.is_some());
         assert!(episode.thumbnail.is_some());
+    }
+}
+
+async fn search(
+    server: &MockServer,
+    query: &'static str,
+    filter: SearchFilter,
+) -> Result<Vec<Title>, SearchError> {
+    blocking(server.uri(), image_base(server), V3_KEY, move |c| {
+        c.search(query, filter)
+    })
+    .await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn search_selects_endpoints_and_encodes_the_query_without_profile_parameters() {
+    let server = MockServer::start().await;
+    let query = "Café & acción";
+    let movie = json!({
+        "id": 42, "title": "Película", "media_type": "movie",
+        "release_date": "2024-01-20", "poster_path": "/p1.jpg"
+    });
+    let series = json!({
+        "id": 42, "name": "Serie", "media_type": "tv",
+        "first_air_date": "2021-08-30", "poster_path": "/p2.jpg"
+    });
+    for (filter, endpoint, results, types) in [
+        (
+            SearchFilter::All,
+            "/search/multi",
+            json!([series, {"media_type": "person", "name": "Persona"}, movie]),
+            vec![TitleKind::Series, TitleKind::Movie],
+        ),
+        (
+            SearchFilter::Movies,
+            "/search/movie",
+            json!([movie]),
+            vec![TitleKind::Movie],
+        ),
+        (
+            SearchFilter::Series,
+            "/search/tv",
+            json!([series]),
+            vec![TitleKind::Series],
+        ),
+    ] {
+        Mock::given(method("GET"))
+            .and(path(endpoint))
+            .and(query_param("query", query))
+            .and(query_param("language", "es-ES"))
+            .and(query_param("include_adult", "false"))
+            .and(query_param("api_key", V3_KEY))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"results": results})))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let titles = search(&server, query, filter).await.unwrap();
+        assert_eq!(
+            titles.iter().map(|title| title.kind).collect::<Vec<_>>(),
+            types
+        );
+        for title in titles {
+            let (name, year, poster) = match title.kind {
+                TitleKind::Movie => ("Película", 2024, "p1.jpg"),
+                TitleKind::Series => ("Serie", 2021, "p2.jpg"),
+            };
+            assert_eq!(title.id, 42);
+            assert_eq!(title.name, name);
+            assert_eq!(title.year, Some(year));
+            assert_eq!(
+                title.poster,
+                Some(format!("{}/{poster}", image_base(&server)))
+            );
+        }
+    }
+    let requests = server.received_requests().await.unwrap();
+    assert_eq!(requests.len(), 3);
+    for request in requests {
+        let raw_query = request.url.query().unwrap();
+        assert!(raw_query.contains("query=Caf%C3%A9+%26+acci%C3%B3n"));
+        assert_eq!(request.url.query_pairs().count(), 4);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn search_returns_an_empty_list_without_matches() {
+    let server = MockServer::start().await;
+    Mock::given(path("/search/multi"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"results": []})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    assert!(
+        search(&server, "Sin coincidencias", SearchFilter::All)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn search_reports_http_errors_and_oversized_bodies_as_provider_errors() {
+    let server = MockServer::start().await;
+    for (query, response, attempts, error) in [
+        (
+            "Servicio no disponible",
+            ResponseTemplate::new(503),
+            3,
+            MetadataError::Unavailable("estado HTTP 503".into()),
+        ),
+        (
+            "Respuesta demasiado grande",
+            ResponseTemplate::new(200).set_body_bytes(vec![b' '; 2 * 1024 * 1024 + 1]),
+            1,
+            MetadataError::InvalidResponse("la respuesta supera el límite de tamaño".into()),
+        ),
+    ] {
+        Mock::given(path("/search/multi"))
+            .and(query_param("query", query))
+            .respond_with(response)
+            .expect(attempts)
+            .mount(&server)
+            .await;
+        assert_eq!(
+            search(&server, query, SearchFilter::All).await,
+            Err(SearchError::Provider(error))
+        );
+    }
+}
+
+#[test]
+#[ignore = "requiere TMDB_API_KEY y acceso a TMDB"]
+fn real_tmdb_search() {
+    let client = TmdbClient::from_env().unwrap();
+    for (query, filter, kind, id) in [
+        ("Amélie", SearchFilter::All, TitleKind::Movie, 194),
+        ("Amélie", SearchFilter::Movies, TitleKind::Movie, 194),
+        (
+            "Breaking Bad",
+            SearchFilter::Series,
+            TitleKind::Series,
+            1396,
+        ),
+    ] {
+        let titles = client.search(query, filter).unwrap();
+        let title = titles
+            .iter()
+            .find(|title| (title.kind, title.id) == (kind, id))
+            .unwrap();
+        assert!(!title.name.is_empty());
+        assert!(title.year.is_some());
+        assert!(title.poster.is_some());
     }
 }

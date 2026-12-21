@@ -242,3 +242,11 @@ El fondo, los retratos del reparto y las miniaturas de episodios usan rutas de i
 La migración 006 crea `collections` y `collection_titles`. Borrar el perfil borra sus colecciones y borrar una colección borra sus títulos. Favoritos y Pendientes conservan sus propias filas (AD-55). La tarjeta y la clave de título se reutilizan de B7. Las colecciones se listan en orden de creación con su recuento. Los títulos conservan el orden de alta para que el primero determine la portada. Repetir un alta conserva la tarjeta original.
 
 **Estado** Implementada en B9, pendiente de revisión cruzada.
+
+## AD-59: Búsqueda de títulos en TMDB
+
+**Decisión.** Todo pide la primera página de búsqueda múltiple y conserva las películas y series en el orden de TMDB. Películas y Series piden la primera página de su búsqueda específica. Los resultados reutilizan la conversión a `Title` de B5, con año y póster opcionales. Las solicitudes llevan el texto recortado y los parámetros del cliente. El puerto carece de acceso a datos de perfiles. [Búsqueda múltiple](https://developer.themoviedb.org/reference/search-multi), [películas](https://developer.themoviedb.org/reference/search-movie), [series](https://developer.themoviedb.org/reference/search-tv).
+
+El caso de uso registra un identificador por consulta antes de ejecutar la petición en segundo plano. La pantalla aplica la respuesta solo si su identificador sigue vigente. Borrar el texto invalida la búsqueda anterior y evita otra llamada. Los fallos de conexión y el tiempo de espera agotado se informan por separado de los errores HTTP o de respuesta. Se reutilizan los límites y reintentos de B5.
+
+**Estado.** Implementada en B10, pendiente de revisión cruzada.

@@ -138,8 +138,8 @@ struct GenreItem {
 }
 
 #[derive(Deserialize)]
-struct Results<T> {
-    results: Vec<T>,
+pub(super) struct Results<T> {
+    pub(super) results: Vec<T>,
 }
 
 #[derive(Deserialize)]
