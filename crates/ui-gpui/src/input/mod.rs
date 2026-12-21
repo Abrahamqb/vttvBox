@@ -468,6 +468,11 @@ pub fn close_screen(cx: &mut App) {
     });
 }
 
+/// Se descarta la pantalla sin volver a su origen: el foco se queda donde la persona lo puso.
+pub fn forget_screen(cx: &mut App) {
+    cx.default_global::<Nav>().origins.pop();
+}
+
 /// Cambio de pantalla raíz (perfiles a catálogo y al revés): olvida diálogos y orígenes, y pide
 /// el foco de partida de la pantalla nueva.
 pub fn reset(cx: &mut App) {
@@ -542,6 +547,14 @@ pub(crate) fn center_for_test(key: &str, cx: &mut App) -> gpui::Point<gpui::Pixe
         .map(|i| i.rect)
         .unwrap_or_else(|| panic!("{key} no está pintado"));
     point(px(rect.x + rect.w / 2.), px(rect.y + rect.h / 2.))
+}
+
+#[cfg(test)]
+pub(crate) fn is_painted_for_test(key: &str, cx: &mut App) -> bool {
+    cx.default_global::<Nav>()
+        .items
+        .iter()
+        .any(|i| i.spot.key == key)
 }
 
 #[cfg(test)]

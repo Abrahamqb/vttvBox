@@ -288,6 +288,11 @@ impl MovieView {
         self.playing.as_ref()
     }
 
+    #[cfg(test)]
+    pub(crate) fn set_playback_for_test(&mut self, view: Entity<PlayerView>) {
+        self.playing = Some(view);
+    }
+
     fn playback_message(&self, message: Option<String>, cx: &mut Context<Self>) {
         if let Some(view) = &self.playing {
             view.update(cx, |view, cx| view.set_message(message, cx));

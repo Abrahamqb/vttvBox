@@ -9,6 +9,7 @@ mod movie_view;
 mod player;
 mod screens;
 mod series_view;
+mod shell;
 mod theme;
 mod torrent_panel;
 mod widgets;

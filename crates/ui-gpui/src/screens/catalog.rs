@@ -4,9 +4,9 @@ use crate::addons_panel::{self, AddonsPanel};
 use crate::compose::Services;
 use crate::input::{self, Spot, actions::GoBack};
 use crate::movie_view::{Back, MovieView, PlaybackChanged, Watch};
-use crate::screens::profiles::initial;
 use crate::screens::sources;
 use crate::series_view::SeriesView;
+use crate::shell::{self, Destination};
 use crate::theme;
 use crate::torrent_panel::{self, Engine, TorrentPanel};
 use application::{BrowseCatalog, Catalog, ListStreams, MetadataError, Player};
@@ -46,6 +46,7 @@ pub struct CatalogView {
     torrents: Entity<TorrentPanel>,
     /// Película o serie abierta, que ocupa el lugar de las listas.
     opened: Option<Opened>,
+    destination: Destination,
 }
 
 /// Lo que ocupa el lugar de las listas al elegir un título.
@@ -95,7 +96,18 @@ impl CatalogView {
             player,
             torrents,
             opened: None,
+            destination: Destination::Home,
         }
+    }
+
+    /// Elegir un destino de la barra cierra la ficha abierta (CA-09.3). El foco se queda en el
+    /// elemento de la barra que se eligió: el origen de la ficha ya no tiene a dónde volver.
+    fn go(&mut self, to: Destination, cx: &mut Context<Self>) {
+        if self.opened.take().is_some() {
+            input::forget_screen(cx);
+        }
+        self.destination = to;
+        cx.notify();
     }
 
     /// Abre una película (HU-03) o una serie (HU-06) en lugar de las listas.
@@ -337,20 +349,31 @@ impl CatalogView {
                 .border_color(theme::error())
                 .child(message.clone())
                 .into_any_element(),
-            State::Ready(catalog) => div()
-                .flex()
-                .gap_4()
-                .size_full()
-                .min_h_0()
-                .child(self.column(
-                    "movies",
-                    "Películas",
-                    &catalog.movies,
-                    &self.movies_scroll,
-                    cx,
-                ))
-                .child(self.column("series", "Series", &catalog.series, &self.series_scroll, cx))
-                .into_any_element(),
+            State::Ready(catalog) => {
+                let (home, dest) = (Destination::Home, self.destination);
+                let movies = (dest == home || dest == Destination::Movies).then(|| {
+                    self.column(
+                        "movies",
+                        "Películas",
+                        &catalog.movies,
+                        &self.movies_scroll,
+                        cx,
+                    )
+                    .into_any_element()
+                });
+                let series = (dest == home || dest == Destination::Series).then(|| {
+                    self.column("series", "Series", &catalog.series, &self.series_scroll, cx)
+                        .into_any_element()
+                });
+                div()
+                    .flex()
+                    .gap_4()
+                    .size_full()
+                    .min_h_0()
+                    .children(movies)
+                    .children(series)
+                    .into_any_element()
+            }
         }
     }
 }
@@ -359,29 +382,6 @@ impl CatalogView {
     #[cfg(test)]
     pub(crate) fn profile_name(&self) -> &str {
         &self.profile.name
-    }
-
-    /// Avatar del perfil activo, arriba a la derecha. Provisional hasta la barra de HU-09.
-    fn avatar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let circle = div()
-            .id("avatar")
-            .w(px(40.))
-            .h(px(40.))
-            .rounded_full()
-            .bg(theme::avatar(self.profile.id.0))
-            .flex()
-            .items_center()
-            .justify_center()
-            .font_weight(FontWeight::BOLD)
-            .child(initial(&self.profile.name));
-        input::clickable(
-            circle
-                .cursor_pointer()
-                .hover(|el| el.border_2().border_color(theme::text_secondary())),
-            Spot::new("catalog/avatar"),
-            cx,
-            |this, _: &ClickEvent, _, cx| this.switch_profile(cx),
-        )
     }
 
     fn switch_profile(&mut self, cx: &mut Context<Self>) {
@@ -418,23 +418,24 @@ impl Render for CatalogView {
         }
 
         let fill = || div().flex_1().min_w_0().min_h_0();
-        let screen = match &self.opened {
-            Some(Opened::Movie(movie)) => vec![fill().child(movie.clone())],
-            Some(Opened::Series(series)) => vec![fill().child(series.clone())],
-            None => vec![
-                fill().child(self.lists(cx)),
-                div().child(self.addons.clone()),
-            ],
+        let mut screen = match (&self.opened, self.destination) {
+            (Some(Opened::Movie(movie)), _) => vec![fill().child(movie.clone())],
+            (Some(Opened::Series(series)), _) => vec![fill().child(series.clone())],
+            (None, destination) if destination.has_screen() => {
+                vec![fill().child(self.lists(cx))]
+            }
+            (None, destination) => vec![fill().child(shell::empty_state(destination))],
         };
+        if self.opened.is_none() && self.destination == Destination::Home {
+            screen.push(div().child(self.addons.clone()));
+        }
         let page = div()
-            .size_full()
-            .on_action(cx.listener(|this, _: &GoBack, window, cx| this.back(window, cx)))
+            .flex_1()
+            .min_w_0()
             .flex()
             .flex_col()
             .gap_3()
             .p_4()
-            .bg(theme::bg())
-            .text_color(theme::text())
             .child(
                 div()
                     .flex()
@@ -448,7 +449,9 @@ impl Render for CatalogView {
                             .child("vttvBox"),
                     )
                     .child(self.torrents.clone())
-                    .child(self.avatar(cx)),
+                    .child(shell::avatar(&self.profile, cx, |this, _, _, cx| {
+                        this.switch_profile(cx)
+                    })),
             )
             .child(div().flex_1().min_h_0().flex().gap_4().children(screen))
             .child(
@@ -458,7 +461,26 @@ impl Render for CatalogView {
                     .child("Metadatos e imágenes: TMDB (The Movie Database).")
                     .child(TMDB_NOTICE),
             );
-        input::root(page, cx)
+        let rail = div()
+            .flex_none()
+            .h_full()
+            .flex()
+            .items_center()
+            .pl_4()
+            .child(shell::sidebar(self.destination, cx, |this, to, _, cx| {
+                this.go(to, cx)
+            }));
+        input::root(
+            div()
+                .size_full()
+                .on_action(cx.listener(|this, _: &GoBack, window, cx| this.back(window, cx)))
+                .flex()
+                .bg(theme::bg())
+                .text_color(theme::text())
+                .child(rail)
+                .child(page),
+            cx,
+        )
     }
 }
 
@@ -498,6 +520,107 @@ mod tests {
             });
             view
         }
+    }
+
+    fn click(key: &str, cx: &mut gpui::VisualTestContext) {
+        let at = cx.update(|_, cx| input::center_for_test(key, cx));
+        cx.simulate_click(at, Modifiers::default());
+    }
+
+    fn focused(key: &str, cx: &mut gpui::VisualTestContext) {
+        cx.update(|window, cx| {
+            assert!(
+                input::is_focused_for_test(key, window, cx),
+                "foco esperado: {key}"
+            );
+        });
+    }
+
+    #[gpui::test]
+    fn the_bar_lists_six_destinations_and_marks_the_chosen_one(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let (catalog, cx) = cx.add_window_view(catalog(1));
+        let destination =
+            |cx: &mut gpui::VisualTestContext| catalog.read_with(cx, |view, _| view.destination);
+        assert_eq!(destination(cx), Destination::Home);
+        for d in Destination::ALL {
+            cx.update(|_, cx| {
+                assert!(input::is_painted_for_test(
+                    &format!("shell/{}", d.key()),
+                    cx
+                ))
+            });
+        }
+
+        click("shell/series", cx);
+        assert_eq!(destination(cx), Destination::Series);
+        cx.update(|_, cx| assert!(!input::is_painted_for_test("catalog/movie/0", cx)));
+
+        // Un destino sin pantalla dice su nombre y la barra sigue visible.
+        click("shell/library", cx);
+        assert_eq!(destination(cx), Destination::Library);
+        cx.update(|_, cx| assert!(input::is_painted_for_test("shell/home", cx)));
+
+        click("shell/movies", cx);
+        cx.update(|_, cx| assert!(input::is_painted_for_test("catalog/movie/0", cx)));
+
+        // Con el foco en la barra, Enter elige el destino.
+        cx.update(|window, cx| input::focus_for_test("shell/settings", window, cx));
+        cx.simulate_keystrokes("enter");
+        assert_eq!(destination(cx), Destination::Settings);
+    }
+
+    #[gpui::test]
+    fn the_bar_is_hidden_while_a_video_plays(cx: &mut TestAppContext) {
+        use crate::player::view::{PlayerView, tests::FakePlayer};
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let (catalog, cx) = cx.add_window_view(catalog(1));
+        cx.simulate_keystrokes("enter");
+        let Some(Opened::Movie(movie)) = catalog.read_with(cx, |view, _| view.opened.clone())
+        else {
+            panic!("la ficha no se abrió");
+        };
+        cx.update(|_, cx| assert!(input::is_painted_for_test("shell/home", cx)));
+
+        let player = cx.update(|window, cx| {
+            cx.new(|cx| PlayerView::new("t".into(), Arc::new(FakePlayer::default()), window, cx))
+        });
+        movie.update(cx, |movie, _| movie.set_playback_for_test(player));
+        catalog.update(cx, |_, cx| cx.notify());
+        cx.run_until_parked();
+
+        cx.update(|_, cx| assert!(!input::is_painted_for_test("shell/home", cx)));
+    }
+
+    #[gpui::test]
+    fn back_from_a_sheet_opened_in_another_destination_restores_its_row(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let (catalog, cx) = cx.add_window_view(catalog(2));
+        click("shell/movies", cx);
+        click("catalog/movie/1", cx);
+        assert!(catalog.read_with(cx, |view, _| view.opened.is_some()));
+
+        cx.simulate_keystrokes("escape");
+
+        focused("catalog/movie/1", cx);
+    }
+
+    #[gpui::test]
+    fn choosing_a_destination_closes_the_sheet_and_keeps_focus_on_the_bar(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let (catalog, cx) = cx.add_window_view(catalog(1));
+        cx.simulate_keystrokes("enter");
+        assert!(catalog.read_with(cx, |view, _| view.opened.is_some()));
+
+        click("shell/series", cx);
+
+        assert!(catalog.read_with(cx, |view, _| view.opened.is_none()));
+        focused("shell/series", cx);
+        // Una ficha nueva vuelve a su propia fila.
+        click("shell/movies", cx);
+        click("catalog/movie/0", cx);
+        cx.simulate_keystrokes("escape");
+        focused("catalog/movie/0", cx);
     }
 
     #[gpui::test]

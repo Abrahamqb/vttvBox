@@ -193,7 +193,9 @@ mod tests {
             send(Left, cx);
             send(Activate, cx);
             assert_eq!(catalog_of(&app, cx).as_deref(), Some("Ana"));
-            focused("torrents/on", cx);
+            // Sin títulos, el foco de partida es el primer elemento pintado: la barra.
+            focused("shell/home", cx);
+            cx.update(|window, cx| input::focus_for_test("torrents/on", window, cx));
             send(Activate, cx);
             focused("torrents/reject", cx);
             send(Back, cx);
@@ -300,12 +302,15 @@ mod tests {
     fn the_first_profile_opens_the_catalog_and_reappears_in_the_picker(cx: &mut TestAppContext) {
         let (app, cx) = open(services(&[]), cx);
         assert_eq!(catalog_of(&app, cx), None);
+        // La barra no se pinta en la selección de perfiles (CA-09.5).
+        cx.update(|_, cx| assert!(!input::is_painted_for_test("shell/home", cx)));
 
         cx.simulate_keystrokes("a n a enter");
         cx.run_until_parked();
 
         assert_eq!(catalog_of(&app, cx).as_deref(), Some("ana"));
-        click("catalog/avatar", cx);
+        cx.update(|_, cx| assert!(input::is_painted_for_test("shell/home", cx)));
+        click("shell/avatar", cx);
         assert_eq!(catalog_of(&app, cx), None);
         cx.update(|window, cx| assert!(input::is_focused_for_test("profiles/tile/1", window, cx)));
         cx.simulate_keystrokes("enter");
@@ -321,14 +326,14 @@ mod tests {
         cx.simulate_keystrokes("enter");
         click("torrents/on", cx);
         click_before_tasks("torrents/accept", cx);
-        click_before_tasks("catalog/avatar", cx);
+        click_before_tasks("shell/avatar", cx);
         assert!(!engine.is_on());
 
         cx.run_until_parked();
         assert!(engine.is_on());
         assert_eq!(catalog_of(&app, cx).as_deref(), Some("Ana"));
 
-        click_before_tasks("catalog/avatar", cx);
+        click_before_tasks("shell/avatar", cx);
         assert_eq!(catalog_of(&app, cx).as_deref(), Some("Ana"));
         assert!(engine.is_on());
         cx.run_until_parked();
@@ -378,7 +383,7 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(catalog_of(&app, cx).as_deref(), Some("Luis"));
 
-        click("catalog/avatar", cx);
+        click("shell/avatar", cx);
 
         assert_eq!(catalog_of(&app, cx), None);
         cx.update(|window, cx| assert!(input::is_focused_for_test("profiles/tile/1", window, cx)));
