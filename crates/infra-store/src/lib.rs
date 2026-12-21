@@ -187,10 +187,10 @@ mod tests {
     }
 
     #[test]
-    fn new_database_has_version_six_and_no_profiles() {
+    fn new_database_has_version_seven_and_no_profiles() {
         with_temp_db("profile-schema", |path| {
             let store = Arc::new(SqliteStore::open(path).unwrap());
-            assert_eq!(schema_version(&store.conn().unwrap()), 6);
+            assert_eq!(schema_version(&store.conn().unwrap()), 7);
             assert!(ManageProfiles::new(store).list().unwrap().is_empty());
         });
     }
@@ -210,7 +210,7 @@ mod tests {
 
             for _ in 0..2 {
                 let store = SqliteStore::open(path).unwrap();
-                assert_eq!(schema_version(&store.conn().unwrap()), 6);
+                assert_eq!(schema_version(&store.conn().unwrap()), 7);
                 assert_eq!(
                     store.list().unwrap(),
                     [
