@@ -176,3 +176,21 @@ Elegir un perfil solo comprueba que su identificador existe en la lista. El perf
 **Decisión.** El modo de HU-10 (escritorio o televisión) es del dispositivo, no del perfil: describe la pantalla en la que corre la aplicación, ni el plan ni HU-10 lo ligan a un perfil y CA-10.5 pide conservarlo al reabrir. Se guarda en la tabla `settings (key, value)` de la migración 003 (AD-49), con la clave `display_mode` y los valores `desktop` y `television`. Sin fila, o con un valor que no se reconoce, el modo es escritorio. La tabla clave-valor admite las siguientes preferencias del dispositivo sin otra migración. `application` expone `ManageSettings` sobre el puerto `SettingsStore`.
 
 **Estado** Implementada en B4, pendiente de revisión cruzada.
+
+## AD-53: Selector de perfiles de HU-23 (raíz de la ventana, avatares y flujo)
+
+**Fecha** 2026-12-21.
+
+**Decisión.**
+- La ventana tiene una raíz propia, `AppRoot` (`app.rs`), que muestra el selector o el catálogo del perfil elegido. El perfil activo es un valor en memoria de esa raíz (AD-49). Cada vez que se elige uno se crea un `CatalogView` nuevo con ese perfil, y el selector vuelve a pedir la lista al cambiar de perfil. `input::reset` olvida diálogos y orígenes de foco al cambiar de raíz, y quien tenga una reproducción abierta la detiene antes de volver al selector.
+- Sin perfiles solo se puede crear el primero, con un campo de nombre y nada más (CA-23.1, CA-23.3), y al crearlo se entra directo al catálogo. Con perfiles, «Añadir perfil» abre un diálogo y el perfil nuevo solo se lista. «Editar perfiles» cambia el título y hace que tocar un perfil abra su edición (renombrar, eliminar o cancelar). Eliminar abre una confirmación encima, con «Cancelar» como foco de partida, y borra con el caso de uso. Si era el último, vuelve a pedir el primero.
+- El avatar es un círculo sólido con la inicial en mayúscula. El tono sale del id del perfil entre seis, todos con contraste de 4,5:1 con el texto (`theme::avatar`, probado). Sin imágenes. El resaltado del ratón sobre un avatar es un borde y no el gris de `theme::hover`, para que no pierda su color. El foco usa el anillo sólido de HU-11 (CA-23.8).
+- Los diálogos llevan un velo plano y uniforme (`theme::scrim`, `#111315` al 85 %) detrás: no es un degradado y no afecta al resto de las superficies (AD-38).
+- Los errores de nombre vacío, largo o repetido salen bajo el campo con el mensaje del caso de uso, y se quitan al seguir escribiendo.
+- El campo de texto es el mínimo que ya tenía el panel de addons (`addons_panel::edit_text`: teclas, retroceso y pegar, sin cursor ni selección). HU-28 lo reemplaza por el campo reutilizable.
+- Las llamadas a `ManageProfiles` se hacen en el hilo de la interfaz: el almacén es SQLite local y responde en microsegundos (`shortcut` en el código).
+- El avatar de arriba a la derecha del catálogo es provisional: vuelve al selector (CA-23.5) hasta que HU-09 lo mueva a la barra y lo conecte con el menú.
+
+**Consecuencias.** Si el almacén local no abre, el selector muestra el error y no deja entrar: antes la aplicación arrancaba sin él y solo fallaban los addons. El mensaje de ese fallo pasó de hablar de la lista de addons a hablar del almacén local.
+
+**Estado** Implementada en HU-23, pendiente de revisión cruzada.
