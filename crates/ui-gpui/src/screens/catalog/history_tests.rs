@@ -99,6 +99,7 @@ fn services() -> (
     let services = Services {
         catalog: Err("sin catálogo".into()),
         discover: Err("sin catálogo".into()),
+        search: Err("sin búsqueda".into()),
         store: Ok(StoreServices {
             addons: ManageAddons::new(Arc::new(infra_addons::StremioAddons), store.clone()),
             profiles,

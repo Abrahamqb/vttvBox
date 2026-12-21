@@ -3,6 +3,7 @@
 pub mod add_to_panel;
 pub mod button;
 pub mod continue_row;
+pub mod osk;
 pub mod poster_card;
 pub mod row;
 pub mod selectable;

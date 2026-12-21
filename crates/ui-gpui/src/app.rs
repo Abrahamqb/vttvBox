@@ -258,6 +258,7 @@ mod tests {
             catalog: Err("sin catálogo".into()),
             discover: Err("sin catálogo".into()),
             store: Ok(store(names)),
+            search: Err("sin búsqueda".into()),
             player: Err("sin reproductor".into()),
             torrents: Err("sin motor".into()),
         }

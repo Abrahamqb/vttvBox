@@ -7,6 +7,7 @@ use crate::compose::Services;
 use crate::input::{self, Spot, actions::GoBack};
 use crate::movie_view::{Back, MovieView, PlaybackChanged, Watch};
 use crate::screens::library::{self, Library};
+use crate::screens::search::Search;
 use crate::screens::sources;
 use crate::series_view::SeriesView;
 use crate::settings::addons::{self, AddonsPanel};
@@ -42,7 +43,7 @@ pub struct CatalogView {
     profile: Profile,
     service: Option<BrowseCatalog>,
     state: State,
-    posters: HashMap<String, Arc<Image>>,
+    pub(super) posters: HashMap<String, Arc<Image>>,
     /// Pósters que pidió la rejilla, del más antiguo al más nuevo, para liberar los viejos.
     poster_order: VecDeque<String>,
     requested: HashSet<String>,
@@ -61,6 +62,7 @@ pub struct CatalogView {
     opened: Option<Opened>,
     destination: Destination,
     pub(super) library: Library,
+    pub(super) search: Search,
     /// Sección de Configuración, conservada durante la sesión (CA-27.7).
     section: Section,
     /// Modo de pantalla (HU-10), leído al abrir y cambiado sin reiniciar.
@@ -80,6 +82,7 @@ impl CatalogView {
         let Services {
             catalog: service,
             discover,
+            search,
             store,
             player,
             torrents,
@@ -121,6 +124,7 @@ impl CatalogView {
         }
         Self {
             library: Library::new(progress, profile.id),
+            search: Search::new(search, cx),
             profile,
             service,
             state,
@@ -166,14 +170,17 @@ impl CatalogView {
             input::forget_screen(cx);
         }
         self.destination = to;
-        if to == Destination::Library {
-            self.library.reload();
+        match to {
+            Destination::Library => self.library.reload(),
+            // CA-22.1: Buscar abre con el campo enfocado.
+            Destination::Search => input::focus_initial(cx),
+            _ => {}
         }
         cx.notify();
     }
 
     /// Abre una película (HU-03) o una serie (HU-06) en lugar de las listas.
-    fn open(&mut self, title: Title, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open(&mut self, title: Title, window: &mut Window, cx: &mut Context<Self>) {
         input::open_screen(window, cx);
         let (streams, player) = (self.streams.clone(), self.player.clone());
         let torrents = self.torrents.clone();
@@ -540,8 +547,8 @@ impl Render for CatalogView {
             (None, Destination::Series) => {
                 vec![fill().child(self.browse(TitleKind::Series, window, cx))]
             }
+            (None, Destination::Search) => vec![fill().child(self.search_screen(window, cx))],
             (None, Destination::Home) => vec![fill().child(self.lists(cx))],
-            (None, destination) => vec![fill().child(shell::empty_state(destination))],
         };
         let page = div()
             .flex_1()
@@ -643,6 +650,7 @@ mod tests {
                 catalog: Err("sin catálogo".into()),
                 discover: Ok(fake::Fake::new(movies).discover()),
                 store: Err("sin almacén".into()),
+                search: Err("sin búsqueda".into()),
                 player: Err("sin reproductor".into()),
                 torrents: Err("sin motor".into()),
             };
@@ -930,6 +938,7 @@ mod tests {
                 catalog: Err("sin catálogo".into()),
                 discover: Err("sin catálogo".into()),
                 store: Ok(store),
+                search: Err("sin búsqueda".into()),
                 player: Err("sin reproductor".into()),
                 torrents: Err("sin motor".into()),
             };
@@ -1010,7 +1019,9 @@ mod tests {
             focused(&format!("shell/{key}"), cx);
         }
         cx.simulate_keystrokes("left enter");
-        focused("shell/search", cx);
+        // Buscar abre con el campo enfocado y el teclado en pantalla a la vista (CA-10.3, CA-22.1).
+        focused("search/field", cx);
+        cx.update(|_, cx| assert!(input::is_painted_for_test("osk/Ñ", cx)));
         assert_eq!(
             catalog.read_with(cx, |v, _| v.destination),
             Destination::Search

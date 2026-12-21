@@ -235,6 +235,16 @@ impl CatalogView {
         cx.notify();
     }
 
+    /// Pide los pósters que faltan, sin pasar del tope de descargas a la vez.
+    pub(in crate::screens) fn fetch_posters(&mut self, urls: Vec<String>, cx: &mut Context<Self>) {
+        for url in urls
+            .into_iter()
+            .take(MAX_INFLIGHT.saturating_sub(self.inflight))
+        {
+            self.fetch_poster(url, cx);
+        }
+    }
+
     /// Baja un póster en segundo plano. Un póster pedido no se vuelve a pedir, aunque falle,
     /// hasta que se retire de la memoria.
     fn fetch_poster(&mut self, url: String, cx: &mut Context<Self>) {
@@ -482,12 +492,7 @@ impl CatalogView {
         if more {
             self.fetch_page(kind, cx);
         }
-        for url in missing
-            .into_iter()
-            .take(MAX_INFLIGHT.saturating_sub(self.inflight))
-        {
-            self.fetch_poster(url, cx);
-        }
+        self.fetch_posters(missing, cx);
         div()
             .size_full()
             .min_w_0()
@@ -641,6 +646,7 @@ mod tests {
                 catalog: Ok(BrowseCatalog::new(fake.clone())),
                 discover: Ok(fake.discover()),
                 store: Err("sin almacén".into()),
+                search: Err("sin búsqueda".into()),
                 player: Err("sin reproductor".into()),
                 torrents: Err("sin motor".into()),
             };

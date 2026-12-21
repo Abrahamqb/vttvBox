@@ -80,26 +80,6 @@ pub(crate) fn nav_item<V: 'static>(
     )
 }
 
-/// Destino sin pantalla propia todavía (HU-15, HU-22, HU-24 a HU-27): lo dice con su nombre
-/// en lugar de aparentar contenido.
-pub fn empty_state(destination: Destination) -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .gap_2()
-        .child(
-            div()
-                .text_xl()
-                .font_weight(FontWeight::BOLD)
-                .child(destination.label()),
-        )
-        .child(
-            div()
-                .text_color(theme::text_secondary())
-                .child("Esta sección aún no tiene pantalla."),
-        )
-}
-
 /// Avatar del perfil activo, arriba a la derecha: abre el cambio de perfil (CA-09.4).
 pub fn avatar<V: 'static>(
     profile: &Profile,

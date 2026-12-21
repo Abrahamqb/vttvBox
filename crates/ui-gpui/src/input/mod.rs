@@ -476,6 +476,11 @@ pub fn open_screen(window: &Window, cx: &mut App) {
     nav.pending = Some(Pending::Initial { landed: None });
 }
 
+/// Pide el foco de partida de la pantalla que se acaba de mostrar, sin tocar los orígenes.
+pub fn focus_initial(cx: &mut App) {
+    cx.default_global::<Nav>().pending = Some(Pending::Initial { landed: None });
+}
+
 /// Se cierra la pantalla: el foco vuelve al elemento que la abrió (CA-11.4).
 pub fn close_screen(cx: &mut App) {
     let nav = cx.default_global::<Nav>();

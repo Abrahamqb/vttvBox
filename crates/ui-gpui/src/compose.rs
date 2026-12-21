@@ -2,7 +2,7 @@
 
 use application::{
     BrowseCatalog, ConnectionMonitor, DiscoverCatalog, ListStreams, ManageAddons, ManageProfiles,
-    ManageSettings, Player, Torrents,
+    ManageSettings, Player, SearchProvider, Torrents,
 };
 use application::{ManageLibrary, ManageProgress};
 use infra_addons::StremioAddons;
@@ -18,6 +18,8 @@ pub struct Services {
     pub catalog: Result<BrowseCatalog, String>,
     /// Géneros y páginas de Películas y Series (HU-21).
     pub discover: Result<DiscoverCatalog, String>,
+    /// Búsqueda de títulos (HU-22).
+    pub search: Result<Arc<dyn SearchProvider>, String>,
     pub store: Result<StoreServices, String>,
     pub player: Result<Arc<dyn Player>, String>,
     pub torrents: Result<Torrents, String>,
@@ -35,6 +37,9 @@ pub fn compose() -> (Services, Result<ManageLibrary, String>, OpenStore) {
     let discover = metadata
         .clone()
         .map(|metadata| DiscoverCatalog::new(metadata));
+    let search = metadata
+        .clone()
+        .map(|metadata| metadata as Arc<dyn SearchProvider>);
     let open_store: OpenStore = Arc::new(move || {
         let store = infra_store::default_database_path()
             .ok_or_else(|| "no se encontró el directorio de datos del usuario".to_owned())
@@ -76,6 +81,7 @@ pub fn compose() -> (Services, Result<ManageLibrary, String>, OpenStore) {
     let services = Services {
         catalog,
         discover,
+        search,
         store,
         player,
         torrents,

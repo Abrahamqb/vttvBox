@@ -82,6 +82,23 @@ impl TextField {
         cx.notify();
     }
 
+    /// Escribe en el cursor, como el teclado en pantalla (HU-22).
+    pub fn insert(&mut self, text: &str, cx: &mut Context<Self>) {
+        self.replace(&one_line(text), cx);
+    }
+
+    /// Borra la selección o el grafema anterior al cursor.
+    pub fn backspace(&mut self, cx: &mut Context<Self>) {
+        if self.selection.is_empty() {
+            self.select_to(self.previous(self.selection.start), cx);
+        }
+        self.replace("", cx);
+    }
+
+    pub fn focus(&self, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.focus, cx);
+    }
+
     fn cursor(&self) -> usize {
         if self.reversed {
             self.selection.start
