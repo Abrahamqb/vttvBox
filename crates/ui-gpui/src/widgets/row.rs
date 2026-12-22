@@ -80,6 +80,8 @@ pub fn scroll_row(
                 .flex_1()
                 .min_w_0()
                 .overflow_x_scroll()
+                // La rueda vertical es de la página; de lado, Mayús + rueda o el panel táctil.
+                .restrict_scroll_to_axis()
                 .flex()
                 .gap_2()
                 .children(items),
@@ -193,15 +195,19 @@ mod tests {
     }
 
     #[gpui::test]
-    fn the_wheel_scrolls_the_row_sideways(cx: &mut TestAppContext) {
+    fn only_a_sideways_wheel_moves_the_row(cx: &mut TestAppContext) {
         let (scroll, cx) = row(cx, 10);
+        let wheel = |cx: &mut gpui::VisualTestContext, x: f32, y: f32| {
+            cx.simulate_event(ScrollEvent {
+                position: point(px(250.), px(20.)),
+                delta: ScrollDelta::Pixels(point(px(x), px(y))),
+                ..ScrollEvent::default()
+            });
+        };
 
-        cx.simulate_event(ScrollEvent {
-            position: point(px(250.), px(20.)),
-            delta: ScrollDelta::Pixels(point(px(0.), px(-120.))),
-            ..ScrollEvent::default()
-        });
-
+        wheel(cx, 0., -120.);
+        assert_eq!(offset(&scroll), 0., "la rueda vertical es de la página");
+        wheel(cx, -120., 0.);
         assert!(offset(&scroll) < 0.);
     }
 }

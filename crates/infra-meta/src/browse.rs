@@ -8,6 +8,21 @@ use std::num::NonZeroU16;
 /// La API acepta páginas 1 a 500 aunque anuncie más resultados.
 const MAX_PAGE: u16 = 500;
 
+/// TMDB deja sin traducir algunos géneros de series aunque se le pida español.
+pub(crate) fn spanish(genre: String) -> String {
+    let name = match genre.as_str() {
+        "Action & Adventure" => "Acción y aventura",
+        "Kids" => "Infantil",
+        "News" => "Noticias",
+        "Sci-Fi & Fantasy" => "Ciencia ficción y fantasía",
+        "Soap" => "Telenovela",
+        "Talk" => "Entrevistas",
+        "War & Politics" => "Guerra y política",
+        _ => return genre,
+    };
+    name.into()
+}
+
 impl CatalogProvider for TmdbClient {
     fn genres(&self, kind: TitleKind) -> Result<Vec<Genre>, MetadataError> {
         let list: GenreList = self.api_get(&format!("genre/{}/list", kind_path(kind)), &[])?;
@@ -16,7 +31,7 @@ impl CatalogProvider for TmdbClient {
             .into_iter()
             .map(|genre| Genre {
                 id: genre.id,
-                name: genre.name,
+                name: spanish(genre.name),
             })
             .collect())
     }

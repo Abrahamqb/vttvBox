@@ -89,7 +89,7 @@ Cubre: RF-14.2, RNF-06.1. Mockups: todos.
 **Criterios de aceptación.**
 
 1. CA-12.1: Pasar el ratón sobre un elemento activable lo resalta, y un clic lo activa.
-2. CA-12.2: La rueda desplaza las listas verticales y las filas de pósters, y cada fila desplazable tiene botones visibles para avanzar y retroceder.
+2. CA-12.2: La rueda desplaza las listas verticales, y Mayús + rueda o el panel táctil, las filas de pósters (AD-89), y cada fila desplazable tiene botones visibles para avanzar y retroceder.
 3. CA-12.3: Todo diálogo y panel tiene un botón visible para cerrarlo, y las pantallas de detalle tienen Volver.
 4. CA-12.4: En el reproductor, mover el ratón muestra los controles; la barra de progreso admite clic y arrastre.
 5. CA-12.5: Tras un clic, el foco de teclado queda en el elemento clicado.

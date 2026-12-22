@@ -517,7 +517,7 @@ impl CatalogView {
             None => format!("{plural} populares"),
             Some(genre) => {
                 let name = genres.iter().find(|g| g.id == genre);
-                format!("{plural} de {}", name.map_or("", |g| g.name.as_str()))
+                format!("{plural} · {}", name.map_or("", |g| g.name.as_str()))
             }
         };
         let prefix = row_prefix(kind, row.genre);

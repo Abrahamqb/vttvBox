@@ -657,7 +657,7 @@ Usar fuente, Agregar, Quitar, Eliminar, Biblioteca, Audio y subtítulos, video, 
 
 **Decisión.** Las filas usan `DiscoverCatalog::page`, el mismo caso de uso de Películas y Series, y se añaden filas por género al bajar. No hay puertos ni dependencias nuevas.
 
-**Consecuencias.** «Infinito» significa hasta agotar lo que ofrece el proveedor: no se repiten filas ni títulos para simular un final que no llega. Un título puede salir en filas de géneros distintos. Hay más peticiones al proveedor cuanto más se baja; se piden de una en una por fila.
+**Consecuencias.** «Infinito» significa hasta agotar lo que ofrece el proveedor: no se repiten filas ni títulos para simular un final que no llega. Un título puede salir en filas de géneros distintos. Hay más peticiones al proveedor cuanto más se baja; se piden de una en una por fila. La rueda vertical sobre una fila mueve solo la página: antes movía las dos a la vez, y con tantas filas estorbaba. Sustituye a AD-50 en ese punto. Los géneros que TMDB no traduce se traducen en el adaptador.
 
 **Estado** Activa.
 

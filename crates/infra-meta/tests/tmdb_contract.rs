@@ -52,16 +52,23 @@ async fn discover_movies(server: &MockServer) -> Result<CatalogPage, MetadataErr
 #[tokio::test(flavor = "multi_thread")]
 async fn movie_and_tv_genres_come_from_their_localized_lists() {
     let server = MockServer::start().await;
-    for (kind, segment, id, name) in [
-        (TitleKind::Movie, "movie", 28, "Acción"),
-        (TitleKind::Series, "tv", 10759, "Acción y aventura"),
+    // TMDB deja en inglés algunos géneros de series aunque se le pida español.
+    for (kind, segment, id, sent, name) in [
+        (TitleKind::Movie, "movie", 28, "Acción", "Acción"),
+        (
+            TitleKind::Series,
+            "tv",
+            10759,
+            "Action & Adventure",
+            "Acción y aventura",
+        ),
     ] {
         Mock::given(method("GET"))
             .and(path(format!("/genre/{segment}/list")))
             .and(query_param("language", "es-ES"))
             .and(query_param("api_key", V3_KEY))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-                "genres": [{"id": id, "name": name}]
+                "genres": [{"id": id, "name": sent}]
             })))
             .expect(1)
             .mount(&server)

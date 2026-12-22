@@ -69,6 +69,7 @@ impl TmdbClient {
                 .unwrap_or_default()
                 .into_iter()
                 .filter_map(|genre| nonblank(genre.name))
+                .map(crate::browse::spanish)
                 .collect(),
             runtime_minutes,
             directors: credits
