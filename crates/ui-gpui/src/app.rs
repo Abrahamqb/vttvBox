@@ -111,6 +111,7 @@ impl AppRoot {
         input::reset(cx);
         cx.set_global(ActiveLibrary(Some(LibrarySession {
             profile: profile.id,
+            language: profile.language,
             service: self.library.clone(),
             collections: self
                 .services

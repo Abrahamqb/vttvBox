@@ -22,12 +22,15 @@ pub(crate) enum Call {
 pub(crate) struct FakePlayer {
     pub(crate) calls: Mutex<Vec<Call>>,
     pub(crate) info: Mutex<PlaybackInfo>,
+    /// Aparte de `calls`: cada idioma preferido y cuántas llamadas llevaba el reproductor.
+    pub(crate) preferred: Mutex<Vec<(Option<domain::Language>, usize)>>,
 }
 
 impl Default for FakePlayer {
     fn default() -> Self {
         Self {
             calls: Mutex::default(),
+            preferred: Mutex::default(),
             info: Mutex::new(PlaybackInfo {
                 state: PlaybackState::Playing,
                 position_secs: Some(20.),
@@ -46,6 +49,11 @@ impl FakePlayer {
 }
 
 impl Player for FakePlayer {
+    fn prefer_audio(&self, language: Option<domain::Language>) {
+        let calls = self.calls.lock().unwrap().len();
+        self.preferred.lock().unwrap().push((language, calls));
+    }
+
     fn load(&self, _: &str) -> Result<(), PlayerError> {
         self.record(Call::Load);
         self.info.lock().unwrap().state = PlaybackState::Loading;

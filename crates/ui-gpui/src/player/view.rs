@@ -3,7 +3,8 @@ use super::progress::PlaybackProgress;
 use super::tracks::{self, Tracks};
 use crate::input::{self, actions::*};
 use crate::theme;
-use application::{PlaybackInfo, PlaybackState, Player};
+use application::{PlaybackInfo, PlaybackState, Player, PreferredAudio, preferred_audio};
+use domain::Language;
 use futures::{StreamExt, channel::mpsc};
 use gpui::{
     Bounds, ClickEvent, Context, DispatchPhase, EventEmitter, FocusHandle, MouseButton,
@@ -63,6 +64,10 @@ pub(crate) struct PlayerView {
     message: Option<String>,
     /// Avisos arriba a la derecha que no piden decidir nada; cada uno se quita solo.
     notices: Vec<(&'static str, Task<()>)>,
+    /// Idioma del audio del perfil (HU-58).
+    language: Option<Language>,
+    /// El audio de este medio ya se decidió, por el perfil o por la persona.
+    audio_settled: bool,
     focus: FocusHandle,
     /// Botón «Pistas»: recibe el foco al cerrar el panel que abrió.
     pub(super) tracks_focus: FocusHandle,
@@ -126,6 +131,8 @@ impl PlayerView {
             frame: None,
             message: None,
             notices: Vec::new(),
+            language: None,
+            audio_settled: false,
             focus,
             tracks_focus: cx.focus_handle(),
             tracks_from_button: false,
@@ -228,6 +235,38 @@ impl PlayerView {
                 cx.notify();
             }
         }
+        self.settle_audio(cx);
+    }
+
+    pub(crate) fn prefer_language(&mut self, language: Option<Language>) {
+        self.language = language;
+    }
+
+    /// Una sola vez por medio, cuando ya se ven sus pistas, pone el audio del perfil o dice que
+    /// no lo trae (CA-58.6 y 58.7).
+    fn settle_audio(&mut self, cx: &mut Context<Self>) {
+        let playing = matches!(
+            self.info.state,
+            PlaybackState::Playing | PlaybackState::Paused
+        );
+        let Some(language) = self.language.filter(|_| !self.audio_settled && playing) else {
+            return;
+        };
+        if self.info.audio_tracks.is_empty() {
+            return;
+        }
+        self.audio_settled = true;
+        match preferred_audio(&self.info.audio_tracks, language) {
+            PreferredAudio::Switch(id) => self.pick_audio(id, cx),
+            PreferredAudio::Unavailable => self.notify(
+                match language {
+                    Language::English => "Esta fuente no trae audio en inglés.",
+                    _ => "Esta fuente no trae audio en español.",
+                },
+                cx,
+            ),
+            PreferredAudio::Playing | PreferredAudio::Unknown => {}
+        }
     }
 
     pub(crate) fn restart(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -238,6 +277,7 @@ impl PlayerView {
         }
         self.message = None;
         self.notices.clear();
+        self.audio_settled = false;
         self.since = cx.background_executor().now();
         self.tracks.reset();
         self.drag = None;
@@ -461,6 +501,7 @@ impl PlayerView {
     }
 
     pub(super) fn pick_audio(&mut self, id: u32, cx: &mut Context<Self>) {
+        self.audio_settled = true;
         self.player.select_audio(id);
         tracks::mark_selected(&mut self.info.audio_tracks, Some(id));
         cx.notify();

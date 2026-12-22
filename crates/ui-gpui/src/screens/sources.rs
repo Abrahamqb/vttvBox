@@ -5,11 +5,12 @@ use crate::input::{self, Spot};
 use crate::movie_view::MovieView;
 use crate::theme;
 use crate::torrent_panel::Engine;
-use crate::widgets::button::button;
+use crate::widgets::button::{RING_ROOM, button};
 use crate::widgets::icon::{self, glyph};
+use crate::widgets::selectable::chip;
 use crate::widgets::side_panel::SidePanel;
 use application::{Connection, Order, StreamsReport};
-use domain::{Stream, StreamSource};
+use domain::{Language, Stream, StreamSource};
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, Div, Element, ElementId, FontWeight,
     GlobalElementId, InspectorElementId, LayoutId, Pixels, Point, ScrollHandle, SharedString,
@@ -21,6 +22,9 @@ use std::time::{Duration, Instant};
 
 pub(crate) const DIALOG: &str = "sources";
 pub(crate) const TRIGGER: &str = "movie/play";
+/// Fichas de orden sobre la lista (CA-58.3).
+const BY_LANGUAGE: &str = "sources/order/language";
+const BY_SEEDS: &str = "sources/order/seeds";
 
 /// Tras moverse las filas, cuánto se ignora un clic que no caiga en la fila bajo el puntero.
 const CLICK_GRACE: Duration = Duration::from_millis(500);
@@ -57,6 +61,15 @@ pub(crate) struct Anchor {
 }
 
 impl Listing {
+    /// La persona cambió el orden: lo siguiente es una lista nueva, y un clic recién movidas las
+    /// filas no cuenta.
+    pub(crate) fn reorder(&mut self, now: Instant) {
+        *self = Self {
+            moved_at: Some(now),
+            ..Self::default()
+        };
+    }
+
     /// Se llama antes de pintar `rows`, con las medidas del fotograma anterior todavía en
     /// `scroll`; `lead` son los hijos de la lista que van antes de las filas.
     pub(crate) fn sync(
@@ -72,8 +85,11 @@ impl Listing {
         if self.rows == rows {
             return None;
         }
-        // Con el consentimiento del motor encima no se le quita el foco.
-        let on_top = input::last_dialog(cx) == Some(DIALOG);
+        // Con el consentimiento del motor encima, o en una ficha de orden, no se quita el foco.
+        let on_top = input::last_dialog(cx) == Some(DIALOG)
+            && ![BY_LANGUAGE, BY_SEEDS]
+                .iter()
+                .any(|key| input::is_focused(key, window, cx));
         if self.rows.is_empty() {
             self.moves = input::moves(cx);
             if let Some(&first) = rows.first().filter(|_| on_top) {
@@ -166,6 +182,11 @@ pub(crate) struct Panel<'a> {
     pub title: String,
     pub subject: &'static str,
     pub state: &'a StreamsState,
+    /// Las fuentes de `state` ya ordenadas, una vez por pintado.
+    pub ranked: &'a [(RowId, &'a Stream)],
+    pub order: Order<'a>,
+    /// Idioma del perfil; `None` no pinta fichas ni aviso.
+    pub language: Option<Language>,
     pub scroll: &'a ScrollHandle,
     /// Falta algún addon por responder.
     pub searching: bool,
@@ -181,10 +202,7 @@ pub(crate) struct Panel<'a> {
 
 impl Panel<'_> {
     pub fn render(self, cx: &mut Context<MovieView>) -> gpui::AnyElement {
-        let rows = match self.state {
-            StreamsState::Ready(report) => report.streams().next().is_some(),
-            _ => false,
-        };
+        let rows = !self.ranked.is_empty();
         // Con fuentes o a la espera de ellas el panel no cambia de alto: como va centrado,
         // movería todas las filas.
         let fixed = match self.state {
@@ -221,6 +239,11 @@ impl Panel<'_> {
                 .map(IntoElement::into_any_element),
         );
         content.extend(self.error.map(|error| error_box(error).into_any_element()));
+        content.extend(
+            self.language
+                .filter(|_| fixed)
+                .map(|language| self.order_chips(language, cx).into_any_element()),
+        );
         content.push(body);
         if fixed {
             // Los huecos están siempre, para que nada mueva la lista.
@@ -235,6 +258,14 @@ impl Panel<'_> {
                                 .child("Buscando más fuentes…"),
                         )
                     })
+                    .children(self.undeclared().map(|language| {
+                        div()
+                            .debug_selector(|| "sources-no-language".into())
+                            .child(format!(
+                                "Ninguna fuente dice que tenga audio en {}.",
+                                spoken(language)
+                            ))
+                    }))
                     .into_any_element(),
             );
             content.push(self.detail(cx).into_any_element());
@@ -246,6 +277,48 @@ impl Panel<'_> {
             close_key: "sources/close",
         }
         .render(content, |view, cx| view.dismiss_sources(cx), cx)
+    }
+
+    /// El idioma del perfil si, ya con todas las respuestas, ninguna fuente dice traerlo
+    /// (CA-58.5).
+    fn undeclared(&self) -> Option<Language> {
+        let language = self.language.filter(|_| !self.searching)?;
+        let none = !self.ranked.is_empty()
+            && self
+                .ranked
+                .iter()
+                .all(|(_, stream)| language.distance(&audio(&self.order, stream)) >= 3);
+        none.then_some(language)
+    }
+
+    /// El idioma primero o más semillas; de alto fijo, para que la lista no se mueva.
+    fn order_chips(&self, language: Language, cx: &mut Context<MovieView>) -> Div {
+        let by_seeds = self.order.language.is_none();
+        let first = match language {
+            Language::SpanishSpain => "Castellano primero",
+            Language::English => "Inglés primero",
+            _ => "Latino primero",
+        };
+        let chips = [
+            (BY_LANGUAGE, first, false),
+            (BY_SEEDS, "Más semillas", true),
+        ]
+        .map(|(key, label, seeds)| {
+            input::clickable(
+                chip(key, label.into(), seeds == by_seeds).debug_selector(move || key.to_owned()),
+                Spot::new(key).in_dialog(DIALOG),
+                cx,
+                move |view, _, _, cx| view.order_by_seeds(seeds, cx),
+            )
+        });
+        div()
+            .debug_selector(|| "sources-order".into())
+            .flex()
+            .flex_shrink_0()
+            .items_center()
+            .h(rems(2.75))
+            .mx(px(-RING_ROOM))
+            .children(chips)
     }
 
     /// Un solo aviso del motor apagado en la cabecera, con su botón; de alto fijo porque el
@@ -296,9 +369,9 @@ impl Panel<'_> {
             self.pointed.or(self.focused)
         };
         let text = match self.state {
-            StreamsState::Ready(report) => row.and_then(|row| {
-                report
-                    .ranked(&Order::default())
+            StreamsState::Ready(_) => row.and_then(|row| {
+                self.ranked
+                    .iter()
                     .find(|(id, _)| *id == row)
                     .map(|(_, stream)| full_text(stream))
             }),
@@ -354,20 +427,22 @@ impl Panel<'_> {
             .gap_1p5()
             .children(connection_line(report).map(|line| secondary().child(line)))
             .children(
-                report
-                    .ranked(&Order::default())
+                self.ranked
+                    .iter()
+                    .copied()
                     .enumerate()
                     .map(|(i, (id, stream))| {
                         let spot = Spot::new(row_key(id))
                             .in_dialog(DIALOG)
                             .in_list(self.scroll, i + lead(report));
                         let chosen = stream.clone();
-                        let row = row(id, stream, self.engine == Engine::On).on_hover(cx.listener(
-                            move |view, hovered: &bool, _, cx| {
+                        let audio = audio_label(audio(&self.order, stream), self.language);
+                        let row = row(id, stream, self.engine == Engine::On, audio).on_hover(
+                            cx.listener(move |view, hovered: &bool, _, cx| {
                                 view.listing.point(id, *hovered);
                                 cx.notify();
-                            },
-                        ));
+                            }),
+                        );
                         let row = input::clickable(
                             row,
                             if i == 0 { spot.initial() } else { spot },
@@ -393,7 +468,7 @@ impl Panel<'_> {
                         }
                     }),
             )
-            .when(report.streams().next().is_none(), |list| {
+            .when(self.ranked.is_empty(), |list| {
                 list.child(self.nothing(report, cx))
             })
             .children(room.map(|height| div().h(height).flex_shrink_0()));
@@ -532,7 +607,12 @@ fn pinned(
 }
 
 /// Dos líneas de alto fijo: resolución en su columna; tamaño, semillas y addon; y la versión.
-fn row((addon, n): RowId, stream: &Stream, engine_on: bool) -> gpui::Stateful<Div> {
+fn row(
+    (addon, n): RowId,
+    stream: &Stream,
+    engine_on: bool,
+    audio: Option<String>,
+) -> gpui::Stateful<Div> {
     let torrent = matches!(stream.source, StreamSource::Torrent(_));
     let version = version_of(stream);
     let fact = |data: &'static [u8], text: String| {
@@ -544,6 +624,7 @@ fn row((addon, n): RowId, stream: &Stream, engine_on: bool) -> gpui::Stateful<Di
             .child(glyph(data, theme::text_secondary()).size_3p5())
             .child(text)
     };
+    let name = accessible_name(stream, engine_on, audio.as_deref());
     let facts = div()
         .flex()
         .items_center()
@@ -559,6 +640,9 @@ fn row((addon, n): RowId, stream: &Stream, engine_on: bool) -> gpui::Stateful<Di
         .children(stream.seeders().filter(|_| torrent).map(|seeders| {
             fact(icon::USERS, seeders.to_string())
                 .debug_selector(move || format!("source-seeds-{addon}-{n}"))
+        }))
+        .children(audio.map(|audio| {
+            fact(icon::VOLUME, audio).debug_selector(move || format!("source-audio-{addon}-{n}"))
         }))
         .when(!stream.subtitles.is_empty(), |line| {
             line.child(
@@ -584,7 +668,7 @@ fn row((addon, n): RowId, stream: &Stream, engine_on: bool) -> gpui::Stateful<Di
     theme::pointer(div().id(SharedString::from(row_key((addon, n)))))
         .debug_selector(move || format!("source-{addon}-{n}"))
         .role(gpui::accesskit::Role::Button)
-        .aria_label(accessible_name(stream, engine_on))
+        .aria_label(name)
         .flex()
         .flex_shrink_0()
         .h(rems(3.5))
@@ -636,7 +720,7 @@ fn seeds_text(seeders: u32) -> String {
 }
 
 /// Lo que oye un lector de pantalla: los mismos datos que se ven en la fila.
-fn accessible_name(stream: &Stream, engine_on: bool) -> String {
+fn accessible_name(stream: &Stream, engine_on: bool, audio: Option<&str>) -> String {
     let torrent = matches!(stream.source, StreamSource::Torrent(_));
     let action = if torrent && !engine_on {
         "Activar motor para ver"
@@ -648,6 +732,7 @@ fn accessible_name(stream: &Stream, engine_on: bool) -> String {
         resolution_label(stream.resolution()),
         stream.size().map(video_size),
         stream.seeders().filter(|_| torrent).map(seeds_text),
+        audio.map(|audio| format!("audio {}", audio.to_lowercase())),
         Some(stream.addon.clone()),
         (!stream.subtitles.is_empty()).then(|| format!("subtítulos {}", languages(stream))),
         Some(version_of(stream)),
@@ -656,6 +741,44 @@ fn accessible_name(stream: &Stream, engine_on: bool) -> String {
     .flatten()
     .collect::<Vec<_>>()
     .join(", ")
+}
+
+/// Idiomas de audio de una fuente: los comprobados, que entran por `Order::known` (HU-59), o
+/// los que declara su texto.
+fn audio(order: &Order<'_>, stream: &Stream) -> Vec<Language> {
+    (order.known)(stream)
+        .filter(|found| !found.is_empty())
+        .unwrap_or_else(|| stream.languages())
+}
+
+/// Como mucho dos, primero el del perfil; «Otro idioma» solo si no se sabe de ninguno más.
+fn audio_label(mut found: Vec<Language>, wanted: Option<Language>) -> Option<String> {
+    if found.len() > 1 {
+        found.retain(|&language| language != Language::Other);
+    }
+    if let Some(wanted) = wanted {
+        found.sort_by_key(|&language| wanted.distance(&[language]));
+    }
+    let names: Vec<_> = found
+        .into_iter()
+        .take(2)
+        .map(|language| match language {
+            Language::SpanishLatam => "Latino",
+            Language::SpanishSpain => "Castellano",
+            Language::Spanish => "Español",
+            Language::English => "Inglés",
+            Language::Other => "Otro idioma",
+        })
+        .collect();
+    (!names.is_empty()).then(|| names.join(" · "))
+}
+
+/// Cómo se nombra el audio de un perfil en un aviso.
+fn spoken(language: Language) -> &'static str {
+    match language {
+        Language::English => "inglés",
+        _ => "español",
+    }
 }
 
 fn languages(stream: &Stream) -> String {
@@ -722,6 +845,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_row_names_at_most_two_languages_with_the_profile_one_first() {
+        use Language::*;
+        for (found, wanted, expected) in [
+            (vec![], Some(SpanishLatam), None),
+            (vec![Other], None, Some("Otro idioma")),
+            (vec![Other, English], None, Some("Inglés")),
+            (
+                vec![English, SpanishSpain, SpanishLatam],
+                Some(SpanishLatam),
+                Some("Latino · Castellano"),
+            ),
+            (
+                vec![Spanish, English],
+                Some(English),
+                Some("Inglés · Español"),
+            ),
+        ] {
+            assert_eq!(audio_label(found, wanted).as_deref(), expected);
+        }
+    }
+
+    #[test]
     fn the_accessible_name_says_resolution_size_seeds_and_addon() {
         let mut stream = Stream {
             addon: "Prueba".into(),
@@ -736,13 +881,17 @@ mod tests {
             subtitles: vec![],
         };
         assert_eq!(
-            accessible_name(&stream, false),
+            accessible_name(&stream, false, None),
             "Activar motor para ver, 4K, 2.1 GB, 45 semillas, Prueba, Versión.larga.mkv"
+        );
+        assert!(
+            accessible_name(&stream, true, Some("Latino · Inglés"))
+                .contains("audio latino · inglés, Prueba")
         );
         stream.description = String::new();
         stream.name = String::new();
         assert_eq!(
-            accessible_name(&stream, true),
+            accessible_name(&stream, true, None),
             "Reproducir, Prueba, Fuente sin nombre"
         );
     }
