@@ -99,7 +99,8 @@ fn read_word<'a>(word: &str, tail: &'a str) -> (Token, &'a str) {
         return (Token::Word(language), tail);
     }
     let token = match lower.as_str() {
-        "sub" | "subs" | "subtitles" | "subtítulos" | "subtitulos" | "subtitulado" => {
+        "sub" | "subs" | "subbed" | "subtitle" | "subtitles" | "subtítulo" | "subtitulo"
+        | "subtítulos" | "subtitulos" | "subtitulado" | "subtitulada" | "subtitulados" => {
             Token::Subtitles
         }
         "audio" | "doblaje" => Token::Audio,
@@ -263,6 +264,8 @@ mod tests {
             ("Inglés Español Subs", vec![]),
             ("Subtitulado al español", vec![]),
             ("Subtítulos: Español", vec![]),
+            ("Subtitle: Spanish", vec![]),
+            ("Subtitulada en español", vec![]),
             ("Sub 🇪🇸", vec![]),
             ("VOSE 1080p", vec![]),
             ("ESub MultiSub", vec![]),
