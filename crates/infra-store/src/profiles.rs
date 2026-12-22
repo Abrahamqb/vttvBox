@@ -2,7 +2,7 @@
 
 use crate::SqliteStore;
 use application::{ProfileError, ProfileStore};
-use domain::{Profile, ProfileId};
+use domain::{Language, Profile, ProfileId};
 use rusqlite::{Connection, Error, OptionalExtension, Row, ffi::SQLITE_CONSTRAINT_UNIQUE};
 use unicase::UniCase;
 
@@ -16,7 +16,7 @@ impl ProfileStore for SqliteStore {
     fn list(&self) -> Result<Vec<Profile>, ProfileError> {
         let conn = self.conn().map_err(storage)?;
         let mut stmt = conn
-            .prepare("SELECT id, name FROM profiles ORDER BY id")
+            .prepare("SELECT id, name, language FROM profiles ORDER BY id")
             .map_err(sql_error)?;
         let rows = stmt.query_map([], read_profile).map_err(sql_error)?;
         rows.collect::<Result<_, _>>().map_err(sql_error)
@@ -26,7 +26,7 @@ impl ProfileStore for SqliteStore {
         self.conn()
             .map_err(storage)?
             .query_row(
-                "INSERT INTO profiles (name) VALUES (?1) RETURNING id, name",
+                "INSERT INTO profiles (name) VALUES (?1) RETURNING id, name, language",
                 [name],
                 read_profile,
             )
@@ -37,8 +37,25 @@ impl ProfileStore for SqliteStore {
         self.conn()
             .map_err(storage)?
             .query_row(
-                "UPDATE profiles SET name = ?1 WHERE id = ?2 RETURNING id, name",
+                "UPDATE profiles SET name = ?1 WHERE id = ?2 RETURNING id, name, language",
                 (name, id.0),
+                read_profile,
+            )
+            .optional()
+            .map_err(sql_error)?
+            .ok_or(ProfileError::NotFound)
+    }
+
+    fn set_language(
+        &self,
+        id: ProfileId,
+        language: Option<Language>,
+    ) -> Result<Profile, ProfileError> {
+        self.conn()
+            .map_err(storage)?
+            .query_row(
+                "UPDATE profiles SET language = ?1 WHERE id = ?2 RETURNING id, name, language",
+                (language.map(Language::code), id.0),
                 read_profile,
             )
             .optional()
@@ -63,6 +80,11 @@ fn read_profile(row: &Row<'_>) -> rusqlite::Result<Profile> {
     Ok(Profile {
         id: ProfileId(row.get(0)?),
         name: row.get(1)?,
+        // Un código que esta versión no conoce cuenta como sin preferencia.
+        language: row
+            .get::<_, Option<String>>(2)?
+            .as_deref()
+            .and_then(Language::from_code),
     })
 }
 

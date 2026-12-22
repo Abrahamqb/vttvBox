@@ -708,6 +708,7 @@ mod tests {
             let profile = Profile {
                 id: domain::ProfileId(1),
                 name: "Ana".into(),
+                language: None,
             };
             let mut view = CatalogView::new(services, profile, cx);
             view.state = State::Ready(Catalog {
@@ -1030,6 +1031,7 @@ mod tests {
             let profile = Profile {
                 id: domain::ProfileId(1),
                 name: "Ana".into(),
+                language: None,
             };
             CatalogView::new(services, profile, cx)
         }

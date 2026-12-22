@@ -75,6 +75,8 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY(kind, title_id),
         UNIQUE(kind, imdb_id)
     );",
+    // Idioma de audio del perfil (AD-99).
+    "ALTER TABLE profiles ADD COLUMN language TEXT;",
 ];
 
 pub(super) fn migrate(conn: &mut Connection) -> Result<(), AddonError> {
@@ -111,7 +113,7 @@ mod tests {
     fn upgrades_previous_databases_preserving_complete_rows() {
         let queries = [
             "SELECT rowid, manifest_url, name FROM addons ORDER BY rowid",
-            "SELECT * FROM profiles ORDER BY id",
+            "SELECT id, name FROM profiles ORDER BY id",
             "SELECT * FROM settings ORDER BY key",
             "SELECT * FROM library_entries ORDER BY id",
             "SELECT rowid, profile_id, title_kind, title_id, name, poster, season, episode,
@@ -119,7 +121,7 @@ mod tests {
             "SELECT * FROM collections ORDER BY id",
             "SELECT * FROM collection_titles ORDER BY id",
         ];
-        for version in [3, 4, 5, 7, 8] {
+        for version in [3, 4, 5, 7, 8, 9] {
             with_temp_db("progress-upgrade", |path| {
                 std::fs::create_dir_all(path.parent().unwrap()).unwrap();
                 let legacy = Connection::open(path).unwrap();
@@ -165,7 +167,11 @@ mod tests {
 
                 let store = SqliteStore::open(path).unwrap();
                 let conn = store.conn().unwrap();
-                assert_eq!(schema_version(&conn), 9);
+                assert_eq!(schema_version(&conn), 10);
+                assert_eq!(
+                    rows(&conn, "SELECT language FROM profiles"),
+                    [[Value::Null], [Value::Null]]
+                );
                 let after: Vec<_> = queries.iter().map(|sql| rows(&conn, sql)).collect();
                 assert_eq!(after, before);
                 if version < 5 {

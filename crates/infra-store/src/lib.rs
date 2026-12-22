@@ -214,10 +214,10 @@ mod tests {
     }
 
     #[test]
-    fn new_database_has_version_eight_and_no_profiles() {
+    fn new_database_has_the_current_version_and_no_profiles() {
         with_temp_db("profile-schema", |path| {
             let store = Arc::new(SqliteStore::open(path).unwrap());
-            assert_eq!(schema_version(&store.conn().unwrap()), 9);
+            assert_eq!(schema_version(&store.conn().unwrap()), 10);
             assert!(ManageProfiles::new(store).list().unwrap().is_empty());
         });
     }
@@ -237,7 +237,7 @@ mod tests {
 
             for _ in 0..2 {
                 let store = SqliteStore::open(path).unwrap();
-                assert_eq!(schema_version(&store.conn().unwrap()), 9);
+                assert_eq!(schema_version(&store.conn().unwrap()), 10);
                 assert_eq!(
                     store.list().unwrap(),
                     [
@@ -256,15 +256,15 @@ mod tests {
             store
                 .conn()
                 .unwrap()
-                .pragma_update(None, "user_version", 10)
+                .pragma_update(None, "user_version", 11)
                 .unwrap();
             drop(store);
 
             assert!(matches!(
                 SqliteStore::open(path),
-                Err(AddonError::NewerDatabase(10))
+                Err(AddonError::NewerDatabase(11))
             ));
-            assert_eq!(schema_version(&Connection::open(path).unwrap()), 10);
+            assert_eq!(schema_version(&Connection::open(path).unwrap()), 11);
         });
     }
 
@@ -313,6 +313,34 @@ mod tests {
             let manage = ManageProfiles::new(Arc::new(SqliteStore::open(path).unwrap()));
             assert_eq!(manage.list().unwrap(), [renamed]);
             assert!(manage.create("Luis").unwrap().id.0 > luis.id.0);
+        });
+    }
+
+    #[test]
+    fn the_profile_language_persists_and_an_unknown_code_reads_as_none() {
+        with_temp_db("profile-language", |path| {
+            let manage = ManageProfiles::new(Arc::new(SqliteStore::open(path).unwrap()));
+            let ana = manage.create("Ana").unwrap();
+            let latam = Some(domain::Language::SpanishLatam);
+            assert_eq!(manage.set_language(ana.id, latam).unwrap().language, latam);
+            drop(manage);
+
+            let store = Arc::new(SqliteStore::open(path).unwrap());
+            let manage = ManageProfiles::new(store.clone());
+            assert_eq!(manage.choose(ana.id).unwrap().language, latam);
+            assert_eq!(manage.rename(ana.id, "Zoé").unwrap().language, latam);
+            store
+                .conn()
+                .unwrap()
+                .execute("UPDATE profiles SET language = 'xx'", [])
+                .unwrap();
+            assert_eq!(manage.choose(ana.id).unwrap().language, None);
+            assert_eq!(manage.set_language(ana.id, None).unwrap().language, None);
+            manage.delete(ana.id).unwrap();
+            assert_eq!(
+                manage.set_language(ana.id, latam),
+                Err(ProfileError::NotFound)
+            );
         });
     }
 

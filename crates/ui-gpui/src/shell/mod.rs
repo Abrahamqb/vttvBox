@@ -130,6 +130,7 @@ mod tests {
                 let profile = Profile {
                     id: domain::ProfileId(1),
                     name: "Ana".into(),
+                    language: None,
                 };
                 topbar(Destination::Home, &profile, cx, select, |_, _, _, _| {})
             } else {

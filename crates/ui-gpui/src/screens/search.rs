@@ -503,6 +503,7 @@ mod tests {
             let profile = Profile {
                 id: domain::ProfileId(1),
                 name: "Ana".into(),
+                language: None,
             };
             CatalogView::new(services, profile, cx)
         });

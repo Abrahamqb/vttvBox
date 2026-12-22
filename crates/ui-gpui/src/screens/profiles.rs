@@ -600,6 +600,7 @@ mod tests {
             let profile = Profile {
                 id: ProfileId(state.0),
                 name: name.into(),
+                language: None,
             };
             state.1.push(profile.clone());
             Ok(profile)
@@ -608,6 +609,16 @@ mod tests {
             let mut state = self.0.lock().unwrap();
             let at = (state.1.iter().position(|p| p.id == id)).ok_or(ProfileError::NotFound)?;
             state.1[at].name = name.into();
+            Ok(state.1[at].clone())
+        }
+        fn set_language(
+            &self,
+            id: ProfileId,
+            language: Option<domain::Language>,
+        ) -> Result<Profile, ProfileError> {
+            let mut state = self.0.lock().unwrap();
+            let at = (state.1.iter().position(|p| p.id == id)).ok_or(ProfileError::NotFound)?;
+            state.1[at].language = language;
             Ok(state.1[at].clone())
         }
         fn delete(&self, id: ProfileId) -> Result<(), ProfileError> {
