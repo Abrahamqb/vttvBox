@@ -813,6 +813,8 @@ Usar fuente, Agregar, Quitar, Eliminar, Biblioteca, Audio y subtítulos, video, 
 
 **Consecuencias.** Sustituye a AD-99 en dónde se guarda y cuándo se pregunta. Una versión anterior de la aplicación no abre una base ya migrada. El modo de pantalla sigue siendo del dispositivo.
 
+**Estado** Activa.
+
 ## AD-104: Ondas y foto del título mientras carga el vídeo
 
 **Fecha** 2026-12-22
