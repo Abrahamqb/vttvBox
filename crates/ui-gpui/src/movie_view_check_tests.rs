@@ -426,6 +426,11 @@ fn without_a_language_and_with_many_dubs_it_is_checked_too(cx: &mut TestAppConte
     assert_eq!(t.asked(2), hashes("mn"));
     assert!(t.painted("sources/check/0-0"));
     assert!(!t.painted("sources/check/0-2"));
+    // La que ya dice un idioma también muestra cómo va (CA-65.3).
+    assert!(t.painted("source-check-0-0"), "Comprobando…");
+    t.answer('m', Err(TorrentError::NotFound));
+    assert!(t.painted("source-check-0-0"), "no se pudo");
+    assert!(t.painted("source-audio-0-0"));
 }
 
 #[gpui::test]

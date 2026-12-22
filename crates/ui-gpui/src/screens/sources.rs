@@ -390,7 +390,7 @@ pub(crate) struct Source {
     seeders: Option<u32>,
     version: String,
     audio: Option<Label>,
-    /// Sin idioma que decir, cómo va la comprobación.
+    /// Cómo va la comprobación y, si no dejó ningún idioma que decir, en qué quedó.
     note: Option<&'static str>,
     /// Lo que se ve de los subtítulos y lo que se oye.
     subtitles: Option<(String, String)>,
@@ -426,8 +426,9 @@ impl Source {
                 external.map(|found| (found.clone(), format!("subtítulos {found}"))),
             )
         };
+        // Una «multi audio» dice su idioma y aun así se comprueba (CA-65.3).
         let note = state
-            .filter(|_| key.languages && audio.is_none())
+            .filter(|_| key.languages && (audio.is_none() || checked.is_none()))
             .map(check_note);
         Self {
             id,
@@ -1216,6 +1217,20 @@ mod tests {
             name(&stream, None, true)
                 .contains("doblada al español latino, Prueba, subtítulos en español")
         );
+        // La pestaña manda sobre el perfil: en la de inglés, el original no es un doblaje.
+        stream.description = "English Latino".into();
+        for (tab, expected) in [
+            (SourceTab::Language(Language::English), "EN"),
+            (SourceTab::All, "Doblada ES-MX"),
+        ] {
+            let key = TableKey {
+                tab,
+                profile: Some(Language::SpanishLatam),
+                ..key
+            };
+            let audio = Source::new((0, 0), &stream, None, key).audio.unwrap();
+            assert_eq!(audio.text, expected);
+        }
         stream.description = String::new();
         stream.name = String::new();
         assert_eq!(
