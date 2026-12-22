@@ -478,3 +478,12 @@ Observado en un binario de depuración con datos temporales, sin `.env` y sin cl
 | HU-55 | CA-55.1: Las ayudas siguen a lo último usado. | blocked | 2026-12-22 | Observado entre teclado y ratón. Con mando, solo con prueba. |
 | HU-55 | CA-55.2, CA-55.3 y CA-55.5: Símbolos y mapa por mando. | blocked | 2026-12-22 | Sin mando físico. Símbolos observados forzando la familia. `a_sony_pad_has_its_own_map_and_family`. |
 | HU-55 | CA-55.4: Ayudas en fuentes, ninguna en el reproductor. | pass | 2026-12-22 | En fuentes, observadas con teclado en los dos modos. En el reproductor no sale ninguna con teclado ni con ratón. Tiempo, barra e iconos de los extremos alineados, sin huecos. `space_picks_a_row_and_the_player_shows_no_help`. |
+| HU-56 | CA-56.1: Paneles laterales iguales. | pass | 2026-12-22 | Observados fuentes, temporadas, «Agregar a» y créditos en Televisión, y los tres primeros a 1100 × 760 en Escritorio. |
+| HU-56 | CA-56.2 y CA-56.4: Temporada actual, episodios y aviso de que hay más. | pass | 2026-12-22 | Serie de 32 temporadas: actual marcada, episodios por fila y borde difuminado; con teclado, la fila enfocada se lee entera. |
+| HU-56 | CA-56.3: Casillas y «Nueva colección» a la vista. | pass | 2026-12-22 | Observado con más colecciones de las que caben. |
+| HU-56 | CA-56.5: Cierre y vuelta del foco. | blocked | 2026-12-22 | Clic en el velo observado; Esc y foco, con pruebas. Falta un mando físico. |
+| HU-56 | CA-56.6: El nombre del botón no tapa el panel. | pass | 2026-12-22 | Observado y `a_name_does_not_show_over_the_dialog_its_button_opened`. |
+| HU-57 | CA-57.1, CA-57.3 a CA-57.9, CA-57.11 y CA-57.12. | pass | 2026-12-22 | Recorridas todas las pantallas a 1600 × 900 en los dos modos. `the_brand_and_the_navigation_never_move_between_screens`, `the_grid_fills_the_width_from_the_title_to_the_right_margin`. |
+| HU-57 | CA-57.2: Tamaño mínimo sin cortes. | pass | 2026-12-22 | A 960 × 600 lógicos en los dos modos, con la salvedad de AD-97. |
+| HU-57 | CA-57.10: Botones de los diálogos. | pass | 2026-12-22 | Observados en Televisión; en Escritorio comparten el componente. La confirmación de quitar de Biblioteca no se observó. |
+| HU-57 | CA-57.13: Teclado en pantalla. | blocked | 2026-12-22 | Ausente en Escritorio y presente en Televisión, observado. Con mando en Escritorio, solo con prueba. |

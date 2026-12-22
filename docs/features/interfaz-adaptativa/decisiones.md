@@ -745,7 +745,7 @@ Usar fuente, Agregar, Quitar, Eliminar, Biblioteca, Audio y subtítulos, video, 
 
 **Decisión.** Un componente común pone velo, panel, cabecera, cuerpo y pie de ayudas, y los cuatro lo usan. Los formularios cortos y las confirmaciones siguen centrados: piden una respuesta, no elegir de una lista. El de audio y subtítulos del reproductor sigue compacto, para no tapar el vídeo.
 
-**Consecuencias.** Un cambio de aspecto se hace en un solo sitio. Sustituye la presentación de los diálogos de temporadas, de «Agregar a» y de créditos.
+**Consecuencias.** Un cambio de aspecto se hace en un solo sitio. Con el ratón no hay pie ni hueco para él: la lista crece por abajo. Sustituye la presentación de los diálogos de temporadas, de «Agregar a» y de créditos.
 
 **Estado** Activa.
 
@@ -757,7 +757,7 @@ Usar fuente, Agregar, Quitar, Eliminar, Biblioteca, Audio y subtítulos, video, 
 
 **Decisión.** La navegación ocupa la misma posición en todas las pantallas, la que tenía en Inicio. La ventana tiene un tamaño mínimo, elegido midiendo desde dónde cabe todo en Televisión, y por encima de él cada pantalla se adapta.
 
-**Consecuencias.** No se diseña para ventanas más pequeñas que ese mínimo.
+**Consecuencias.** No se diseña para ventanas más pequeñas que ese mínimo. Es de 960 × 600 píxeles lógicos; no se buscó desde dónde deja de caber por debajo. El título de una portada o ficha se encoge antes que partir una palabra. En Televisión al mínimo, una ficha con título de dos líneas se abre desplazada, porque «Reproducir» no cabe.
 
 **Estado** Activa.
 

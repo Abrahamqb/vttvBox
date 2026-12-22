@@ -622,7 +622,7 @@ Cubre: RNF-06.1. Petición del usuario del 2026-12-22: «Temporadas» y «Agrega
 5. CA-56.5: Esc, el botón de volver del mando y el clic en el velo cierran, y el foco vuelve a quien abrió.
 6. CA-56.6: El nombre de un botón no se queda encima del panel o diálogo que abrió.
 
-**Estado.** aprobada, sin empezar. Decisión [AD-96](decisiones.md#ad-96-un-solo-panel-lateral-para-elegir).
+**Estado.** implementada (2026-12-22), revisada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-96](decisiones.md#ad-96-un-solo-panel-lateral-para-elegir).
 
 ## HU-57: Una disposición que no salta ni se corta
 
@@ -646,4 +646,4 @@ Cubre: RNF-06.1. Revisión de disposición de toda la aplicación, aprobada por 
 12. CA-57.12: En los filtros de género, los de Buscar y las pestañas de Biblioteca, el elegido lleva el relleno marfil de la navegación, sin marca de verificación. Elegir otro no mueve los demás.
 13. CA-57.13: En Escritorio, Buscar no muestra el teclado en pantalla y los resultados ocupan todo el ancho; aparece solo si se está usando un mando. En Televisión se ve siempre.
 
-**Estado.** aprobada, sin empezar. Decisión [AD-97](decisiones.md#ad-97-posición-fija-de-la-navegación-y-tamaño-mínimo).
+**Estado.** implementada (2026-12-22), revisada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-97](decisiones.md#ad-97-posición-fija-de-la-navegación-y-tamaño-mínimo).
