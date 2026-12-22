@@ -60,3 +60,15 @@
 **Consecuencias.** «Comprobar automáticamente» sigue en Privacidad para quien quiere el idioma sin conectarse a fuentes que no reproduce. El aviso del motor de torrents menciona la comprobación también con el interruptor apagado, porque puede encenderse después.
 
 **Estado** Activa.
+
+## AD-103: Doblada y subtitulada en cada fuente
+
+**Fecha** 2026-12-22
+
+**Contexto.** La comprobación de AD-100 ya lee la lista de pistas del vídeo, que incluye los subtítulos. El usuario pidió decirlo con las palabras de un cine.
+
+**Decisión.** La misma lectura devuelve audio y subtítulos, sin descargar más. «Doblada» compara el audio con el idioma original de TMDB, y sin ese dato no se afirma. «Subtitulada» exige una pista completa.
+
+**Consecuencias.** Lo comprobado antes de este cambio no dice nada de subtítulos: se muestra su audio y no se vuelve a comprobar solo. La lista se sigue ordenando por el audio (AD-101). Las etiquetas las escribe quien creó el archivo y pueden faltar o ser falsas.
+
+**Estado** Activa.

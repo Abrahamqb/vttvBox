@@ -71,3 +71,21 @@ Pedida por el usuario el 2026-12-22.
 3. CA-61.3: Lo que eligió cada perfil se conserva y vuelve al encenderlo.
 
 **Estado.** implementada (2026-12-22). Decisión [AD-102](decisiones.md#ad-102-un-interruptor-para-todo-lo-del-idioma).
+
+## HU-62: Saber si una fuente está doblada o subtitulada
+
+Cubre: RF-04, RF-07. Pedida por el usuario el 2026-12-22: «doblada al español o subtitulada, como el cine».
+
+**Historia.** Como espectador, quiero ver en cada fuente si está doblada o subtitulada, y en qué idioma, para elegir como en la cartelera de un cine.
+
+**Criterios de aceptación.**
+
+1. CA-62.1: Al comprobar una fuente se leen también los subtítulos que trae el vídeo, en la misma lectura. Se recuerdan junto al audio, y también se leen al reproducirla.
+2. CA-62.2: La fila dice «Doblada» con el idioma si el audio no es el original del título, y «Subtitulada» con el idioma si trae subtítulos completos. Puede decir las dos cosas. Los idiomas del perfil van primero.
+3. CA-62.3: «Doblada» solo se dice si se conoce el idioma original. Si no, la fila dice el idioma del audio como hasta ahora.
+4. CA-62.4: El texto del addon también vale para los subtítulos («Sub Español», «VOSE»). Lo que dice el vídeo vale más.
+5. CA-62.5: Los subtítulos forzados y los de comentarios no hacen que una fuente sea «Subtitulada». Una fuente de la que no se sabe no dice «sin subtítulos»: la aplicación puede buscarlos aparte.
+6. CA-62.6: El orden de la lista no cambia por los subtítulos. Los datos van también en el nombre accesible y no cambian el alto de la fila.
+7. CA-62.7: Con el interruptor de HU-61 apagado no se muestra nada de esto.
+
+**Estado.** en progreso (2026-12-22). Decisión [AD-103](decisiones.md#ad-103-doblada-y-subtitulada-en-cada-fuente).
