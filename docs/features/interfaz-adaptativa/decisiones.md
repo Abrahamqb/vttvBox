@@ -719,6 +719,7 @@ Usar fuente, Agregar, Quitar, Eliminar, Biblioteca, Audio y subtítulos, video, 
 - Los símbolos son letras y formas simples dibujadas para vttvBox, sin logotipos ni arte de los fabricantes.
 - Con el panel de audio y subtítulos abierto, el reproductor no muestra ayudas (petición del usuario, 2026-12-22): casi ninguna haría lo que dice, y la pantalla queda limpia.
 - Espacio y el botón principal del mando pausan aunque el icono de audio y subtítulos tenga el foco; Enter lo pulsa. Así la ayuda de la pausa siempre es cierta.
+- En el reproductor las ayudas van en el margen de cada botón y de la banda, sin reservarles una fila (petición del usuario, 2026-12-22): con el ratón esa fila se veía como un hueco. El tiempo, la barra y los iconos de los extremos comparten los mismos bordes.
 
 **Consecuencias.** Amplía AD-41, que dejaba pendiente el mapa por dispositivo, y corrige la consecuencia de AD-86: Y y Menú ya se anuncian. Un mando de PlayStation que pase por Steam o DS4Windows se presenta como Xbox y mostrará los símbolos de Xbox. El mapa de Sony sale del orden conocido de sus botones, sin verificar aquí con un mando.
 

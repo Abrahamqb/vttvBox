@@ -599,7 +599,7 @@ Cubre: RNF-06.1. Petición del usuario del 2026-12-22.
 
 **Criterios de aceptación.**
 
-1. CA-55.1: Las ayudas cambian con lo último que se usó: teclas con el teclado y botones con el mando. Con el ratón no se ven, y su hueco se conserva para que nada se mueva.
+1. CA-55.1: Las ayudas cambian con lo último que se usó: teclas con el teclado y botones con el mando. Con el ratón no se ven, y nada se mueve al aparecer. En el reproductor tampoco dejan un hueco vacío.
 2. CA-55.2: Con un mando de Xbox se ven A, B, X, Y y Menú. Con un DualShock 4 o un DualSense se ven cruz, círculo, cuadrado, triángulo y Options. Con un mando genérico se ven símbolos neutros: un círculo con el número del botón (1, 2, 3, 4 y 8).
 3. CA-55.3: El botón que se muestra es el que hace la acción. En un mando de PlayStation, cruz acepta y círculo vuelve, también conectado sin programas intermedios.
 4. CA-55.4: «Elegir fuente» muestra navegar, elegir y cerrar. La banda del reproductor muestra junto a cada control su tecla o su botón: pausar, saltar 10 segundos, silenciar, pantalla completa, audio y subtítulos, y volver. Con el panel de audio y subtítulos abierto no se ve ninguna.

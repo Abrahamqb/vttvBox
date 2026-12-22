@@ -775,7 +775,9 @@ fn pause_stays_centred_and_the_help_takes_no_width(cx: &mut TestAppContext) {
         ] {
             let help = cx.debug_bounds(key).unwrap();
             assert!(off(help.center().x, icon.center().x) <= 1., "{key} {rem}");
-            assert!(help.top() >= icon.bottom() && help.bottom() <= band.bottom());
+            // Bajo el dibujo, que mide como mucho 1,5 rem, y dentro de la banda.
+            assert!(help.top() >= icon.center().y + px(0.7 * rem), "{key} {rem}");
+            assert!(help.bottom() <= band.bottom(), "{key} {rem}");
         }
         cx.simulate_mouse_move(pause.center(), None, Modifiers::default());
         assert_eq!(measure(cx), [mute, back, pause, forward, fullscreen]);

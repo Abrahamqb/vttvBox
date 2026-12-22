@@ -75,7 +75,8 @@ fn icon_control(
     )
 }
 
-/// El control con su ayuda debajo, centrada y sin ocupar ancho; el alto lo reserva la fila.
+/// El control con su ayuda debajo, centrada y sin ocupar sitio: cabe en el aire del botón y
+/// el margen de la banda, así nada se mueve ni queda un hueco con el ratón.
 /// Con el panel de pistas abierto no hay ayudas: casi ninguna haría lo que dice (CA-55.4).
 fn helped(
     control: impl IntoElement,
@@ -90,7 +91,8 @@ fn helped(
     el.child(
         div()
             .absolute()
-            .top_full()
+            .top(rems(2.1))
+            .line_height(rems(1.))
             // Más ancha que el control para que «Espacio» quede centrado.
             .left(rems(-2.))
             .right(rems(-2.))
@@ -113,23 +115,27 @@ pub(super) fn header(
         .w_full()
         .bg(theme::video_glass())
         .px_6()
-        .py_2()
+        .pt_2()
+        .pb_3()
         .flex()
         .flex_col()
-        .gap_2()
+        .gap_3()
         .child(
             div()
                 .flex()
                 .items_center()
                 .gap_4()
-                // Alto de la ayuda, haya o no.
-                .pb(rems(1.5))
-                .child(helped(
-                    icon_control("player-back", icon::ARROW_LEFT, "Volver", Command::Back, cx),
-                    Button::Back,
-                    tracks_open,
-                    cx,
-                ))
+                .child(
+                    helped(
+                        // El margen negativo de los iconos de los extremos quita el aire del botón:
+                        // su dibujo empieza donde el tiempo y la barra.
+                        icon_control("player-back", icon::ARROW_LEFT, "Volver", Command::Back, cx),
+                        Button::Back,
+                        tracks_open,
+                        cx,
+                    )
+                    .ml(rems(-1.)),
+                )
                 .child(
                     div()
                         .min_w_0()
@@ -257,7 +263,7 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
         .bg(theme::video_glass())
         .px_6()
         .pt_3()
-        .pb_1()
+        .pb_3()
         .flex()
         .flex_col()
         .debug_selector(|| "player-band".to_owned())
@@ -268,20 +274,19 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
                 .child(clock(position))
                 .child(clock(duration)),
         )
-        .child(slider(
+        // La línea llega a los bordes del texto; el aire para arrastrarla queda por fuera.
+        .child(div().mx(rems(-0.5)).child(slider(
             Slider::Progress,
             progress,
             duration.is_some() && view.can_seek(),
             cx,
-        ))
+        )))
         .child(
             div()
                 .flex()
                 .flex_wrap()
                 .items_center()
                 .gap_2()
-                // Alto de las ayudas, haya o no.
-                .pb(rems(1.5))
                 // Los dos lados miden igual para que la pausa quede en el centro.
                 .child(
                     div().flex_1().flex().child(
@@ -293,7 +298,7 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
                             .on_hover(cx.listener(|view, over: &bool, _, cx| {
                                 view.point_volume(*over, cx);
                             }))
-                            .child(helped(speaker, Button::Mute, open, cx))
+                            .child(helped(speaker, Button::Mute, open, cx).ml(rems(-0.85)))
                             .child(bar),
                     ),
                 )
@@ -347,18 +352,21 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
                             let button = crate::input::focus_ring(button, shown);
                             row.child(helped(button, Button::Tracks, open, cx))
                         })
-                        .child(helped(
-                            icon_control(
-                                "player-fullscreen",
-                                fullscreen_icon,
-                                fullscreen,
-                                Command::Fullscreen,
+                        .child(
+                            helped(
+                                icon_control(
+                                    "player-fullscreen",
+                                    fullscreen_icon,
+                                    fullscreen,
+                                    Command::Fullscreen,
+                                    cx,
+                                ),
+                                Button::Fullscreen,
+                                open,
                                 cx,
-                            ),
-                            Button::Fullscreen,
-                            open,
-                            cx,
-                        )),
+                            )
+                            .mr(rems(-0.8)),
+                        ),
                 ),
         )
         // Encima de toda la banda: no tapa ni la barra de volumen ni la de progreso.
@@ -455,8 +463,8 @@ fn slider(
             canvas(move |rect, _, _| probe.set(Some(rect)), |_, (), _, _| {})
                 .absolute()
                 .top_0()
-                .left(px(8.))
-                .right(px(8.))
+                .left_2()
+                .right_2()
                 .h_full(),
         )
         .on_mouse_down(
