@@ -87,6 +87,8 @@ const MIGRATIONS: &[&str] = &[
         ON source_languages (info_hash, coalesce(file_index, -1));",
     // Idioma de los subtítulos del perfil (AD-101). `language` pasa a admitir «original».
     "ALTER TABLE profiles ADD COLUMN subtitles TEXT;",
+    // Subtítulos de cada video comprobado (HU-62, AD-103). NULL: comprobado antes, no se sabe.
+    "ALTER TABLE source_languages ADD COLUMN subtitles TEXT;",
 ];
 
 pub(super) fn migrate(conn: &mut Connection) -> Result<(), AddonError> {
@@ -177,7 +179,7 @@ mod tests {
 
                 let store = SqliteStore::open(path).unwrap();
                 let conn = store.conn().unwrap();
-                assert_eq!(schema_version(&conn), 12);
+                assert_eq!(schema_version(&conn), 13);
                 assert_eq!(
                     rows(&conn, "SELECT language FROM profiles"),
                     [[Value::Null], [Value::Null]]
@@ -236,7 +238,7 @@ mod tests {
 
             let store = SqliteStore::open(path).unwrap();
             let conn = store.conn().unwrap();
-            assert_eq!(schema_version(&conn), 12);
+            assert_eq!(schema_version(&conn), 13);
             assert_eq!(
                 rows(&conn, "SELECT * FROM profiles"),
                 [[
@@ -277,8 +279,40 @@ mod tests {
             assert_eq!(profiles[0].preferences.subtitles, None);
             assert_eq!(profiles[1].preferences, domain::Preferences::default());
             let conn = store.conn().unwrap();
-            assert_eq!(schema_version(&conn), 12);
+            assert_eq!(schema_version(&conn), 13);
             assert_eq!(rows(&conn, "SELECT * FROM source_languages").len(), 1);
+        });
+    }
+
+    /// Lo comprobado antes no dice nada de subtítulos (CA-62.1).
+    #[test]
+    fn upgrading_from_12_keeps_what_was_checked_without_subtitles() {
+        with_temp_db("source-subtitles-upgrade", |path| {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let legacy = Connection::open(path).unwrap();
+            register_name_collation(&legacy).unwrap();
+            for sql in &MIGRATIONS[..12] {
+                legacy.execute_batch(sql).unwrap();
+            }
+            legacy
+                .execute_batch("INSERT INTO source_languages VALUES ('abc', 0, 'jpn')")
+                .unwrap();
+            legacy.pragma_update(None, "user_version", 12).unwrap();
+            drop(legacy);
+
+            let store = SqliteStore::open(path).unwrap();
+            let file = domain::TorrentFile {
+                info_hash: "abc".into(),
+                file_index: Some(0),
+                trackers: vec![],
+            };
+            let known = application::LanguageMemory::codes(&store, &[file]).unwrap();
+            let expected = application::SourceCodes {
+                audio: vec!["jpn".into()],
+                subtitles: None,
+            };
+            assert_eq!(known, [Some(expected)]);
+            assert_eq!(schema_version(&store.conn().unwrap()), 13);
         });
     }
 

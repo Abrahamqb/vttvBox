@@ -1,6 +1,11 @@
 //! Fuentes de una película (HU-03) o de un episodio (HU-06, AD-33).
 
 pub(crate) mod checks;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "se conecta al unir la lista (HU-62)")
+)]
+mod labels;
 
 use crate::input::{self, Spot};
 use crate::player::loading::Cover;

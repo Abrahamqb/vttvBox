@@ -1,31 +1,51 @@
-//! Idiomas de audio que declara el texto de un stream (HU-58, AD-99). Ante la duda no se declara
-//! ninguno: los subtítulos y las palabras del título no son audio.
+//! Idiomas de audio y de subtítulos que declara el texto de un stream (HU-58, AD-99, HU-62). Ante
+//! la duda no se declara ninguno: los subtítulos y las palabras del título no son audio.
 
-use crate::{Language, Stream};
+use crate::{Language, Stream, is_forced};
 
 impl Stream {
     /// Idiomas de audio que declara el nombre o la descripción, sin repetir y en el orden en que
     /// aparecen; vacío si no se saben.
     pub fn languages(&self) -> Vec<Language> {
-        let mut found = Vec::new();
+        self.declared().0
+    }
+
+    /// Idiomas de los subtítulos completos que declara el texto (HU-62); vacío si no se saben.
+    pub fn subtitle_languages(&self) -> Vec<Language> {
+        self.declared().1
+    }
+
+    /// Los de audio y los de subtítulos.
+    fn declared(&self) -> (Vec<Language>, Vec<Language>) {
+        let (mut audio, mut subtitles) = (Vec::new(), Vec::new());
         for line in self.name.lines().chain(self.description.lines()) {
             let mut tokens = tokens(line);
             drop_title_words(&mut tokens);
-            drop_subtitles(&mut tokens);
+            for language in drop_subtitles(&mut tokens) {
+                add(&mut subtitles, language);
+            }
             for token in tokens {
-                if let Token::Word(language) | Token::Flag(language) = token
-                    && !found.contains(&language)
-                {
-                    found.push(language);
+                if let Token::Word(language) | Token::Flag(language) = token {
+                    add(&mut audio, language);
                 }
             }
         }
-        // Un latino o castellano concreto ya dice de qué español se trata.
-        if found.contains(&Language::SpanishLatam) || found.contains(&Language::SpanishSpain) {
-            found.retain(|&language| language != Language::Spanish);
-        }
-        found
+        (precise(audio), precise(subtitles))
     }
+}
+
+fn add(found: &mut Vec<Language>, language: Language) {
+    if !found.contains(&language) {
+        found.push(language);
+    }
+}
+
+/// Un latino o castellano concreto ya dice de qué español se trata.
+fn precise(mut found: Vec<Language>) -> Vec<Language> {
+    if found.contains(&Language::SpanishLatam) || found.contains(&Language::SpanishSpain) {
+        found.retain(|&language| language != Language::Spanish);
+    }
+    found
 }
 
 impl Language {
@@ -72,6 +92,12 @@ enum Token {
     Flag(Language),
     /// Marca de subtítulos.
     Subtitles,
+    /// Abreviatura sin mayúsculas («Eng»): solo dice algo junto a una marca de subtítulos.
+    Short(Language),
+    /// «VOSE»: versión original subtitulada en español.
+    Vose,
+    /// Los subtítulos de los que se habla son forzados.
+    Forced,
     /// «Audio» o «doblaje»: cierra lo que abrió una marca de subtítulos.
     Audio,
     /// Separador de segmento.
@@ -154,8 +180,13 @@ fn read_word<'a>(word: &str, tail: &'a str) -> (Token, &'a str) {
             Token::Subtitles
         }
         "audio" | "doblaje" => Token::Audio,
+        "vose" => Token::Vose,
+        _ if is_forced(&lower) => Token::Forced,
         _ if is_mark(&lower) => Token::Mark,
-        _ => language(word, &lower).map_or(Token::Other, Token::Word),
+        _ => match language(word, &lower) {
+            Some(language) => Token::Word(language),
+            None => abbreviation(&word.to_uppercase()).map_or(Token::Other, Token::Short),
+        },
     };
     (token, tail)
 }
@@ -194,9 +225,9 @@ fn next_word(text: &str) -> (String, &str) {
     (word.to_lowercase(), tail)
 }
 
-fn language(word: &str, lower: &str) -> Option<Language> {
-    // Las abreviaturas solo en mayúsculas; «ES», «IT», «EN» y «DE» sueltos dicen demasiadas cosas.
-    let short = match word {
+/// Las abreviaturas, solo en mayúsculas; «ES», «IT», «EN» y «DE» sueltos dicen demasiadas cosas.
+fn abbreviation(word: &str) -> Option<Language> {
+    match word {
         "LAT" => Some(Language::SpanishLatam),
         "CAST" => Some(Language::SpanishSpain),
         "ESP" | "SPA" => Some(Language::Spanish),
@@ -206,8 +237,11 @@ fn language(word: &str, lower: &str) -> Option<Language> {
         "GER" => Some(iso("de")),
         "RUS" => Some(iso("ru")),
         _ => None,
-    };
-    short.or(match lower {
+    }
+}
+
+fn language(word: &str, lower: &str) -> Option<Language> {
+    abbreviation(word).or(match lower {
         "latino" => Some(Language::SpanishLatam),
         "castellano" | "castilian" => Some(Language::SpanishSpain),
         "español" | "espanol" | "spanish" => Some(Language::Spanish),
@@ -248,31 +282,66 @@ fn drop_title_words(tokens: &mut [Token]) {
     }
 }
 
-/// Quita los idiomas de los subtítulos: los que siguen a la marca y, si no la sigue ninguno, los
-/// que la preceden sin nada en medio.
-fn drop_subtitles(tokens: &mut [Token]) {
-    let is_language = |token: &Token| matches!(token, Token::Word(_) | Token::Flag(_));
+/// Quita los idiomas de los subtítulos y los devuelve: los que siguen a la marca y, si no la
+/// sigue ninguno, los que la preceden sin nada en medio. Los forzados se quitan sin devolverlos.
+fn drop_subtitles(tokens: &mut [Token]) -> Vec<Language> {
+    let named = |token: &Token| match *token {
+        Token::Word(language) | Token::Flag(language) | Token::Short(language) => Some(language),
+        _ => None,
+    };
+    let ends = |token: &Token| matches!(token, Token::Break | Token::Audio);
+    let mut found = Vec::new();
     for at in 0..tokens.len() {
+        if tokens[at] == Token::Vose {
+            found.push(Language::Spanish);
+        }
         if tokens[at] != Token::Subtitles {
             continue;
         }
         let (before, after) = tokens.split_at_mut(at);
+        let forced = before
+            .iter()
+            .rev()
+            .take_while(|t| !ends(t))
+            .any(|&t| t == Token::Forced)
+            || after[1..]
+                .iter()
+                .take_while(|t| !ends(t))
+                .any(|&t| t == Token::Forced);
+        let mut marked = Vec::new();
+        // Una abreviatura sin mayúsculas nunca cambia lo que se entiende del audio.
         let mut followed = false;
-        for token in after[1..]
-            .iter_mut()
-            .take_while(|token| !matches!(token, Token::Break | Token::Audio))
-        {
-            if is_language(token) {
+        for token in after[1..].iter_mut().take_while(|token| !ends(token)) {
+            if let Some(language) = named(token) {
+                followed |= !matches!(token, Token::Short(_));
                 *token = Token::Other;
-                followed = true;
+                marked.push(language);
             }
         }
         if !followed {
-            for token in before.iter_mut().rev().take_while(|t| is_language(t)) {
+            let report = marked.is_empty();
+            let mut short = false;
+            for token in before.iter_mut().rev() {
+                let Some(language) = named(token) else { break };
+                if matches!(token, Token::Short(_)) {
+                    short = true;
+                } else if short {
+                    break;
+                }
                 *token = Token::Other;
+                if report {
+                    marked.push(language);
+                }
+            }
+            if report {
+                marked.reverse();
             }
         }
+        if !forced {
+            found.extend(marked);
+        }
     }
+    found
 }
 
 #[cfg(test)]
@@ -280,7 +349,7 @@ mod tests {
     use crate::Language::{self, *};
     use crate::{Stream, StreamSource};
 
-    fn languages(name: &str, description: &str) -> Vec<Language> {
+    fn stream(name: &str, description: &str) -> Stream {
         Stream {
             addon: "Fuente".into(),
             name: name.into(),
@@ -289,7 +358,39 @@ mod tests {
             source: StreamSource::Url(String::new()),
             subtitles: vec![],
         }
-        .languages()
+    }
+
+    fn languages(name: &str, description: &str) -> Vec<Language> {
+        stream(name, description).languages()
+    }
+
+    #[test]
+    fn the_subtitle_languages_are_read_from_the_text() {
+        for (text, expected) in [
+            ("Sub Español", vec![Spanish]),
+            ("Subs: Latino", vec![SpanishLatam]),
+            ("VOSE", vec![Spanish]),
+            ("Subtitulado al español", vec![Spanish]),
+            ("Eng Spa Subs", vec![English, Spanish]),
+            ("Latino Eng Subs", vec![English]),
+            ("Castellano Sub Eng", vec![English]),
+            ("ENG SPA SUBS", vec![English, Spanish]),
+            ("Inglés · Sub Español Latino", vec![SpanishLatam]),
+            ("Sub: Español | Audio: Inglés", vec![Spanish]),
+            ("Latino + Sub Inglés", vec![English]),
+            ("Sub 🇪🇸", vec![Spanish]),
+            ("MultiSub", vec![]),
+            ("ESub", vec![]),
+            ("Subs", vec![]),
+            ("Audio Latino", vec![]),
+            ("Eng Spa", vec![]),
+            ("Castellano · Subs forzados", vec![]),
+            ("Castellano Subs forzados", vec![]),
+            ("Forced Subs: Eng", vec![]),
+            ("The Spanish Lighthouse 1923 Subs", vec![]),
+        ] {
+            assert_eq!(stream("", text).subtitle_languages(), expected, "{text:?}");
+        }
     }
 
     #[test]
@@ -318,6 +419,8 @@ mod tests {
             ("Subs Español Audio Latino", vec![SpanishLatam]),
             ("Castellano · Subs forzados", vec![SpanishSpain]),
             ("Eng Spa Subs", vec![]),
+            ("Latino Eng Subs", vec![SpanishLatam]),
+            ("Castellano Sub Eng", vec![]),
             ("ENG SPA SUBS", vec![]),
             ("Inglés Español Subs", vec![]),
             ("Subtitulado al español", vec![]),

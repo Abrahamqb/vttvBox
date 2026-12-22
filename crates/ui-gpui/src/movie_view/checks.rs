@@ -5,7 +5,9 @@ use crate::player::view::PlayerView;
 use crate::screens::library::Languages;
 use crate::screens::sources::StreamsState;
 use crate::torrent_panel::{Engine, category};
-use application::{TorrentError, Torrents, TrackInfo, code_languages, track_codes};
+use application::{
+    SourceLanguages, TorrentError, Torrents, Track, TrackInfo, Tracks, source_codes,
+};
 use domain::{Language, Stream, StreamSource, TorrentFile};
 use futures::channel::oneshot;
 use gpui::{App, ClickEvent, Context, Entity, Task};
@@ -26,7 +28,7 @@ pub(crate) type FileKey = (String, Option<u32>);
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Check {
     Checking,
-    Known(Vec<Language>),
+    Known(SourceLanguages),
     Failed,
 }
 
@@ -87,7 +89,7 @@ pub(crate) fn state<'a>(states: &'a HashMap<FileKey, Check>, stream: &Stream) ->
 /// Lo comprobado de `stream`, para `Order::known`.
 pub(crate) fn known(states: &HashMap<FileKey, Check>, stream: &Stream) -> Option<Vec<Language>> {
     match state(states, stream)? {
-        Check::Known(found) => Some(found.clone()),
+        Check::Known(found) => Some(found.audio.clone()),
         Check::Checking | Check::Failed => None,
     }
 }
@@ -227,7 +229,7 @@ impl MovieView {
     fn checked(
         &mut self,
         key: FileKey,
-        result: Result<Vec<Language>, TorrentError>,
+        result: Result<SourceLanguages, TorrentError>,
         cx: &mut Context<Self>,
     ) {
         self.checks.running.remove(&key);
@@ -258,7 +260,8 @@ impl MovieView {
         self.checks.cancel();
     }
 
-    /// Recuerda también el idioma de lo que se reproduce, a partir de sus pistas (CA-59.6).
+    /// Recuerda también los idiomas de lo que se reproduce, a partir de sus pistas (CA-59.6,
+    /// CA-62.1). Los subtítulos externos no son del video.
     pub(super) fn remember_tracks(
         &mut self,
         stream: &Stream,
@@ -274,23 +277,30 @@ impl MovieView {
         let Some(torrents) = self.torrents.read(cx).torrents() else {
             return;
         };
-        let tracks: Vec<_> = playback
-            .read(cx)
-            .info
-            .audio_tracks
-            .iter()
-            .filter(|track| !track.external)
-            .map(|track| TrackInfo {
-                lang: track.lang.clone(),
-                title: track.title.clone(),
-            })
-            .collect();
+        let of_video = |tracks: &[Track]| {
+            tracks
+                .iter()
+                .filter(|track| !track.external)
+                .map(|track| TrackInfo {
+                    lang: track.lang.clone(),
+                    title: track.title.clone(),
+                    forced: track.forced,
+                    hearing_impaired: track.hearing_impaired,
+                    commentary: false,
+                })
+                .collect()
+        };
+        let info = &playback.read(cx).info;
+        let tracks = Tracks {
+            audio: of_video(&info.audio_tracks),
+            subtitles: of_video(&info.subtitle_tracks),
+        };
         if let Err(error) = torrents.remember_languages(file, &tracks) {
             tracing::warn!(%error, "no se pudo recordar el idioma de una fuente");
         }
         self.checks.states.insert(
             key_of(file),
-            Check::Known(code_languages(&track_codes(&tracks))),
+            Check::Known(SourceLanguages::from(&source_codes(&tracks))),
         );
     }
 }
