@@ -248,7 +248,7 @@ async fn a_sparse_series_sheet_has_seasons_and_episodes_without_thumbnails() {
     assert!(matches!(broken, Err(Error::InvalidResponse(_))));
     assert_eq!(sheet.runtime_minutes, Some(49));
     assert_eq!(sheet.seasons[0].name, "Especiales");
-    assert_eq!(sheet.season_count, Some(2));
+    assert_eq!(sheet.season_count, Some(1));
     assert!(sheet.recommendations.is_empty() && sheet.cast[0].portrait.is_none());
     assert_eq!(first.len(), 1);
     assert!(first[0].aired && first[0].thumbnail.is_none());

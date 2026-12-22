@@ -305,9 +305,12 @@ Característica ISO/IEC 25010: eficiencia de desempeño (utilización de recurso
 Estado: propuesta. La aplicación no envía a un addon peticiones de un recurso o tipo que su manifiesto no declara.
 Fuente: RF-26.
 
-### RNF-16 Protección de la credencial (seguridad)
+### RNF-16: Protección de la credencial
+
+Característica ISO/IEC 25010: seguridad (confidencialidad).
 
 La aplicación solo persiste la clave de TMDB en el almacén seguro del sistema, la enmascara y la excluye de registros, errores y SQLite.
+Fuente: AD-81.
 
 ## Sin requisito todavía
 

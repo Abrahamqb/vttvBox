@@ -404,3 +404,17 @@ Pruebas automáticas en Windows. No se observó en la aplicación con addons rea
 | HU-45 | CA-45.3: Un clic tras moverse la lista no elige otra fuente. | blocked | 2026-12-21 | No observado en la aplicación. Prueba automática con reloj simulado en `crates/ui-gpui/src/movie_view_lookup_tests.rs`: `a_click_right_after_the_list_moved_does_not_choose_another_source`. |
 | HU-45 | CA-45.4: Elegir o cerrar cancela lo pendiente. | blocked | 2026-12-21 | No observado en la aplicación. Prueba automática con reloj simulado en `crates/ui-gpui/src/movie_view_lookup_tests.rs`: `choosing_early_cancels_the_rest_and_going_back_asks_again`. |
 | HU-45 | CA-45.5: El mensaje sin fuentes sale al terminar todos. | blocked | 2026-12-21 | No observado en la aplicación. Prueba automática con reloj simulado en `crates/ui-gpui/src/movie_view_lookup_tests.rs`: `nothing_is_said_until_every_addon_has_finished`. |
+
+## Proveedor de metadatos (HU-46, AD-81)
+
+Observado en Windows 11 con el binario de depuración, `LOCALAPPDATA` temporal y sin reproducir nada.
+
+| HU-46 | Criterio | Resultado | Fecha | Evidencia |
+| --- | --- | --- | --- | --- |
+| HU-46 | CA-46.1: Instalación nueva con Cinemeta, también con `.env`. | blocked | 2026-12-21 | Observados sin clave ni `.env` Inicio, Series, búsqueda, ficha de película, ficha de serie con episodios e imágenes; con `.env` abre igual en Cinemeta. El tráfico de red no se capturó, así que la ausencia de contactos con TMDB no está observada. |
+| HU-46 | CA-46.2: Solo manifiesto, `catalog` y `meta`; tolera datos incompletos. | pass | 2026-12-21 | Pruebas de contrato de `cinemeta` con `wiremock`: tarjetas rotas, tipos inesperados, exceso de tamaño, 503, tiempo agotado y salto fuera de la lista. |
+| HU-46 | CA-46.3: Identidad conservada y sin filas perdidas. | blocked | 2026-12-21 | Con una copia de una base real en versión 8: mismas filas tras migrar, avances guardados con TMDB con portada y ficha bajo Cinemeta, y lo mismo al pasar a TMDB. No observados en la app favoritos, colecciones ni fuentes (los addons del equipo no respondieron). |
+| HU-46 | CA-46.4: Elegir, escribir, validar, sustituir y quitar la clave. | blocked | 2026-12-21 | Observados campo oculto, clave rechazada con mensaje, clave válida guardada en el almacén de Windows, leída tras reiniciar sin `.env`, y quitada. La clave no aparece en la base ni en la salida de la primera sesión. No observados sustituir una guardada ni una clave v3. |
+| HU-46 | CA-46.5: El proveedor persiste y cambia sin mezclar datos; atribución de TMDB. | pass | 2026-12-21 | TMDB seguía elegido al reiniciar, el cambio dejó a la persona en Configuración y apareció la atribución. `changing_provider_keeps_the_place_and_drops_late_answers`. |
+| HU-46 | CA-46.6: Sin secciones vacías ni imágenes de TMDB. | blocked | 2026-12-21 | Sin recomendaciones, miniaturas ni retratos en las fichas observadas. Las peticiones de imagen no se capturaron; la prueba de redirecciones cubre la lista cerrada. |
+

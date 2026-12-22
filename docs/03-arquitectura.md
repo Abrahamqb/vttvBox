@@ -57,8 +57,6 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 
 ## Decisiones
 
-- [AD-81](features/proveedor-de-metadatos/decisiones.md) Cinemeta por defecto y TMDB opcional con credencial personal.
-
 Índice de decisiones, la más reciente al final. Aplican a toda la aplicación, no solo a este corte. Las reemplazadas se conservan con su historia.
 
 - [AD-01](features/primera-prueba-de-reproduccion/decisiones.md#ad-01-capas-hexagonales-con-flujo-de-datos-unidireccional) Capas hexagonales con flujo de datos unidireccional
@@ -139,3 +137,5 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 
 - [AD-79](features/interfaz-adaptativa/decisiones.md#ad-79-vocabulario-y-avisos-de-la-interfaz) Vocabulario y avisos de la interfaz
 - [AD-80](features/interfaz-adaptativa/decisiones.md#ad-80-las-fuentes-llegan-addon-a-addon-sin-mover-la-fila) Las fuentes llegan addon a addon sin mover la fila
+
+- [AD-81](features/proveedor-de-metadatos/decisiones.md) Cinemeta por defecto y TMDB opcional con credencial personal.

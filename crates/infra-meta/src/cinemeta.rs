@@ -502,11 +502,10 @@ impl MetadataProvider for CinemetaClient {
                 })
                 .collect(),
             recommendations: vec![],
-            season_count: if seasons.is_empty() {
-                None
-            } else {
-                u16::try_from(seasons.len()).ok()
-            },
+            // Los especiales no cuentan como temporada, igual que en TMDB.
+            season_count: u16::try_from(seasons.iter().filter(|s| s.number > 0).count())
+                .ok()
+                .filter(|count| *count > 0),
             seasons,
         })
     }
