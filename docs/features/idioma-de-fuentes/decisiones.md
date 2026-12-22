@@ -1,0 +1,31 @@
+# Decisiones: idioma de las fuentes
+
+## AD-99: Idioma de audio por perfil
+
+**Fecha** 2026-12-22
+
+**Contexto.** El usuario pidió asociar un idioma a cada perfil para ver primero las fuentes en ese idioma, sin perder el orden por semillas. El protocolo de addons no tiene un campo de idioma de audio: solo hay texto libre. Se midieron 799 fuentes de 7 títulos conocidos: 138 declaran español, todas con la bandera de España o de México; 435 no declaran ningún idioma. La primera en español llegaba a quedar en el puesto 22.
+
+**Decisión.**
+- **Dato.** Una columna opcional en `profiles`. Los idiomas son español latino (`es-419`), español de España (`es-ES`), español sin precisar (`es`), inglés (`en`) y «otro»; los tres que se ofrecen en el perfil son latino, España e inglés.
+- **Lectura.** `domain` lee el texto con un analizador propio y pequeño, junto al de semillas. Ninguna biblioteca revisada distingue latino de castellano. Primero aparta los subtítulos y exige palabras enteras. La bandera de México es latino; la de España es español sin precisar, salvo que el texto diga «castellano». «Dual» y «Multi» no dicen qué idiomas son, y sin señales el idioma es desconocido, nunca inglés.
+- **Orden.** El idioma pesa más que el enlace directo y que las semillas, salvo con 0 semillas. No se oculta nada: más de la mitad de las fuentes no declara idioma.
+- **Audio.** El reproductor prefiere el idioma al abrir. Latino y castellano suelen llevar la misma etiqueta, así que después se mira el nombre de la pista.
+
+**Consecuencias.** Sustituye el orden de CA-17.10 y AD-76 solo para perfiles con idioma. Aprueba de HU-33 y RF-19.2 solo el idioma de audio, en el perfil y no en Configuración; los subtítulos siguen fuera. Una versión anterior de la aplicación no abre la base migrada, como en cada migración. Una etiqueta falsa o ausente en el texto coloca mal la fuente hasta que se comprueba (AD-100).
+
+**Estado** Aprobada por el usuario el 2026-12-22.
+
+## AD-100: Comprobar el idioma leyendo el principio del vídeo
+
+**Fecha** 2026-12-22
+
+**Contexto.** De las 42 fuentes con más semillas de los 7 títulos medidos, 30 no declaran idioma. MKV y MP4 llevan la lista de pistas con su idioma, y en MKV basta con el principio. Con cuatro torrents libres abiertos a la vez, el primer MB llegó en entre 1,3 y 4,5 segundos; uno sin nadie agotó la espera de 60.
+
+**Decisión.** Se comprueban solas las 5 con más semillas que no digan su idioma, y las demás con un botón. El motor abre el torrent, lee la cabecera y lo cierra, con 15 segundos como máximo. El resultado se guarda en el dispositivo por torrent y archivo. Es la mezcla que pidió el usuario: automática para las primeras y manual para el resto.
+
+**Privacidad.** Comprobar conecta el equipo a torrents que la persona quizá no elija, y los demás participantes pueden ver su dirección IP. Por eso solo ocurre con el motor encendido, que exige consentimiento (AD-34), el aviso lo explica y Privacidad permite apagar la automática. No contradice AD-34: el motor sigue apagado por defecto y sin puertos de escucha.
+
+**Consecuencias.** Comprobar toda la lista se descartó: puede pasar de 150 torrents por título. Los enlaces directos no se comprueban. La etiqueta de un vídeo la escribe quien lo creó y puede faltar o ser falsa; si falta, el idioma queda desconocido.
+
+**Estado** Aprobada por el usuario el 2026-12-22.
