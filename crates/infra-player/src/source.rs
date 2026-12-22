@@ -317,7 +317,9 @@ mod tests {
         }
         fn canceller(&self) -> Box<dyn Fn() + Send + Sync> {
             let cancel = self.cancel.clone();
-            Box::new(move || drop(cancel.send(())))
+            Box::new(move || {
+                let _ = cancel.send(());
+            })
         }
     }
 
@@ -340,6 +342,39 @@ mod tests {
             (info.close_fn.unwrap())(info.cookie);
         }
         assert_eq!(*seen.lock().unwrap(), [0; 8]);
+    }
+
+    /// «Volver» mientras se esperan datos: mpv cancela desde otro hilo y nada queda colgado.
+    #[test]
+    fn a_read_waiting_for_data_is_cancelled_from_another_thread() {
+        let pending = Pending::default();
+        let (reading, started) = channel();
+        let (cancel, cancelled) = channel();
+        let uri = pending.put(Box::new(Probe {
+            seen: Arc::default(),
+            wait: Some((reading, cancelled)),
+            cancel,
+        }));
+        let mut info = empty_info();
+        assert_eq!(open_uri(&pending, &uri, &mut info), 0);
+        let cookie = info.cookie as usize;
+        let read = info.read_fn.unwrap();
+        let (done, finished) = channel();
+        let reader = std::thread::spawn(move || {
+            let mut buf = [0u8; 8];
+            // SAFETY: la cookie sigue abierta hasta que este hilo termina.
+            let result = unsafe { read(cookie as *mut c_void, buf.as_mut_ptr().cast(), 8) };
+            done.send(result).unwrap();
+        });
+        // Solo detectan un cuelgue; no miden tiempos.
+        let hung = std::time::Duration::from_secs(30);
+        started.recv_timeout(hung).unwrap();
+        // SAFETY: mpv llama a `cancel` desde otro hilo mientras `read` espera.
+        unsafe { (info.cancel_fn.unwrap())(info.cookie) };
+        assert_eq!(finished.recv_timeout(hung), Ok(-1));
+        reader.join().unwrap();
+        // SAFETY: la lectura terminó; se cierra una sola vez.
+        unsafe { (info.close_fn.unwrap())(info.cookie) };
     }
 
     #[test]
