@@ -573,6 +573,8 @@ fn a_suspicious_source_is_announced_until_the_user_plays_it(cx: &mut TestAppCont
         let mut info = player.info.lock().unwrap();
         info.state = PlaybackState::Paused;
         info.warning = Some("Fuente sospechosa.".into());
+        // Con programas dentro del torrent, además está esperando datos.
+        info.buffering = Some(10);
     }
     cx.executor().advance_clock(REFRESH_INFO);
     cx.executor().advance_clock(HIDE_AFTER * 3);
@@ -588,5 +590,9 @@ fn a_suspicious_source_is_announced_until_the_user_plays_it(cx: &mut TestAppCont
 
     cx.simulate_keystrokes("space");
     assert_eq!(*player.calls.lock().unwrap(), [Call::Pause(false)]);
+    cx.executor().advance_clock(REFRESH_INFO);
+    assert_eq!(status(&view, cx).as_deref(), Some("Cargando… 10 %"));
+    player.info.lock().unwrap().buffering = None;
+    cx.executor().advance_clock(REFRESH_INFO);
     assert_eq!(status(&view, cx), None);
 }

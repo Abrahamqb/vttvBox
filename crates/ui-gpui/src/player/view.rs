@@ -57,6 +57,8 @@ pub(crate) struct PlayerView {
     pub(super) info: PlaybackInfo,
     progress: Option<PlaybackProgress>,
     waiting_for_source: bool,
+    /// Ya se reprodujo alguna vez desde esta carga.
+    played: bool,
     /// Cuándo empezó la carga en curso, para contar lo que lleva.
     since: Instant,
     message: Option<String>,
@@ -115,6 +117,7 @@ impl PlayerView {
             info: player.info(),
             progress: None,
             waiting_for_source: false,
+            played: false,
             since: cx.background_executor().now(),
             player,
             frame: None,
@@ -166,7 +169,9 @@ impl PlayerView {
             PlaybackState::Playing | PlaybackState::Paused
         );
         // Sin esto la imagen quieta parece un bloqueo.
-        if let Some(percent) = self.info.buffering.filter(|_| playing) {
+        // Antes de la primera reproducción manda el aviso de la fuente, si lo hay.
+        let unplayed_warning = !self.played && self.info.warning.is_some();
+        if let Some(percent) = self.info.buffering.filter(|_| playing && !unplayed_warning) {
             return Some(format!("Cargando… {percent} %"));
         }
         // El contador distingue una carga lenta de una pantalla muerta.
@@ -203,6 +208,7 @@ impl PlayerView {
                 .or(info.position_secs)
                 .or(self.info.position_secs);
         }
+        self.played |= info.state == PlaybackState::Playing;
         if let Some(progress) = &mut self.progress {
             progress.update(&*self.player, &info, cx.background_executor().now());
         }
@@ -232,6 +238,7 @@ impl PlayerView {
         }
         self.message = None;
         self.warning = None;
+        self.played = false;
         self.since = cx.background_executor().now();
         self.tracks.reset();
         self.drag = None;
@@ -241,6 +248,7 @@ impl PlayerView {
 
     pub(crate) fn wait_for_source(&mut self, cx: &mut Context<Self>) {
         self.waiting_for_source = true;
+        self.played = false;
         self.since = cx.background_executor().now();
         self.info.state = PlaybackState::Loading;
         self.info.position_secs = None;
