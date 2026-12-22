@@ -176,7 +176,7 @@ impl Render for MetadataPanel {
             (true, true) => (
                 "Cambiar clave",
                 "Tu clave está guardada en el almacén de claves de tu sistema. Para cambiarla, \
-                 pega la nueva y pulsa «Cambiar clave».",
+                 pega la nueva y pulsa «Cambiar clave». Si la quitas, vuelves a Cinemeta.",
             ),
         };
         div()
@@ -322,6 +322,8 @@ mod tests {
             assert_eq!(panel.read_with(cx, |panel, _| panel.note), note);
             assert_eq!(switched.load(Ordering::SeqCst), events);
             assert_eq!(checked.source(), source);
+            // Solo la clave aceptada queda guardada.
+            assert_eq!(panel.read_with(cx, |panel, _| panel.saved), events == 1);
             // La clave no se queda en el campo.
             panel.read_with(cx, |panel, cx| assert_eq!(panel.field.read(cx).text(), ""));
         }

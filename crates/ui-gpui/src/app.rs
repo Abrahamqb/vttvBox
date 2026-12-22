@@ -132,7 +132,9 @@ impl AppRoot {
                 if let (Some(place), Some(view)) = (place, &this.catalog) {
                     view.update(cx, |view, cx| view.restore(place, cx));
                     // El control pulsado puede no existir ya: el foco vuelve a su sección.
-                    input::refocus("settings/metadata", cx);
+                    if place.0 == crate::shell::Destination::Settings {
+                        input::refocus("settings/metadata", cx);
+                    }
                 }
             },
         )
