@@ -705,8 +705,11 @@ mod tests {
         assert_eq!(read(&file(MAX_JUMPS + 1)), Err(Unreadable));
     }
 
-    fn samples() -> [Vec<u8>; 2] {
-        [mkv(&[1; 64]), mp4(&[1; 64])]
+    fn samples() -> [Vec<u8>; 3] {
+        let flags = [FLAG_FORCED, FLAG_HEARING_IMPAIRED, FLAG_COMMENTARY].map(|id| number(id, 1));
+        let body = [number(TRACK_TYPE, SUBTITLE), flags.concat()].concat();
+        let flagged = segment(&element(TRACKS, &element(TRACK_ENTRY, &body)));
+        [mkv(&[1; 64]), mp4(&[1; 64]), flagged]
     }
 
     proptest! {
@@ -726,7 +729,7 @@ mod tests {
 
         #[test]
         fn cut_or_altered_files_never_break_the_reader(
-            sample in 0..2usize,
+            sample in 0..3usize,
             cut: prop::sample::Index,
             edits in prop::collection::vec((any::<prop::sample::Index>(), any::<u8>()), 0..6),
         ) {

@@ -309,19 +309,33 @@ fn drop_subtitles(tokens: &mut [Token]) -> Vec<Language> {
                 .take_while(|t| !ends(t))
                 .any(|&t| t == Token::Forced);
         let mut marked = Vec::new();
+        // Una abreviatura sin mayúsculas nunca cambia lo que se entiende del audio.
+        let mut followed = false;
         for token in after[1..].iter_mut().take_while(|token| !ends(token)) {
             if let Some(language) = named(token) {
+                followed |= !matches!(token, Token::Short(_));
                 *token = Token::Other;
                 marked.push(language);
             }
         }
-        if marked.is_empty() {
+        if !followed {
+            let report = marked.is_empty();
+            let mut short = false;
             for token in before.iter_mut().rev() {
                 let Some(language) = named(token) else { break };
+                if matches!(token, Token::Short(_)) {
+                    short = true;
+                } else if short {
+                    break;
+                }
                 *token = Token::Other;
-                marked.push(language);
+                if report {
+                    marked.push(language);
+                }
             }
-            marked.reverse();
+            if report {
+                marked.reverse();
+            }
         }
         if !forced {
             found.extend(marked);
@@ -358,6 +372,8 @@ mod tests {
             ("VOSE", vec![Spanish]),
             ("Subtitulado al español", vec![Spanish]),
             ("Eng Spa Subs", vec![English, Spanish]),
+            ("Latino Eng Subs", vec![English]),
+            ("Castellano Sub Eng", vec![English]),
             ("ENG SPA SUBS", vec![English, Spanish]),
             ("Inglés · Sub Español Latino", vec![SpanishLatam]),
             ("Sub: Español | Audio: Inglés", vec![Spanish]),
@@ -403,6 +419,8 @@ mod tests {
             ("Subs Español Audio Latino", vec![SpanishLatam]),
             ("Castellano · Subs forzados", vec![SpanishSpain]),
             ("Eng Spa Subs", vec![]),
+            ("Latino Eng Subs", vec![SpanishLatam]),
+            ("Castellano Sub Eng", vec![]),
             ("ENG SPA SUBS", vec![]),
             ("Inglés Español Subs", vec![]),
             ("Subtitulado al español", vec![]),

@@ -43,7 +43,8 @@ pub(crate) fn audio(
 
 /// Los subtítulos completos de una fuente. `video` es lo comprobado en el archivo, que vale más
 /// que su texto (CA-62.4); los subtítulos externos del addon cuentan siempre. `None` si no se
-/// sabe de ninguno: nunca se dice «sin subtítulos» (CA-62.5).
+/// sabe de ninguno: nunca se dice «sin subtítulos» (CA-62.5). `wanted` es el idioma de
+/// subtítulos del perfil, no el del audio.
 pub(crate) fn subtitles(
     video: Option<&[Language]>,
     stream: &Stream,
