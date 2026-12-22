@@ -544,7 +544,7 @@ Capturas con TMDB real y el arte pixelado: [portada a 1920](evidencia/hu15-03-in
 
 - `cache=yes`: mpv lee por adelantado también los torrents (hasta 150 MiB). Con un corte de 12 s a 33 Mbps y el búfer lleno no se perdió imagen.
 - El puerto entrega `PlaybackInfo.buffering`; la vista dice «Cargando… N %» (o los segundos transcurridos al arrancar) y la banda no se oculta.
-- Del torrent solo se abre un archivo con extensión de video; la lista de archivos se mira antes de descargar o crear nada. Si trae programas, `PlaybackInfo.warning` lo avisa y la reproducción espera en pausa.
+- Del torrent solo se abre un archivo con extensión de video; la lista de archivos se mira antes de descargar o crear nada. Si trae programas, `PlaybackInfo.warning` lo avisa y la reproducción espera en pausa. Desde AD-77 ya no espera: se avisa con una notificación breve.
 - `hwdec=auto-copy-safe`: la GPU decodifica y copia el fotograma a memoria (compatible con el render por software); si no puede, mpv usa la CPU. Sustituye a `hwdec=no` de AD-24.
 - El búfer sube de 960 × 540 a 1920 × 1080. **Contradice AD-42, que el usuario aprobó; queda pendiente de su confirmación.** Se aplica porque el usuario ve la película borrosa y 1080p con GPU mantiene la entrega. Para revertirlo basta cambiar `FRAME_WIDTH` y `FRAME_HEIGHT`.
 

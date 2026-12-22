@@ -92,7 +92,7 @@ Decision: A (pedido del usuario; la forma la propuso el asistente).
 - `anyhow` pasa a ser dependencia directa de `infra-streaming`: es el tipo de error que exige el trait de `librqbit`. Ya estaba en `Cargo.lock`. Es una excepción a "`anyhow` solo en binarios" (`AGENTS.md` §3), limitada a `storage.rs`; el puerto sigue devolviendo `TorrentError`.
 Consequences: cambia de AD-36 la elección "sin `fileIdx`, el archivo más grande". El filtro mira el nombre, no el contenido: un programa renombrado a `.mkv` pasa, pero solo lo lee libmpv como video y nunca se ejecuta. Los subtítulos dentro de un torrent se descartan; la aplicación tampoco los usaba. En un paquete de varios episodios con un `fileIdx` equivocado, el video más grande puede no ser el episodio elegido.
 Historial: se retiró (`0d4f2a3`) y se restauró el mismo 2026-12-21, al aclarar el usuario que el filtro se mantiene: "que solo acepte archivos de video", y en raro caso subtítulos. Los subtítulos de los addons y del respaldo (AD-74) no pasan por este filtro.
-Integración con AD-72 (2026-12-21): las dos se hicieron a la vez y se contradecían. AD-72 daba un error si el addon pedía un archivo que no es video; aquí se abre el video más grande, y es lo que queda, porque el usuario pidió descartar el programa y reproducir el video. De AD-72 se conserva el aviso de programas con la reproducción en pausa. Los commits `aedc55e` a `209842d` citan AD-73, AD-74 y AD-75 con sus números previos: AD-69, AD-70 y AD-71.
+Integración con AD-72 (2026-12-21): las dos se hicieron a la vez y se contradecían. AD-72 daba un error si el addon pedía un archivo que no es video; aquí se abre el video más grande, y es lo que queda, porque el usuario pidió descartar el programa y reproducir el video. De AD-72 se conserva el aviso de programas; la pausa la retiró AD-77. Los commits `aedc55e` a `209842d` citan AD-73, AD-74 y AD-75 con sus números previos: AD-69, AD-70 y AD-71.
 Status: active
 
 ## AD-75: Saltar con ceros los trozos dañados que no llegan bien a tiempo
@@ -108,4 +108,19 @@ Decision: A (pedido del usuario; la espera y la forma las propuso el asistente).
 - No se saltan los primeros ni los últimos 16 MiB del archivo: suelen llevar el índice, y sin él el video no abre. Ahí se sigue esperando.
 - El aviso sale con la primera pieza rechazada, aunque luego llegue bien. `MediaSource::damage_probe` lo expone sin que la interfaz conozca el motor.
 Consequences: una pieza saltada se ve como un corte o imagen rota; con piezas de 2 MiB son unos segundos. No ayuda si la fuente es lenta y no manda datos dañados. El hash prueba que los datos son los del torrent, no que el torrent sea legítimo. Si el mismo torrent ya estaba abierto, la segunda apertura no detecta piezas dañadas.
+Status: active
+
+## AD-77: Los avisos que no piden decidir no detienen la reproducción
+
+Date: 2026-12-21
+Context: con programas en el torrent, la reproducción esperaba en pausa a que el usuario pulsara «Reanudar» (AD-72). El usuario pidió que la película arranque sola: "estoy harto de tener que pulsar Reanudar".
+Alternatives considered:
+- A) Arrancar solo y avisar con una notificación breve.
+- B) Mantener la confirmación. El usuario la descartó.
+Decision: A (decisión del usuario del 2026-12-21). Se retira la pausa forzada y `PlaybackInfo.warning`.
+- Un torrent con programas muestra «Este torrent trae programas; solo se reproduce el video» arriba a la derecha, una vez por reproducción y durante 6 s. No mueve el foco ni captura clics o teclas, y se ve con los controles ocultos.
+- Los trozos dañados (HU-42) usan la misma notificación. Su detección no cambia; su duración baja de 12 a 6 s.
+- La protección no cambia: solo se descarga y se abre el video elegido (AD-72, AD-73).
+- `VTTVBOX_TEST_SILENT` hace que las pruebas con libmpv real usen `ao=null`.
+Consequences: el usuario ya no confirma antes de ver un torrent con programas. Los programas nunca llegan al equipo. El motor sigue dando el nombre del primer programa en `MediaSource::warning`, pero la interfaz no lo muestra. El consentimiento del motor (AD-34) no cambia.
 Status: active

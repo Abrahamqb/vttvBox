@@ -131,4 +131,5 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-73](features/streams-por-torrent/decisiones.md#ad-73-filtro-por-extensión-y-almacenamiento-propio-para-que-solo-los-videos-lleguen-al-disco) Filtro por extensión y almacenamiento propio para que solo los videos lleguen al disco
 - [AD-74](features/addons-completos/decisiones.md#ad-74-opensubtitles-v3-como-servicio-de-subtítulos-de-respaldo) OpenSubtitles v3 como servicio de subtítulos de respaldo
 - [AD-76](features/addons-completos/decisiones.md#ad-76-lista-de-fuentes-por-semillas-sin-errores-por-addon-y-solo-a-quien-declara-streams) Lista de fuentes por semillas, sin errores por addon y solo a quien declara streams
+- [AD-77](features/streams-por-torrent/decisiones.md#ad-77-los-avisos-que-no-piden-decidir-no-detienen-la-reproducción) Los avisos que no piden decidir no detienen la reproducción
 - [AD-75](features/streams-por-torrent/decisiones.md#ad-75-saltar-con-ceros-los-trozos-dañados-que-no-llegan-bien-a-tiempo) Saltar con ceros los trozos dañados que no llegan bien a tiempo

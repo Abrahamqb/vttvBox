@@ -80,8 +80,6 @@ pub struct PlaybackInfo {
     /// `Some` mientras el reproductor espera datos, a mitad de la reproducción o tras un salto:
     /// porcentaje (0 a 100) del búfer que necesita para seguir. `state` no cambia.
     pub buffering: Option<u8>,
-    /// Aviso sobre el origen del medio. Con él, la reproducción empieza en pausa.
-    pub warning: Option<String>,
 }
 
 /// Medio que se lee por partes desde la propia aplicación, sin dirección de red: por ejemplo,
@@ -99,7 +97,7 @@ pub trait MediaSource: Send {
     }
     /// Función que, llamada desde otro hilo, hace que una lectura en espera termine con error.
     fn canceller(&self) -> Box<dyn Fn() + Send + Sync>;
-    /// Por qué el usuario debería desconfiar de este medio, para mostrarlo antes de reproducir.
+    /// Por qué el usuario debería desconfiar de este medio. Se avisa sin detener la reproducción.
     fn warning(&self) -> Option<String> {
         None
     }

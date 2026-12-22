@@ -516,7 +516,7 @@ fn the_damaged_source_warning_hides_itself(cx: &mut TestAppContext) {
     assert!(!shown(cx));
     view.update(cx, PlayerView::warn_damaged_source);
     assert!(shown(cx));
-    cx.executor().advance_clock(WARNING_TIME);
+    cx.executor().advance_clock(NOTICE_TIME);
     assert!(!shown(cx));
     view.update(cx, PlayerView::warn_damaged_source);
     cx.update(|window, cx| view.update(cx, |view, cx| view.restart(window, cx)));
@@ -564,35 +564,4 @@ fn a_slow_start_counts_the_seconds(cx: &mut TestAppContext) {
     assert_eq!(status(&view, cx).as_deref(), Some("Cargando…"));
     cx.executor().advance_clock(Duration::from_secs(5));
     assert_eq!(status(&view, cx).as_deref(), Some("Cargando… 5 s"));
-}
-
-#[gpui::test]
-fn a_suspicious_source_is_announced_until_the_user_plays_it(cx: &mut TestAppContext) {
-    let (view, player, cx) = open(cx);
-    {
-        let mut info = player.info.lock().unwrap();
-        info.state = PlaybackState::Paused;
-        info.warning = Some("Fuente sospechosa.".into());
-        // Con programas dentro del torrent, además está esperando datos.
-        info.buffering = Some(10);
-    }
-    cx.executor().advance_clock(REFRESH_INFO);
-    cx.executor().advance_clock(HIDE_AFTER * 3);
-    assert!(
-        visible(&view, cx),
-        "el aviso no se oculta antes de reproducir"
-    );
-    assert!(
-        status(&view, cx)
-            .unwrap()
-            .starts_with("Fuente sospechosa. Pulsa «Reanudar»")
-    );
-
-    cx.simulate_keystrokes("space");
-    assert_eq!(*player.calls.lock().unwrap(), [Call::Pause(false)]);
-    cx.executor().advance_clock(REFRESH_INFO);
-    assert_eq!(status(&view, cx).as_deref(), Some("Cargando… 10 %"));
-    player.info.lock().unwrap().buffering = None;
-    cx.executor().advance_clock(REFRESH_INFO);
-    assert_eq!(status(&view, cx), None);
 }

@@ -289,28 +289,19 @@ fn plays_a_source_read_inside_the_process() {
     player.stop();
 }
 
-/// Una fuente con aviso espera al usuario, y la pausa no pasa a la carga siguiente. Requiere
-/// `VTTVBOX_TEST_MEDIA_FILE`.
+/// Una fuente con aviso (programas en el torrent) arranca sola. Requiere
+/// `VTTVBOX_TEST_MEDIA_FILE`; con `VTTVBOX_TEST_SILENT` no suena.
 #[test]
-#[ignore = "necesita libmpv y VTTVBOX_TEST_STREAM_URLS"]
-fn a_source_with_a_warning_starts_paused_and_the_next_one_does_not() {
+#[ignore = "necesita libmpv y VTTVBOX_TEST_MEDIA_FILE"]
+fn a_source_with_a_warning_plays_on_its_own() {
     let path = std::env::var("VTTVBOX_TEST_MEDIA_FILE").unwrap();
     let player = MpvPlayer::open_default().unwrap();
-    let source = |warning| {
-        let file = std::fs::File::open(&path).unwrap();
-        Box::new(FileSource(file, warning))
-    };
-    player.load_source(source(Some("aviso".into()))).unwrap();
-    wait_for(&player, "pausa por el aviso", |i| {
-        i.state == PlaybackState::Paused && i.warning.as_deref() == Some("aviso")
-    });
-    std::thread::sleep(Duration::from_secs(1));
-    assert!(player.info().position_secs.unwrap_or(0.0) < 0.5);
-    player.load_source(source(None)).unwrap();
-    wait_for(&player, "segunda carga sin aviso", |i| {
-        i.state == PlaybackState::Playing
-            && i.warning.is_none()
-            && i.position_secs.is_some_and(|position| position > 0.5)
+    let file = std::fs::File::open(path).unwrap();
+    player
+        .load_source(Box::new(FileSource(file, Some("aviso".into()))))
+        .unwrap();
+    wait_for(&player, "reproducción sin confirmar", |i| {
+        i.state == PlaybackState::Playing && i.position_secs.is_some_and(|position| position > 0.5)
     });
     player.stop();
 }

@@ -33,7 +33,7 @@ Cubre: RF-11.2
 1. CA-08.1: Con el motor activo y el addon de prueba que ofrece un torrent de contenido de licencia libre, ese stream aparece en la lista y, al elegirlo, se reproducen imagen y sonido sin intervención adicional.
 2. CA-08.2: Con el motor apagado, los streams de torrent aparecen en la lista marcados como que necesitan el motor de torrents, en lugar de desaparecer.
 3. CA-08.3: Al elegir un stream de torrent con el motor apagado, se ofrece activarlo con el aviso de CA-07.1. Si el usuario lo rechaza, el motor sigue apagado y la lista sigue igual.
-4. CA-08.4: Del torrent solo se abre un archivo de video; si el pedido no lo es, se abre el video más grande (CA-40.2). Si el torrent trae programas, se avisa de que la fuente es sospechosa y la reproducción espera en pausa a que el usuario la reanude.
+4. CA-08.4: Del torrent solo se abre un archivo de video; si el pedido no lo es, se abre el video más grande (CA-40.2). Si el torrent trae programas, la reproducción empieza sola y una notificación breve arriba a la derecha lo dice, sin mover el foco (AD-77).
 
 **Estado.** en progreso (2026-12-20): implementada según AD-34 y AD-36. CA-08.2 y CA-08.3 en `pass`; CA-08.1 en `blocked` hasta que el usuario confirme el sonido de oído (ver `docs/04-calidad.md`). CA-08.4 se añadió el 2026-12-21 (AD-72), en `blocked`.
 
@@ -60,7 +60,7 @@ Cubre: RF-11.4. Pedida por el usuario el 2026-12-21.
 
 **Criterios de aceptación.**
 
-1. CA-42.1: Cuando la fuente envía datos dañados, aparece un aviso arriba a la derecha que dice que no es confiable y que algunas escenas pueden cortarse. Se quita solo y sale una vez por reproducción.
+1. CA-42.1: Cuando la fuente envía datos dañados, aparece un aviso arriba a la derecha que dice que no es confiable y que algunas escenas pueden cortarse. Es la notificación breve de AD-77: se quita sola a los 6 s y sale una vez por reproducción.
 2. CA-42.2: Los datos dañados no llegan nunca al reproductor.
 3. CA-42.3: Si un trozo dañado no llega bien en 5 segundos, la reproducción lo salta y sigue, salvo en los primeros y últimos 16 MiB del archivo.
 

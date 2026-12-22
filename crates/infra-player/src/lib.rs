@@ -23,6 +23,7 @@ use std::time::{Duration, Instant};
 
 /// Variable de entorno con la ruta completa de la biblioteca libmpv (AD-24).
 pub const LIBRARY_VAR: &str = "VTTVBOX_LIBMPV";
+const SILENT_VAR: &str = "VTTVBOX_TEST_SILENT";
 /// Tamaño del fotograma dibujado; mpv escala el video dentro de él y deja bandas negras.
 // shortcut: tamaño fijo con render por software; la vía por GPU y el tamaño según la
 // ventana quedan para después, o si una pantalla mayor que 1080p o un video a 60 fps lo
@@ -210,7 +211,7 @@ fn check_url(url: &str) -> Result<(), PlayerError> {
 }
 
 impl MpvPlayer {
-    fn start_loading(&self, command: Command, warning: Option<String>) {
+    fn start_loading(&self, command: Command) {
         *lock(&self.shared.frame) = None;
         {
             let mut info = lock(&self.shared.info);
@@ -218,7 +219,6 @@ impl MpvPlayer {
             info.audio_tracks.clear();
             info.subtitle_tracks.clear();
             info.buffering = None;
-            info.warning = warning;
         }
         self.shared.send(|s| s.commands.push_back(command));
     }
@@ -227,13 +227,12 @@ impl MpvPlayer {
 impl Player for MpvPlayer {
     fn load(&self, url: &str) -> Result<(), PlayerError> {
         check_url(url)?;
-        self.start_loading(Command::Load(url.to_owned()), None);
+        self.start_loading(Command::Load(url.to_owned()));
         Ok(())
     }
 
     fn load_source(&self, source: Box<dyn MediaSource>) -> Result<(), PlayerError> {
-        let warning = source.warning();
-        self.start_loading(Command::LoadSource(source), warning);
+        self.start_loading(Command::LoadSource(source));
         Ok(())
     }
 
@@ -324,7 +323,12 @@ impl Drop for MpvPlayer {
 /// Hilo de mpv: crea el núcleo, avisa del resultado y atiende órdenes, eventos y fotogramas.
 fn run(api: Arc<Api>, shared: Arc<Shared>, started: mpsc::Sender<Result<(), String>>) {
     let data = Arc::as_ptr(&shared).cast_mut().cast::<c_void>();
-    let core = match Core::new(api, OPTIONS, on_wakeup, on_render_update, data) {
+    // Solo para las pruebas con libmpv real: sin abrir el dispositivo de sonido.
+    let mut options = OPTIONS.to_vec();
+    if std::env::var_os(SILENT_VAR).is_some() {
+        options.push(("ao", "null"));
+    }
+    let core = match Core::new(api, &options, on_wakeup, on_render_update, data) {
         Ok(core) => {
             // `shared` vive más que `core` (se suelta al salir de esta función, después).
             let pending = std::ptr::from_ref(&shared.pending)
@@ -388,16 +392,8 @@ fn apply(core: &Core, shared: &Shared, command: Command, subtitles: &mut Subtitl
             load(core, subtitles, &url)
         }
         Command::LoadSource(source) => {
-            let paused = source.warning().is_some();
             let url = shared.pending.put(source);
-            load(core, subtitles, &url).and_then(|()| {
-                // `load` deja `pause=no`; con aviso, la reproducción la decide el usuario.
-                if paused {
-                    core.set_property("pause", "yes")
-                } else {
-                    Ok(())
-                }
-            })
+            load(core, subtitles, &url)
         }
         Command::SelectAudio(id) => core.set_property("aid", &id.to_string()),
         Command::SelectSubtitle(id) => core.set_property(

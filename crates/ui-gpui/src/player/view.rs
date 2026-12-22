@@ -18,7 +18,8 @@ use std::{
 };
 
 const HIDE_AFTER: Duration = Duration::from_secs(4);
-const WARNING_TIME: Duration = Duration::from_secs(12);
+const NOTICE_TIME: Duration = Duration::from_secs(6);
+pub(crate) const PROGRAMS_NOTICE: &str = "Este torrent trae programas; solo se reproduce el video";
 const DAMAGED_SOURCE: &str = "La fuente que elegiste no es confiable: envió datos dañados. Se \
 descartan por seguridad, así que algunas escenas pueden cortarse o saltarse.";
 const REFRESH_INFO: Duration = Duration::from_millis(200);
@@ -57,13 +58,11 @@ pub(crate) struct PlayerView {
     pub(super) info: PlaybackInfo,
     progress: Option<PlaybackProgress>,
     waiting_for_source: bool,
-    /// Ya se reprodujo alguna vez desde esta carga.
-    played: bool,
     /// Cuándo empezó la carga en curso, para contar lo que lleva.
     since: Instant,
     message: Option<String>,
-    /// Aviso de fuente dañada: visible mientras corre su tiempo.
-    warning: Option<Task<()>>,
+    /// Avisos arriba a la derecha que no piden decidir nada; cada uno se quita solo.
+    notices: Vec<(&'static str, Task<()>)>,
     focus: FocusHandle,
     /// Botón «Pistas»: recibe el foco al cerrar el panel que abrió.
     pub(super) tracks_focus: FocusHandle,
@@ -117,12 +116,11 @@ impl PlayerView {
             info: player.info(),
             progress: None,
             waiting_for_source: false,
-            played: false,
             since: cx.background_executor().now(),
             player,
             frame: None,
             message: None,
-            warning: None,
+            notices: Vec::new(),
             focus,
             tracks_focus: cx.focus_handle(),
             tracks_from_button: false,
@@ -169,9 +167,7 @@ impl PlayerView {
             PlaybackState::Playing | PlaybackState::Paused
         );
         // Sin esto la imagen quieta parece un bloqueo.
-        // Antes de la primera reproducción manda el aviso de la fuente, si lo hay.
-        let unplayed_warning = !self.played && self.info.warning.is_some();
-        if let Some(percent) = self.info.buffering.filter(|_| playing && !unplayed_warning) {
+        if let Some(percent) = self.info.buffering.filter(|_| playing) {
             return Some(format!("Cargando… {percent} %"));
         }
         // El contador distingue una carga lenta de una pantalla muerta.
@@ -184,9 +180,6 @@ impl PlayerView {
             (Some(message), _) => Some(message.clone()),
             (None, PlaybackState::Idle | PlaybackState::Loading) => Some(elapsed("Cargando…")),
             (None, PlaybackState::Failed(error)) => Some(error.clone()),
-            (None, PlaybackState::Paused) => self.info.warning.as_ref().map(|warning| {
-                format!("{warning} Pulsa «Reanudar» para ver el video o «Volver» para salir.")
-            }),
             (None, _) => None,
         }
     }
@@ -208,7 +201,6 @@ impl PlayerView {
                 .or(info.position_secs)
                 .or(self.info.position_secs);
         }
-        self.played |= info.state == PlaybackState::Playing;
         if let Some(progress) = &mut self.progress {
             progress.update(&*self.player, &info, cx.background_executor().now());
         }
@@ -237,8 +229,7 @@ impl PlayerView {
             progress.restart(cx.background_executor().now());
         }
         self.message = None;
-        self.warning = None;
-        self.played = false;
+        self.notices.clear();
         self.since = cx.background_executor().now();
         self.tracks.reset();
         self.drag = None;
@@ -248,7 +239,6 @@ impl PlayerView {
 
     pub(crate) fn wait_for_source(&mut self, cx: &mut Context<Self>) {
         self.waiting_for_source = true;
-        self.played = false;
         self.since = cx.background_executor().now();
         self.info.state = PlaybackState::Loading;
         self.info.position_secs = None;
@@ -305,17 +295,24 @@ impl PlayerView {
         cx.notify();
     }
 
-    /// Aviso arriba a la derecha, que se quita solo (HU-42).
-    pub(crate) fn warn_damaged_source(&mut self, cx: &mut Context<Self>) {
-        self.warning = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(WARNING_TIME).await;
+    /// Aviso arriba a la derecha, que se quita solo (AD-77). No mueve el foco ni pide nada.
+    pub(crate) fn notify(&mut self, text: &'static str, cx: &mut Context<Self>) {
+        let task = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(NOTICE_TIME).await;
             this.update(cx, |view, cx| {
-                view.warning = None;
+                view.notices.retain(|(shown, _)| *shown != text);
                 cx.notify();
             })
             .ok();
-        }));
+        });
+        self.notices.retain(|(shown, _)| *shown != text);
+        self.notices.push((text, task));
         cx.notify();
+    }
+
+    /// La fuente envió datos dañados (HU-42).
+    pub(crate) fn warn_damaged_source(&mut self, cx: &mut Context<Self>) {
+        self.notify(DAMAGED_SOURCE, cx);
     }
 
     fn activity(&mut self, cx: &mut Context<Self>) {
@@ -339,11 +336,10 @@ impl PlayerView {
     }
 
     fn hide_if_idle(&mut self, cx: &mut Context<Self>) -> Option<Duration> {
-        // Una espera, un error o el aviso de la fuente siguen visibles: solo se oculta mientras se
-        // reproduce, en pausa o al terminar.
+        // Una espera o un error siguen visibles: solo se oculta mientras se reproduce, en pausa o
+        // al terminar.
         let settled = match self.info.state {
-            PlaybackState::Playing => self.info.buffering.is_none(),
-            PlaybackState::Paused => self.info.buffering.is_none() && self.info.warning.is_none(),
+            PlaybackState::Playing | PlaybackState::Paused => self.info.buffering.is_none(),
             PlaybackState::Ended => true,
             _ => false,
         };
@@ -635,7 +631,7 @@ impl Render for PlayerView {
                 ))
                 .child(controls::band(self, window, cx));
         }
-        if self.warning.is_some() {
+        if !self.notices.is_empty() {
             // Bajo la cabecera, y sin tapar los clics: no hay nada que pulsar.
             player = player.child(deferred(
                 div()
@@ -643,13 +639,24 @@ impl Render for PlayerView {
                     .top(px(96.))
                     .right_6()
                     .w(px(360.))
-                    .p_4()
-                    .rounded(px(12.))
-                    .border_1()
-                    .border_color(theme::warning())
-                    .bg(theme::glass_panel())
-                    .debug_selector(|| "player-damaged-source".to_owned())
-                    .child(DAMAGED_SOURCE),
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .children(self.notices.iter().map(|(text, _)| {
+                        let selector = if *text == PROGRAMS_NOTICE {
+                            "player-programs-notice"
+                        } else {
+                            "player-damaged-source"
+                        };
+                        div()
+                            .p_4()
+                            .rounded(px(12.))
+                            .border_1()
+                            .border_color(theme::warning())
+                            .bg(theme::glass_panel())
+                            .debug_selector(move || selector.to_owned())
+                            .child(*text)
+                    })),
             ));
         }
         input::root(div().size_full().child(player), cx)

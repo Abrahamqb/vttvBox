@@ -2,7 +2,7 @@
 
 use crate::input::{self, Spot};
 use crate::player::progress::PlaybackProgress;
-use crate::player::view::{PlayerAction, PlayerView};
+use crate::player::view::{PROGRAMS_NOTICE, PlayerAction, PlayerView};
 use crate::screens::movie::{Controls, Detail, Show, back_link};
 use crate::screens::sources::{self, StreamsState, describe_error};
 use crate::torrent_panel::{Engine, TorrentPanel, category};
@@ -453,6 +453,10 @@ impl MovieView {
                     else {
                         return result.ok();
                     };
+                    // El motor solo avisa cuando el torrent trae programas (HU-08).
+                    let programs = result
+                        .as_ref()
+                        .is_ok_and(|source| source.warning().is_some());
                     let result = match result {
                         Ok(source) => {
                             view.watch_damage(source.damage_probe(), cx);
@@ -473,7 +477,13 @@ impl MovieView {
                     if result.is_ok() {
                         view.fetch_subtitles(&stream, cx);
                     }
-                    playback.update(cx, |player, cx| player.source_ready(result, cx));
+                    playback.update(cx, |player, cx| {
+                        let loaded = result.is_ok();
+                        player.source_ready(result, cx);
+                        if programs && loaded {
+                            player.notify(PROGRAMS_NOTICE, cx);
+                        }
+                    });
                     None
                 })
                 .ok()

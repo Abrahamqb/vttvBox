@@ -13,11 +13,32 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Cuenta las veces que se arranca el motor: solo el consentimiento puede hacerlo (AD-34).
 #[derive(Default)]
-struct TestEngine(Arc<AtomicUsize>);
+struct TestEngine(Arc<AtomicUsize>, bool);
+
+/// Un torrent que además trae programas.
+struct WithPrograms;
+
+impl MediaSource for WithPrograms {
+    fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+        Ok(0)
+    }
+    fn seek(&mut self, offset: u64) -> std::io::Result<u64> {
+        Ok(offset)
+    }
+    fn size(&self) -> Option<u64> {
+        None
+    }
+    fn canceller(&self) -> Box<dyn Fn() + Send + Sync> {
+        Box::new(|| {})
+    }
+    fn warning(&self) -> Option<String> {
+        Some("programas".into())
+    }
+}
 
 impl TorrentEngine for TestEngine {
     fn is_on(&self) -> bool {
-        false
+        self.1
     }
 
     fn turn_on(&self) -> Result<(), TorrentError> {
@@ -28,6 +49,9 @@ impl TorrentEngine for TestEngine {
     fn turn_off(&self) {}
 
     fn open(&self, _: &TorrentFile) -> Result<Box<dyn MediaSource>, TorrentError> {
+        if self.1 {
+            return Ok(Box::new(WithPrograms));
+        }
         Err(TorrentError::Off)
     }
 }
@@ -290,7 +314,7 @@ fn arrows_enter_and_replay_use_the_player_and_escape_restores_the_trigger(cx: &m
 #[gpui::test]
 fn clicking_torrent_requests_consent_and_escape_restores_the_row(cx: &mut TestAppContext) {
     let turned_on = Arc::new(AtomicUsize::new(0));
-    let (page, cx, player) = movie_page_with(cx, TestEngine(turned_on.clone()));
+    let (page, cx, player) = movie_page_with(cx, TestEngine(turned_on.clone(), false));
     click(sources::TRIGGER, cx);
     update_sources(
         &page,
@@ -347,7 +371,7 @@ fn torrent_stream() -> Stream {
 #[gpui::test]
 fn accepting_the_consent_starts_the_chosen_torrent(cx: &mut TestAppContext) {
     let turned_on = Arc::new(AtomicUsize::new(0));
-    let (page, cx, _) = movie_page_with(cx, TestEngine(turned_on.clone()));
+    let (page, cx, _) = movie_page_with(cx, TestEngine(turned_on.clone(), false));
     click(sources::TRIGGER, cx);
     update_sources(&page, ready(vec![torrent_stream()]), cx);
     click("sources/row/0", cx);
@@ -368,6 +392,33 @@ fn accepting_the_consent_starts_the_chosen_torrent(cx: &mut TestAppContext) {
         assert!(movie.waiting.is_none());
     });
     assert!(cx.debug_bounds("player-back").is_some());
+}
+
+/// Regresión (AD-77): con programas en el torrent la película esperaba a «Reanudar».
+#[gpui::test]
+fn a_torrent_with_programs_starts_on_its_own_and_says_so_briefly(cx: &mut TestAppContext) {
+    let (page, cx, player) = movie_page_with(cx, TestEngine(Arc::default(), true));
+    click(sources::TRIGGER, cx);
+    update_sources(&page, ready(vec![torrent_stream()]), cx);
+    click("sources/row/0", cx);
+    cx.run_until_parked();
+    click("torrents/accept", cx);
+    cx.run_until_parked();
+    assert_eq!(*player.calls.lock().unwrap(), [Call::Load]);
+    assert!(cx.debug_bounds("player-programs-notice").is_some());
+    // No roba el foco: el teclado sigue en el reproductor.
+    player.info.lock().unwrap().state = application::PlaybackState::Playing;
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(200));
+    cx.simulate_keystrokes("space");
+    assert_eq!(
+        player.calls.lock().unwrap().last(),
+        Some(&Call::Pause(true))
+    );
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(6));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("player-programs-notice").is_none());
 }
 
 #[gpui::test]
