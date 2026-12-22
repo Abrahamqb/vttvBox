@@ -135,6 +135,57 @@ fn encode(s: &str) -> String {
         .collect()
 }
 
+/// Nombre visible de un género, el mismo que da TMDB en español si tiene equivalente. A Cinemeta
+/// se le sigue pidiendo en inglés.
+fn spanish(genre: String) -> String {
+    let name = match genre.as_str() {
+        "Action" => "Acción",
+        "Adventure" => "Aventura",
+        "Animation" => "Animación",
+        "Biography" => "Biografía",
+        "Comedy" => "Comedia",
+        "Crime" => "Crimen",
+        "Documentary" => "Documental",
+        "Family" => "Familia",
+        "Fantasy" => "Fantasía",
+        "Game-Show" => "Concurso",
+        "History" => "Historia",
+        "Horror" => "Terror",
+        "Music" => "Música",
+        "Mystery" => "Misterio",
+        "Reality-TV" => "Reality",
+        "Sci-Fi" => "Ciencia ficción",
+        "Sport" => "Deporte",
+        "Talk-Show" => "Talk",
+        "Thriller" => "Suspense",
+        "War" => "Bélica",
+        _ => return genre,
+    };
+    name.into()
+}
+
+/// Cinemeta trae entidades HTML en algunos textos. Una sola pasada: `&amp;lt;` queda `&lt;`.
+fn decode(text: &str) -> String {
+    let mut parts = text.split('&');
+    let mut decoded = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        let entity = [
+            ("apos;", '\''),
+            ("#39;", '\''),
+            ("quot;", '"'),
+            ("amp;", '&'),
+            ("lt;", '<'),
+            ("gt;", '>'),
+        ]
+        .into_iter()
+        .find_map(|(name, c)| Some((c, part.strip_prefix(name)?)));
+        let (c, rest) = entity.unwrap_or(('&', part));
+        decoded.push(c);
+        decoded.push_str(rest);
+    }
+    decoded
+}
+
 impl Card {
     fn valid_for(&self, kind: TitleKind) -> bool {
         self.r#type == kind_name(kind)
@@ -151,10 +202,10 @@ impl Card {
         Title {
             id,
             kind,
-            name: self.name,
+            name: decode(&self.name),
             year,
             poster: self.poster.filter(|url| is_metahub_image(url)),
-            synopsis: self.description.unwrap_or_default(),
+            synopsis: decode(&self.description.unwrap_or_default()),
         }
     }
 }
@@ -202,6 +253,22 @@ impl CinemetaClient {
             .ok_or_else(invalid)
     }
 
+    /// Los géneros tal como los nombra Cinemeta, que es como hay que pedírselos.
+    fn english_genres(&self, kind: TitleKind) -> Result<Vec<Genre>, Error> {
+        Ok(self
+            .catalog(kind)?
+            .extra
+            .iter()
+            .filter(|e| e.name == "genre")
+            .flat_map(|e| &e.options)
+            .zip(1..)
+            .map(|(name, id)| Genre {
+                id,
+                name: name.clone(),
+            })
+            .collect())
+    }
+
     fn page(
         &self,
         kind: TitleKind,
@@ -209,7 +276,7 @@ impl CinemetaClient {
         genre: Option<u32>,
         search: Option<&str>,
     ) -> Result<CatalogPage, Error> {
-        let genres = self.genres(kind)?;
+        let genres = self.english_genres(kind)?;
         let mut extras = vec![];
         if let Some(query) = search {
             extras.push(format!("search={}", encode(query)));
@@ -358,18 +425,11 @@ fn valid_cards(page: Page, kind: TitleKind) -> impl Iterator<Item = Card> {
 
 impl CatalogProvider for CinemetaClient {
     fn genres(&self, kind: TitleKind) -> Result<Vec<Genre>, Error> {
-        Ok(self
-            .catalog(kind)?
-            .extra
-            .iter()
-            .filter(|e| e.name == "genre")
-            .flat_map(|e| &e.options)
-            .zip(1..)
-            .map(|(name, id)| Genre {
-                id,
-                name: name.clone(),
-            })
-            .collect())
+        let mut genres = self.english_genres(kind)?;
+        for genre in &mut genres {
+            genre.name = spanish(std::mem::take(&mut genre.name));
+        }
+        Ok(genres)
     }
 
     fn discover(
@@ -425,7 +485,7 @@ impl Detail {
                 Episode {
                     season,
                     number,
-                    name: v.name.unwrap_or_default(),
+                    name: decode(&v.name.unwrap_or_default()),
                     runtime_minutes: None,
                     // Todas redirigen a TMDB, que con Cinemeta no se consulta (AD-81).
                     thumbnail: None,
@@ -486,17 +546,29 @@ impl MetadataProvider for CinemetaClient {
             })
             .collect();
         Ok(TitleDetails {
-            genres: d.card.genres.take().unwrap_or_default(),
+            genres: d
+                .card
+                .genres
+                .take()
+                .unwrap_or_default()
+                .into_iter()
+                .map(spanish)
+                .collect(),
             title: d.card.title(kind, id),
             backdrop: d.background.filter(|url| is_metahub_image(url)),
             runtime_minutes: d.runtime.and_then(|s| s.strip_suffix(" min")?.parse().ok()),
-            directors: d.director.unwrap_or_default(),
+            directors: d
+                .director
+                .unwrap_or_default()
+                .iter()
+                .map(|name| decode(name))
+                .collect(),
             cast: d
                 .cast
                 .unwrap_or_default()
                 .into_iter()
                 .map(|name| CastMember {
-                    name,
+                    name: decode(&name),
                     portrait: None,
                     character: None,
                 })

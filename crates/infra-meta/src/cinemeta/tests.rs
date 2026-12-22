@@ -311,3 +311,42 @@ async fn a_cover_outside_the_closed_list_is_never_requested() {
     assert!(result.is_err());
     assert!(server.received_requests().await.unwrap().is_empty());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn genres_are_shown_in_spanish_and_asked_for_in_english() {
+    let server = server().await;
+    let mut sheet = card("tt0068646", "Jack O&apos;Connell", Some(238));
+    sheet["genres"] = json!(["Action", "Nuevo género"]);
+    sheet["description"] = json!("&quot;Uno&quot; &amp;lt; &#39;dos&#39; & tres &gt; &raro;");
+    sheet["cast"] = json!(["Jack O&apos;Connell"]);
+    sheet["director"] = json!(["A &amp; B"]);
+    serve(
+        &server,
+        "/catalog/movie/top/genre=Action.json",
+        json!({"metas": [sheet.clone()]}),
+    )
+    .await;
+    serve(
+        &server,
+        "/meta/movie/tt0068646.json",
+        json!({"meta": sheet}),
+    )
+    .await;
+    let index = Arc::new(Index::default());
+    let (genres, page, details) = call(&server, index, |c| {
+        let genres = c.genres(TitleKind::Movie).unwrap();
+        let page = c
+            .discover(TitleKind::Movie, Some(genres[0].id), NonZeroU16::MIN)
+            .unwrap();
+        (genres, page, c.details(TitleKind::Movie, 238).unwrap())
+    })
+    .await;
+    let names: Vec<_> = genres.iter().map(|g| (g.id, g.name.as_str())).collect();
+    assert_eq!(names, [(1, "Acción"), (2, "Drama")]);
+    assert_eq!(page.entries[0].primary_genre_id, Some(1));
+    assert_eq!(details.genres, ["Acción", "Nuevo género"]);
+    assert_eq!(details.title.name, "Jack O'Connell");
+    assert_eq!(details.title.synopsis, "\"Uno\" &lt; 'dos' & tres > &raro;");
+    assert_eq!(details.cast[0].name, "Jack O'Connell");
+    assert_eq!(details.directors, ["A & B"]);
+}
