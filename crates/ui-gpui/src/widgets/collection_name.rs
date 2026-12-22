@@ -87,6 +87,7 @@ pub(crate) fn modal<V: 'static>(
         div()
             .absolute()
             .inset_0()
+            .bg(theme::scrim())
             .px_4()
             .flex()
             .items_center()

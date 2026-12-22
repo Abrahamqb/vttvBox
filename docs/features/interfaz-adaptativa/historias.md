@@ -536,7 +536,7 @@ Cubre: RF-02.2. Petición del usuario del 2026-12-22.
 6. CA-51.6: La página de Inicio y la de las fichas son del fondo neutro de la aplicación. El tono de la foto solo se usa en el oscurecido lateral que va sobre ella.
 7. CA-51.7: Bajo la foto, el degradado ocupa como mucho el 30 % inferior de la banda, termina en el fondo neutro y no deja una línea visible. El texto conserva 4,5:1.
 
-**Estado.** aprobada, sin empezar. Decisiones [AD-88](decisiones.md#ad-88-página-neutra-y-degradado-corto-bajo-la-foto) y [AD-89](decisiones.md#ad-89-inicio-continuo-por-género).
+**Estado.** implementada (2026-12-22), revisada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisiones [AD-88](decisiones.md#ad-88-página-neutra-y-degradado-corto-bajo-la-foto) y [AD-89](decisiones.md#ad-89-inicio-continuo-por-género).
 
 ## HU-52: Comparar fuentes de un vistazo
 
@@ -552,8 +552,9 @@ Cubre: RF-04.2. Petición del usuario del 2026-12-22: rediseñar «Elegir fuente
 4. CA-52.4: El texto completo de la fuente enfocada o bajo el puntero se lee en una zona fija al pie del panel, sin mover la lista.
 5. CA-52.5: Con el motor de torrents apagado, un solo aviso en la cabecera lo explica y ofrece activarlo; cada torrent lleva una marca corta. Elegir uno sigue abriendo el consentimiento (AD-34).
 6. CA-52.6: Un lector de pantalla recibe resolución, tamaño, semillas y addon en el nombre de cada fila.
+7. CA-52.7: «Agregar a», «Nueva colección» y las confirmaciones de Biblioteca llevan el mismo velo: el texto de detrás no compite con el del diálogo.
 
-**Estado.** aprobada, sin empezar. Decisión [AD-90](decisiones.md#ad-90-elegir-fuente-como-panel-lateral-de-filas-cortas).
+**Estado.** implementada (2026-12-22), revisada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-90](decisiones.md#ad-90-elegir-fuente-como-panel-lateral-de-filas-cortas).
 
 ## HU-53: Moverse por Configuración con claridad
 
@@ -569,7 +570,7 @@ Cubre: RF-19.1. Petición del usuario del 2026-12-22: rediseñar la navegación 
 4. CA-53.4: El menú se queda quieto mientras el contenido se desplaza, y no cambia de sitio ni de tamaño entre secciones.
 5. CA-53.5: Con flechas o mando, derecha entra en el contenido e izquierda vuelve a la sección actual del menú. CA-27.7 se conserva.
 
-**Estado.** aprobada, sin empezar. Decisión [AD-92](decisiones.md#ad-92-menú-de-configuración-sin-cajas-y-secciones-con-cabecera).
+**Estado.** implementada (2026-12-22), revisada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-92](decisiones.md#ad-92-menú-de-configuración-sin-cajas-y-secciones-con-cabecera).
 
 ## HU-54: Esperar sin ver pantallas a medias
 
@@ -587,7 +588,7 @@ Cubre: RNF-12.1. Petición del usuario del 2026-12-22: al abrir, Inicio enseña 
 6. CA-54.6: Los bloques laten con suavidad. No se pintan si la espera dura menos de 150 ms, para que no parpadeen.
 7. CA-54.7: Los bloques no reciben el foco. Mientras se carga, el foco espera en la navegación y pasa al elemento de partida al llegar, salvo que la persona lo haya movido. Un lector de pantalla recibe un solo aviso de carga.
 
-**Estado.** aprobada, sin empezar. Decisión [AD-93](decisiones.md#ad-93-bloques-de-carga-con-la-forma-del-contenido).
+**Estado.** implementada (2026-12-22), revisada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-93](decisiones.md#ad-93-bloques-de-carga-con-la-forma-del-contenido).
 
 ## HU-55: Ver los botones de lo que tengo en la mano
 
@@ -603,4 +604,4 @@ Cubre: RNF-06.1. Petición del usuario del 2026-12-22.
 4. CA-55.4: «Elegir fuente» muestra navegar, elegir y cerrar. La banda del reproductor muestra junto a cada control su tecla o su botón: pausar, silenciar, pantalla completa, audio y subtítulos, y volver.
 5. CA-55.5: Cambiar de mando con la aplicación abierta cambia las ayudas sin reiniciar. Un lector de pantalla recibe el nombre del botón, no el dibujo.
 
-**Estado.** aprobada, sin empezar. Decisión [AD-94](decisiones.md#ad-94-ayudas-según-teclado-xbox-o-playstation). Los criterios con mando quedan `blocked` hasta probarlos con uno físico de cada tipo.
+**Estado.** implementada (2026-12-22), revisada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-94](decisiones.md#ad-94-ayudas-según-teclado-xbox-o-playstation). Los criterios con mando quedan `blocked` hasta probarlos con uno físico de cada tipo.

@@ -444,11 +444,36 @@ Observado en un binario de depuración con datos temporales, sin `.env` y sin cl
 | HU-49 | CA-49.3: Lo descargado hace más de 180 días se borra. | blocked | 2026-12-21 | No observado en la app. `old_downloads_and_leftovers_are_removed_on_the_next_session`. |
 | HU-49 | CA-49.4: Lo que no es imagen no se guarda; sin disco se descarga como antes. | blocked | 2026-12-21 | No se provocó en la app. `an_unusable_folder_is_not_an_error`. |
 | HU-49 | CA-49.5: El espacio se elige en Configuración → Catálogo y persiste. | blocked | 2026-12-21 | Selector no observado en pantalla; ratón y mando sin probar. `the_image_space_is_chosen_with_the_keyboard_and_remembered` y `the_image_space_starts_at_512_mb_and_is_remembered_and_applied`. |
-| HU-50 | CA-50.1: Controles del reproductor con icono según el estado. | blocked | 2026-12-22 | Observados antes de dejar «Audio y subtítulos» solo con icono; falta volver a observar ese control. |
-| HU-50 | CA-50.2: Iconos en el resto de la aplicación. | blocked | 2026-12-22 | Observados Biblioteca, Inicio, barras y flechas de fila. En la versión final no se vieron el panel de pistas, «Agregar a» ni el teclado en pantalla. |
+| HU-50 | CA-50.1: Controles del reproductor con icono según el estado. | pass | 2026-12-22 | Observados en Televisión y Escritorio en marcha, en pausa y en silencio, con «Audio y subtítulos» solo con icono. |
+| HU-50 | CA-50.2: Iconos en el resto de la aplicación. | pass | 2026-12-22 | Observados Inicio, Biblioteca, «Agregar a», teclado en pantalla, panel de pistas y barras en la versión unida. |
 | HU-50 | CA-50.3: Confirmar un borrado conserva su texto. | blocked | 2026-12-22 | Revisado en el código; no observado en la versión final. |
 | HU-50 | CA-50.4: Nombre accesible y visible al pasar o enfocar, sin mover nada. | blocked | 2026-12-22 | Observado al enfocar en Biblioteca y en la barra lateral. No recorrido con un lector de pantalla ni con mando. |
-| HU-50 | CA-50.5: Silenciar y volumen en un solo control. | blocked | 2026-12-22 | Criterio cambiado por el usuario; pendiente de observar la versión nueva. |
+| HU-50 | CA-50.5: Silenciar y volumen en un solo control. | pass | 2026-12-22 | Observados reposo, puntero encima, arrastre, silencio y cambio con flechas. El sonido no se comprobó de oído. |
 | HU-50 | CA-50.6: Y silencia y Menú alterna la pantalla completa. | blocked | 2026-12-22 | Sin mando físico. `y_and_menu_mute_and_toggle_fullscreen_once_per_press_in_both_apis`. |
 | HU-50 | CA-50.7: Botones de solo icono sin caja. | pass | 2026-12-22 | Observado en el reproductor, Inicio y Biblioteca. Las flechas sobre pósteres llevan velo para llegar a 3:1. |
 | HU-50 | CA-50.8: Foco de 1,5 px solo con teclado o mando. | blocked | 2026-12-22 | Observado con teclado y ratón en los dos modos. Sin mando físico. `the_ring_follows_what_was_used_last`. |
+| HU-51 | CA-51.1: Las filas cargan más hacia los lados. | pass | 2026-12-22 | Observado en Televisión con flechas en populares, mucho más allá de los primeros 20. |
+| HU-51 | CA-51.2: Aparecen filas por género hasta agotarlos. | pass | 2026-12-22 | Observado en los dos modos con TMDB hasta la última fila. Cinemeta, solo con pruebas. |
+| HU-51 | CA-51.3: Ratón, teclado y mando; el foco no salta. | blocked | 2026-12-22 | Observado con rueda y flechas en Televisión. Sin mando físico. |
+| HU-51 | CA-51.4: Reintentar una fila que falla. | blocked | 2026-12-22 | No se provocó en la app. `a_failed_row_offers_retry_and_keeps_the_others`. |
+| HU-51 | CA-51.5: Posición al volver y tope de memoria. | pass | 2026-12-22 | Observada la vuelta a la misma posición. De unos 460 MB a 546 MB tras recorrer todos los géneros, en compilación de depuración. |
+| HU-51 | CA-51.6: Página neutra en Inicio y fichas. | pass | 2026-12-22 | Observado con fotos claras y oscuras. |
+| HU-51 | CA-51.7: Degradado inferior de hasta el 30 %, sin línea y con 4,5:1. | pass | 2026-12-22 | Observado sin línea; el contraste y el alto los comprueban las pruebas de `theme`. |
+| HU-52 | CA-52.1: Panel lateral con velo. | pass | 2026-12-22 | Observado en los dos modos. |
+| HU-52 | CA-52.2: Dos líneas por fuente, sin repetir datos. | pass | 2026-12-22 | Observado con fuentes reales y del addon de prueba. |
+| HU-52 | CA-52.3: Seis fuentes a 1280×720 en Escritorio. | pass | 2026-12-22 | Observadas seis completas. |
+| HU-52 | CA-52.4: Texto completo en una zona fija. | pass | 2026-12-22 | Observado con foco y con puntero. Muestra unas seis líneas; el resto, con la rueda. |
+| HU-52 | CA-52.5: Un solo aviso del motor y marca corta. | pass | 2026-12-22 | Observado con el motor apagado. El consentimiento, con prueba. |
+| HU-52 | CA-52.6: Nombre accesible de la fila. | blocked | 2026-12-22 | Con prueba; no recorrido con un lector de pantalla. |
+| HU-52 | CA-52.7: Velo en los demás diálogos. | blocked | 2026-12-22 | Observado en «Agregar a». No observados «Nueva colección» ni las confirmaciones de Biblioteca. |
+| HU-53 | CA-53.1 a CA-53.3: Menú sin cajas, orden y cabecera. | pass | 2026-12-22 | Observadas las seis secciones en los dos modos. |
+| HU-53 | CA-53.4: Menú quieto al desplazar. | pass | 2026-12-22 | Observado en Addons. |
+| HU-53 | CA-53.5: Derecha entra e izquierda vuelve al menú. | blocked | 2026-12-22 | Con prueba y teclado; sin mando físico. Desde un campo de texto, izquierda mueve el cursor. |
+| HU-54 | CA-54.1: Bloques al abrir Inicio. | pass | 2026-12-22 | Observado el arranque sin imágenes guardadas. |
+| HU-54 | CA-54.2: Portada completa de una vez, o sin foto a los 4 s. | blocked | 2026-12-22 | Observada la aparición completa. El plazo y el fallo, solo con pruebas. |
+| HU-54 | CA-54.3 y CA-54.4: Bloques en tarjetas y demás pantallas. | blocked | 2026-12-22 | Observados Inicio, fichas y Series. No observados los de Buscar. |
+| HU-54 | CA-54.5 y CA-54.6: Nada se mueve y latido suave. | blocked | 2026-12-22 | Observado sin saltos en capturas seguidas. El latido no se vio en movimiento. Una fila de género vacía desaparece y sube las siguientes. |
+| HU-54 | CA-54.7: Foco y aviso de carga. | blocked | 2026-12-22 | Observado el foco en la navegación y su paso a «Reproducir». Sin lector de pantalla. Las tarjetas sin póster sí reciben foco, para que las flechas no se atasquen. |
+| HU-55 | CA-55.1: Las ayudas siguen a lo último usado. | blocked | 2026-12-22 | Observado entre teclado y ratón. Con mando, solo con prueba. |
+| HU-55 | CA-55.2, CA-55.3 y CA-55.5: Símbolos y mapa por mando. | blocked | 2026-12-22 | Sin mando físico. Símbolos observados forzando la familia. `a_sony_pad_has_its_own_map_and_family`. |
+| HU-55 | CA-55.4: Ayudas en fuentes y reproductor. | pass | 2026-12-22 | Observadas con teclado en los dos modos. |
