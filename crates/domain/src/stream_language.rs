@@ -28,6 +28,42 @@ impl Stream {
     }
 }
 
+impl Language {
+    /// Si el nombre de una pista no dice nada más que este idioma: «Latino» en una pista latina.
+    pub fn is_all_of(self, title: &str) -> bool {
+        let spanish = |language| {
+            matches!(
+                language,
+                Language::SpanishLatam | Language::SpanishSpain | Language::Spanish
+            )
+        };
+        title
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|word| !word.is_empty())
+            .all(|word| {
+                let lower = word.to_lowercase();
+                let named = language(word, &lower);
+                named == Some(self)
+                    || spanish(self)
+                        && (named == Some(Language::Spanish)
+                            || SPANISH_REGIONS.contains(&lower.as_str()))
+            })
+    }
+}
+
+/// Palabras que solo precisan de qué español se trata.
+const SPANISH_REGIONS: [&str; 9] = [
+    "de",
+    "españa",
+    "spain",
+    "european",
+    "latin",
+    "latam",
+    "lat",
+    "latinoamérica",
+    "latinoamericano",
+];
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Token {
     /// Idioma escrito con letras.
