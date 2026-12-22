@@ -68,6 +68,7 @@ enum MultiItem {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use application::MetadataError;
     use reqwest::blocking::Client;
     use std::time::Duration;
     use wiremock::matchers::{path, query_param};
