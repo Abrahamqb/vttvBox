@@ -415,12 +415,12 @@ impl Library {
             ),
             Edit::Delete(collection, error) => collection_name::modal(
                 DIALOG,
-                format!("¿Eliminar «{}»?", collection.name),
+                format!("¿Eliminar la colección «{}»?", collection.name),
                 div()
                     .text_color(theme::text_secondary())
-                    .child("Se borrará la colección de este perfil.")
+                    .child("Se borra la colección, no sus títulos de Favoritos ni Pendientes. No se puede deshacer.")
                     .into_any_element(),
-                "Eliminar",
+                "Eliminar colección",
                 error.as_deref(),
                 Self::submit_collection,
                 cancel,

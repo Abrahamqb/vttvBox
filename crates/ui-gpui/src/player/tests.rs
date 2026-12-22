@@ -330,10 +330,12 @@ fn track_panel_stays_above_a_band_that_wraps_into_two_rows(cx: &mut TestAppConte
     let (_, player, cx) = open(cx);
     with_tracks(&player);
     cx.executor().advance_clock(REFRESH_INFO);
-    for width in [1200., 360.] {
+    for width in [1100., 360.] {
         cx.simulate_resize(size(px(width), px(700.)));
         cx.simulate_keystrokes("t");
         let band = cx.debug_bounds("player-band").unwrap();
+        let tracks = cx.debug_bounds("player-tracks").unwrap();
+        assert!(tracks.left() >= px(0.) && tracks.right() <= px(width));
         let panel = cx.debug_bounds("player-tracks-panel").unwrap();
         assert!(
             panel.bottom() <= band.top(),

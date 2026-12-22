@@ -27,7 +27,7 @@ pub struct AddonsPanel {
     list_scroll: ScrollHandle,
     /// Addon que espera la confirmación para quitarse.
     removing: Option<Addon>,
-    busy: bool,
+    busy: Option<&'static str>,
     message: Option<String>,
 }
 
@@ -43,7 +43,7 @@ impl AddonsPanel {
             accepted: false,
             list_scroll: ScrollHandle::new(),
             removing: None,
-            busy: false,
+            busy: None,
             message: None,
         };
         panel.run(cx, false, |service| service.list());
@@ -66,14 +66,18 @@ impl AddonsPanel {
                 return;
             }
         };
-        self.busy = true;
+        self.busy = Some(if installing {
+            "Instalando…"
+        } else {
+            "Quitando…"
+        });
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
                 .spawn(async move { op(&service) })
                 .await;
             this.update(cx, |panel, cx| {
-                panel.busy = false;
+                panel.busy = None;
                 match result {
                     Ok(addons) => {
                         panel.addons = addons;
@@ -108,17 +112,17 @@ impl AddonsPanel {
     }
 
     fn can_install(&self, cx: &Context<Self>) -> bool {
-        self.accepted && !self.busy && !self.url.read(cx).text().trim().is_empty()
+        self.accepted && self.busy.is_none() && !self.url.read(cx).text().trim().is_empty()
     }
 
     fn install(&mut self, cx: &mut Context<Self>) {
-        if self.busy {
+        if self.busy.is_some() {
             return;
         }
         if !self.accepted {
-            self.message = Some("Marca «Entiendo los riesgos» para poder instalar.".into());
+            self.message = Some("Marca «Entiendo los riesgos» para instalar.".into());
         } else if self.url.read(cx).text().trim().is_empty() {
-            self.message = Some("Escribe la dirección del manifiesto del addon.".into());
+            self.message = Some("Escribe la dirección del addon.".into());
         } else {
             let url = self.url.read(cx).text().trim().to_owned();
             return self.run(cx, true, move |service| service.add(&url, true));
@@ -127,7 +131,7 @@ impl AddonsPanel {
     }
 
     pub(crate) fn ask_remove(&mut self, addon: Addon, cx: &mut Context<Self>) {
-        if !self.busy && self.removing.is_none() {
+        if self.busy.is_none() && self.removing.is_none() {
             self.removing = Some(addon);
             input::open_dialog(DIALOG, cx);
             cx.notify();
@@ -159,9 +163,40 @@ impl AddonsPanel {
                 .version
                 .as_ref()
                 .map(|version| format!("Versión {version}")),
-            (!addon.resources.is_empty())
-                .then(|| format!("Recursos: {}", addon.resources.join(", "))),
-            (!addon.types.is_empty()).then(|| format!("Tipos: {}", addon.types.join(", "))),
+            (!addon.resources.is_empty()).then(|| {
+                format!(
+                    "Ofrece: {}",
+                    addon
+                        .resources
+                        .iter()
+                        .map(|resource| match resource.as_str() {
+                            "stream" => "fuentes",
+                            "catalog" => "catálogos",
+                            "subtitles" => "subtítulos",
+                            "meta" => "información",
+                            other => other,
+                        })
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )
+            }),
+            (!addon.types.is_empty()).then(|| {
+                format!(
+                    "Para: {}",
+                    addon
+                        .types
+                        .iter()
+                        .map(|kind| match kind.as_str() {
+                            "movie" => "películas",
+                            "series" => "series",
+                            "channel" => "canales",
+                            "tv" => "televisión",
+                            other => other,
+                        })
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )
+            }),
         ];
         div()
             .flex()
@@ -218,14 +253,20 @@ impl AddonsPanel {
                 .bg(theme::surface_2())
                 .border_1()
                 .border_color(theme::warning())
-                .child(div().font_weight(FontWeight::BOLD).child("Quitar addon"))
-                .child(format!("¿Quitar el addon «{}»?", addon.name))
+                .child(
+                    div()
+                        .font_weight(FontWeight::BOLD)
+                        .child(format!("¿Quitar el addon «{}»?", addon.name)),
+                )
+                .child(
+                    "Sus fuentes dejarán de aparecer. Puedes volver a instalarlo cuando quieras.",
+                )
                 .child(
                     div()
                         .flex()
                         .gap_2()
                         .child(input::clickable(
-                            button("remove-confirm", "Quitar", theme::surface_color())
+                            button("remove-confirm", "Quitar addon", theme::surface_color())
                                 .text_color(theme::error()),
                             Spot::new("addons/confirm").in_dialog(DIALOG),
                             cx,
@@ -354,8 +395,8 @@ impl Render for AddonsPanel {
             .flex()
             .flex_col()
             .gap_3()
-            .child(heading("Añadir addon"))
-            .child(div().text_sm().child("URL del manifiesto"))
+            .child(heading("Agregar addon"))
+            .child(div().text_sm().child("Dirección del addon"))
             .child(self.url.clone())
             .child(warning)
             .children(self.message.clone().map(|m| {
@@ -378,14 +419,14 @@ impl Render for AddonsPanel {
                             .flex_1()
                             .text_sm()
                             .text_color(theme::text_secondary())
-                            .child("Instalar se habilita al aceptar los riesgos.")
+                            .child("Marca «Entiendo los riesgos» para instalar.")
                     }))
-                    .children(self.busy.then(|| div().child("Un momento…")))
                     .child(cancel)
                     .child(install),
             )
             // Junto al botón que lo abrió, no al final: con una lista larga quedaría fuera de la vista.
             .children((self.removing.clone()).map(|addon| self.confirmation(&addon, cx)))
+            .children(self.busy.map(|label| div().child(label)))
             .child(heading("Addons instalados"))
             .child(list)
     }
@@ -494,7 +535,7 @@ mod tests {
 
         // Instalado: aparece en la lista y el formulario queda limpio (CA-28.4).
         assert_eq!(names(&panel, cx), ["Prueba"]);
-        for text in ["Versión 1.2.3", "Recursos: stream", "Tipos: movie"] {
+        for text in ["Versión 1.2.3", "Ofrece: fuentes", "Para: películas"] {
             assert!(cx.debug_bounds(text).is_some(), "{text}");
         }
         assert_eq!(typed(&panel, cx), "");
@@ -631,7 +672,7 @@ mod tests {
             cx.notify();
         });
         cx.run_until_parked();
-        for text in ["Versión ", "Recursos: ", "Tipos: "] {
+        for text in ["Versión ", "Ofrece: ", "Para: "] {
             assert!(cx.debug_bounds(text).is_none(), "{text}");
         }
         let remove_b = format!("addons/remove/{}", addon("b").manifest_url);

@@ -1,4 +1,4 @@
-//! Pestañas de Mi biblioteca y acciones del perfil activo.
+//! Pestañas de Biblioteca y acciones del perfil activo.
 
 mod collections;
 
@@ -32,12 +32,14 @@ impl Global for ActiveLibrary {}
 
 impl ActiveLibrary {
     pub(crate) fn get(cx: &App) -> Result<(ProfileId, ManageLibrary), String> {
-        let session = Self::session(cx).ok_or_else(|| "No hay un perfil activo.".to_owned())?;
+        let session =
+            Self::session(cx).ok_or_else(|| "Elige un perfil para guardar títulos.".to_owned())?;
         Ok((session.profile, session.service.clone()?))
     }
 
     pub(crate) fn collections(cx: &App) -> Result<(ProfileId, ManageCollections), String> {
-        let session = Self::session(cx).ok_or_else(|| "No hay un perfil activo.".to_owned())?;
+        let session =
+            Self::session(cx).ok_or_else(|| "Elige un perfil para guardar títulos.".to_owned())?;
         Ok((session.profile, session.collections.clone()?))
     }
 
@@ -346,7 +348,7 @@ impl Library {
                 div()
                     .text_3xl()
                     .font_weight(FontWeight::BOLD)
-                    .child("Mi biblioteca"),
+                    .child("Biblioteca"),
             )
             .child(div().flex().flex_wrap().gap_2().children(tabs))
             .child(body)
@@ -534,7 +536,8 @@ impl Library {
             |view, _, _, cx| view.library.dismiss(cx),
         );
         let remove = input::clickable(
-            button("library-confirm", "Quitar", theme::surface_2()).text_color(theme::error()),
+            button("library-confirm", "Quitar título", theme::surface_2())
+                .text_color(theme::error()),
             Spot::new("library/confirm").in_dialog(REMOVE),
             cx,
             |view, _, _, cx| view.library.remove(cx),

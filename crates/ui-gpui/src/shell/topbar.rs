@@ -7,7 +7,7 @@ use crate::widgets::button::RING_ROOM;
 use domain::Profile;
 use gpui::{ClickEvent, Context, Div, Window, div, prelude::*, px};
 
-/// Orden de la barra (CA-10.2). «Mi lista» es la Biblioteca.
+/// Orden de la barra (CA-10.2). «Biblioteca» es la Biblioteca.
 pub const DESTINATIONS: [Destination; 5] = [
     Destination::Home,
     Destination::Movies,
@@ -18,7 +18,7 @@ pub const DESTINATIONS: [Destination; 5] = [
 
 fn label(destination: Destination) -> &'static str {
     match destination {
-        Destination::Library => "Mi lista",
+        Destination::Library => "Biblioteca",
         other => other.label(),
     }
 }

@@ -4,8 +4,7 @@ use domain::Addon;
 use std::sync::Arc;
 
 /// Aviso que se muestra antes de agregar un addon (RF-12.1, CA-02.7).
-pub const ADDON_WARNING: &str = "Los addons externos no están asociados a vttvBox, pueden ser \
-peligrosos y se usan bajo tu responsabilidad.";
+pub const ADDON_WARNING: &str = "Los addons los hacen terceros y no están asociados a vttvBox. Pueden ser peligrosos: instala solo los que conozcas, bajo tu responsabilidad.";
 
 /// Error de la gestión de addons, sin detalles del adaptador concreto.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

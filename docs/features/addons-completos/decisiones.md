@@ -59,7 +59,7 @@
 
 **Datos que salen hacia el servicio.** La dirección IP del usuario, el identificador de IMDb del título y, en un episodio, la temporada y el episodio. El nombre de la fuente solo se usa en el equipo para ordenar los resultados.
 
-**Pendiente.** Configuración → Privacidad debe decir esos datos en una línea de texto (CA-41.5). No se añadió todavía porque otro agente estaba cambiando `settings/`.
+Configuración → Privacidad explica cuándo se consulta OpenSubtitles y qué datos recibe (CA-41.5).
 
 **Estado** Aprobada por el usuario el 2026-12-21.
 

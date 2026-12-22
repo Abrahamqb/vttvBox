@@ -38,7 +38,7 @@ impl Panel<'_> {
         let body = match self.state {
             StreamsState::Loading => div()
                 .debug_selector(|| "sources-loading".into())
-                .child("Pidiendo fuentes a los addons…")
+                .child("Buscando fuentes…")
                 .into_any_element(),
             StreamsState::Failed(message) => div()
                 .flex()
@@ -88,7 +88,7 @@ impl Panel<'_> {
                     div()
                         .debug_selector(|| "sources-waiting".into())
                         .text_color(theme::warning())
-                        .child("Esperando a que se active el motor de torrents…"),
+                        .child("Activando el motor de torrents…"),
                 )
             })
             .children(self.error.map(error_box))
@@ -137,7 +137,9 @@ impl Panel<'_> {
                 )
                 .child("Las fuentes para ver títulos vienen de los addons que instales.")
                 .child(input::clickable(
-                    button("sources-addons", "Ir a Addons", theme::selection_fill()),
+                    button("sources-addons", "Ir a Addons", theme::selection_fill())
+                        .role(gpui::accesskit::Role::Button)
+                        .aria_label("Ir a Addons"),
                     Spot::new("sources/addons").in_dialog(DIALOG).initial(),
                     cx,
                     |view, _, _, cx| {
@@ -154,11 +156,14 @@ impl Panel<'_> {
             .flex()
             .flex_col()
             .gap_2()
-            .child(secondary().child(connection_line(report)))
+            .children(connection_line(report).map(|line| secondary().child(line)))
             .children(report.streams().enumerate().map(|(i, stream)| {
                 let spot = Spot::new(format!("sources/row/{i}"))
                     .in_dialog(DIALOG)
-                    .in_list(self.scroll, i + 1);
+                    .in_list(
+                        self.scroll,
+                        i + usize::from(report.connection == Connection::Slow),
+                    );
                 let chosen = stream.clone();
                 input::clickable(
                     row(i, stream, self.engine_on),
@@ -184,7 +189,10 @@ impl Panel<'_> {
         } else {
             (
                 "sources-unavailable",
-                format!("No hay fuentes para {}.", self.subject),
+                format!(
+                    "No hay fuentes para {}. Prueba más tarde o instala otro addon.",
+                    self.subject
+                ),
             )
         };
         div()
@@ -223,6 +231,12 @@ fn row(index: usize, stream: &Stream, engine_on: bool) -> gpui::Stateful<Div> {
     };
     let description = stream.description.trim();
     theme::pointer(div().id(("source", index)))
+        .role(gpui::accesskit::Role::Button)
+        .aria_label(if torrent && !engine_on {
+            format!("Activar motor para ver {name}")
+        } else {
+            format!("Reproducir {name}")
+        })
         .flex()
         .flex_shrink_0()
         .items_center()
@@ -277,13 +291,13 @@ fn row(index: usize, stream: &Stream, engine_on: bool) -> gpui::Stateful<Div> {
                             .child(if engine_on {
                                 "Torrent"
                             } else {
-                                "Torrent · Necesita el motor de torrents"
+                                "Torrent · Activa el motor para verla"
                             }),
                     )
                 }),
         )
         .child(if torrent && !engine_on {
-            "Activar"
+            "Activar motor"
         } else {
             "▶"
         })
@@ -332,17 +346,11 @@ fn error_box(message: &str) -> Div {
         .child(message.to_owned())
 }
 
-fn connection_line(report: &StreamsReport) -> String {
-    let speed = match report.mbps {
-        Some(mbps) => format!("{mbps:.0} Mbps medidos"),
-        None => "sin medida".to_owned(),
-    };
-    let kind = match report.connection {
-        Connection::Stable => "estable",
-        Connection::Slow => "lenta o con caídas",
-    };
-    format!(
-        "Conexión {kind} ({speed}): se espera hasta {} s a cada addon.",
-        report.connection.addon_wait().as_secs()
-    )
+fn connection_line(report: &StreamsReport) -> Option<String> {
+    (report.connection == Connection::Slow).then(|| {
+        format!(
+            "Tu conexión va lenta. La lista puede tardar hasta {} segundos.",
+            report.connection.addon_wait().as_secs()
+        )
+    })
 }

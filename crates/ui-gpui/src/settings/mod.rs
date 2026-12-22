@@ -125,9 +125,10 @@ pub fn screen<V: 'static>(
             .flex_col()
             .gap_2()
             .child(note(
-                "El motor de torrents arranca apagado y solo se enciende con tu consentimiento.",
+                "Reproduce fuentes de torrent. Está apagado hasta que lo actives.",
             ))
-            .child(torrents.update(cx, |panel, cx| panel.control(cx))),
+            .child(torrents.update(cx, |panel, cx| panel.control(cx)))
+            .child(note("Si una fuente no trae subtítulos, vttvBox los busca en OpenSubtitles. El servicio recibe tu dirección IP y el título o episodio.")),
         Section::About => div()
             .flex()
             .flex_col()

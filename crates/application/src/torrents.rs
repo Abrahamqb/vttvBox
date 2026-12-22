@@ -10,8 +10,7 @@ pub const CACHE_CHOICES_GB: [u32; 4] = [2, 4, 8, 16];
 const DEFAULT_CACHE_GB: u32 = 4;
 
 /// Aviso que se muestra antes de activar el motor (CA-07.1).
-pub const TORRENT_WARNING: &str = "El motor de torrents se conectará a redes de torrents y, mientras \
-esté activo, compartirá con otros equipos las partes que descargue. Se usa bajo tu responsabilidad.";
+pub const TORRENT_WARNING: &str = "Mientras esté activo, vttvBox se conecta a redes de torrents y comparte con otros equipos las partes que descarga. Lo usas bajo tu responsabilidad.";
 
 /// Error del motor, sin detalles de la biblioteca concreta.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

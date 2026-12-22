@@ -657,7 +657,10 @@ impl MovieView {
                 // El video sigue: basta la notificación breve (AD-77).
                 if let Some(view) = &self.playing {
                     view.update(cx, |view, cx| {
-                        view.notify("No se pudo descargar un subtítulo del addon", cx);
+                        view.notify(
+                            "No se pudo cargar un subtítulo. Elige otro en Audio y subtítulos.",
+                            cx,
+                        );
                     });
                 }
             }

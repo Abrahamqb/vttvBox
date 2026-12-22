@@ -81,7 +81,7 @@ Historial de CA-02.9: el criterio anterior preguntaba por ausencia del servidor 
 | HU-41 | CA-41.2: Si el addon o el video ya traen subtítulos, no se consulta el servicio. | blocked | 2026-12-21 | No observado en la aplicación. Prueba automática de los dos casos. |
 | HU-41 | CA-41.3: Un fallo del servicio no retrasa ni detiene el video y no muestra ningún error. | blocked | 2026-12-21 | No observado en la aplicación. Sin prueba automática en la interfaz. |
 | HU-41 | CA-41.4: Ningún subtítulo se activa solo: lo elige el usuario, como hoy. | blocked | 2026-12-21 | No observado en la aplicación. El reproductor los añade sin seleccionarlos (puerto `Player`). |
-| HU-41 | CA-41.5: Configuración → Privacidad dice qué datos recibe el servicio de subtítulos de respaldo. | blocked | 2026-12-21 | Sin implementar: otro agente estaba cambiando `settings/`. |
+| HU-41 | CA-41.5: Configuración → Privacidad dice qué datos recibe el servicio de subtítulos de respaldo. | blocked | 2026-12-21 | Pendiente de observar en la app. |
 | HU-42 | CA-42.1: Al saltar partes de la fuente, aparece «A esta fuente le faltan algunas partes. Puede haber saltos.» una vez por reproducción durante 6 s. | blocked | 2026-12-21 | Pendiente de observar en la app. |
 | HU-42 | CA-42.2: Los datos dañados no llegan nunca al reproductor. | blocked | 2026-12-21 | No observado en la aplicación. Prueba automática con una descarga real en `127.0.0.1` desde un origen que envía mal una pieza. |
 | HU-42 | CA-42.3: Si un trozo dañado no llega bien en 5 segundos, la reproducción lo salta y sigue, salvo en los primeros y últimos 16 MiB del archivo. | blocked | 2026-12-21 | No observado en la aplicación. La misma prueba, con 1 s de espera. No se ha visto cómo lo dibuja libmpv. |

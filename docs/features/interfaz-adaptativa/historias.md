@@ -55,8 +55,8 @@ Cubre: RF-13.2, RF-13.3. Mockups: 11 (vista previa y barra superior).
 **Criterios de aceptación.**
 
 1. CA-10.1: En Configuración, sección General, hay un selector con las opciones Escritorio y Televisión, cada una con una vista previa, y la activa está marcada.
-2. CA-10.2: Al elegir Televisión, sin reiniciar, la barra lateral deja de mostrarse y aparece una barra superior con Inicio, Películas, Series, Mi lista, Buscar y el avatar.
-3. CA-10.3: En modo televisión, "Mi lista" abre la Biblioteca y Buscar abre la búsqueda con teclado en pantalla (HU-22).
+2. CA-10.2: Al elegir Televisión, sin reiniciar, la barra lateral deja de mostrarse y aparece una barra superior con Inicio, Películas, Series, Biblioteca, Buscar y el avatar.
+3. CA-10.3: En modo televisión, "Biblioteca" abre la Biblioteca y Buscar abre la búsqueda con teclado en pantalla (HU-22).
 4. CA-10.4: [propuesta C-4] En modo televisión, Configuración se alcanza desde el avatar.
 5. CA-10.5: Tras cerrar y volver a abrir la aplicación, el modo elegido se conserva.
 6. CA-10.6: Cada destino muestra las mismas pantallas y datos en los dos modos.
@@ -300,7 +300,7 @@ Cubre: RF-09.1, RNF-11.1. Mockup: 10.
 **Criterios de aceptación.**
 
 1. CA-23.1: En una instalación nueva, la aplicación pide crear el primer perfil con solo un nombre, antes de mostrar el Inicio.
-2. CA-23.2: Al abrirse con perfiles, se muestra "¿Quién está viendo?" con cada perfil, "Añadir perfil" y "Editar perfiles", sin barra de navegación.
+2. CA-23.2: Al abrirse con perfiles, se muestra "¿Quién está viendo?" con cada perfil, "Agregar perfil" y "Editar perfiles", sin barra de navegación.
 3. CA-23.3: Crear un perfil no pide usuario, contraseña ni ningún dato de autenticación, y el perfil aparece en la lista.
 4. CA-23.4: En "Editar perfiles" se puede renombrar y eliminar un perfil. Eliminar pide confirmación y borra sus datos locales (lista, progreso, historial, colecciones).
 5. CA-23.5: Elegir un perfil abre su Inicio; desde el avatar se cambia de perfil sin reiniciar.
@@ -326,7 +326,7 @@ Cubre: RF-16.1. Mockups: 09, 02 y 06.
 5. CA-24.5: Tras reiniciar la aplicación, las listas siguen.
 6. CA-24.6: Las listas son del perfil activo (CA-23.6).
 
-**Estado.** cerrada (2026-12-21), con revisión cruzada aplicada. El panel «Agregar a» se abre desde las fichas de película y serie. Mi biblioteca muestra las listas del perfil activo y permite quitar títulos.
+**Estado.** cerrada (2026-12-21), con revisión cruzada aplicada. El panel «Agregar a» se abre desde las fichas de película y serie. Biblioteca muestra las listas del perfil activo y permite quitar títulos.
 
 ## HU-25: Continuar viendo e historial
 

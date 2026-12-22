@@ -53,6 +53,8 @@ fn control(
         theme::surface_2()
     };
     button(id, label, color)
+        .role(gpui::accesskit::Role::Button)
+        .aria_label(label)
         .debug_selector(|| id.to_owned())
         .h(px(44.))
         .flex()
@@ -194,9 +196,15 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
                         .gap_2()
                         .when(view.has_tracks(), |row| {
                             row.child(
-                                control("player-tracks", "Pistas", Command::Tracks, false, cx)
-                                    .track_focus(&view.tracks_focus)
-                                    .focus(crate::input::ring),
+                                control(
+                                    "player-tracks",
+                                    "Audio y subtítulos",
+                                    Command::Tracks,
+                                    false,
+                                    cx,
+                                )
+                                .track_focus(&view.tracks_focus)
+                                .focus(crate::input::ring),
                             )
                         })
                         .child(control(

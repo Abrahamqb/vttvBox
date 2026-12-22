@@ -123,8 +123,8 @@ fn status(engine: &Engine) -> String {
         Engine::Off | Engine::Asking => "Motor de torrents: apagado".into(),
         Engine::Starting => "Motor de torrents: activando…".into(),
         Engine::On => "Motor de torrents: activo".into(),
-        Engine::Stopping => "Motor de torrents: apagando y borrando sus datos…".into(),
-        Engine::Failed(why) => format!("Motor de torrents: {why}"),
+        Engine::Stopping => "Motor de torrents: desactivando…".into(),
+        Engine::Failed(why) => why.clone(),
     }
 }
 
@@ -149,7 +149,7 @@ impl TorrentPanel {
                 |panel, _: &ClickEvent, _, cx| panel.ask(cx),
             )),
             (Ok(_), Engine::On) => line.child(input::clickable(
-                button("torrents-off", "Apagar", theme::surface_2()),
+                button("torrents-off", "Desactivar", theme::surface_2()),
                 Spot::new("torrents/off"),
                 cx,
                 |panel, _: &ClickEvent, _, cx| panel.turn_off(|_| {}, cx),
@@ -182,10 +182,11 @@ impl TorrentPanel {
                     .child("Espacio para streaming")
                     .children(choices),
             )
-            .child(div().text_color(theme::text_secondary()).child(
-                "Disco que ocupa como máximo un torrent mientras lo ves. Vale desde la próxima \
-                 reproducción.",
-            ))
+            .child(
+                div()
+                    .text_color(theme::text_secondary())
+                    .child("Lo que ya viste se borra solo para no pasar de este límite."),
+            )
     }
 
     fn choose_space(&mut self, gb: u32, cx: &mut Context<Self>) {
@@ -216,7 +217,11 @@ impl Render for TorrentPanel {
                 .text_sm()
                 .border_1()
                 .border_color(theme::warning())
-                .child(div().font_weight(FontWeight::BOLD).child("Aviso"))
+                .child(
+                    div()
+                        .font_weight(FontWeight::BOLD)
+                        .child("¿Activar el motor de torrents?"),
+                )
                 .child(TORRENT_WARNING)
                 .child(
                     div()
@@ -225,7 +230,7 @@ impl Render for TorrentPanel {
                         .child(input::clickable(
                             button(
                                 "torrents-accept",
-                                "Acepto, activar",
+                                "Aceptar y activar",
                                 theme::selection_fill(),
                             ),
                             Spot::new("torrents/accept").in_dialog(DIALOG),
@@ -235,7 +240,7 @@ impl Render for TorrentPanel {
                         .child(
                             // La acción segura es el foco de partida del diálogo.
                             input::clickable(
-                                button("torrents-reject", "No acepto", theme::surface_2()),
+                                button("torrents-reject", "Cancelar", theme::surface_2()),
                                 Spot::new("torrents/reject").in_dialog(DIALOG).initial(),
                                 cx,
                                 |panel, _: &ClickEvent, _, cx| panel.reject(cx),

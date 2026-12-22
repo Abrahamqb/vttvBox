@@ -325,7 +325,7 @@ impl ProfilesView {
             .gap_3()
             .w(px(AVATAR + 24.))
             .child(circle)
-            .child(div().text_xl().text_center().child("Añadir perfil"))
+            .child(div().text_xl().text_center().child("Agregar perfil"))
     }
 
     /// Panel con el campo del nombre: crear el primero, crear otro o renombrar.
@@ -351,7 +351,7 @@ impl ProfilesView {
         let mut buttons = if let Some(Form::Edit(target)) = &self.form {
             let target = target.clone();
             let delete = input::clickable(
-                button("delete", "Eliminar", theme::surface_2()).text_color(theme::error()),
+                button("delete", "Eliminar perfil", theme::surface_2()).text_color(theme::error()),
                 self.spot("profiles/delete"),
                 cx,
                 move |this, _: &ClickEvent, _, cx| {
