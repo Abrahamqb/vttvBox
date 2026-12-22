@@ -507,3 +507,16 @@ Observado en Televisión a 1600 × 900 (125 %), con una copia de los datos: la l
 | HU-59 | CA-59.6: Se recuerda. | pass | 2026-12-22 | Al volver a abrir la lista no se repitieron. |
 | HU-59 | CA-59.7: Cancelación. | blocked | 2026-12-22 | Reproducir una comprobada, observado. Las cancelaciones y apagar el motor, con pruebas. |
 | HU-59 | CA-59.8: Aviso e interruptor. | pass | 2026-12-22 | Observados. El efecto de apagarlo, con prueba. |
+
+## Audio y subtítulos por perfil (HU-60, AD-101)
+
+Observado en Televisión a 1600 × 900 (125 %) con una copia de los datos y un vídeo propio: audio japonés por defecto e inglés, y subtítulos solo en inglés. Los subtítulos en español los dio OpenSubtitles.
+
+| HU | Criterio | Resultado | Fecha | Evidencia |
+| --- | --- | --- | --- | --- |
+| HU-60 | CA-60.1: Dos ajustes en el perfil. | pass | 2026-12-22 | Observado también a 960 × 600 lógicos: todo a la vista. Los perfiles anteriores conservan lo suyo. |
+| HU-60 | CA-60.2: Idioma original. | blocked | 2026-12-22 | Observado con TMDB desde Continuar viendo: orden y pista en inglés. Con Cinemeta y en episodios, solo con pruebas. |
+| HU-60 | CA-60.3: Subtítulos que se activan solos. | blocked | 2026-12-22 | Observado con español sin precisar al pedir latino. Forzados, con libmpv real. Variantes y SDH, solo con pruebas. |
+| HU-60 | CA-60.4: Búsqueda aunque haya otros. | blocked | 2026-12-22 | Observada con subtítulos solo en inglés. El aviso de que no hay, solo con prueba. |
+| HU-60 | CA-60.5 y CA-60.6: Llegada tardía y elección manual. | blocked | 2026-12-22 | Solo con pruebas. |
+| HU-60 | CA-60.7 y CA-60.8: Audio en español y «Ninguno». | blocked | 2026-12-22 | Solo con pruebas. |

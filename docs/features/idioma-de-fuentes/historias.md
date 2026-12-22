@@ -56,4 +56,4 @@ Cubre: RF-19.2 y HU-33 (subtítulos por defecto). Pedida por el usuario el 2026-
 7. CA-60.7: Los subtítulos elegidos se muestran aunque el audio acabe sonando en español.
 8. CA-60.8: Con «Ninguno» nada cambia: ningún subtítulo se activa solo (CA-41.4).
 
-**Estado.** aprobada, sin empezar (2026-12-22). Decisión [AD-101](decisiones.md#ad-101-audio-y-subtítulos-por-separado-en-el-perfil).
+**Estado.** implementada (2026-12-22), revisada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-101](decisiones.md#ad-101-audio-y-subtítulos-por-separado-en-el-perfil).
