@@ -143,3 +143,12 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-83](features/proveedor-de-metadatos/decisiones.md#ad-83-fotos-del-reparto-desde-wikidata-y-wikimedia-commons) Fotos del reparto desde Wikidata y Wikimedia Commons
 - [AD-84](features/proveedor-de-metadatos/decisiones.md#ad-84-imágenes-de-catálogo-guardadas-en-disco) Imágenes de catálogo guardadas en disco
 - [AD-85](features/primera-prueba-de-reproduccion/decisiones.md#ad-85-la-compilación-descarga-libmpv-si-falta) La compilación descarga libmpv si falta
+- [AD-86](features/interfaz-adaptativa/decisiones.md#ad-86-controles-habituales-solo-con-icono) Controles habituales solo con icono
+- [AD-87](features/interfaz-adaptativa/decisiones.md#ad-87-botones-de-icono-sin-caja-y-foco-fino-solo-con-teclado-o-mando) Botones de icono sin caja y foco fino solo con teclado o mando
+- [AD-88](features/interfaz-adaptativa/decisiones.md#ad-88-página-neutra-y-degradado-corto-bajo-la-foto) Página neutra y degradado corto bajo la foto
+- [AD-89](features/interfaz-adaptativa/decisiones.md#ad-89-inicio-continuo-por-género) Inicio continuo por género
+- [AD-90](features/interfaz-adaptativa/decisiones.md#ad-90-elegir-fuente-como-panel-lateral-de-filas-cortas) Elegir fuente como panel lateral de filas cortas
+- [AD-91](features/interfaz-adaptativa/decisiones.md#ad-91-la-atribución-de-los-metadatos-solo-va-en-acerca-de) La atribución de los metadatos solo va en Acerca de
+- [AD-92](features/interfaz-adaptativa/decisiones.md#ad-92-menú-de-configuración-sin-cajas-y-secciones-con-cabecera) Menú de Configuración sin cajas y secciones con cabecera
+- [AD-93](features/interfaz-adaptativa/decisiones.md#ad-93-bloques-de-carga-con-la-forma-del-contenido) Bloques de carga con la forma del contenido
+- [AD-94](features/interfaz-adaptativa/decisiones.md#ad-94-ayudas-según-teclado-xbox-o-playstation) Ayudas según teclado, Xbox o PlayStation

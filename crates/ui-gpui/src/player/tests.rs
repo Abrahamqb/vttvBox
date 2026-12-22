@@ -567,3 +567,48 @@ fn a_slow_start_counts_the_seconds(cx: &mut TestAppContext) {
     cx.executor().advance_clock(Duration::from_secs(5));
     assert_eq!(status(&view, cx).as_deref(), Some("Cargando… 5 s"));
 }
+
+/// CA-50.6: Y y Menú llegan al reproductor como silenciar y pantalla completa.
+#[cfg(target_os = "windows")]
+#[gpui::test]
+fn the_gamepad_mutes_and_toggles_fullscreen(cx: &mut TestAppContext) {
+    use crate::input::gamepad::{Command as Pad, connect_for_test};
+    let (_, player, cx) = open(cx);
+    let mut send = connect_for_test(cx);
+    send(Pad::Mute, cx);
+    assert_eq!(*player.calls.lock().unwrap(), [Call::Mute(true)]);
+    send(Pad::Fullscreen, cx);
+    cx.update(|window, _| assert!(window.is_fullscreen()));
+}
+
+/// CA-50.5: en silencio no se muestra un porcentaje.
+#[gpui::test]
+fn muting_hides_the_volume_percentage(cx: &mut TestAppContext) {
+    let (_, _, cx) = open(cx);
+    assert!(cx.debug_bounds("player-volume-percent").is_some());
+    cx.simulate_keystrokes("m");
+    assert!(cx.debug_bounds("player-volume-percent").is_none());
+}
+
+/// CA-50.4: un diálogo que abre con el foco en un botón de solo icono muestra su nombre.
+#[gpui::test]
+fn a_focused_icon_button_shows_its_name(cx: &mut TestAppContext) {
+    let (_, player, cx) = open(cx);
+    with_tracks(&player);
+    cx.executor().advance_clock(REFRESH_INFO);
+    assert!(cx.debug_bounds("hint-Cerrar").is_none());
+    cx.simulate_keystrokes("t");
+    assert!(cx.debug_bounds("hint-Cerrar").is_some());
+    cx.simulate_keystrokes("down");
+    assert!(cx.debug_bounds("hint-Cerrar").is_none());
+}
+
+/// CA-19.2: la pista en uso se marca además del color.
+#[gpui::test]
+fn the_active_track_has_a_check_mark(cx: &mut TestAppContext) {
+    let (_, player, cx) = open(cx);
+    with_tracks(&player);
+    cx.executor().advance_clock(REFRESH_INFO);
+    cx.simulate_keystrokes("t");
+    assert!(cx.debug_bounds("check").is_some());
+}

@@ -5,6 +5,8 @@ use crate::input::{self, Spot};
 use crate::movie_view::MovieView;
 use crate::theme;
 use crate::widgets::button::button;
+use crate::widgets::button::icon_button;
+use crate::widgets::icon::{self, glyph};
 use application::{Connection, StreamsReport};
 use domain::{Stream, StreamSource};
 use gpui::{
@@ -163,7 +165,13 @@ pub(crate) struct Panel<'a> {
 impl Panel<'_> {
     pub fn render(self, cx: &mut Context<MovieView>) -> gpui::AnyElement {
         let close = input::clickable(
-            button("sources-close", "Cerrar", theme::surface_2()),
+            icon_button(
+                "sources-close",
+                icon::CLOSE,
+                "Cerrar",
+                Some("sources/close"),
+                theme::text(),
+            ),
             Spot::new("sources/close").in_dialog(DIALOG),
             cx,
             |view, _, _, cx| view.dismiss_sources(cx),
@@ -574,9 +582,9 @@ fn row((addon, n): RowId, stream: &Stream, engine_on: bool) -> gpui::Stateful<Di
                 }),
         )
         .child(if torrent && !engine_on {
-            "Activar motor"
+            div().child("Activar motor")
         } else {
-            "▶"
+            div().child(glyph(icon::PLAY, theme::text()))
         })
 }
 

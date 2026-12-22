@@ -3,7 +3,8 @@
 //! elementos de la fila (`Spot::in_list`), que la desplaza hasta mostrarlos.
 
 use crate::theme;
-use crate::widgets::button::button;
+use crate::widgets::button::icon_button;
+use crate::widgets::icon;
 use gpui::{AnyElement, Div, ScrollHandle, SharedString, canvas, div, point, prelude::*, px};
 
 /// Fracción del ancho visible que avanza cada pulsación; deja a la vista parte del último.
@@ -18,38 +19,41 @@ pub fn scroll_row(
     let shown = reach(scroll);
     // Las flechas se superponen a los extremos para no desplazar los elementos. La que no puede
     // mover no se pinta.
-    let arrow = |label: &'static str, name: &str, towards: f32, enabled: bool| {
-        enabled.then(|| {
-            let scroll = scroll.clone();
-            div()
-                .absolute()
-                .top_0()
-                .h_full()
-                .flex()
-                .items_center()
-                .map(|side| {
-                    if towards < 0. {
-                        side.left_0()
-                    } else {
-                        side.right_0()
-                    }
-                })
-                .child(
-                    button(
-                        SharedString::from(format!("{id}-{name}")),
-                        label,
-                        theme::surface_2(),
+    let arrow =
+        |data: &'static [u8], name: &'static str, id_end: &str, towards: f32, enabled: bool| {
+            enabled.then(|| {
+                let scroll = scroll.clone();
+                div()
+                    .absolute()
+                    .top_0()
+                    .h_full()
+                    .flex()
+                    .items_center()
+                    .map(|side| {
+                        if towards < 0. {
+                            side.left_0()
+                        } else {
+                            side.right_0()
+                        }
+                    })
+                    .child(
+                        icon_button(
+                            SharedString::from(format!("{id}-{id_end}")),
+                            data,
+                            name,
+                            None,
+                            theme::text(),
+                        )
+                        // Van sobre pósteres: sin este velo el icono no llegaría a 3:1 sobre uno claro.
+                        .bg(theme::video_glass())
+                        .occlude()
+                        .on_click(move |_, window, _| {
+                            page(&scroll, towards);
+                            window.refresh();
+                        }),
                     )
-                    .py_3()
-                    .text_xl()
-                    .occlude()
-                    .on_click(move |_, window, _| {
-                        page(&scroll, towards);
-                        window.refresh();
-                    }),
-                )
-        })
-    };
+            })
+        };
     // El estado de las flechas sale del fotograma anterior; si el diseño o la rueda lo
     // cambian, esta capa pide otro fotograma y se corrige (también en el primero, sin medidas).
     let watch = {
@@ -80,8 +84,8 @@ pub fn scroll_row(
                 .gap_2()
                 .children(items),
         )
-        .children(arrow("‹", "prev", -1., shown.0))
-        .children(arrow("›", "next", 1., shown.1))
+        .children(arrow(icon::CHEVRON_LEFT, "Anterior", "prev", -1., shown.0))
+        .children(arrow(icon::CHEVRON_RIGHT, "Siguiente", "next", 1., shown.1))
         .child(watch)
 }
 

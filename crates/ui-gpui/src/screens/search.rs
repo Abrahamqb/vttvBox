@@ -6,9 +6,11 @@ use super::catalog::CatalogView;
 use crate::input::{self, Spot};
 use crate::theme;
 use crate::widgets::button::button;
+use crate::widgets::button::icon_button;
+use crate::widgets::icon;
 use crate::widgets::osk::{Key, osk};
 use crate::widgets::poster_card::{Card, poster_card};
-use crate::widgets::selectable::selectable;
+use crate::widgets::selectable::marked;
 use crate::widgets::text_field::TextField;
 use application::{
     SearchError, SearchFilter, SearchProvider, SearchResponse, SearchResult, SearchTitles,
@@ -187,23 +189,26 @@ impl CatalogView {
         ]
         .map(|(filter, key, label)| {
             let on = search.filter == filter;
-            // La marca acompaña al relleno: el filtro activo no depende solo del color.
-            let label = if on {
-                format!("✓ {label}")
-            } else {
-                label.into()
-            };
             input::clickable(
-                selectable(SharedString::from(format!("search-chip-{key}")), label, on),
+                marked(
+                    SharedString::from(format!("search-chip-{key}")),
+                    label.into(),
+                    on,
+                    false,
+                ),
                 Spot::new(format!("search/chip/{key}")),
                 cx,
                 move |this, _: &ClickEvent, _, cx| Search::pick(this, filter, cx),
             )
         });
         let clear = input::clickable(
-            button("search-clear", "✕", theme::surface_2())
-                .role(gpui::accesskit::Role::Button)
-                .aria_label("Borrar búsqueda"),
+            icon_button(
+                "search-clear",
+                icon::CLOSE,
+                "Borrar búsqueda",
+                Some("search/clear"),
+                theme::text(),
+            ),
             Spot::new("search/clear"),
             cx,
             |this, _: &ClickEvent, window, cx| {

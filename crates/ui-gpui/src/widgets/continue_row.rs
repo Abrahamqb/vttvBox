@@ -3,7 +3,7 @@
 use crate::input::{self, Spot};
 use crate::screens::movie::runtime;
 use crate::theme;
-use crate::widgets::{button::button, row::scroll_row};
+use crate::widgets::{button::icon_button, icon, row::scroll_row};
 use application::ProgressEntry;
 use gpui::SharedString;
 use gpui::{
@@ -79,16 +79,20 @@ pub(crate) fn row<V: 'static>(
             let out = format!("{key}/remove");
             let shown = input::is_focused(&key, window, cx) || input::is_focused(&out, window, cx);
             let remove = input::clickable(
-                button(("remove", index), "Quitar", theme::bg())
-                    .text_xs()
-                    .text_color(theme::text_secondary())
-                    .debug_selector(move || {
-                        let state = if shown { "shown" } else { "hidden" };
-                        format!("remove-{index}-{state}")
-                    })
-                    .when(!shown, |remove| remove.opacity(0.))
-                    .group_hover(group.clone(), |style| style.opacity(1.)),
-                Spot::new(out).in_list(scroll, index),
+                icon_button(
+                    ("remove", index),
+                    icon::TRASH,
+                    format!("Quitar {} de Continuar viendo", title(entry)),
+                    Some(&out),
+                    theme::text_secondary(),
+                )
+                .debug_selector(move || {
+                    let state = if shown { "shown" } else { "hidden" };
+                    format!("remove-{index}-{state}")
+                })
+                .when(!shown, |remove| remove.opacity(0.))
+                .group_hover(group.clone(), |style| style.opacity(1.)),
+                Spot::new(out.clone()).in_list(scroll, index),
                 cx,
                 move |view, _, window, cx| remove(view, chosen.clone(), window, cx),
             );

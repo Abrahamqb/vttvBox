@@ -143,7 +143,7 @@ Cubre: RF-02.2, RF-10.1. Mockup: 01.
 4. CA-15.4: Hay una fila de películas populares y otra de series populares, con póster y nombre, y ninguna está vacía.
 5. CA-15.5: Al enfocar o pasar el ratón sobre un póster solo cambia su realce; no se superpone texto (C-1 revertida el 2026-12-21, AD-39).
 6. CA-15.6: La fila "Continuar viendo" aparece solo si el perfil tiene progreso (HU-25). Sin progreso no hay fila ni título de fila.
-7. CA-15.7: La atribución a TMDB aparece de forma discreta y legible al final del contenido de Inicio (C-2, aprobado).
+7. CA-15.7: Sustituido por AD-91 (2026-12-22): la atribución a TMDB va solo en Configuración → Acerca de.
 8. CA-15.8: Sin conexión, el Inicio muestra un mensaje de error y la aplicación sigue funcionando.
 9. CA-15.9: El destacado tiene un botón "+" junto a "Más información" que abre el panel "Agregar a" de HU-24.
 10. CA-15.10: Los títulos grandes de Inicio y de las fichas muestran enteros los descendentes, en una y en dos líneas.
@@ -500,3 +500,107 @@ Cubre: RF-04.2, RNF-04.1. Petición del usuario del 2026-12-21.
 5. CA-45.5: Los addons que fallan no aparecen, y «no hay fuentes» o «los addons no respondieron» sale solo cuando han terminado todos.
 
 **Estado.** implementada (2026-12-21); pendiente de revisión cruzada y de observar en la app.
+
+## HU-50: Reconocer los controles por su icono
+
+Cubre: RNF-06.1. Petición del usuario del 2026-12-22: el texto de los controles habituales es ruido visual.
+
+**Historia.** Como espectador, quiero que los controles habituales sean iconos, para ver el contenido y no una hilera de palabras.
+
+**Criterios de aceptación.**
+
+1. CA-50.1: En el reproductor, Volver, pausar, reanudar, silenciar y pantalla completa se muestran solo con icono, y el icono refleja el estado. Los saltos muestran icono y «10». «Ver de nuevo» y «Audio y subtítulos» llevan icono y texto.
+2. CA-50.2: En el resto de la aplicación son iconos, sin texto, cerrar un diálogo, borrar la búsqueda, las flechas de las filas, «Agregar a», borrar en el teclado en pantalla y quitar un elemento de una lista. «Volver» de las fichas conserva su texto con icono, y las marcas de selección usan el mismo juego de iconos.
+3. CA-50.3: Las acciones que confirman un borrado conservan su texto.
+4. CA-50.4: Todo control sin texto tiene nombre accesible, y su nombre se ve al pasar el ratón y al enfocarlo con teclado o mando, sin mover nada.
+5. CA-50.5: Con el sonido silenciado, la barra de volumen se ve atenuada y no se muestra un porcentaje.
+6. CA-50.6: Con el mando, Y silencia y Menú (Start) alterna la pantalla completa en el reproductor; fuera de él no hacen nada.
+7. CA-50.7: Los botones de solo icono no tienen caja: el fondo y el borde son transparentes, y al pasar el ratón aparece un fondo suave.
+8. CA-50.8: El foco se marca con una línea fina de 1,5 px, con contraste mínimo de 3:1, solo mientras se usa el teclado o el mando. Al mover el ratón o hacer clic se oculta sin perder el foco, y vuelve con la siguiente tecla o botón.
+
+**Estado.** implementada (2026-12-22), revisada; pendiente de mando físico y de los criterios `blocked`. Decisión [AD-86](decisiones.md#ad-86-controles-habituales-solo-con-icono) y [AD-87](decisiones.md#ad-87-botones-de-icono-sin-caja-y-foco-fino-solo-con-teclado-o-mando).
+
+## HU-51: Recorrer Inicio sin llegar al final enseguida
+
+Cubre: RF-02.2. Petición del usuario del 2026-12-22.
+
+**Historia.** Como espectador, quiero que Inicio siga ofreciendo títulos al avanzar hacia los lados y hacia abajo, y que la portada no tiña toda la aplicación.
+
+**Criterios de aceptación.**
+
+1. CA-51.1: Al acercarse al final de una fila de títulos se cargan más, sin congelar la interfaz ni mover lo que se ve, hasta agotar los del proveedor. No se repiten títulos dentro de una fila.
+2. CA-51.2: Al bajar aparecen más filas, una por género y alternando películas y series, hasta agotar los géneros. Cada fila se pide al acercarse, no al abrir. Una fila sin títulos no aparece.
+3. CA-51.3: Funciona igual con ratón, teclado y mando: la flecha lleva a la tarjeta o fila siguiente en cuanto existe, y el foco no salta al cargar.
+4. CA-51.4: Si falla una carga, lo ya visible se conserva y se puede reintentar esa fila.
+5. CA-51.5: Al volver de una ficha se conservan las filas cargadas y la posición. Las imágenes en memoria tienen un tope, por mucho que se avance.
+6. CA-51.6: La página de Inicio y la de las fichas son del fondo neutro de la aplicación. El tono de la foto solo se usa en el oscurecido lateral que va sobre ella.
+7. CA-51.7: Bajo la foto, el degradado ocupa como mucho el 30 % inferior de la banda, termina en el fondo neutro y no deja una línea visible. El texto conserva 4,5:1.
+
+**Estado.** aprobada, sin empezar. Decisiones [AD-88](decisiones.md#ad-88-página-neutra-y-degradado-corto-bajo-la-foto) y [AD-89](decisiones.md#ad-89-inicio-continuo-por-género).
+
+## HU-52: Comparar fuentes de un vistazo
+
+Cubre: RF-04.2. Petición del usuario del 2026-12-22: rediseñar «Elegir fuente». Sustituye la presentación de HU-17; su orden y su comportamiento (CA-17.8 a CA-17.11, HU-45) no cambian.
+
+**Historia.** Como espectador, quiero comparar las fuentes por calidad, tamaño y disponibilidad sin leer párrafos.
+
+**Criterios de aceptación.**
+
+1. CA-52.1: «Elegir fuente» es un panel a la derecha, de alto completo, sobre un velo que impide que el texto de detrás se mezcle. El título de la ficha sigue a la vista a su izquierda si el ancho lo permite.
+2. CA-52.2: Cada fuente ocupa dos líneas de alto fijo: la resolución destacada a la izquierda; en la primera línea tamaño, semillas y addon, y en la segunda el nombre de la versión, recortado. Ningún dato se repite, y lo que no se declara no deja hueco ni etiqueta vacía.
+3. CA-52.3: A 1280×720 en modo Escritorio se ven al menos seis fuentes sin desplazar.
+4. CA-52.4: El texto completo de la fuente enfocada o bajo el puntero se lee en una zona fija al pie del panel, sin mover la lista.
+5. CA-52.5: Con el motor de torrents apagado, un solo aviso en la cabecera lo explica y ofrece activarlo; cada torrent lleva una marca corta. Elegir uno sigue abriendo el consentimiento (AD-34).
+6. CA-52.6: Un lector de pantalla recibe resolución, tamaño, semillas y addon en el nombre de cada fila.
+
+**Estado.** aprobada, sin empezar. Decisión [AD-90](decisiones.md#ad-90-elegir-fuente-como-panel-lateral-de-filas-cortas).
+
+## HU-53: Moverse por Configuración con claridad
+
+Cubre: RF-19.1. Petición del usuario del 2026-12-22: rediseñar la navegación de Configuración. Las secciones y sus ajustes (HU-27) no cambian.
+
+**Historia.** Como espectador, quiero ver de un vistazo en qué sección estoy y qué contiene cada una.
+
+**Criterios de aceptación.**
+
+1. CA-53.1: El menú es una lista sin cajas: icono fino y nombre. Solo la sección actual lleva relleno, y se distingue también sin color.
+2. CA-53.2: El orden es General, Catálogo, Addons, Perfiles, Privacidad y Acerca de; esta última va separada de las demás.
+3. CA-53.3: Cada sección empieza con su nombre y una frase que dice para qué sirve. El contenido tiene un ancho máximo de lectura y los botones no se estiran a todo el ancho.
+4. CA-53.4: El menú se queda quieto mientras el contenido se desplaza, y no cambia de sitio ni de tamaño entre secciones.
+5. CA-53.5: Con flechas o mando, derecha entra en el contenido e izquierda vuelve a la sección actual del menú. CA-27.7 se conserva.
+
+**Estado.** aprobada, sin empezar. Decisión [AD-92](decisiones.md#ad-92-menú-de-configuración-sin-cajas-y-secciones-con-cabecera).
+
+## HU-54: Esperar sin ver pantallas a medias
+
+Cubre: RNF-12.1. Petición del usuario del 2026-12-22: al abrir, Inicio enseña el nombre de la película a secas.
+
+**Historia.** Como espectador, quiero ver la forma de lo que viene mientras carga, y no nombres sueltos sobre un fondo vacío.
+
+**Criterios de aceptación.**
+
+1. CA-54.1: Al abrir Inicio, la portada y las filas se ven como bloques neutros con la forma y el tamaño del contenido final, sin nombres, botones ni pósteres a medias.
+2. CA-54.2: La portada aparece completa de una vez, con foto, título, datos y botones, cuando su foto está lista. Si la foto falla o tarda más de 4 segundos, aparece sin ella sobre el fondo neutro.
+3. CA-54.3: Cada tarjeta muestra un bloque hasta que su póster está listo, y entonces aparecen póster y nombre. Si el póster falla, se muestra el nombre, como hasta ahora.
+4. CA-54.4: También usan bloques la ficha, las temporadas y los episodios, la rejilla de Películas y Series, la búsqueda y las filas que se añaden al avanzar.
+5. CA-54.5: Al llegar el contenido, nada cambia de sitio.
+6. CA-54.6: Los bloques laten con suavidad. No se pintan si la espera dura menos de 150 ms, para que no parpadeen.
+7. CA-54.7: Los bloques no reciben el foco. Mientras se carga, el foco espera en la navegación y pasa al elemento de partida al llegar, salvo que la persona lo haya movido. Un lector de pantalla recibe un solo aviso de carga.
+
+**Estado.** aprobada, sin empezar. Decisión [AD-93](decisiones.md#ad-93-bloques-de-carga-con-la-forma-del-contenido).
+
+## HU-55: Ver los botones de lo que tengo en la mano
+
+Cubre: RNF-06.1. Petición del usuario del 2026-12-22.
+
+**Historia.** Como espectador, quiero que las ayudas muestren las teclas si uso el teclado y los botones de mi mando si uso uno de Xbox o de PlayStation.
+
+**Criterios de aceptación.**
+
+1. CA-55.1: Las ayudas cambian con lo último que se usó: teclas con el teclado y botones con el mando. Con el ratón no se ven, y su hueco se conserva para que nada se mueva.
+2. CA-55.2: Con un mando de Xbox se ven A, B, X, Y y Menú. Con un DualShock 4 o un DualSense se ven cruz, círculo, cuadrado, triángulo y Options. Con un mando genérico se ven símbolos neutros: un círculo con el número del botón (1, 2, 3, 4 y 8).
+3. CA-55.3: El botón que se muestra es el que hace la acción. En un mando de PlayStation, cruz acepta y círculo vuelve, también conectado sin programas intermedios.
+4. CA-55.4: «Elegir fuente» muestra navegar, elegir y cerrar. La banda del reproductor muestra junto a cada control su tecla o su botón: pausar, silenciar, pantalla completa, audio y subtítulos, y volver.
+5. CA-55.5: Cambiar de mando con la aplicación abierta cambia las ayudas sin reiniciar. Un lector de pantalla recibe el nombre del botón, no el dibujo.
+
+**Estado.** aprobada, sin empezar. Decisión [AD-94](decisiones.md#ad-94-ayudas-según-teclado-xbox-o-playstation). Los criterios con mando quedan `blocked` hasta probarlos con uno físico de cada tipo.

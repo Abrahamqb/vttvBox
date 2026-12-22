@@ -1,0 +1,62 @@
+//! Iconos de línea (Lucide, ISC). GPUI los pinta como máscara con el color del texto.
+
+macro_rules! lucide {
+    ($body:literal) => {
+        concat!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">"#,
+            $body,
+            "</svg>"
+        )
+        .as_bytes()
+    };
+}
+pub(crate) use lucide;
+
+/// Un icono de 20 px (en rem: crece en televisión) pintado con `tint`.
+pub(crate) fn glyph(data: &'static [u8], tint: gpui::Rgba) -> gpui::Svg {
+    use gpui::prelude::*;
+    gpui::svg().data(data).size_5().flex_none().text_color(tint)
+}
+
+pub(crate) const PAUSE: &[u8] = lucide!(
+    r#"<rect width="5" height="18" x="14" y="3" rx="1"/><rect width="5" height="18" x="5" y="3" rx="1"/>"#
+);
+pub(crate) const PLAY: &[u8] = lucide!(
+    r#"<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/>"#
+);
+pub(crate) const ROTATE_CCW: &[u8] =
+    lucide!(r#"<path d="M3 12a9 9 0 1 0 9-9a9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>"#);
+pub(crate) const ROTATE_CW: &[u8] = lucide!(
+    r#"<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>"#
+);
+pub(crate) const VOLUME: &[u8] = lucide!(
+    r#"<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298zM16 9a5 5 0 0 1 0 6m3.364 3.364a9 9 0 0 0 0-12.728"/>"#
+);
+pub(crate) const VOLUME_OFF: &[u8] = lucide!(
+    r#"<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298zM22 9l-6 6m0-6l6 6"/>"#
+);
+pub(crate) const MAXIMIZE: &[u8] = lucide!(
+    r#"<path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3"/>"#
+);
+pub(crate) const MINIMIZE: &[u8] = lucide!(
+    r#"<path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3m8 0v-3a2 2 0 0 1 2-2h3"/>"#
+);
+pub(crate) const CAPTIONS: &[u8] = lucide!(
+    r#"<rect width="18" height="14" x="3" y="5" rx="2" ry="2"/><path d="M7 15h4m4 0h2M7 11h2m4 0h4"/>"#
+);
+pub(crate) const ARROW_LEFT: &[u8] = lucide!(r#"<path d="m12 19l-7-7l7-7m7 7H5"/>"#);
+pub(crate) const CLOSE: &[u8] = lucide!(r#"<path d="M18 6L6 18M6 6l12 12"/>"#);
+pub(crate) const CHEVRON_LEFT: &[u8] = lucide!(r#"<path d="m15 18l-6-6l6-6"/>"#);
+pub(crate) const CHEVRON_RIGHT: &[u8] = lucide!(r#"<path d="m9 18l6-6l-6-6"/>"#);
+pub(crate) const CHEVRON_DOWN: &[u8] = lucide!(r#"<path d="m6 9l6 6l6-6"/>"#);
+pub(crate) const PLUS: &[u8] = lucide!(r#"<path d="M5 12h14m-7-7v14"/>"#);
+pub(crate) const CHECK: &[u8] = lucide!(r#"<path d="M20 6L9 17l-5-5"/>"#);
+pub(crate) const TRASH: &[u8] = lucide!(
+    r#"<path d="M10 11v6m4-6v6m5-11v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>"#
+);
+pub(crate) const PENCIL: &[u8] = lucide!(
+    r#"<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497zM15 5l4 4"/>"#
+);
+pub(crate) const BACKSPACE: &[u8] = lucide!(
+    r#"<path d="M10 5a2 2 0 0 0-1.344.519l-6.328 5.74a1 1 0 0 0 0 1.481l6.328 5.741A2 2 0 0 0 10 19h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm2 4l6 6m0-6l-6 6"/>"#
+);

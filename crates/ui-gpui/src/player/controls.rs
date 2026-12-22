@@ -1,11 +1,12 @@
 use super::view::PlayerView;
 use crate::input::actions::Activate;
 use crate::theme;
-use crate::widgets::button::{button, plain_button};
+use crate::widgets::button::{icon_button, icon_text_button, named, square};
+use crate::widgets::icon::{self, glyph};
 use application::PlaybackState;
 use gpui::{
     ClickEvent, Context, Div, FontWeight, KeyBinding, MouseButton, SharedString, Stateful, Window,
-    actions, canvas, deferred, div, prelude::*, px, relative,
+    accesskit::Role, actions, canvas, deferred, div, prelude::*, px, relative, rems,
 };
 use std::{cell::Cell, rc::Rc};
 
@@ -40,29 +41,34 @@ pub(super) enum Slider {
     Volume,
 }
 
+/// El botón ya pintado, con su selector de pruebas y su orden.
 fn control(
+    el: Stateful<Div>,
     id: &'static str,
-    label: &'static str,
     command: Command,
-    primary: bool,
     cx: &mut Context<PlayerView>,
 ) -> Stateful<Div> {
-    let color = if primary {
-        theme::selection_fill()
-    } else {
-        theme::surface_2()
-    };
-    button(id, label, color)
-        .role(gpui::accesskit::Role::Button)
-        .aria_label(label)
-        .debug_selector(|| id.to_owned())
-        .h(px(44.))
-        .flex()
-        .items_center()
-        .justify_center()
-        .on_click(cx.listener(move |view, _: &ClickEvent, window, cx| {
+    el.debug_selector(|| id.to_owned()).on_click(cx.listener(
+        move |view, _: &ClickEvent, window, cx| {
             view.perform(command, window, cx);
-        }))
+        },
+    ))
+}
+
+/// Botón de la banda o la cabecera que solo lleva icono; ninguno toma el foco.
+fn icon_control(
+    id: &'static str,
+    data: &'static [u8],
+    name: &'static str,
+    command: Command,
+    cx: &mut Context<PlayerView>,
+) -> Stateful<Div> {
+    control(
+        icon_button(id, data, name, None, theme::text()),
+        id,
+        command,
+        cx,
+    )
 }
 
 pub(super) fn header(
@@ -86,7 +92,13 @@ pub(super) fn header(
                 .flex()
                 .items_center()
                 .gap_4()
-                .child(control("player-back", "← Volver", Command::Back, false, cx))
+                .child(icon_control(
+                    "player-back",
+                    icon::ARROW_LEFT,
+                    "Volver",
+                    Command::Back,
+                    cx,
+                ))
                 .child(
                     div()
                         .min_w_0()
@@ -110,33 +122,66 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
         .zip(duration)
         .map_or(0., |(pos, total)| pos / total);
     let volume = view.preview(Slider::Volume).unwrap_or(view.volume() / 100.);
-    let pause_label = match view.info.state {
-        PlaybackState::Ended => "Ver de nuevo",
-        PlaybackState::Paused => "Reanudar",
-        _ => "Pausar",
+    let (pause_icon, pause_label) = match view.info.state {
+        PlaybackState::Ended => (icon::ROTATE_CCW, "Ver de nuevo"),
+        PlaybackState::Paused => (icon::PLAY, "Reanudar"),
+        _ => (icon::PAUSE, "Pausar"),
     };
+    let fill = theme::selection_fill();
     let pause = match view.info.state {
-        PlaybackState::Playing | PlaybackState::Paused | PlaybackState::Ended => {
-            control("player-pause", pause_label, Command::Pause, true, cx)
+        PlaybackState::Ended => control(
+            icon_text_button("player-pause", pause_icon, pause_label, fill, theme::text())
+                .role(Role::Button)
+                .aria_label(pause_label)
+                .h(rems(2.75)),
+            "player-pause",
+            Command::Pause,
+            cx,
+        ),
+        // Es el principal: se distingue por el tamaño del icono.
+        PlaybackState::Playing | PlaybackState::Paused => {
+            let face = square("player-pause", glyph(pause_icon, theme::text()).size_6());
+            let face = named(theme::pointer(face), pause_label, None);
+            control(face, "player-pause", Command::Pause, cx)
         }
-        _ => disabled("player-pause", pause_label),
+        _ => disabled("player-pause", pause_icon, pause_label),
     };
-    let jump = |id, label, seconds, cx: &mut Context<PlayerView>| {
-        if view.can_seek() {
-            control(id, label, Command::Seek(seconds), false, cx)
+    // Los saltos llevan además cuánto saltan.
+    let jump = |id, data, name, seconds, cx: &mut Context<PlayerView>| {
+        let enabled = view.can_seek();
+        let tint = if enabled {
+            theme::text()
         } else {
-            disabled(id, label)
+            theme::text_disabled()
+        };
+        let face = div()
+            .id(id)
+            .h(rems(2.75))
+            .px_2()
+            .rounded_md()
+            .flex()
+            .items_center()
+            .gap_1()
+            .text_color(tint)
+            .child(glyph(data, tint))
+            .child("10");
+        let face = named(face, name, None);
+        if enabled {
+            control(theme::pointer(face), id, Command::Seek(seconds), cx)
+        } else {
+            face
         }
     };
-    let fullscreen = if window.is_fullscreen() {
-        "Salir de pantalla completa"
+    let (fullscreen_icon, fullscreen) = if window.is_fullscreen() {
+        (icon::MINIMIZE, "Salir de pantalla completa")
     } else {
-        "Pantalla completa"
+        (icon::MAXIMIZE, "Pantalla completa")
     };
-    let mute = if view.muted() {
-        "Activar sonido"
+    let muted = view.muted();
+    let (mute_icon, mute) = if muted {
+        (icon::VOLUME_OFF, "Activar sonido")
     } else {
-        "Silenciar"
+        (icon::VOLUME, "Silenciar")
     };
 
     let body = div()
@@ -172,22 +217,46 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
                         .flex()
                         .items_center()
                         .gap_2()
-                        .child(control("player-mute", mute, Command::Mute, false, cx))
+                        .child(icon_control(
+                            "player-mute",
+                            mute_icon,
+                            mute,
+                            Command::Mute,
+                            cx,
+                        ))
                         .child(
                             div()
                                 .w(px(84.))
+                                .when(muted, |bar| bar.opacity(0.4))
                                 .child(slider(Slider::Volume, volume, true, cx)),
                         )
-                        .child(div().text_sm().child(format!("{:.0} %", 100. * volume))),
+                        // El hueco se conserva para que nada se mueva al silenciar.
+                        .child(div().w(rems(3.)).text_sm().children((!muted).then(|| {
+                            div()
+                                .debug_selector(|| "player-volume-percent".to_owned())
+                                .child(format!("{:.0} %", 100. * volume))
+                        }))),
                 )
                 .child(
                     div()
                         .flex()
                         .items_center()
                         .gap_2()
-                        .child(jump("player-back-10", "−10 s", -10., cx))
+                        .child(jump(
+                            "player-back-10",
+                            icon::ROTATE_CCW,
+                            "Retroceder 10 s",
+                            -10.,
+                            cx,
+                        ))
                         .child(pause)
-                        .child(jump("player-forward-10", "+10 s", 10., cx)),
+                        .child(jump(
+                            "player-forward-10",
+                            icon::ROTATE_CW,
+                            "Avanzar 10 s",
+                            10.,
+                            cx,
+                        )),
                 )
                 .child(
                     div()
@@ -195,23 +264,26 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
                         .items_center()
                         .gap_2()
                         .when(view.has_tracks(), |row| {
-                            row.child(
-                                control(
-                                    "player-tracks",
-                                    "Audio y subtítulos",
-                                    Command::Tracks,
-                                    false,
-                                    cx,
-                                )
-                                .track_focus(&view.tracks_focus)
-                                .focus(crate::input::ring),
+                            let button = icon_text_button(
+                                "player-tracks",
+                                icon::CAPTIONS,
+                                "Audio y subtítulos",
+                                theme::surface_2(),
+                                theme::text(),
                             )
+                            .role(Role::Button)
+                            .aria_label("Audio y subtítulos")
+                            .h(rems(2.75));
+                            let shown = crate::input::ring_visible(cx);
+                            let button = control(button, "player-tracks", Command::Tracks, cx)
+                                .track_focus(&view.tracks_focus);
+                            row.child(crate::input::focus_ring(button, shown))
                         })
-                        .child(control(
+                        .child(icon_control(
                             "player-fullscreen",
+                            fullscreen_icon,
                             fullscreen,
                             Command::Fullscreen,
-                            false,
                             cx,
                         )),
                 ),
@@ -232,13 +304,8 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
         .child(deferred(body.occlude()))
 }
 
-fn disabled(id: &'static str, label: &'static str) -> Stateful<Div> {
-    plain_button(id, label, theme::surface_2())
-        .h(px(44.))
-        .flex()
-        .items_center()
-        .justify_center()
-        .text_color(theme::text_disabled())
+fn disabled(id: &'static str, data: &'static [u8], name: &'static str) -> Stateful<Div> {
+    named(square(id, glyph(data, theme::text_disabled())), name, None)
 }
 
 fn clock(secs: Option<f64>) -> String {

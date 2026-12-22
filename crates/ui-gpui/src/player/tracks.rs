@@ -2,8 +2,9 @@ use super::controls::{Command, TRACKS_DIALOG as TRACKS};
 use super::view::PlayerView;
 use crate::input::{self, Spot};
 use crate::theme;
-use crate::widgets::button::button;
-use crate::widgets::selectable::selectable;
+use crate::widgets::button::icon_button;
+use crate::widgets::icon;
+use crate::widgets::selectable::marked;
 use application::Track;
 use gpui::{
     AnyElement, ClickEvent, Context, FontWeight, ScrollHandle, SharedString, Window, div,
@@ -70,11 +71,7 @@ pub(super) fn tracks_panel(
         let first = audio_rows.len() + 3;
         subtitle_rows.push(
             input::clickable(
-                selectable(
-                    "sub-off",
-                    checked("Desactivados".into(), none_selected),
-                    none_selected,
-                ),
+                marked("sub-off", "Desactivados".into(), none_selected, false),
                 Spot::new("player/sub/off")
                     .in_dialog(TRACKS)
                     .in_list(&scroll, first),
@@ -110,7 +107,13 @@ pub(super) fn tracks_panel(
         .child(heading("Subtítulos"))
         .children(subtitle_rows);
     let close = input::clickable(
-        button("player-close-tracks", "Cerrar", theme::surface_2()),
+        icon_button(
+            "player-close-tracks",
+            icon::CLOSE,
+            "Cerrar",
+            Some("player/tracks/close"),
+            theme::text(),
+        ),
         Spot::new("player/tracks/close").in_dialog(TRACKS).initial(),
         cx,
         |view, _, window, cx| view.perform(Command::Tracks, window, cx),
@@ -146,20 +149,7 @@ pub(super) fn tracks_panel(
 }
 
 fn track_button(id: impl Into<gpui::ElementId>, track: &Track) -> gpui::Stateful<gpui::Div> {
-    selectable(
-        id,
-        checked(track_label(track), track.selected),
-        track.selected,
-    )
-}
-
-/// La pista en uso se marca con texto además del color (CA-19.2).
-fn checked(label: String, selected: bool) -> String {
-    if selected {
-        format!("✓ {label}")
-    } else {
-        label
-    }
+    marked(id, track_label(track), track.selected, false)
 }
 
 /// Texto de una pista: título e idioma si los hay. Los subtítulos de un addon llegan sin título;
@@ -214,12 +204,6 @@ mod tests {
             track_label(&track(5, Some("en"), Some("OpenSubtitles"), true)),
             "OpenSubtitles (en)"
         );
-    }
-
-    #[test]
-    fn the_active_track_is_marked_with_text() {
-        assert_eq!(checked("eng".into(), true), "✓ eng");
-        assert_eq!(checked("eng".into(), false), "eng");
     }
 
     #[test]

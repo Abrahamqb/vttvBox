@@ -13,8 +13,10 @@ use crate::screens::movie::{Controls, Detail, Show, back_link, runtime};
 use crate::theme;
 use crate::torrent_panel::TorrentPanel;
 use crate::widgets::add_to_panel::AddToPanel;
-use crate::widgets::button::{button, primary_button};
+use crate::widgets::button::icon_button;
+use crate::widgets::button::primary_button;
 use crate::widgets::continue_row;
+use crate::widgets::icon::{self, glyph};
 use crate::widgets::row::scroll_row;
 use crate::widgets::selectable::selectable;
 use application::{BrowseCatalog, ListStreams, ManageProgress, Player, ProgressEntry};
@@ -422,11 +424,12 @@ impl SeriesView {
             .border_color(theme::glass_border())
             .bg(theme::video_glass())
             .flex()
+            .items_center()
             .gap_3()
             .child(div().min_w_0().truncate().child(SharedString::from(
                 chosen.map_or_else(|| "Temporada".into(), season_label),
             )))
-            .child("▾");
+            .child(glyph(icon::CHEVRON_DOWN, theme::text()));
         input::clickable(
             trigger,
             Spot::new("series/seasons"),
@@ -483,7 +486,13 @@ impl SeriesView {
             .collect();
         let on_back = cx.listener(|view, _: &GoBack, _, cx| view.close_seasons(cx));
         let close = input::clickable(
-            button("seasons-close", "Cerrar", theme::surface_2()),
+            icon_button(
+                "seasons-close",
+                icon::CLOSE,
+                "Cerrar",
+                Some("series/seasons/close"),
+                theme::text(),
+            ),
             Spot::new("series/seasons/close").in_dialog(SEASONS),
             cx,
             |view, _: &ClickEvent, _, cx| view.close_seasons(cx),
@@ -681,7 +690,7 @@ impl SeriesView {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child("✓")
+                    .child(glyph(icon::CHECK, theme::text()))
             }))
             .children(
                 saved

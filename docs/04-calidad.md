@@ -444,3 +444,11 @@ Observado en un binario de depuración con datos temporales, sin `.env` y sin cl
 | HU-49 | CA-49.3: Lo descargado hace más de 180 días se borra. | blocked | 2026-12-21 | No observado en la app. `old_downloads_and_leftovers_are_removed_on_the_next_session`. |
 | HU-49 | CA-49.4: Lo que no es imagen no se guarda; sin disco se descarga como antes. | blocked | 2026-12-21 | No se provocó en la app. `an_unusable_folder_is_not_an_error`. |
 | HU-49 | CA-49.5: El espacio se elige en Configuración → Catálogo y persiste. | blocked | 2026-12-21 | Selector no observado en pantalla; ratón y mando sin probar. `the_image_space_is_chosen_with_the_keyboard_and_remembered` y `the_image_space_starts_at_512_mb_and_is_remembered_and_applied`. |
+| HU-50 | CA-50.1: Controles del reproductor con icono según el estado. | pass | 2026-12-22 | Observados en Escritorio y Televisión en marcha, en pausa, en silencio y con los saltos deshabilitados. |
+| HU-50 | CA-50.2: Iconos en el resto de la aplicación. | blocked | 2026-12-22 | Observados Biblioteca, Inicio, barras y flechas de fila. En la versión final no se vieron el panel de pistas, «Agregar a» ni el teclado en pantalla. |
+| HU-50 | CA-50.3: Confirmar un borrado conserva su texto. | blocked | 2026-12-22 | Revisado en el código; no observado en la versión final. |
+| HU-50 | CA-50.4: Nombre accesible y visible al pasar o enfocar, sin mover nada. | blocked | 2026-12-22 | Observado al enfocar en Biblioteca y en la barra lateral. No recorrido con un lector de pantalla ni con mando. |
+| HU-50 | CA-50.5: En silencio, barra atenuada y sin porcentaje. | pass | 2026-12-22 | Observado en Escritorio y Televisión. |
+| HU-50 | CA-50.6: Y silencia y Menú alterna la pantalla completa. | blocked | 2026-12-22 | Sin mando físico. `y_and_menu_mute_and_toggle_fullscreen_once_per_press_in_both_apis`. |
+| HU-50 | CA-50.7: Botones de solo icono sin caja. | pass | 2026-12-22 | Observado en el reproductor, Inicio y Biblioteca. Las flechas sobre pósteres llevan velo para llegar a 3:1. |
+| HU-50 | CA-50.8: Foco de 1,5 px solo con teclado o mando. | blocked | 2026-12-22 | Observado con teclado y ratón en los dos modos. Sin mando físico. `the_ring_follows_what_was_used_last`. |

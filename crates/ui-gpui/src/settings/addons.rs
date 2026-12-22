@@ -4,7 +4,9 @@
 
 use crate::input::{self, Spot};
 use crate::theme;
+use crate::widgets::button::icon_button;
 use crate::widgets::button::{button, plain_button};
+use crate::widgets::icon;
 use crate::widgets::text_field::{Submit, TextField};
 use application::{ADDON_WARNING, AddonError, ManageAddons};
 use domain::Addon;
@@ -232,7 +234,13 @@ impl AddonsPanel {
                     })),
             )
             .child(input::clickable(
-                button(("remove", index), "Quitar", theme::surface_2()).text_color(theme::error()),
+                icon_button(
+                    ("remove", index),
+                    icon::TRASH,
+                    format!("Quitar {}", addon.name),
+                    Some(&format!("addons/remove/{}", addon.manifest_url)),
+                    theme::error(),
+                ),
                 // La identidad del addon, no su posición: al quitar otro el foco no pasa a su vecino.
                 Spot::new(format!("addons/remove/{}", addon.manifest_url))
                     .in_list(&self.list_scroll, index),

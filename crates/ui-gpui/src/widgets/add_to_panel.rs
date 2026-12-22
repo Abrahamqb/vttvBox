@@ -4,17 +4,15 @@ use crate::input::{self, Spot, actions::GoBack};
 use crate::screens::library::{ActiveLibrary, SavedList};
 use crate::theme;
 use crate::widgets::{
-    button::{button, glass_button},
+    button::{button, icon_button, round_icon_button},
     collection_name::CollectionName,
-    selectable::selectable,
+    icon,
+    selectable::marked,
 };
 use application::Collection;
 use domain::Title;
 use gpui::{
-    AnyElement, Context, Div, FontWeight, ScrollHandle, Stateful,
-    accesskit::{Role, Toggled},
-    div,
-    prelude::*,
+    AnyElement, Context, Div, FontWeight, ScrollHandle, Stateful, accesskit::Role, div, prelude::*,
     rems,
 };
 
@@ -93,9 +91,7 @@ impl AddToPanel {
     ) -> (Stateful<Div>, Option<AnyElement>) {
         let opened = title.clone();
         let trigger = input::clickable(
-            glass_button("add-to", "+")
-                .role(Role::Button)
-                .aria_label("Agregar a")
+            round_icon_button("add-to", icon::PLUS, "Agregar a", TRIGGER)
                 .aria_expanded(self.panel.is_some()),
             Spot::new(TRIGGER),
             cx,
@@ -225,7 +221,13 @@ impl Panel {
         state: fn(&mut V) -> &mut AddToPanel,
     ) -> AnyElement {
         let close = input::clickable(
-            button("add-to-close", "Cerrar", theme::surface_2()).role(Role::Button),
+            icon_button(
+                "add-to-close",
+                icon::CLOSE,
+                "Cerrar",
+                Some("add-to/close"),
+                theme::text(),
+            ),
             Spot::new("add-to/close").in_dialog(DIALOG).initial(),
             cx,
             move |view, _, _, cx| state(view).close(cx),
@@ -244,21 +246,11 @@ impl Panel {
                 let marker = if destination.marked { "✓" } else { "○" };
                 let chosen = title.clone();
                 input::clickable(
-                    selectable(
-                        key.clone(),
-                        format!("{marker}  {label}"),
-                        destination.marked,
-                    )
-                    .role(Role::CheckBox)
-                    .aria_label(label)
-                    .aria_toggled(if destination.marked {
-                        Toggled::True
-                    } else {
-                        Toggled::False
-                    })
-                    .debug_selector(move || format!("add-to-{key}-{marker}"))
-                    .px_4()
-                    .py_2(),
+                    marked(key.clone(), label.to_owned(), destination.marked, true)
+                        .role(Role::CheckBox)
+                        .debug_selector(move || format!("add-to-{key}-{marker}"))
+                        .px_4()
+                        .py_2(),
                     spot,
                     cx,
                     move |view, _, _, cx| {

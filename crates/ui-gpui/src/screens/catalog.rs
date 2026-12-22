@@ -13,7 +13,7 @@ use crate::screens::search::Search;
 use crate::screens::series::SeriesView;
 use crate::screens::sources;
 use crate::settings::addons::{self, AddonsPanel};
-use crate::settings::{self, Section, TMDB_NOTICE};
+use crate::settings::{self, Section};
 use crate::shell::{self, Destination};
 use crate::theme;
 use crate::torrent_panel::{self, Engine, TorrentPanel};
@@ -646,8 +646,7 @@ impl Render for CatalogView {
                     .gap_3()
                     .p_4()
                     .child(header)
-                    .child(div().flex_1().min_h_0().flex().gap_4().children(screen))
-                    .child(credit(self.metadata.read(cx).source)),
+                    .child(div().flex_1().min_h_0().flex().gap_4().children(screen)),
             )
         };
         // Aviso de consentimiento de torrents (AD-34): superpuesto, desde cualquier pantalla.
@@ -655,22 +654,6 @@ impl Render for CatalogView {
     }
 }
 
-/// Crédito del proveedor elegido (CA-01.4, C-2): discreto, al final del contenido.
-fn credit(source: application::MetadataSource) -> Div {
-    if source == application::MetadataSource::Cinemeta {
-        return div()
-            .debug_selector(|| "cinemeta-credit".into())
-            .text_xs()
-            .text_color(theme::text_secondary())
-            .child("Metadatos de Cinemeta · Imágenes de MetaHub");
-    }
-    div()
-        .debug_selector(|| "tmdb-credit".into())
-        .text_xs()
-        .text_color(theme::text_secondary())
-        .child("Metadatos e imágenes: TMDB (The Movie Database).")
-        .child(TMDB_NOTICE)
-}
 #[cfg(test)]
 #[path = "catalog/history_tests.rs"]
 mod history_tests;
@@ -1174,6 +1157,27 @@ mod tests {
         assert_eq!(section(&catalog, cx), Section::About);
     }
 
+    /// La atribución que piden los términos de cada proveedor vive en «Acerca de» (CA-01.4).
+    #[gpui::test]
+    fn about_credits_the_chosen_metadata_source(cx: &mut TestAppContext) {
+        let (catalog, cx) = cx.add_window_view(catalog(1));
+        click("shell/settings", cx);
+        click("settings/about", cx);
+        for (source, selector) in [
+            (application::MetadataSource::Cinemeta, "cinemeta-credit"),
+            (application::MetadataSource::Tmdb, "tmdb-credit"),
+        ] {
+            let metadata = catalog.read_with(cx, |view, _| view.metadata.clone());
+            metadata.update(cx, |panel, cx| {
+                panel.source = source;
+                cx.notify();
+            });
+            catalog.update(cx, |_, cx| cx.notify());
+            cx.run_until_parked();
+            assert!(cx.debug_bounds(selector).is_some(), "{selector}");
+        }
+    }
+
     #[gpui::test]
     fn the_chosen_section_survives_leaving_and_coming_back(cx: &mut TestAppContext) {
         cx.update(|cx| cx.bind_keys(input::actions::bindings()));
@@ -1313,8 +1317,6 @@ mod tests {
             let at = cx.update(|_, cx| input::center_for_test(key, cx));
             assert!(hero.contains(&at), "{key} fuera de la portada");
         }
-        let credit = cx.debug_bounds("cinemeta-credit").expect("crédito");
-        assert!(credit.origin.y > hero.bottom(), "el crédito va al final");
 
         // La foto y la ficha se piden una sola vez por título, aunque se repinte.
         view.update(cx, |_, cx| cx.notify());

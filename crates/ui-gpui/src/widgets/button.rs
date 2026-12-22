@@ -1,11 +1,15 @@
 //! Botones de la interfaz.
 
-use crate::theme;
-use gpui::{Div, ElementId, FontWeight, SharedString, Stateful, div, prelude::*, px, svg};
+use crate::widgets::icon::glyph;
+use crate::{input, theme};
+use gpui::{
+    AnyView, App, AvailableSpace, Context, Div, ElementId, FontWeight, Rgba, SharedString,
+    Stateful, Svg, Window, accesskit::Role, canvas, div, point, prelude::*, px, rems, svg,
+};
 
 /// Aire transparente alrededor de un botón en píldora: el anillo de foco de `input` se pinta por
 /// dentro del elemento y en color de texto, así que sin él caería sobre el marfil y no se vería
-/// (diseno.md: contorno de 3 px con 2 px de separación). Quien alinee el botón con un texto lo
+/// (contorno de 1,5 px, CA-50.8, con separación). Quien alinee el botón con un texto lo
 /// compensa con un margen negativo de este tamaño.
 pub(crate) const RING_ROOM: f32 = 5.;
 
@@ -33,30 +37,165 @@ pub(crate) fn primary_button(
     )
 }
 
-/// Acción secundaria de cristal: píldora, o círculo si la etiqueta es un solo signo («+»).
+/// Acción secundaria de cristal: píldora con texto.
 pub(crate) fn glass_button(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
 ) -> Stateful<Div> {
-    let label = label.into();
-    let round = label.chars().count() == 1;
-    ringed(
-        id,
-        face()
-            .map(|face| {
-                if round {
-                    face.w_12().text_2xl()
+    ringed(id, glass().px_6().child(label.into()))
+}
+
+/// Acción secundaria sin texto junto a las píldoras: redonda y sin caja hasta el puntero.
+pub(crate) fn round_icon_button(
+    id: impl Into<ElementId>,
+    data: &'static [u8],
+    name: impl Into<SharedString>,
+    spot: &str,
+) -> Stateful<Div> {
+    let face = face()
+        .w_12()
+        .group_hover(GROUP, |style| style.bg(theme::hover()))
+        .child(glyph(data, theme::text()).size_6());
+    named(ringed(id, face), name, Some(spot))
+}
+
+fn glass() -> Div {
+    face()
+        .bg(theme::video_glass())
+        .border_1()
+        .border_color(theme::glass_border())
+        .text_color(theme::text())
+        .group_hover(GROUP, |style| style.bg(theme::hover()))
+}
+
+/// Botón de solo icono: cuadrado de 44 px sin caja en reposo (CA-50.7); el fondo aparece bajo el
+/// puntero. `spot` es la clave de su `Spot`, si toma el foco.
+pub(crate) fn icon_button(
+    id: impl Into<ElementId>,
+    data: &'static [u8],
+    name: impl Into<SharedString>,
+    spot: Option<&str>,
+    tint: Rgba,
+) -> Stateful<Div> {
+    named(theme::pointer(square(id, glyph(data, tint))), name, spot)
+}
+
+/// La zona pulsable de un botón de solo icono, con lo que se ve dentro.
+pub(crate) fn square(id: impl Into<ElementId>, icon: Svg) -> Stateful<Div> {
+    div()
+        .id(id)
+        .size(rems(2.75))
+        .flex_none()
+        .rounded_md()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(icon)
+}
+
+/// Botón con icono y texto.
+pub(crate) fn icon_text_button(
+    id: impl Into<ElementId>,
+    data: &'static [u8],
+    label: impl Into<SharedString>,
+    color: Rgba,
+    tint: Rgba,
+) -> Stateful<Div> {
+    theme::pointer(plain_face(id, color))
+        .px_3()
+        .py_1()
+        .flex()
+        .items_center()
+        .gap_2()
+        .text_color(tint)
+        .child(glyph(data, tint))
+        .child(label.into())
+}
+
+/// Nombre de un control sin texto: accesible, y visible con el ratón encima o con el foco.
+pub(crate) fn named(
+    el: Stateful<Div>,
+    name: impl Into<SharedString>,
+    spot: Option<&str>,
+) -> Stateful<Div> {
+    let name = name.into();
+    el.role(Role::Button)
+        .aria_label(name.clone())
+        .tooltip(tooltip(name.clone()))
+        .children(spot.map(|key| focus_hint(key, name, false)))
+}
+
+/// El nombre al pasar el ratón.
+pub(crate) fn tooltip(name: SharedString) -> impl Fn(&mut Window, &mut App) -> AnyView {
+    move |_, cx| cx.new(|_| Hint(name.clone())).into()
+}
+
+struct Hint(SharedString);
+
+impl Render for Hint {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        hint(self.0.clone())
+    }
+}
+
+fn hint(name: SharedString) -> Div {
+    div()
+        .px_2()
+        .py_1()
+        .rounded_md()
+        .bg(theme::surface_2())
+        .border_1()
+        .border_color(theme::border())
+        .text_color(theme::text())
+        .text_sm()
+        .child(name)
+}
+
+/// Encima de cualquier diálogo y por debajo de la pasada que asigna el foco.
+const HINT_LAYER: usize = usize::MAX - 1;
+
+/// El mismo nombre mientras `key` tiene el foco, que el aviso de GPUI no cubre. Se pinta aparte:
+/// no mueve nada, no lo recorta una lista, no captura clics y no se sale de la ventana. Va
+/// debajo del control (o encima si no cabe); con `beside`, a su derecha.
+pub(crate) fn focus_hint(key: &str, name: SharedString, beside: bool) -> impl IntoElement + use<> {
+    let key = SharedString::from(key.to_owned());
+    canvas(
+        move |bounds, window, cx| {
+            if !input::ring_visible(cx) || !input::is_focused(&key, window, cx) {
+                return;
+            }
+            let selector = name.clone();
+            let view = window.viewport_size();
+            let gap = px(4.);
+            // Un título largo se parte en líneas en vez de salirse de la ventana.
+            let mut hint = hint(name)
+                .max_w(view.width - gap * 2.)
+                .debug_selector(move || format!("hint-{selector}"))
+                .into_any_element();
+            let size = hint.layout_as_root(AvailableSpace::min_size(), window, cx);
+            let at = if beside {
+                point(bounds.right() + gap, bounds.center().y - size.height / 2.)
+            } else {
+                let below = bounds.bottom() + gap;
+                let y = if below + size.height <= view.height {
+                    below
                 } else {
-                    face.px_6()
-                }
-            })
-            .bg(theme::video_glass())
-            .border_1()
-            .border_color(theme::glass_border())
-            .text_color(theme::text())
-            .group_hover(GROUP, |style| style.bg(theme::hover()))
-            .child(label),
+                    bounds.top() - gap - size.height
+                };
+                point(bounds.center().x - size.width / 2., y)
+            };
+            let at = point(
+                at.x.min(view.width - size.width - gap).max(gap),
+                at.y.min(view.height - size.height - gap).max(gap),
+            );
+            window.defer_draw(hint, at, HINT_LAYER, None);
+        },
+        |_, _, _, _| {},
     )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
 }
 
 /// Lo que se ve de un botón en píldora, de 48 px de alto (en rem: crece en televisión).
@@ -97,13 +236,73 @@ pub(crate) fn plain_button(
     label: impl Into<gpui::SharedString>,
     color: gpui::Rgba,
 ) -> gpui::Stateful<gpui::Div> {
+    plain_face(id, color).px_3().py_1().child(label.into())
+}
+
+fn plain_face(id: impl Into<ElementId>, color: Rgba) -> Stateful<Div> {
     div()
         .id(id)
-        .px_3()
-        .py_1()
         .rounded_md()
         .bg(color)
         .border_1()
         .border_color(theme::border())
-        .child(label.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::input::Spot;
+    use crate::input::actions::MoveLeft;
+    use crate::widgets::icon;
+    use gpui::{Modifiers, TestAppContext, size};
+
+    const LONG: &str = "Quitar Un título larguísimo que no cabe en una sola línea de la ventana · T1 E2 de Continuar viendo";
+
+    /// Un botón de solo icono pegado a la esquina inferior derecha.
+    struct Corner;
+
+    impl Render for Corner {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let button = icon_button("b", icon::TRASH, LONG, Some("b"), theme::text());
+            let button = input::clickable(button, Spot::new("b").initial(), cx, |_, _, _, _| {});
+            input::root(
+                div()
+                    .size_full()
+                    .flex()
+                    .justify_end()
+                    .items_end()
+                    .child(button),
+                cx,
+            )
+        }
+    }
+
+    #[gpui::test]
+    fn a_long_name_stays_inside_the_window_without_becoming_a_column(cx: &mut TestAppContext) {
+        let selector: &'static str = format!("hint-{LONG}").leak();
+        let (_, cx) = cx.add_window_view(|_, _| Corner);
+        for width in [1600., 320.] {
+            cx.simulate_resize(size(px(width), px(400.)));
+            cx.run_until_parked();
+            let hint = cx.debug_bounds(selector).expect("el nombre");
+            assert!(
+                hint.left() >= px(0.) && hint.right() <= px(width),
+                "{hint:?}"
+            );
+            assert!(
+                hint.top() >= px(0.) && hint.bottom() <= px(400.),
+                "{hint:?}"
+            );
+            assert!(hint.size.width > px(width / 4.), "{hint:?}");
+        }
+        // CA-50.8: el nombre se va con el ratón y vuelve con una acción como la del mando.
+        for x in [10., 20.] {
+            cx.simulate_mouse_move(point(px(x), px(10.)), None, Modifiers::default());
+        }
+        cx.run_until_parked();
+        assert!(cx.debug_bounds(selector).is_none());
+        cx.dispatch_action(MoveLeft);
+        cx.run_until_parked();
+        assert!(cx.debug_bounds(selector).is_some());
+    }
 }

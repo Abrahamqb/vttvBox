@@ -9,7 +9,7 @@ use crate::theme;
 use crate::widgets::button::button;
 use crate::widgets::poster_card::{self, Card, poster_card};
 use crate::widgets::row::scroll_row;
-use crate::widgets::selectable::selectable;
+use crate::widgets::selectable::marked;
 use application::{CatalogEntry, CatalogPage, Genre, MetadataError};
 use domain::TitleKind;
 use gpui::{
@@ -333,11 +333,9 @@ impl CatalogView {
             .chain(browse.genres.iter().map(|g| (Some(g.id), g.name.clone())));
         let chips = all.enumerate().map(|(ix, (genre, name))| {
             let on = browse.genre == genre;
-            // La marca acompaña al relleno: el filtro activo no depende solo del color.
-            let label = if on { format!("✓ {name}") } else { name };
             let key = genre.map_or_else(|| "all".to_owned(), |genre| genre.to_string());
             input::clickable(
-                selectable(("genre", ix), label, on),
+                marked(("genre", ix), name, on, false),
                 Spot::new(format!("catalog/{id}/genre/{key}")).in_list(&browse.chips, ix),
                 cx,
                 move |this, _: &ClickEvent, _, cx| this.pick_genre(kind, genre, cx),

@@ -5,11 +5,13 @@
 use crate::input::{self, Spot, actions::GoBack};
 use crate::theme;
 use crate::widgets::button::button;
+use crate::widgets::icon::{self, glyph};
 use crate::widgets::text_field::{Submit, TextField};
 use application::ManageProfiles;
 #[cfg(test)]
 use application::ProfileError;
 use domain::Profile;
+use gpui::accesskit::Role;
 use gpui::{
     ClickEvent, Context, Div, Entity, EventEmitter, FontWeight, ScrollHandle, Window, div,
     prelude::*, px,
@@ -310,8 +312,9 @@ impl ProfilesView {
             .flex()
             .items_center()
             .justify_center()
-            .text_size(px(64.))
-            .child("+");
+            .role(Role::Button)
+            .aria_label("Agregar perfil")
+            .child(glyph(icon::PLUS, theme::text()).size(px(32.)));
         let circle = input::clickable(
             theme::pointer(circle),
             Spot::new("profiles/add").in_list(&self.scroll, self.profiles.len() + 1),

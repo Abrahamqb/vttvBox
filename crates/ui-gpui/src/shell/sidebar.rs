@@ -3,41 +3,14 @@
 
 use super::Destination;
 use crate::theme;
-use crate::widgets::button::RING_ROOM;
+use crate::widgets::button::{RING_ROOM, focus_hint, tooltip};
+use crate::widgets::icon::lucide;
 use gpui::{Context, Div, Window, div, prelude::*, px, svg};
 
 const GROUP: &str = "rail";
 
-/// Nombre accesible al pasar el ratón o enfocar con el puntero (CA-09.1).
-struct Hint(&'static str);
-
-impl Render for Hint {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .px_2()
-            .py_1()
-            .rounded_md()
-            .bg(theme::surface_2())
-            .border_1()
-            .border_color(theme::border())
-            .text_color(theme::text())
-            .text_sm()
-            .child(self.0)
-    }
-}
-
-/// Iconos de línea (Lucide, ISC). GPUI los pinta como máscara con el color del texto.
+/// El icono de cada destino.
 fn icon(destination: Destination) -> &'static [u8] {
-    macro_rules! lucide {
-        ($body:literal) => {
-            concat!(
-                r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">"#,
-                $body,
-                "</svg>"
-            )
-            .as_bytes()
-        };
-    }
     match destination {
         Destination::Home => lucide!(
             r#"<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>"#
@@ -86,7 +59,7 @@ pub fn sidebar<V: 'static>(
             .child(
                 svg()
                     .data(icon(destination))
-                    .size(px(26.))
+                    .size(px(24.))
                     .text_color(if on { theme::on_ivory() } else { theme::text() }),
             );
         let item = div()
@@ -95,8 +68,9 @@ pub fn sidebar<V: 'static>(
             .rounded_full()
             .group(GROUP)
             .when(!on, |item| item.cursor_pointer())
-            .tooltip(move |_, cx| cx.new(|_| Hint(name)).into())
-            .child(face);
+            .tooltip(tooltip(name.into()))
+            .child(face)
+            .child(focus_hint(&destination.spot_key(), name.into(), true));
         super::nav_item(destination, name, item, cx, select.clone())
     });
     div()

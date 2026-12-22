@@ -15,15 +15,17 @@ use windows_sys::Win32::Media::Multimedia::{
 use windows_sys::Win32::UI::Input::XboxController::{
     XINPUT_GAMEPAD, XINPUT_GAMEPAD_A, XINPUT_GAMEPAD_B, XINPUT_GAMEPAD_DPAD_DOWN,
     XINPUT_GAMEPAD_DPAD_LEFT, XINPUT_GAMEPAD_DPAD_RIGHT, XINPUT_GAMEPAD_DPAD_UP,
-    XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE, XINPUT_GAMEPAD_X, XINPUT_STATE, XInputGetState,
-    XUSER_MAX_COUNT,
+    XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE, XINPUT_GAMEPAD_START, XINPUT_GAMEPAD_X, XINPUT_GAMEPAD_Y,
+    XINPUT_STATE, XInputGetState, XUSER_MAX_COUNT,
 };
 
 const POLL: Duration = Duration::from_millis(8);
 const SEARCH: Duration = Duration::from_millis(250);
 const REPEAT_DELAY: Duration = Duration::from_millis(320);
 const REPEAT_INTERVAL: Duration = Duration::from_millis(120);
-const WINMM_BUTTONS: [u32; 3] = [1, 2, 4];
+/// A, B, X, Y y Menú en WinMM. Aceptar y volver están verificados con un mando (AD-41); Y y
+/// Menú suponen el orden más común (A, B, X, Y, LB, RB, Atrás, Menú), sin verificar.
+const WINMM_BUTTONS: [u32; 5] = [1, 2, 4, 8, 128];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Command {
@@ -35,6 +37,9 @@ pub(crate) enum Command {
     Back,
     /// Abre el panel de pistas del reproductor (HU-19); fuera de él no hace nada.
     Tracks,
+    /// Silenciar y pantalla completa del reproductor (CA-50.6); fuera de él no hacen nada.
+    Mute,
+    Fullscreen,
 }
 
 impl Command {
@@ -47,11 +52,13 @@ impl Command {
             Self::Activate => Box::new(Activate),
             Self::Back => Box::new(GoBack),
             Self::Tracks => Box::new(crate::player::controls::ChooseTracks),
+            Self::Mute => Box::new(crate::player::controls::Mute),
+            Self::Fullscreen => Box::new(crate::player::controls::Fullscreen),
         }
     }
 }
 
-type Commands = [Option<Command>; 4];
+type Commands = [Option<Command>; 6];
 
 pub(crate) fn start(window: &Window, cx: &App) {
     // Un único emisor tiene una ranura reservada. Cada muestra viaja como un lote.
@@ -101,7 +108,9 @@ pub(crate) fn connect_for_test(
         listen(window, cx, receiver);
     });
     move |command, cx| {
-        sender.try_send([Some(command), None, None, None]).unwrap();
+        let mut sample = [None; 6];
+        sample[0] = Some(command);
+        sender.try_send(sample).unwrap();
         cx.run_until_parked();
     }
 }
@@ -109,7 +118,7 @@ pub(crate) fn connect_for_test(
 fn poll(mut sender: mpsc::Sender<Commands>) {
     let mut input = Input::default();
     let mut winmm = WinMm::default();
-    let mut pending = [None; 4];
+    let mut pending = [None; 6];
     while !sender.is_closed() {
         let commands = input.sample(Instant::now(), winmm_slots, |slot| match slot {
             Slot::XInput(id) => xinput(id),
@@ -131,7 +140,7 @@ fn send_sample(
     {
         return error.into_inner();
     }
-    [None; 4]
+    [None; 6]
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -209,6 +218,8 @@ impl Input {
             (pressed & XINPUT_GAMEPAD_A != 0).then_some(Command::Activate),
             (pressed & XINPUT_GAMEPAD_B != 0).then_some(Command::Back),
             (pressed & XINPUT_GAMEPAD_X != 0).then_some(Command::Tracks),
+            (pressed & XINPUT_GAMEPAD_Y != 0).then_some(Command::Mute),
+            (pressed & XINPUT_GAMEPAD_START != 0).then_some(Command::Fullscreen),
         ]
     }
 }
@@ -295,7 +306,7 @@ impl WinMm {
 }
 
 fn winmm_pad(caps: &JOYCAPSW, state: JOYINFOEX) -> XINPUT_GAMEPAD {
-    let [activate, back, tracks] = WINMM_BUTTONS;
+    let [activate, back, tracks, mute, fullscreen] = WINMM_BUTTONS;
     let mut buttons = 0;
     if state.dwButtons & activate != 0 {
         buttons |= XINPUT_GAMEPAD_A;
@@ -305,6 +316,12 @@ fn winmm_pad(caps: &JOYCAPSW, state: JOYINFOEX) -> XINPUT_GAMEPAD {
     }
     if state.dwButtons & tracks != 0 {
         buttons |= XINPUT_GAMEPAD_X;
+    }
+    if state.dwButtons & mute != 0 {
+        buttons |= XINPUT_GAMEPAD_Y;
+    }
+    if state.dwButtons & fullscreen != 0 {
+        buttons |= XINPUT_GAMEPAD_START;
     }
     if caps.wCaps & JOYCAPS_HASPOV != 0 {
         // El empate exacto de los dos ejes favorece la horizontal, igual que en XInput.
@@ -357,7 +374,7 @@ mod tests {
         pad.wButtons = XINPUT_GAMEPAD_DPAD_UP;
         assert_eq!(
             Input::default().commands(pad, Instant::now()),
-            [Some(Command::Up), None, None, None]
+            [Some(Command::Up), None, None, None, None, None]
         );
     }
 
@@ -418,7 +435,7 @@ mod tests {
         };
         assert_eq!(
             Input::default().commands(pad, Instant::now()),
-            [None, None, None, Some(Command::Tracks)]
+            [None, None, None, Some(Command::Tracks), None, None]
         );
         let state = JOYINFOEX {
             dwButtons: WINMM_BUTTONS[2],
@@ -426,6 +443,32 @@ mod tests {
         };
         let caps = JOYCAPSW::default();
         assert_eq!(winmm_pad(&caps, state).wButtons, XINPUT_GAMEPAD_X);
+    }
+
+    #[test]
+    fn y_and_menu_mute_and_toggle_fullscreen_once_per_press_in_both_apis() {
+        let pad = XINPUT_GAMEPAD {
+            wButtons: XINPUT_GAMEPAD_Y | XINPUT_GAMEPAD_START,
+            ..Default::default()
+        };
+        let mut input = Input::default();
+        let now = Instant::now();
+        let both = [
+            None,
+            None,
+            None,
+            None,
+            Some(Command::Mute),
+            Some(Command::Fullscreen),
+        ];
+        assert_eq!(input.commands(pad, now), both);
+        assert_eq!(input.commands(pad, now + REPEAT_DELAY * 2), [None; 6]);
+        let state = JOYINFOEX {
+            dwButtons: WINMM_BUTTONS[3] | WINMM_BUTTONS[4],
+            ..Default::default()
+        };
+        let caps = JOYCAPSW::default();
+        assert_eq!(winmm_pad(&caps, state).wButtons, pad.wButtons);
     }
 
     #[test]
@@ -452,20 +495,29 @@ mod tests {
     #[test]
     fn a_full_channel_preserves_activate_and_merges_the_next_sample() {
         let (mut sender, mut receiver) = mpsc::channel(0);
-        let right = [Some(Command::Right), None, None, None];
-        let activate = [None, Some(Command::Activate), None, None];
-        let left_and_back = [Some(Command::Left), None, Some(Command::Back), None];
-        assert_eq!(send_sample(&mut sender, right, [None; 4]), [None; 4]);
-        let pending = send_sample(&mut sender, activate, [None; 4]);
+        let right = [Some(Command::Right), None, None, None, None, None];
+        let activate = [None, Some(Command::Activate), None, None, None, None];
+        let left_and_back = [
+            Some(Command::Left),
+            None,
+            Some(Command::Back),
+            None,
+            None,
+            None,
+        ];
+        assert_eq!(send_sample(&mut sender, right, [None; 6]), [None; 6]);
+        let pending = send_sample(&mut sender, activate, [None; 6]);
         assert_eq!(pending, activate);
         assert_eq!(receiver.try_recv(), Ok(right));
-        assert_eq!(send_sample(&mut sender, left_and_back, pending), [None; 4]);
+        assert_eq!(send_sample(&mut sender, left_and_back, pending), [None; 6]);
         assert_eq!(
             receiver.try_recv(),
             Ok([
                 Some(Command::Left),
                 Some(Command::Activate),
                 Some(Command::Back),
+                None,
+                None,
                 None
             ])
         );
@@ -479,25 +531,27 @@ mod tests {
             wButtons: XINPUT_GAMEPAD_DPAD_RIGHT | XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_B,
             ..Default::default()
         };
-        let right = [Some(Command::Right), None, None, None];
+        let right = [Some(Command::Right), None, None, None, None, None];
         assert_eq!(
             input.commands(pad, start),
             [
                 Some(Command::Right),
                 Some(Command::Activate),
                 Some(Command::Back),
+                None,
+                None,
                 None
             ]
         );
-        assert_eq!(input.commands(pad, start + REPEAT_DELAY - POLL), [None; 4]);
+        assert_eq!(input.commands(pad, start + REPEAT_DELAY - POLL), [None; 6]);
         assert_eq!(input.commands(pad, start + REPEAT_DELAY), right);
         assert_eq!(
             input.commands(pad, start + REPEAT_DELAY + REPEAT_INTERVAL - POLL),
-            [None; 4]
+            [None; 6]
         );
         let late = start + REPEAT_DELAY + REPEAT_INTERVAL * 4;
         assert_eq!(input.commands(pad, late), right);
-        assert_eq!(input.commands(pad, late + POLL), [None; 4]);
+        assert_eq!(input.commands(pad, late + POLL), [None; 6]);
         assert_eq!(input.commands(pad, late + REPEAT_INTERVAL), right);
     }
 
@@ -514,8 +568,8 @@ mod tests {
             reads.push(slot);
             Some(pad)
         };
-        assert_eq!(input.sample(start, || 1, &mut read), [None; 4]);
-        assert_eq!(input.sample(start + POLL, || 1, read), [None; 4]);
+        assert_eq!(input.sample(start, || 1, &mut read), [None; 6]);
+        assert_eq!(input.sample(start + POLL, || 1, read), [None; 6]);
         assert_eq!(reads, [Slot::XInput(0), Slot::XInput(0)]);
     }
 
@@ -536,19 +590,19 @@ mod tests {
             let mut input = Input::default();
             let start = Instant::now();
             let mut read = |slot| (slot == Slot::WinMm(0)).then_some(pad);
-            let actions = [Some(Command::Down), None, None, None];
+            let actions = [Some(Command::Down), None, None, None, None, None];
             assert_eq!(input.sample(start, || 1, &mut read), actions);
             assert_eq!(input.slot, Some(Slot::WinMm(0)));
             assert_eq!(
                 input.sample(start + POLL, || 1, |_| read_if_ok(status, pad)),
-                [None; 4]
+                [None; 6]
             );
             assert_eq!(input.slot, None);
-            assert_eq!(input.sample(start + SEARCH, || 1, |_| None), [None; 4]);
+            assert_eq!(input.sample(start + SEARCH, || 1, |_| None), [None; 6]);
             assert_eq!(input.sample(start + SEARCH * 2, || 1, read), actions);
             assert_eq!(
                 input.sample(start + SEARCH * 2 + POLL, || 1, read),
-                [None; 4]
+                [None; 6]
             );
         }
     }
@@ -564,11 +618,18 @@ mod tests {
         };
         input.sample(now, || 0, |_| Some(released));
         input.sample(now + POLL, || 0, |_| None);
-        assert_eq!(input.sample(now + SEARCH, || 0, |_| Some(held)), [None; 4]);
+        assert_eq!(input.sample(now + SEARCH, || 0, |_| Some(held)), [None; 6]);
         input.sample(now + SEARCH + POLL, || 0, |_| Some(released));
         assert_eq!(
             input.sample(now + SEARCH + POLL * 2, || 0, |_| Some(held)),
-            [None, Some(Command::Activate), Some(Command::Back), None]
+            [
+                None,
+                Some(Command::Activate),
+                Some(Command::Back),
+                None,
+                None,
+                None
+            ]
         );
     }
 
@@ -628,7 +689,7 @@ mod tests {
             assert!(input::is_focused("first", window, cx));
         });
         cx.deactivate_window();
-        let right = [Some(Command::Right), None, None, None];
+        let right = [Some(Command::Right), None, None, None, None, None];
         sender.try_send(right).unwrap();
         cx.run_until_parked();
         cx.update(|window, cx| {

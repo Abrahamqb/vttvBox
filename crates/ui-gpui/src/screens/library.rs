@@ -5,6 +5,8 @@ mod collections;
 use super::{catalog::CatalogView, library_history};
 use crate::input::{self, Spot};
 use crate::theme;
+use crate::widgets::button::icon_button;
+use crate::widgets::icon;
 use crate::widgets::{button::button, continue_row, selectable::selectable};
 use application::{
     BrowseCatalog, LibraryList, ManageCollections, ManageLibrary, ManageProgress, ProgressEntry,
@@ -496,9 +498,13 @@ impl Library {
         );
         let (kind, id) = (title.kind, title.id);
         let remove = input::clickable(
-            button(("saved-remove", index), "Quitar", theme::surface_2())
-                .role(Role::Button)
-                .aria_label(format!("Quitar {} de {}", title.name, list.label())),
+            icon_button(
+                ("saved-remove", index),
+                icon::TRASH,
+                format!("Quitar {} de {}", title.name, list.label()),
+                Some(&format!("{key}/remove")),
+                theme::text(),
+            ),
             Spot::new(format!("{key}/remove")).in_list(&self.scroll, index),
             cx,
             move |view, _, _, cx| {

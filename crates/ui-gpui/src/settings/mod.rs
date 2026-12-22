@@ -155,14 +155,19 @@ pub fn screen<V: 'static>(
                     )
                     .when(
                         metadata.read(cx).source == application::MetadataSource::Cinemeta,
-                        |view| view.child(note("Catálogo y fichas de Cinemeta. Imágenes de MetaHub. Fotos del reparto de Wikidata y Wikimedia Commons.")),
+                        |view| view.child(div().debug_selector(|| "cinemeta-credit".into()).child(note("Catálogo y fichas de Cinemeta. Imágenes de MetaHub. Fotos del reparto de Wikidata y Wikimedia Commons."))),
                     )
                     .when(
                         metadata.read(cx).source == application::MetadataSource::Tmdb,
                         |view| {
                             view.child(div().text_sm().child("TMDB (The Movie Database)."))
                                 // Sin logotipo: no se pudo leer la licencia de los recursos aprobados (AD-39).
-                                .child(div().text_sm().child(TMDB_NOTICE))
+                                .child(
+                                    div()
+                                        .debug_selector(|| "tmdb-credit".into())
+                                        .text_sm()
+                                        .child(TMDB_NOTICE),
+                                )
                         },
                     ),
             )

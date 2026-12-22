@@ -603,3 +603,120 @@ Usar fuente, Agregar, Quitar, Eliminar, Biblioteca, Audio y subtítulos, video, 
 - `for_movie` y `for_episode` quedan para las pruebas del caso de uso; la interfaz usa `prepare` y `ask`.
 
 **Estado** Activa.
+
+## AD-86: Controles habituales solo con icono
+
+**Fecha** 2026-12-22
+
+**Contexto.** `diseno.md` pide etiqueta visible en las acciones principales. El usuario pidió sustituir texto por iconos porque lo considera ruido visual, y aprobó dejar sin texto también pausar, silenciar y pantalla completa.
+
+**Decisión aprobada por el usuario.**
+- Los controles de HU-50 son una excepción a esa regla. Su nombre sigue siendo accesible y se ve al pasar el ratón o enfocarlos.
+- Los iconos son de Lucide (ISC), el juego de la barra lateral, incrustados en `widgets/icon.rs`. No hay dependencia nueva. El trazo es fino (1,5 sobre 24, en lugar del 2 de Lucide) e igual en todos, por petición del usuario, para acompañar las líneas finas de la interfaz.
+- «← Volver» de AD-79 pasa a ser el icono y la palabra en las fichas, y solo el icono en el reproductor.
+- En el reproductor, el mando llega a silenciar y a pantalla completa con botones propios (Y y Menú), no haciendo enfocable la banda: las flechas ya saltan y cambian el volumen (CA-13.2, CA-18.8).
+
+**Consecuencias.** Los atajos Y y Menú no se anuncian en pantalla. En mandos leídos por WinMM, sin disposición estándar, dependen del orden de botones del fabricante.
+
+**Estado** Activa.
+
+## AD-87: Botones de icono sin caja y foco fino solo con teclado o mando
+
+**Fecha** 2026-12-22
+
+**Contexto.** El usuario pidió botones transparentes con solo el icono, y quitar el contorno grueso de foco o hacerlo transparente, más fino en televisión por el mando. `diseno.md` pedía un contorno sólido de 3 px y CA-11.2 un indicador siempre visible.
+
+**Decisión.**
+- Un botón de solo icono no pinta fondo ni borde en reposo; el fondo suave aparece con el ratón.
+- La línea de foco baja de 3 a 1,5 px en los dos modos. Conserva el color del texto y el contraste de 3:1 (RNF-07.1).
+- Se oculta mientras se usa el ratón y vuelve con la primera tecla o botón del mando. No se quita del todo: sin ella, con el mando no se sabe qué está elegido.
+- La regla es la misma en Escritorio y Televisión. Depende de lo último que se usó, no del modo.
+
+**Consecuencias.** CA-11.2 y CA-10.7 pasan a leerse «con teclado o mando». `diseno.md` queda sustituido en el grosor.
+
+**Estado** Activa; interpretación de la petición por confirmar por el usuario al verla.
+
+## AD-88: Página neutra y degradado corto bajo la foto
+
+**Fecha** 2026-12-22
+
+**Contexto.** El usuario pidió menos degradado tras la portada y que abajo mande el color de la aplicación, no el de la portada. El 2026-12-21 había pedido que el degradado se adaptara a la foto (AD-38).
+
+**Decisión.** Se conservan las dos peticiones: el tono de la foto queda solo en el oscurecido lateral, sobre la propia foto. El pie del degradado y la página usan `theme::bg()`, y el pie baja del 55 % al 30 % de la banda como máximo. Se aplica también a las fichas, que tenían el mismo efecto, para que abrir un título no cambie el color de la aplicación.
+
+**Consecuencias.** Sustituye el «fondo de la página» teñido de AD-38 y el fundido de 250 ms del color de página.
+
+**Estado** Activa. Extenderlo a las fichas es una interpretación por confirmar por el usuario.
+
+## AD-89: Inicio continuo por género
+
+**Fecha** 2026-12-22
+
+**Contexto.** El usuario pidió desplazamiento infinito en Inicio, hacia los lados y hacia abajo.
+
+**Decisión.** Las filas usan `DiscoverCatalog::page`, el mismo caso de uso de Películas y Series, y se añaden filas por género al bajar. No hay puertos ni dependencias nuevas.
+
+**Consecuencias.** «Infinito» significa hasta agotar lo que ofrece el proveedor: no se repiten filas ni títulos para simular un final que no llega. Un título puede salir en filas de géneros distintos. Hay más peticiones al proveedor cuanto más se baja; se piden de una en una por fila.
+
+**Estado** Activa.
+
+## AD-90: Elegir fuente como panel lateral de filas cortas
+
+**Fecha** 2026-12-22
+
+**Contexto.** Cada fuente ocupaba hasta ocho líneas con datos repetidos, y el texto de la ficha se leía a través del panel. El usuario pidió rediseñarlo.
+
+**Decisión.** Panel lateral a la derecha con velo, filas de dos líneas y una zona fija con el texto completo de la fuente enfocada. No se expande la fila enfocada, porque movería la lista (AD-80). El pie con los atajos se conserva, adaptado a lo que se está usando (AD-94).
+
+**Consecuencias.** Sustituye el diálogo centrado de 640 px. El orden de AD-76 y las reglas de AD-80 se conservan.
+
+**Estado** Activa.
+
+## AD-91: La atribución de los metadatos solo va en Acerca de
+
+**Fecha** 2026-12-22
+
+**Contexto.** El usuario pidió quitar del todo el crédito de TMDB de las pantallas, porque parece publicidad y TMDB es opcional. AGENTS.md (sección 6) y RF-10 exigen cumplir la atribución de TMDB cuando se usa.
+
+**Decisión.** Se quita de Inicio y del pie de las demás pantallas, también el de Cinemeta. Se conserva en Configuración → Acerca de, que ya la mostraba, según el proveedor activo.
+
+**Consecuencias.** Sustituye a AD-19 y a la resolución C-2 de AD-39 en la ubicación, y deja sin efecto CA-01.4, CA-15.7 y la frase de CA-16.7 y CA-27.6 que sitúa el crédito en Inicio. Quitarla también de Acerca de incumpliría los términos de TMDB.
+
+**Estado** Activa.
+
+## AD-92: Menú de Configuración sin cajas y secciones con cabecera
+
+**Fecha** 2026-12-22
+
+**Contexto.** El menú era una columna de seis botones con caja, y el contenido empezaba sin decir en qué sección se estaba. El usuario pidió rediseñarlo.
+
+**Decisión.** Lista de icono y nombre sin caja, con relleno solo en la sección actual, y una cabecera con nombre y propósito en cada sección. Catálogo y Addons suben porque son los ajustes que se tocan para ver algo. Es la misma en Escritorio y Televisión.
+
+**Estado** Activa.
+
+## AD-93: Bloques de carga con la forma del contenido
+
+**Fecha** 2026-12-22
+
+**Contexto.** Al abrir se veía el nombre del destacado sobre un fondo vacío hasta que llegaba la foto. `diseno.md` pedía texto breve de carga y no mostrar tarjetas falsas. El usuario pidió bloques de carga y que no se muestren nombres sueltos.
+
+**Decisión.** Bloques neutros sin datos, con la forma del contenido. No son «tarjetas falsas como si fueran datos», porque no imitan títulos ni arte. El latido es de opacidad y sin brillo que recorra la pantalla (AD-38). La portada espera a su foto como mucho 4 segundos.
+
+**Consecuencias.** Sustituye la frase de `diseno.md` sobre el estado de carga. El reproductor conserva su texto con el tiempo transcurrido (CA-18.11), que informa mejor de una espera larga. Si se implementa «Reducir movimiento» (HU-34), el latido deberá detenerse.
+
+**Estado** Activa.
+
+## AD-94: Ayudas según teclado, Xbox o PlayStation
+
+**Fecha** 2026-12-22
+
+**Contexto.** El usuario pidió que las teclas de ayuda cambien por los botones del mando cuando se detecta uno de PS4, PS5 o Xbox.
+
+**Decisión.**
+- La familia sale de la vía de lectura: XInput es Xbox; WinMM con fabricante `0x054C` (Sony) en `wMid` es PlayStation; el resto es genérico y muestra el número de cada botón, que es como los identifica Windows y como los rotulan muchos de estos mandos (petición del usuario).
+- Los mandos de Sony llevan su propio mapa de botones en WinMM (cuadrado, cruz, círculo y triángulo son los cuatro primeros; Options es el décimo). Con el mapa único de AD-41, cruz habría vuelto y cuadrado habría aceptado.
+- Los símbolos son letras y formas simples dibujadas para vttvBox, sin logotipos ni arte de los fabricantes.
+
+**Consecuencias.** Amplía AD-41, que dejaba pendiente el mapa por dispositivo, y corrige la consecuencia de AD-86: Y y Menú ya se anuncian. Un mando de PlayStation que pase por Steam o DS4Windows se presenta como Xbox y mostrará los símbolos de Xbox. El mapa de Sony sale del orden conocido de sus botones, sin verificar aquí con un mando.
+
+**Estado** Activa.

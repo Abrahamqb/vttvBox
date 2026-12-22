@@ -2,15 +2,15 @@
 //! con progreso, filas de populares y, al final, el crédito de TMDB. La cabecera flota sobre la
 //! foto y sube con ella. Sin rotación automática: los destacados se cambian con los indicadores.
 
-use super::{CatalogView, State, credit};
+use super::{CatalogView, State};
 use crate::input::{self, Spot};
 use crate::movie_view::MovieView;
 use crate::theme;
+use crate::widgets::button::named;
 use crate::widgets::button::{RING_ROOM, button, glass_button, primary_button};
 use crate::widgets::poster_card::{Card, poster_card};
 use crate::widgets::row::scroll_row;
 use domain::{Title, TitleDetails, TitleKind};
-use gpui::accesskit::Role;
 use gpui::{
     AnyElement, ClickEvent, Context, Div, FontWeight, Image, ObjectFit, ScrollHandle, SharedString,
     Window, div, img, prelude::*, px, rems,
@@ -132,18 +132,16 @@ impl CatalogView {
                 );
             }
         }
-        body = body
-            .child(credit(self.metadata.read(cx).source).pl(left).pr_6().pb_4())
-            .child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .w_full()
-                    .px_6()
-                    .pt_4()
-                    .child(header),
-            );
+        body = body.child(
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .w_full()
+                .px_6()
+                .pt_4()
+                .child(header),
+        );
         let page = div().id("home").size_full().overflow_y_scroll();
         div()
             .size_full()
@@ -413,9 +411,11 @@ impl CatalogView {
                 .items_center()
                 .rounded_full()
                 .cursor_pointer()
-                .role(Role::Button)
-                .aria_label(format!("Destacado {}: {name}", i + 1))
-                .child(face),
+                .child(face)
+                .map(|dot| {
+                    let spot = format!("home/dot/{i}");
+                    named(dot, format!("Destacado {}: {name}", i + 1), Some(&spot))
+                }),
             Spot::new(format!("home/dot/{i}")),
             cx,
             move |this, _: &ClickEvent, _, cx| {

@@ -8,6 +8,8 @@ use crate::screens::profiles::initial;
 use crate::theme;
 use crate::widgets::button::RING_ROOM;
 use crate::widgets::button::button;
+use crate::widgets::button::icon_button;
+use crate::widgets::icon::{self, glyph};
 use crate::widgets::poster_card::{Card, poster_card};
 use crate::widgets::row::scroll_row;
 use application::{BrowseCatalog, CastPhotos, PhotoCredit};
@@ -617,7 +619,13 @@ impl Detail {
             })
             .collect();
         let close = input::clickable(
-            button("credits-close", "Cerrar", theme::surface_2()),
+            icon_button(
+                "credits-close",
+                icon::CLOSE,
+                "Cerrar",
+                Some("credits/close"),
+                theme::text(),
+            ),
             Spot::new("credits/close").in_dialog(CREDITS).initial(),
             cx,
             move |view, _, _, cx| {
@@ -764,15 +772,16 @@ async fn load_images<V: 'static>(
     }
 }
 
-/// «← Volver» discreto, sin caja.
+/// «Volver» discreto, sin caja, con su flecha.
 pub(crate) fn back_link() -> Stateful<Div> {
     theme::pointer(div().id("back"))
         .px_2()
         .py_1()
         .rounded_md()
         .flex()
+        .items_center()
         .gap_2()
-        .child("←")
+        .child(glyph(icon::ARROW_LEFT, theme::text()))
         .child("Volver")
 }
 

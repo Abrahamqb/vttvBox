@@ -17,7 +17,7 @@ Cubre: RF-01.1, RF-02.1, RF-10.1
 1. CA-01.1: Al abrir la aplicación con conexión a internet, se muestran una lista de películas y una lista de series, y ninguna está vacía.
 2. CA-01.2: Cada elemento de las listas muestra póster, nombre y sinopsis.
 3. CA-01.3: Para tres títulos elegidos al azar, el nombre y el año mostrados coinciden con los de su página en TMDB.
-4. CA-01.4: La atribución a TMDB está visible en la interfaz principal.
+4. CA-01.4: La atribución a TMDB está visible en la interfaz principal. Sustituido por AD-91 (2026-12-22): va en Configuración → Acerca de.
 
 **Estado.** en progreso
 

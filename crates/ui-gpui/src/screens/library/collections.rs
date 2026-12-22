@@ -3,6 +3,8 @@
 use super::{ActiveLibrary, CatalogView, Library, openable};
 use crate::input::{self, Spot};
 use crate::theme;
+use crate::widgets::button::{icon_button, icon_text_button};
+use crate::widgets::icon;
 use crate::widgets::{
     button::button,
     collection_name::{self, CollectionName},
@@ -212,16 +214,28 @@ impl Library {
         );
         let rename = collection.clone();
         let rename = input::clickable(
-            button("collections-rename", "Renombrar", theme::surface_2()).role(Role::Button),
+            icon_text_button(
+                "collections-rename",
+                icon::PENCIL,
+                "Renombrar",
+                theme::surface_2(),
+                theme::text(),
+            )
+            .role(Role::Button),
             Spot::new("collections/rename"),
             cx,
             move |view, _, _, cx| view.library.edit_collection_name(Some(&rename), cx),
         );
         let delete = collection.clone();
         let delete = input::clickable(
-            button("collections-delete", "Eliminar", theme::surface_2())
-                .text_color(theme::error())
-                .role(Role::Button),
+            icon_text_button(
+                "collections-delete",
+                icon::TRASH,
+                "Eliminar",
+                theme::surface_2(),
+                theme::error(),
+            )
+            .role(Role::Button),
             Spot::new("collections/delete"),
             cx,
             move |view, _, _, cx| {
@@ -311,9 +325,13 @@ impl Library {
             move |view, _, window, cx| view.open(chosen.clone(), window, cx),
         );
         let remove = input::clickable(
-            button(("collection-remove", index), "Quitar", theme::surface_2())
-                .role(Role::Button)
-                .aria_label(format!("Quitar {} de la colección", title.name)),
+            icon_button(
+                ("collection-remove", index),
+                icon::TRASH,
+                format!("Quitar {} de la colección", title.name),
+                Some(&format!("{key}/remove")),
+                theme::text(),
+            ),
             Spot::new(format!("{key}/remove")).in_list(&self.scroll, index),
             cx,
             move |view, _, _, cx| {
