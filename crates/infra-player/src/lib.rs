@@ -12,6 +12,7 @@ use application::{
     AudioInfo, ExternalSubtitle, MediaSource, PlaybackInfo, PlaybackState, Player, PlayerError,
     Track, VideoFrame,
 };
+use domain::Language;
 use source::Pending;
 use std::collections::VecDeque;
 use std::ffi::c_void;
@@ -92,6 +93,7 @@ enum Command {
     /// Medio leído dentro del proceso (AD-34).
     LoadSource(Box<dyn MediaSource>),
     AddSubtitle(ExternalSubtitle),
+    PreferAudio(Option<Language>),
     SelectAudio(u32),
     SelectSubtitle(Option<u32>),
     Pause(bool),
@@ -244,6 +246,11 @@ impl Player for MpvPlayer {
         Ok(())
     }
 
+    fn prefer_audio(&self, language: Option<Language>) {
+        self.shared
+            .send(|s| s.commands.push_back(Command::PreferAudio(language)));
+    }
+
     fn add_subtitle(&self, subtitle: ExternalSubtitle) {
         self.shared
             .send(|s| s.commands.push_back(Command::AddSubtitle(subtitle)));
@@ -357,6 +364,8 @@ fn run(api: Arc<Api>, shared: Arc<Shared>, started: mpsc::Sender<Result<(), Stri
     // Subtítulos que llegaron antes de que el medio terminara de cargar, que mpv solo acepta
     // una vez cargado.
     let mut subtitles = SubtitleQueue::default();
+    // `alang` de las cargas siguientes: cambiarlo no toca lo que ya suena.
+    let mut alang = "";
     loop {
         let (commands, render, events) = {
             let mut signal = lock(&shared.signal);
@@ -377,7 +386,8 @@ fn run(api: Arc<Api>, shared: Arc<Shared>, started: mpsc::Sender<Result<(), Stri
         for command in commands {
             match command {
                 Command::Quit => return,
-                command => apply(&core, &shared, command, &mut subtitles),
+                Command::PreferAudio(language) => alang = audio_languages(language),
+                command => apply(&core, &shared, command, &mut subtitles, alang),
             }
         }
         if events && drain_events(&core, &shared) {
@@ -393,15 +403,21 @@ fn run(api: Arc<Api>, shared: Arc<Shared>, started: mpsc::Sender<Result<(), Stri
     }
 }
 
-fn apply(core: &Core, shared: &Shared, command: Command, subtitles: &mut SubtitleQueue) {
+fn apply(
+    core: &Core,
+    shared: &Shared,
+    command: Command,
+    subtitles: &mut SubtitleQueue,
+    alang: &str,
+) {
     let result = match command {
         Command::Load(url) => {
             shared.pending.clear();
-            load(core, subtitles, &url)
+            load(core, subtitles, alang, &url)
         }
         Command::LoadSource(source) => {
             let url = shared.pending.put(source);
-            load(core, subtitles, &url)
+            load(core, subtitles, alang, &url)
         }
         Command::SelectAudio(id) => core.set_property("aid", &id.to_string()),
         Command::SelectSubtitle(id) => core.set_property(
@@ -441,7 +457,8 @@ fn apply(core: &Core, shared: &Shared, command: Command, subtitles: &mut Subtitl
             subtitles.reset();
             core.command(&["stop"])
         }
-        Command::Quit => Ok(()),
+        // El hilo atiende estas dos antes de llegar aquí.
+        Command::PreferAudio(_) | Command::Quit => Ok(()),
     };
     if let Err(why) = result {
         tracing::warn!(%why, "mpv rechazó una orden");
@@ -455,10 +472,27 @@ fn warn_control_error(result: Result<(), String>) {
     }
 }
 
-fn load(core: &Core, subtitles: &mut SubtitleQueue, url: &str) -> Result<(), String> {
+/// Valor de `alang` de mpv: idiomas por orden de preferencia, vacío sin preferencia.
+fn audio_languages(language: Option<Language>) -> &'static str {
+    match language {
+        Some(Language::SpanishLatam) => "es-419,es-MX,es,spa",
+        Some(Language::SpanishSpain) => "es-ES,es,spa",
+        Some(Language::Spanish) => "es,spa",
+        Some(Language::English) => "en,eng",
+        Some(Language::Other) | None => "",
+    }
+}
+
+fn load(core: &Core, subtitles: &mut SubtitleQueue, alang: &str, url: &str) -> Result<(), String> {
     subtitles.reset();
-    // Cada medio empieza reproduciendo, con el audio por defecto y sin subtítulos.
-    for (name, value) in [("aid", "auto"), ("sid", "no"), ("pause", "no")] {
+    // Cada medio empieza reproduciendo, con el audio del idioma preferido (o el del medio) y sin
+    // subtítulos. `alang` se pone siempre: el reproductor se comparte entre perfiles.
+    for (name, value) in [
+        ("alang", alang),
+        ("aid", "auto"),
+        ("sid", "no"),
+        ("pause", "no"),
+    ] {
         if let Err(why) = core.set_property(name, value) {
             tracing::warn!(%why, name, "no se pudo restablecer el ajuste para la carga");
         }

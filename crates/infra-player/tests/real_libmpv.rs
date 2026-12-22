@@ -1,7 +1,10 @@
 //! Pruebas contra libmpv real. Configuración en experiments/test-addon/README.md.
 #![allow(clippy::unwrap_used)] // archivo de pruebas: unwrap es la aserción.
 
-use application::{ExternalSubtitle, PlaybackInfo, PlaybackState, Player};
+use application::{
+    ExternalSubtitle, PlaybackInfo, PlaybackState, Player, PreferredAudio, Track, preferred_audio,
+};
+use domain::Language;
 use infra_player::MpvPlayer;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -281,5 +284,49 @@ fn plays_a_source_read_inside_the_process() {
         frame.bgra.chunks(4).any(|p| p[..3] != [0, 0, 0]),
         "fotograma negro"
     );
+    player.stop();
+}
+
+/// HU-58 contra la libmpv real. Requiere `VTTVBOX_TEST_LANG_FILE`, un MKV con el audio `eng`
+/// marcado por defecto, `spa` «Castellano» y `spa` «Latino», en ese orden. Se genera con:
+/// `ffmpeg -f lavfi -i testsrc=d=3 -f lavfi -i sine=d=3 -map 0 -map 1 -map 1 -map 1 -c:a aac
+/// -metadata:s:a:0 language=eng -metadata:s:a:1 language=spa -metadata:s:a:1 title=Castellano
+/// -metadata:s:a:2 language=spa -metadata:s:a:2 title=Latino -disposition:a:0 default
+/// -disposition:a:1 0 -disposition:a:2 0 idiomas.mkv`
+#[test]
+#[ignore = "necesita libmpv y VTTVBOX_TEST_LANG_FILE"]
+fn starts_in_the_language_of_the_profile() {
+    let path = std::env::var("VTTVBOX_TEST_LANG_FILE").unwrap();
+    let player = MpvPlayer::open_default().unwrap();
+    let start = |language| {
+        player.prefer_audio(language);
+        let file = std::fs::File::open(&path).unwrap();
+        player.load_source(Box::new(FileSource(file))).unwrap();
+        // En pausa: el medio dura 3 s y al terminar se queda sin pistas.
+        player.set_paused(true);
+        let info = wait_for(&player, "pistas", |i| {
+            i.state == PlaybackState::Paused && i.audio_tracks.iter().any(|t| t.selected)
+        });
+        eprintln!("{language:?}: {:?}", info.audio_tracks);
+        info.audio_tracks
+    };
+    let selected = |tracks: &[Track]| tracks.iter().find(|t| t.selected).unwrap().id;
+
+    let tracks = start(Some(Language::SpanishLatam));
+    let chosen = preferred_audio(&tracks, Language::SpanishLatam);
+    eprintln!("latino: alang elige {}, {chosen:?}", selected(&tracks));
+    assert_eq!(selected(&tracks), 2, "alang gana a la pista por defecto");
+    assert_eq!(chosen, PreferredAudio::Switch(3));
+    player.select_audio(3);
+    let info = wait_for(&player, "latino", |i| {
+        i.audio_tracks.iter().any(|t| t.id == 3 && t.selected)
+    });
+    assert_eq!(
+        preferred_audio(&info.audio_tracks, Language::SpanishLatam),
+        PreferredAudio::Playing
+    );
+
+    // Sin preferencia vuelve la pista por defecto: `alang` no pasa al perfil siguiente.
+    assert_eq!(selected(&start(None)), 1);
     player.stop();
 }
