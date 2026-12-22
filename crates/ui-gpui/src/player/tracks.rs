@@ -4,7 +4,7 @@ use crate::input::{self, Spot};
 use crate::theme;
 use crate::widgets::button::icon_button;
 use crate::widgets::icon;
-use crate::widgets::selectable::marked;
+use crate::widgets::selectable::{marked, selectable};
 use application::Track;
 use gpui::{
     AnyElement, ClickEvent, Context, FontWeight, ScrollHandle, SharedString, Window, div,
@@ -96,6 +96,22 @@ pub(super) fn tracks_panel(
             .into_any_element()
         }));
     }
+    // Última acción, separada de las pistas y solo si la fuente no trae el idioma.
+    let other = view.lacks_language.then(|| {
+        // Tras las filas de audio y de subtítulos, sus dos títulos, su hueco y este.
+        let at = audio_rows.len() + subtitle_rows.len() + 4;
+        input::clickable(
+            selectable("player-other-source", "Elegir otra fuente".into(), false)
+                .debug_selector(|| "player-other-source".into())
+                .role(gpui::accesskit::Role::Button)
+                .aria_label("Elegir otra fuente"),
+            Spot::new("player/tracks/other")
+                .in_dialog(TRACKS)
+                .in_list(&scroll, at),
+            cx,
+            |view, _: &ClickEvent, _, cx| view.choose_source(cx),
+        )
+    });
     let rows = div()
         .id("tracks")
         .track_scroll(&scroll)
@@ -108,7 +124,13 @@ pub(super) fn tracks_panel(
         .children(audio_rows)
         .child(div().h(px(8.)))
         .child(heading("Subtítulos"))
-        .children(subtitle_rows);
+        .children(subtitle_rows)
+        .children(
+            other
+                .is_some()
+                .then(|| div().flex_shrink_0().h(px(1.)).my_2().bg(theme::border())),
+        )
+        .children(other);
     let close_spot = Spot::new("player/tracks/close").in_dialog(TRACKS);
     let close = input::clickable(
         icon_button(

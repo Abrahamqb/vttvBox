@@ -518,6 +518,7 @@ impl MovieView {
             window,
             move |movie, view, action, window, cx| match action {
                 PlayerAction::Back => movie.leave_player(window, cx),
+                PlayerAction::ChooseSource => movie.choose_another(window, cx),
                 PlayerAction::Replay => {
                     view.update(cx, |view, _| view.finish_progress());
                     movie.play(&stream, window, cx);
@@ -789,12 +790,26 @@ impl MovieView {
         if self.from_library || matches!(self.watch, Watch::Episode(..)) {
             cx.emit(Back);
         } else {
-            input::restore_dialog(sources::DIALOG, sources::TRIGGER, cx);
-            self.sources_open = true;
-            // Elegir canceló lo que faltaba: al volver a la lista se pide otra vez.
-            self.ask_unanswered(cx);
-            cx.notify();
+            self.reopen_sources(cx);
         }
+    }
+
+    /// Cierra el reproductor y vuelve a «Elegir fuente» del mismo título (CA-58.7), que retoma
+    /// donde iba.
+    fn choose_another(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(view) = &self.playing {
+            self.resume = view.update(cx, |view, _| view.resume_point());
+        }
+        self.stop(window, cx);
+        self.reopen_sources(cx);
+    }
+
+    fn reopen_sources(&mut self, cx: &mut Context<Self>) {
+        input::restore_dialog(sources::DIALOG, sources::TRIGGER, cx);
+        self.sources_open = true;
+        // Elegir canceló lo que faltaba: al volver a la lista se pide otra vez.
+        self.ask_unanswered(cx);
+        cx.notify();
     }
 
     fn stop(&mut self, window: &mut Window, cx: &mut Context<Self>) {

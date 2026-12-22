@@ -1136,6 +1136,56 @@ fn a_source_without_the_language_says_so_without_stopping(cx: &mut TestAppContex
     assert!(cx.debug_bounds("player-notice").is_none());
 }
 
+/// Reproduce con un perfil en inglés una fuente con audio `lang` y abre el panel de pistas.
+fn tracks_of<'a>(
+    cx: &'a mut TestAppContext,
+    from_library: bool,
+    lang: &str,
+) -> (
+    Entity<MoviePage>,
+    &'a mut VisualTestContext,
+    Arc<FakePlayer>,
+) {
+    let (page, cx, player) = movie_page(cx);
+    let movie = page.read_with(cx, |page, _| page.movie.clone());
+    movie.update(cx, |movie, _| movie.from_library = from_library);
+    play_first(&page, Some(Language::English), cx);
+    playing(&player, vec![audio_track(1, lang, true)], cx);
+    cx.simulate_keystrokes("t");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("player-tracks-panel").is_some());
+    (page, cx, player)
+}
+
+/// CA-58.7: la última acción del panel de pistas vuelve a la lista sin salir del título.
+fn choose_another_returns_to_the_list(cx: &mut TestAppContext, from_library: bool) {
+    let (page, cx, player) = tracks_of(cx, from_library, "spa");
+    click("player/tracks/other", cx);
+    cx.run_until_parked();
+    let movie = page.read_with(cx, |page, _| page.movie.clone());
+    assert!(movie.read_with(cx, |movie, _| movie.playing.is_none() && movie.sources_open));
+    assert!(cx.debug_bounds("sources-panel").is_some());
+    assert!(player.calls.lock().unwrap().contains(&Call::Stop));
+    assert!(!page.read_with(cx, |page, _| page.went_back));
+    focus_is("sources/row/0-0", cx);
+}
+
+#[gpui::test]
+fn a_source_without_the_language_offers_another_one(cx: &mut TestAppContext) {
+    choose_another_returns_to_the_list(cx, false);
+}
+
+#[gpui::test]
+fn choosing_another_source_from_the_library_stays_in_the_title(cx: &mut TestAppContext) {
+    choose_another_returns_to_the_list(cx, true);
+}
+
+#[gpui::test]
+fn a_source_with_the_language_does_not_offer_another(cx: &mut TestAppContext) {
+    let (_, cx, _) = tracks_of(cx, false, "eng");
+    assert!(cx.debug_bounds("player-other-source").is_none());
+}
+
 #[gpui::test]
 fn a_profile_without_a_language_clears_the_shared_player_preference(cx: &mut TestAppContext) {
     let (page, cx, player) = movie_page(cx);
