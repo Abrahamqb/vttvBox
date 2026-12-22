@@ -75,9 +75,9 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY(kind, title_id),
         UNIQUE(kind, imdb_id)
     );",
-    // Idioma de audio del perfil (AD-99).
+    // Idioma de audio del perfil (AD-105).
     "ALTER TABLE profiles ADD COLUMN language TEXT;",
-    // Idiomas comprobados de cada torrent y archivo (AD-100). Vacío: comprobado sin idioma.
+    // Idiomas comprobados de cada torrent y archivo (AD-106). Vacío: comprobado sin idioma.
     "CREATE TABLE source_languages (
         info_hash TEXT NOT NULL,
         file_index INTEGER,
@@ -85,7 +85,7 @@ const MIGRATIONS: &[&str] = &[
     );
     CREATE UNIQUE INDEX source_languages_file
         ON source_languages (info_hash, coalesce(file_index, -1));",
-    // Idioma de los subtítulos del perfil (AD-101). `language` pasa a admitir «original».
+    // Idioma de los subtítulos del perfil (AD-107). `language` pasa a admitir «original».
     "ALTER TABLE profiles ADD COLUMN subtitles TEXT;",
     // Subtítulos de cada video comprobado (HU-62, AD-103). NULL: comprobado antes, no se sabe.
     "ALTER TABLE source_languages ADD COLUMN subtitles TEXT;",

@@ -96,13 +96,13 @@ pub enum PreferredAudio {
     Playing,
     /// Hay que cambiar a esta pista con `Player::select_audio`.
     Switch(u32),
-    /// Todas las pistas declaran idioma y ninguna sirve (CA-58.7).
+    /// Todas las pistas declaran idioma y ninguna sirve (CA-64.7).
     Unavailable,
     /// Ninguna sirve, pero alguna no declara idioma o aún no hay pistas.
     Unknown,
 }
 
-/// La pista de `tracks` que mejor sirve a `language` (CA-58.6). Se llama una sola vez por medio,
+/// La pista de `tracks` que mejor sirve a `language` (CA-64.6). Se llama una sola vez por medio,
 /// al empezar: después manda lo que elija la persona.
 pub fn preferred_audio(tracks: &[Track], language: Language) -> PreferredAudio {
     let found = |track: &Track| Language::of_track(track.lang.as_deref(), track.title.as_deref());

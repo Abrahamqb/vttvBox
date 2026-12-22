@@ -437,7 +437,7 @@ fn rows_with_a_language(
         .count()
 }
 
-/// CA-58.3: tres filas en Televisión a 1600 × 900 y escala de 125 % con el motor apagado.
+/// CA-64.3: tres filas en Televisión a 1600 × 900 y escala de 125 % con el motor apagado.
 #[gpui::test]
 fn three_sources_fit_on_television_with_a_language(cx: &mut TestAppContext) {
     let rows = rows_with_a_language(cx, (1266., 682., 20.), false);
@@ -930,7 +930,7 @@ fn a_late_cast_is_dropped_and_a_current_one_keeps_the_focus(cx: &mut TestAppCont
     focus_is(sources::TRIGGER, cx);
 }
 
-/// Sesión de un perfil con idioma de audio (HU-58); se lee al abrir las fuentes.
+/// Sesión de un perfil con idioma de audio (HU-64); se lee al abrir las fuentes.
 fn speaks(language: Option<Language>, cx: &mut VisualTestContext) {
     prefers(
         domain::Preferences {
@@ -1047,7 +1047,7 @@ fn without_a_language_the_panel_has_no_strip_and_keeps_its_order(cx: &mut TestAp
     assert!(cx.debug_bounds("sources-no-language").is_none());
     above("source-0-0", "source-0-1", cx);
     focus_is("sources/row/0-0", cx);
-    // La fila sí dice lo que declara la fuente (CA-58.4).
+    // La fila sí dice lo que declara la fuente (CA-64.4).
     assert!(cx.debug_bounds("source-audio-0-1").is_some());
 }
 
@@ -1183,7 +1183,7 @@ fn tracks_of<'a>(
     (page, cx, player)
 }
 
-/// CA-58.7: la última acción del panel de pistas vuelve a la lista sin salir del título.
+/// CA-64.7: la última acción del panel de pistas vuelve a la lista sin salir del título.
 fn choose_another_returns_to_the_list(cx: &mut TestAppContext, from_library: bool) {
     let (page, cx, player) = tracks_of(cx, from_library, "spa");
     click("player/tracks/other", cx);

@@ -288,7 +288,7 @@ fn plays_a_source_read_inside_the_process() {
     player.stop();
 }
 
-/// HU-58 contra la libmpv real. Requiere `VTTVBOX_TEST_LANG_FILE`, un MKV con el audio `eng`
+/// HU-64 contra la libmpv real. Requiere `VTTVBOX_TEST_LANG_FILE`, un MKV con el audio `eng`
 /// marcado por defecto, `spa` «Castellano» y `spa` «Latino», en ese orden. Se genera con:
 /// `ffmpeg -f lavfi -i testsrc=d=3 -f lavfi -i sine=d=3 -map 0 -map 1 -map 1 -map 1 -c:a aac
 /// -metadata:s:a:0 language=eng -metadata:s:a:1 language=spa -metadata:s:a:1 title=Castellano

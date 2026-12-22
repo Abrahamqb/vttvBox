@@ -1,6 +1,6 @@
 # Decisiones: idioma de las fuentes
 
-## AD-99: Idioma de audio por perfil
+## AD-105: Idioma de audio por perfil
 
 **Fecha** 2026-12-22
 
@@ -12,11 +12,11 @@
 - **Orden.** El idioma pesa más que el enlace directo y que las semillas, salvo con 0 semillas. No se oculta nada: más de la mitad de las fuentes no declara idioma.
 - **Audio.** El reproductor prefiere el idioma al abrir. Latino y castellano suelen llevar la misma etiqueta, así que después se mira el nombre de la pista.
 
-**Consecuencias.** Sustituye el orden de CA-17.10 y AD-76 solo para perfiles con idioma. Aprueba de HU-33 y RF-19.2 solo el idioma de audio, en el perfil y no en Configuración; los subtítulos siguen fuera. Una versión anterior de la aplicación no abre la base migrada, como en cada migración. Una etiqueta falsa o ausente en el texto coloca mal la fuente hasta que se comprueba (AD-100).
+**Consecuencias.** Sustituye el orden de CA-17.10 y AD-76 solo para perfiles con idioma. Aprueba de HU-33 y RF-19.2 solo el idioma de audio, en el perfil y no en Configuración; los subtítulos siguen fuera. Una versión anterior de la aplicación no abre la base migrada, como en cada migración. Una etiqueta falsa o ausente en el texto coloca mal la fuente hasta que se comprueba (AD-106).
 
 **Estado** Aprobada por el usuario el 2026-12-22.
 
-## AD-100: Comprobar el idioma leyendo el principio del vídeo
+## AD-106: Comprobar el idioma leyendo el principio del vídeo
 
 **Fecha** 2026-12-22
 
@@ -32,7 +32,7 @@
 
 **Estado** Aprobada por el usuario el 2026-12-22.
 
-## AD-101: Audio y subtítulos por separado en el perfil
+## AD-107: Audio y subtítulos por separado en el perfil
 
 **Fecha** 2026-12-22
 
@@ -55,7 +55,7 @@
 
 **Contexto.** El usuario pidió que lo nuevo del idioma fuera opcional desde Configuración.
 
-**Decisión.** Un solo interruptor del dispositivo, en General, apaga HU-58, HU-59 y HU-60 a la vez. Está encendido por defecto: sin idioma en el perfil, casi nada cambia. No borra lo elegido en los perfiles ni lo ya comprobado.
+**Decisión.** Un solo interruptor del dispositivo, en General, apaga HU-64, HU-65 y HU-60 a la vez. Está encendido por defecto: sin idioma en el perfil, casi nada cambia. No borra lo elegido en los perfiles ni lo ya comprobado.
 
 **Consecuencias.** «Comprobar automáticamente» sigue en Privacidad para quien quiere el idioma sin conectarse a fuentes que no reproduce. El aviso del motor de torrents menciona la comprobación también con el interruptor apagado, porque puede encenderse después.
 
@@ -65,10 +65,29 @@
 
 **Fecha** 2026-12-22
 
-**Contexto.** La comprobación de AD-100 ya lee la lista de pistas del vídeo, que incluye los subtítulos. El usuario pidió decirlo con las palabras de un cine.
+**Contexto.** La comprobación de AD-106 ya lee la lista de pistas del vídeo, que incluye los subtítulos. El usuario pidió decirlo con las palabras de un cine.
 
 **Decisión.** La misma lectura devuelve audio y subtítulos, sin descargar más. «Doblada» compara el audio con el idioma original de TMDB, y sin ese dato no se afirma. «Subtitulada» exige una pista completa.
 
-**Consecuencias.** Lo comprobado antes de este cambio no dice nada de subtítulos: se muestra su audio y no se vuelve a comprobar solo. La lista se sigue ordenando por el audio (AD-101). Las etiquetas las escribe quien creó el archivo y pueden faltar o ser falsas.
+**Consecuencias.** Lo comprobado antes de este cambio no dice nada de subtítulos: se muestra su audio y no se vuelve a comprobar solo. La lista se sigue ordenando por el audio (AD-107). Las etiquetas las escribe quien creó el archivo y pueden faltar o ser falsas.
+
+**Estado** Activa.
+
+## AD-108: Unión de las dos versiones del idioma de las fuentes
+
+**Fecha** 2026-12-22
+
+**Contexto.** Dos personas hicieron a la vez la misma función en `develop`. Una (HU-58 y HU-59, AD-99 a AD-101) filtra, recuerda por perfil y elige la pista antes de que suene. La otra (HU-60 a HU-65, AD-102 a AD-107) comprueba el idioma dentro del torrent, activa subtítulos y no oculta nada. Con 799 fuentes reales reconocen el español por igual, 138 y 137 de 138, pero 435 no declaran idioma y el filtro las ocultaba. El usuario pidió quedarse con lo mejor de cada una.
+
+**Decisión.**
+- **Lista.** Filtro de la primera y orden de la segunda. Lo que no se sabe se agrupa al final en vez de ocultarse, y ahí se dirige la comprobación.
+- **«Multi audio»** no cuenta como el idioma pedido: no dice cuáles trae.
+- **Menos semillas primero** se retira: pone delante lo que casi nadie comparte.
+- **Pista.** El aviso `on_preloaded` de AD-100, con las reglas de HU-64 y HU-60.
+- **Idiomas.** El tipo que conserva el código de cualquiera, con los doce de la primera como opciones.
+- **Números.** HU-58, HU-59 y AD-99 a AD-101 son de la versión que se publicó antes. Las de la otra pasaron a HU-64, HU-65 y AD-105 a AD-107; sus commits conservan los números viejos.
+- **Base de datos.** Las dos usaban la versión 10 con contenido distinto. Se conserva la publicada, y las propias van detrás. Una base de la otra versión se reconoce porque le falta la columna de la publicada: se añade y se sigue desde la versión siguiente.
+
+**Consecuencias.** Sustituye a AD-99 en qué oculta el filtro y en el orden ascendente, a AD-101 en cómo se pregunta y a AD-107 en los idiomas ofrecidos. CA-58.3 a CA-58.7 se leen con CA-66.1 a CA-66.6. Falta el acuerdo de quien hizo la primera versión sobre lo que se retira.
 
 **Estado** Activa.

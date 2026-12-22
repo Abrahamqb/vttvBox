@@ -1,4 +1,4 @@
-//! Comprobación del idioma de las fuentes (HU-59), con un motor falso que responde cuando la
+//! Comprobación del idioma de las fuentes (HU-65), con un motor falso que responde cuando la
 //! prueba quiere y la memoria de SQLite.
 
 use super::*;
@@ -192,7 +192,7 @@ fn hashes(of: &str) -> Vec<String> {
 
 const LATINO: Option<Language> = Some(Language::SpanishLatam);
 
-/// CA-59.1: con el motor apagado no se pregunta por ninguna ni hay botones.
+/// CA-65.1: con el motor apagado no se pregunta por ninguna ni hay botones.
 #[gpui::test]
 fn with_the_engine_off_nothing_is_checked(cx: &mut TestAppContext) {
     let mut t = setup(cx, false);
@@ -225,7 +225,7 @@ fn with_languages_off_the_list_is_the_one_from_before(cx: &mut TestAppContext) {
     assert!(a.unwrap().top() < b.unwrap().top());
 }
 
-/// CA-59.1: las 5 con más semillas entre las que no dicen su idioma ni se recuerdan, sin las
+/// CA-65.1: las 5 con más semillas entre las que no dicen su idioma ni se recuerdan, sin las
 /// de 0 y en el orden de semillas, no en el del idioma.
 #[gpui::test]
 fn the_five_best_seeded_unknown_sources_are_checked_once(cx: &mut TestAppContext) {
@@ -258,7 +258,7 @@ fn the_five_best_seeded_unknown_sources_are_checked_once(cx: &mut TestAppContext
     assert_eq!(t.asked(5), hashes("abcde"));
 }
 
-/// CA-59.2: pulsar el botón no reproduce, con ratón ni teclado, y la sexta espera turno.
+/// CA-65.2: pulsar el botón no reproduce, con ratón ni teclado, y la sexta espera turno.
 #[gpui::test]
 fn the_check_button_does_not_play_and_waits_its_turn(cx: &mut TestAppContext) {
     let mut t = setup(cx, true);
@@ -281,7 +281,7 @@ fn the_check_button_does_not_play_and_waits_its_turn(cx: &mut TestAppContext) {
     assert!(t.painted("source-check-0-6"));
 }
 
-/// CA-59.3 y 59.6: el idioma, «sin indicar» o el fallo en la fila; lo que se supo se recuerda
+/// CA-65.3 y 65.6: el idioma, «sin indicar» o el fallo en la fila; lo que se supo se recuerda
 /// y un fallo se puede repetir.
 #[gpui::test]
 fn results_are_shown_and_remembered_and_a_failure_can_be_retried(cx: &mut TestAppContext) {
@@ -332,7 +332,7 @@ fn results_are_shown_and_remembered_and_a_failure_can_be_retried(cx: &mut TestAp
     assert!(t.painted("source-audio-0-0"));
 }
 
-/// CA-59.7: reproducir la que se está comprobando funciona igual y cancela lo pendiente.
+/// CA-65.7: reproducir la que se está comprobando funciona igual y cancela lo pendiente.
 fn cancels(cx: &mut TestAppContext, how: fn(&mut Checks<'_>)) {
     let mut t = setup(cx, true);
     t.open(LATINO, seven());
@@ -396,7 +396,7 @@ fn a_late_result_does_not_reach_another_list(cx: &mut TestAppContext) {
     assert!(!t.painted("source-audio-0-0"));
 }
 
-/// CA-59.1 y 59.8: sin idioma de perfil o con el interruptor apagado no se comprueba solo,
+/// CA-65.1 y 65.8: sin idioma de perfil o con el interruptor apagado no se comprueba solo,
 /// y el botón sigue valiendo.
 fn only_by_hand(cx: &mut TestAppContext, language: Option<Language>, switch: bool) {
     let mut t = setup(cx, true);
@@ -442,7 +442,7 @@ fn the_focus_of_a_button_that_goes_away_moves_to_its_row(cx: &mut TestAppContext
     focus_is("sources/row/0-0", t.cx);
 }
 
-/// CA-59.5: el idioma comprobado sube la fuente sin mover la fila enfocada.
+/// CA-65.5: el idioma comprobado sube la fuente sin mover la fila enfocada.
 #[gpui::test]
 fn a_result_reorders_without_moving_the_focused_row(cx: &mut TestAppContext) {
     let mut t = setup(cx, true);
@@ -473,7 +473,7 @@ fn a_click_on_a_button_that_just_went_away_does_not_play(cx: &mut TestAppContext
     assert!(t.played());
 }
 
-/// CA-59.6: lo que se reproduce también se recuerda, a partir de sus pistas.
+/// CA-65.6: lo que se reproduce también se recuerda, a partir de sus pistas.
 #[gpui::test]
 fn the_tracks_of_a_played_torrent_are_remembered(cx: &mut TestAppContext) {
     let mut t = setup(cx, true);

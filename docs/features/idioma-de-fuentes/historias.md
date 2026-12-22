@@ -2,7 +2,7 @@
 
 Pedida y aprobada por el usuario el 2026-12-22. Decisiones en [decisiones.md](decisiones.md).
 
-## HU-58: Ver primero las fuentes en el idioma de mi perfil
+## HU-64: Ver primero las fuentes en el idioma de mi perfil
 
 Cubre: RF-19.2 (solo el idioma de audio), RF-04.
 
@@ -10,17 +10,17 @@ Cubre: RF-19.2 (solo el idioma de audio), RF-04.
 
 **Criterios de aceptación.**
 
-1. CA-58.1: Al crear o editar un perfil se puede elegir Latino, Castellano, Inglés o Sin preferencia. Los perfiles que ya existían quedan en Sin preferencia, y crear uno sigue pidiendo solo el nombre.
-2. CA-58.2: Con idioma, «Elegir fuente» pone primero las fuentes que lo declaran. Para latino: latino, español sin precisar, español de España y el resto; para España, los extremos se intercambian. Dentro de cada grupo rige el orden de CA-17.10. Un torrent con 0 semillas sigue al final aunque esté en el idioma.
-3. CA-58.3: Dos botones sobre la lista eligen entre el idioma primero y más semillas, que es el orden de CA-17.10. Ninguno oculta fuentes. Pulsarlos no mueve el foco del botón y la lista vuelve arriba. Sin preferencia no aparecen y todo queda como antes. Con ellos siguen viéndose al menos tres fuentes enteras en Televisión a 1600 × 900 y escala de 125 % con el motor apagado, y seis en Escritorio a 1280 × 720.
-4. CA-58.4: Cada fila dice el idioma del audio si se conoce, también en su nombre accesible. Unos subtítulos en español no cuentan como audio en español, y una palabra del título tampoco.
-5. CA-58.5: Si ninguna fuente declara el idioma, se dice y la lista queda con el orden de CA-17.10.
-6. CA-58.6: Al reproducir, suena la pista en el idioma del perfil si el vídeo la trae; entre varias en español se usa también el nombre de la pista. La persona puede cambiarla como siempre, y su elección no se deshace.
-7. CA-58.7: Si el vídeo declara el idioma de todas sus pistas y ninguna es el del perfil, un aviso lo dice sin detener el vídeo, y el panel «Audio y subtítulos» ofrece elegir otra fuente. Con pistas sin idioma declarado no se avisa.
+1. CA-64.1: Al crear o editar un perfil se puede elegir Latino, Castellano, Inglés o Sin preferencia. Los perfiles que ya existían quedan en Sin preferencia, y crear uno sigue pidiendo solo el nombre.
+2. CA-64.2: Con idioma, «Elegir fuente» pone primero las fuentes que lo declaran. Para latino: latino, español sin precisar, español de España y el resto; para España, los extremos se intercambian. Dentro de cada grupo rige el orden de CA-17.10. Un torrent con 0 semillas sigue al final aunque esté en el idioma.
+3. CA-64.3: Dos botones sobre la lista eligen entre el idioma primero y más semillas, que es el orden de CA-17.10. Ninguno oculta fuentes. Pulsarlos no mueve el foco del botón y la lista vuelve arriba. Sin preferencia no aparecen y todo queda como antes. Con ellos siguen viéndose al menos tres fuentes enteras en Televisión a 1600 × 900 y escala de 125 % con el motor apagado, y seis en Escritorio a 1280 × 720.
+4. CA-64.4: Cada fila dice el idioma del audio si se conoce, también en su nombre accesible. Unos subtítulos en español no cuentan como audio en español, y una palabra del título tampoco.
+5. CA-64.5: Si ninguna fuente declara el idioma, se dice y la lista queda con el orden de CA-17.10.
+6. CA-64.6: Al reproducir, suena la pista en el idioma del perfil si el vídeo la trae; entre varias en español se usa también el nombre de la pista. La persona puede cambiarla como siempre, y su elección no se deshace.
+7. CA-64.7: Si el vídeo declara el idioma de todas sus pistas y ninguna es el del perfil, un aviso lo dice sin detener el vídeo, y el panel «Audio y subtítulos» ofrece elegir otra fuente. Con pistas sin idioma declarado no se avisa.
 
-**Estado.** implementada (2026-12-22), revisada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-99](decisiones.md#ad-99-idioma-de-audio-por-perfil).
+**Estado.** implementada (2026-12-22), revisada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-105](decisiones.md#ad-105-idioma-de-audio-por-perfil).
 
-## HU-59: Comprobar el idioma real de una fuente
+## HU-65: Comprobar el idioma real de una fuente
 
 Cubre: RF-04, RF-11.
 
@@ -28,20 +28,20 @@ Cubre: RF-04, RF-11.
 
 **Criterios de aceptación.**
 
-1. CA-59.1: Con el motor de torrents encendido y un idioma en el perfil, al abrir «Elegir fuente» se comprueban solas las 5 fuentes por torrent con más semillas que no dicen su idioma. Con el motor apagado no se comprueba ninguna.
-2. CA-59.2: Con el motor encendido, las demás fuentes por torrent sin idioma conocido tienen un botón «Comprobar idioma», con ratón, teclado y mando. Su icono no parece una descarga.
-3. CA-59.3: La fila muestra que se está comprobando y después el idioma, o que no se pudo comprobar, y entonces se puede repetir. Cada comprobación termina en 15 segundos como máximo.
-4. CA-59.4: Comprobar lee solo el principio del vídeo y, si hace falta, su final. No descarga el vídeo ni ocupa la ventana de caché de la reproducción.
-5. CA-59.5: Un resultado no mueve las filas bajo la persona (AD-80). Lo que dice el vídeo vale más que lo que dice el addon.
-6. CA-59.6: Los resultados se recuerdan en el dispositivo y esa fuente no se vuelve a comprobar. También se recuerda el idioma de las fuentes por torrent que se reproducen.
-7. CA-59.7: Reproducir, cerrar el panel o apagar el motor cancela las comprobaciones pendientes. Reproducir una fuente que se está comprobando funciona igual que cualquier otra.
-8. CA-59.8: El aviso para encender el motor explica la comprobación, y Configuración → Privacidad tiene un interruptor para la automática, encendido por defecto. El botón manual funciona con él apagado.
+1. CA-65.1: Con el motor de torrents encendido y un idioma en el perfil, al abrir «Elegir fuente» se comprueban solas las 5 fuentes por torrent con más semillas que no dicen su idioma. Con el motor apagado no se comprueba ninguna.
+2. CA-65.2: Con el motor encendido, las demás fuentes por torrent sin idioma conocido tienen un botón «Comprobar idioma», con ratón, teclado y mando. Su icono no parece una descarga.
+3. CA-65.3: La fila muestra que se está comprobando y después el idioma, o que no se pudo comprobar, y entonces se puede repetir. Cada comprobación termina en 15 segundos como máximo.
+4. CA-65.4: Comprobar lee solo el principio del vídeo y, si hace falta, su final. No descarga el vídeo ni ocupa la ventana de caché de la reproducción.
+5. CA-65.5: Un resultado no mueve las filas bajo la persona (AD-80). Lo que dice el vídeo vale más que lo que dice el addon.
+6. CA-65.6: Los resultados se recuerdan en el dispositivo y esa fuente no se vuelve a comprobar. También se recuerda el idioma de las fuentes por torrent que se reproducen.
+7. CA-65.7: Reproducir, cerrar el panel o apagar el motor cancela las comprobaciones pendientes. Reproducir una fuente que se está comprobando funciona igual que cualquier otra.
+8. CA-65.8: El aviso para encender el motor explica la comprobación, y Configuración → Privacidad tiene un interruptor para la automática, encendido por defecto. El botón manual funciona con él apagado.
 
-**Estado.** implementada (2026-12-22), revisada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-100](decisiones.md#ad-100-comprobar-el-idioma-leyendo-el-principio-del-vídeo).
+**Estado.** implementada (2026-12-22), revisada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-106](decisiones.md#ad-106-comprobar-el-idioma-leyendo-el-principio-del-vídeo).
 
 ## HU-60: Ver en un idioma con subtítulos en otro
 
-Cubre: RF-19.2 y HU-33 (subtítulos por defecto). Pedida por el usuario el 2026-12-22. Amplía CA-58.1.
+Cubre: RF-19.2 y HU-33 (subtítulos por defecto). Pedida por el usuario el 2026-12-22. Amplía CA-64.1.
 
 **Historia.** Como espectador, quiero elegir en mi perfil el audio y los subtítulos por separado, para ver una película en inglés, o en su idioma original, con subtítulos en español sin activarlos cada vez.
 
@@ -56,7 +56,7 @@ Cubre: RF-19.2 y HU-33 (subtítulos por defecto). Pedida por el usuario el 2026-
 7. CA-60.7: Los subtítulos elegidos se muestran aunque el audio acabe sonando en español.
 8. CA-60.8: Con «Ninguno» nada cambia: ningún subtítulo se activa solo (CA-41.4).
 
-**Estado.** implementada (2026-12-22), revisada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-101](decisiones.md#ad-101-audio-y-subtítulos-por-separado-en-el-perfil).
+**Estado.** implementada (2026-12-22), revisada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-107](decisiones.md#ad-107-audio-y-subtítulos-por-separado-en-el-perfil).
 
 ## HU-61: Apagar lo del idioma
 
@@ -89,3 +89,26 @@ Cubre: RF-04, RF-07. Pedida por el usuario el 2026-12-22: «doblada al español 
 7. CA-62.7: Con el interruptor de HU-61 apagado no se muestra nada de esto.
 
 **Estado.** en progreso (2026-12-22). Decisión [AD-103](decisiones.md#ad-103-doblada-y-subtitulada-en-cada-fuente).
+
+## HU-66: Un solo filtro de idioma
+
+Pedida por el usuario el 2026-12-22 tras comparar dos versiones de la misma función, hechas por separado: «saca lo mejor de cada uno». Une HU-58 y HU-59 de [interfaz adaptativa](../interfaz-adaptativa/historias.md) con HU-64, HU-65, HU-60 y HU-62.
+
+**Historia.** Como espectador, quiero filtrar las fuentes por idioma sin perder de vista las que no dicen el suyo, y que cada perfil recuerde cómo lo dejé.
+
+**Criterios de aceptación.**
+
+1. CA-66.1: Sobre la lista hay como mucho dos controles, en una franja de alto fijo: el filtro («Todos los idiomas», «Latino», «Latino e inglés», «3 idiomas») y el orden, que alterna «Latino primero» y «Más semillas». Sin idioma en el perfil solo está el filtro.
+2. CA-66.2: El filtro abre un panel con los idiomas que hay en esa lista y cuántas fuentes tiene cada uno, más los que ya estén elegidos. Se pueden elegir varios; el elegido va en marfil, sin marca. Atrás vuelve a la lista con el foco en el control.
+3. CA-66.3: Con filtro se ven primero las fuentes en esos idiomas. Si se elige Latino o Castellano, las que solo dicen «español» van detrás de las exactas.
+4. CA-66.4: Las que no dicen su idioma y las «multi audio» no se mezclan ni desaparecen: una última fila dice cuántas son y las muestra al pulsarla, solo para ese título. Las de otros idiomas sí se ocultan.
+5. CA-66.5: La comprobación automática se dirige a las que no dicen su idioma, también con filtro y sin idioma en el perfil. La que resulta ser de un idioma elegido entra en la lista sin mover lo que se está mirando.
+6. CA-66.6: El filtro y el orden se recuerdan por perfil, entre títulos y al reabrir, y se borran con él.
+7. CA-66.7: La primera vez que entra un perfil sin nada elegido se le preguntan audio y subtítulos en una sola pantalla, con «Sin preferencia» y «Ninguno» como opciones válidas. No se vuelve a preguntar, ni a quien ya eligió. Se cambia al editar el perfil.
+8. CA-66.8: El audio admite, además de los de CA-60.1, francés, italiano, alemán, portugués, coreano, chino, ruso e hindi, tras «Más idiomas».
+9. CA-66.9: La pista de audio se elige antes de que suene ninguna.
+10. CA-66.10: Las filas abrevian el idioma con su código: ES-MX, ES-ES, ES, EN, JA. «Doblada ES-MX» y «Sub. ES». El nombre accesible los dice enteros.
+11. CA-66.11: Una base de datos creada por cualquiera de las dos versiones se abre con todos sus perfiles, preferencias, progreso y comprobaciones.
+12. CA-66.12: El interruptor de HU-61 apaga también el filtro, el orden por idioma y la pregunta.
+
+**Estado.** en progreso (2026-12-22). Decisión [AD-108](decisiones.md#ad-108-unión-de-las-dos-versiones-del-idioma-de-las-fuentes).

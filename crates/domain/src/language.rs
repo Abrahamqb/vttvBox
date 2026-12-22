@@ -1,4 +1,4 @@
-//! Idioma de audio de un perfil, de una fuente o de una pista (HU-58, AD-99).
+//! Idioma de audio de un perfil, de una fuente o de una pista (HU-64, AD-105).
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Language {

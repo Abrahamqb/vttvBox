@@ -212,11 +212,11 @@ pub struct StreamsReport {
     pub mbps: Option<f64>,
 }
 
-/// Lo que la persona prefiere al ordenar las fuentes (HU-58). Por defecto, el orden sin idioma.
+/// Lo que la persona prefiere al ordenar las fuentes (HU-64). Por defecto, el orden sin idioma.
 pub struct Order<'a> {
     /// Idioma que va primero.
     pub language: Option<Language>,
-    /// Idiomas ya comprobados de un stream, que valen más que su texto (AD-100).
+    /// Idiomas ya comprobados de un stream, que valen más que su texto (AD-106).
     pub known: &'a dyn Fn(&Stream) -> Option<Vec<Language>>,
 }
 

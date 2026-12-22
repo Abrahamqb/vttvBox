@@ -26,7 +26,7 @@ pub trait SettingsStore: Send + Sync {
     /// Disco para las imágenes de catálogo, en MB; `None` si no se ha elegido (HU-49).
     fn image_mb(&self) -> Result<Option<u32>, SettingsError>;
     fn set_image_mb(&self, mb: u32) -> Result<(), SettingsError>;
-    /// Comprobar solo el idioma de las fuentes; `None` si no se ha elegido (HU-59).
+    /// Comprobar solo el idioma de las fuentes; `None` si no se ha elegido (HU-65).
     fn check_languages(&self) -> Result<Option<bool>, SettingsError>;
     fn set_check_languages(&self, on: bool) -> Result<(), SettingsError>;
     /// Todo lo del idioma de audio y subtítulos; `None` si no se ha elegido (HU-61).
@@ -67,7 +67,7 @@ impl ManageSettings {
         self.0.set_image_mb(mb)
     }
 
-    /// Encendida mientras no se apague (CA-59.8).
+    /// Encendida mientras no se apague (CA-65.8).
     pub fn check_languages(&self) -> Result<bool, SettingsError> {
         Ok(self.0.check_languages()?.unwrap_or(true))
     }

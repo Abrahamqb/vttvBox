@@ -41,9 +41,9 @@ const SEEK_COOLDOWN: Duration = Duration::from_millis(500);
 pub(crate) enum PlayerAction {
     Back,
     Replay,
-    /// Volver a «Elegir fuente» porque esta no trae el idioma (CA-58.7).
+    /// Volver a «Elegir fuente» porque esta no trae el idioma (CA-64.7).
     ChooseSource,
-    /// Ya se conocen las pistas de audio del medio (CA-59.6).
+    /// Ya se conocen las pistas de audio del medio (CA-65.6).
     Heard,
 }
 
@@ -100,14 +100,14 @@ pub(crate) struct PlayerView {
     message: Option<String>,
     /// Avisos arriba a la derecha que no piden decidir nada; cada uno se quita solo.
     notices: Vec<(SharedString, Task<()>)>,
-    /// Idioma del audio del perfil (HU-58).
+    /// Idioma del audio del perfil (HU-64).
     language: Option<Language>,
     /// Idioma de los subtítulos del perfil (HU-60); `None` es ninguno.
     subtitles: Option<Language>,
     auto_subtitles: AutoSubtitles,
     /// El audio de este medio ya se decidió, por el perfil o por la persona.
     audio_settled: bool,
-    /// La fuente no trae el idioma del perfil: el panel de pistas ofrece cambiar (CA-58.7).
+    /// La fuente no trae el idioma del perfil: el panel de pistas ofrece cambiar (CA-64.7).
     pub(super) lacks_language: bool,
     /// Ya se avisó de las pistas de este medio.
     heard: bool,
@@ -407,7 +407,7 @@ impl PlayerView {
     }
 
     /// Una sola vez por medio, cuando ya se ven sus pistas, pone el audio del perfil o dice que
-    /// no lo trae (CA-58.6 y 58.7).
+    /// no lo trae (CA-64.6 y 64.7).
     fn settle_audio(&mut self, cx: &mut Context<Self>) {
         let playing = matches!(
             self.info.state,

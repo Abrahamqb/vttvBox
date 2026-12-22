@@ -321,7 +321,7 @@ mod tests {
         }
     }
 
-    /// CA-59.8: la comprobación automática empieza encendida y se apaga desde Privacidad.
+    /// CA-65.8: la comprobación automática empieza encendida y se apaga desde Privacidad.
     #[gpui::test]
     fn the_automatic_check_is_switched_off_and_on_in_privacy(cx: &mut gpui::TestAppContext) {
         let store = infra_store::SqliteStore::open(std::path::Path::new(":memory:")).unwrap();

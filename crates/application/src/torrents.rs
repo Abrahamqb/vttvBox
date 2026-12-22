@@ -29,7 +29,7 @@ pub enum TorrentError {
     NoSpace,
 }
 
-/// Pista tal como la declara el archivo (HU-59).
+/// Pista tal como la declara el archivo (HU-65).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TrackInfo {
     /// Código de idioma sin traducir (por ejemplo `spa` o `es-419`).
@@ -82,7 +82,7 @@ impl From<&SourceCodes> for SourceLanguages {
     }
 }
 
-/// Puerto de lo ya comprobado (HU-59): códigos de idioma por torrent y archivo, sin títulos ni
+/// Puerto de lo ya comprobado (HU-65): códigos de idioma por torrent y archivo, sin títulos ni
 /// direcciones.
 pub trait LanguageMemory: Send + Sync {
     /// En el orden de `files`; `None` si ese archivo no se ha comprobado.
@@ -186,7 +186,7 @@ pub trait TorrentEngine: Send + Sync {
     /// el contenido del torrent.
     fn open(&self, file: &TorrentFile) -> Result<Box<dyn MediaSource>, TorrentError>;
     /// Las pistas de audio y subtítulos de un archivo del torrent, leyendo solo su cabecera y
-    /// sin dejarlo abierto (HU-59). Bloquea como mucho 15 s y antes si `cancelled` pasa a `true`.
+    /// sin dejarlo abierto (HU-65). Bloquea como mucho 15 s y antes si `cancelled` pasa a `true`.
     fn tracks(&self, _file: &TorrentFile, _cancelled: &AtomicBool) -> Result<Tracks, TorrentError> {
         Err(TorrentError::Open("no se pueden leer las pistas".into()))
     }
@@ -212,7 +212,7 @@ impl Torrents {
         }
     }
 
-    /// Recuerda los idiomas comprobados (CA-59.6).
+    /// Recuerda los idiomas comprobados (CA-65.6).
     pub fn with_memory(mut self, memory: Arc<dyn LanguageMemory>) -> Self {
         self.memory = Some(memory);
         self
@@ -244,7 +244,7 @@ impl Torrents {
         })
     }
 
-    /// Si se comprueba sola al abrir las fuentes (CA-59.8). Sin poder leerlo, no.
+    /// Si se comprueba sola al abrir las fuentes (CA-65.8). Sin poder leerlo, no.
     pub fn auto_check(&self) -> bool {
         self.settings
             .as_ref()
@@ -325,7 +325,7 @@ impl Torrents {
         self.engine.received(file)
     }
 
-    /// Como `open`: con el motor apagado no lo enciende (CA-59.1).
+    /// Como `open`: con el motor apagado no lo enciende (CA-65.1).
     pub fn tracks(
         &self,
         file: &TorrentFile,

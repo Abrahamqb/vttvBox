@@ -245,7 +245,7 @@ pub struct MovieView {
     #[cfg(test)]
     delays: Vec<Duration>,
     sources_open: bool,
-    /// Idioma del audio del perfil, leído al abrir las fuentes (HU-58). Con «Idioma original»
+    /// Idioma del audio del perfil, leído al abrir las fuentes (HU-64). Con «Idioma original»
     /// es el del título, y sigue vacío si no se sabe.
     language: Option<Language>,
     /// El perfil pide el idioma original (CA-60.2).
@@ -431,7 +431,7 @@ impl MovieView {
         cx.notify();
     }
 
-    /// Cambia el orden y vuelve arriba; el elegido ya no hace nada (CA-58.3).
+    /// Cambia el orden y vuelve arriba; el elegido ya no hace nada (CA-64.3).
     pub(crate) fn order_by_seeds(&mut self, by_seeds: bool, cx: &mut Context<Self>) {
         if self.by_seeds == by_seeds {
             return;
@@ -529,7 +529,7 @@ impl MovieView {
     fn close_sources(&mut self, cx: &mut Context<Self>) {
         input::close_dialog(sources::DIALOG, cx);
         self.sources_open = false;
-        // Reproducir o cerrar el panel (CA-59.7).
+        // Reproducir o cerrar el panel (CA-65.7).
         self.cancel_checks();
         self.lookup.clear();
         self.waiting = None;
@@ -932,7 +932,7 @@ impl MovieView {
         }
     }
 
-    /// Cierra el reproductor y vuelve a «Elegir fuente» del mismo título (CA-58.7), que retoma
+    /// Cierra el reproductor y vuelve a «Elegir fuente» del mismo título (CA-64.7), que retoma
     /// donde iba.
     fn choose_another(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(view) = &self.playing {
@@ -979,7 +979,7 @@ impl Render for MovieView {
             }
             Watch::Episode(..) => (None, None),
         };
-        // Lo comprobado vale más que el texto al ordenar (CA-59.5).
+        // Lo comprobado vale más que el texto al ordenar (CA-65.5).
         let states = &self.checks.states;
         let known = |stream: &Stream| checks::known(states, stream);
         let order = Order {

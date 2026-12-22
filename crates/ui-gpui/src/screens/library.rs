@@ -31,7 +31,7 @@ pub(crate) struct ActiveLibrary(pub Option<LibrarySession>);
 
 pub(crate) struct LibrarySession {
     pub profile: ProfileId,
-    /// Audio y subtítulos del perfil (HU-58, HU-60).
+    /// Audio y subtítulos del perfil (HU-64, HU-60).
     pub preferences: Preferences,
     pub service: Result<ManageLibrary, String>,
     pub collections: Result<ManageCollections, String>,

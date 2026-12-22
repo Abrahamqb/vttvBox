@@ -24,7 +24,7 @@ use std::time::{Duration, Instant};
 
 pub(crate) const DIALOG: &str = "sources";
 pub(crate) const TRIGGER: &str = "movie/play";
-/// Fichas de orden sobre la lista (CA-58.3).
+/// Fichas de orden sobre la lista (CA-64.3).
 const BY_LANGUAGE: &str = "sources/order/language";
 const BY_SEEDS: &str = "sources/order/seeds";
 
@@ -43,7 +43,7 @@ pub(crate) fn check_key((addon, stream): RowId) -> String {
     format!("sources/check/{addon}-{stream}")
 }
 
-/// Si la fila lleva el botón de comprobar (CA-59.2).
+/// Si la fila lleva el botón de comprobar (CA-65.2).
 pub(crate) fn checkable(engine_on: bool, stream: &Stream, state: Option<&Check>) -> bool {
     engine_on
         && matches!(stream.source, StreamSource::Torrent(_))
@@ -206,7 +206,7 @@ pub(crate) struct Panel<'a> {
     /// Las fuentes de `state` ya ordenadas, una vez por pintado.
     pub ranked: &'a [(RowId, &'a Stream)],
     pub order: Order<'a>,
-    /// Lo comprobado y lo que se está comprobando (HU-59).
+    /// Lo comprobado y lo que se está comprobando (HU-65).
     pub checks: &'a HashMap<FileKey, Check>,
     /// Idioma del perfil; `None` no pinta fichas ni aviso.
     pub language: Option<Language>,
@@ -315,7 +315,7 @@ impl Panel<'_> {
     }
 
     /// El idioma del perfil si, ya con todas las respuestas, ninguna fuente dice traerlo
-    /// (CA-58.5).
+    /// (CA-64.5).
     fn undeclared(&self) -> Option<Language> {
         let language = self.language.filter(|_| !self.searching)?;
         let none = !self.ranked.is_empty()
@@ -862,7 +862,7 @@ fn accessible_name(
     .join(", ")
 }
 
-/// Idiomas de audio de una fuente: los comprobados, que entran por `Order::known` (HU-59), o
+/// Idiomas de audio de una fuente: los comprobados, que entran por `Order::known` (HU-65), o
 /// los que declara su texto.
 fn audio(order: &Order<'_>, stream: &Stream) -> Vec<Language> {
     (order.known)(stream)
@@ -870,7 +870,7 @@ fn audio(order: &Order<'_>, stream: &Stream) -> Vec<Language> {
         .unwrap_or_else(|| stream.languages())
 }
 
-/// Lo que dice la fila de una comprobación sin idioma que mostrar (CA-59.3).
+/// Lo que dice la fila de una comprobación sin idioma que mostrar (CA-65.3).
 fn check_note(check: &Check) -> &'static str {
     match check {
         Check::Checking => "Comprobando…",

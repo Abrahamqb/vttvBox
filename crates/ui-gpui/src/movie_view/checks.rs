@@ -1,4 +1,4 @@
-//! Comprobación del idioma de las fuentes por torrent de la lista abierta (HU-59, AD-100).
+//! Comprobación del idioma de las fuentes por torrent de la lista abierta (HU-65, AD-106).
 
 use super::MovieView;
 use crate::player::view::PlayerView;
@@ -19,7 +19,7 @@ use std::time::Instant;
 /// Comprobaciones a la vez; las demás esperan turno aquí, porque en el motor la espera les
 /// gastaría el plazo.
 const AT_ONCE: usize = 5;
-/// Cuántas se comprueban solas al abrir las fuentes (CA-59.1).
+/// Cuántas se comprueban solas al abrir las fuentes (CA-65.1).
 const AUTOMATIC: usize = 5;
 
 /// Un archivo de un torrent: lo que se comprueba y se recuerda.
@@ -133,7 +133,7 @@ impl MovieView {
     }
 
     /// Las de más semillas que no dicen su idioma, con todas las respuestas ya recibidas
-    /// (CA-59.1). Sin motor, idioma de perfil o preferencia, ninguna.
+    /// (CA-65.1). Sin motor, idioma de perfil o preferencia, ninguna.
     pub(super) fn auto_check(&mut self, cx: &mut Context<Self>) {
         let StreamsState::Ready(report) = &self.streams else {
             return;
@@ -260,7 +260,7 @@ impl MovieView {
         self.checks.cancel();
     }
 
-    /// Recuerda también los idiomas de lo que se reproduce, a partir de sus pistas (CA-59.6,
+    /// Recuerda también los idiomas de lo que se reproduce, a partir de sus pistas (CA-65.6,
     /// CA-62.1). Los subtítulos externos no son del video.
     pub(super) fn remember_tracks(
         &mut self,

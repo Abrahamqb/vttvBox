@@ -5,7 +5,7 @@
 //! a `data_dir`, que se borra al crear el motor y al apagarlo (CA-07.3). De cada torrent solo
 //! se conserva en disco una ventana que avanza con la lectura (AD-78, `cache`).
 //!
-//! Las pistas de audio (HU-59, AD-100) se leen en una segunda sesión: librqbit comparte el
+//! Las pistas de audio (HU-65, AD-106) se leen en una segunda sesión: librqbit comparte el
 //! torrent por hash y lo que pide por delante es del torrent entero, así que solo aparte se
 //! puede pedir la pieza que se lee sin tocar la ventana de quien reproduce.
 
@@ -473,7 +473,7 @@ async fn open_file(
 }
 
 /// Como `open_file`, sin ventana: no da de alta una lectura y, con 1 byte por delante,
-/// librqbit solo pide la pieza que se está leyendo (HU-59).
+/// librqbit solo pide la pieza que se está leyendo (HU-65).
 async fn open_probe(
     session: &Arc<Session>,
     file: &TorrentFile,

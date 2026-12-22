@@ -489,26 +489,26 @@ Observado en un binario de depuración con datos temporales, sin `.env` y sin cl
 | HU-57 | CA-57.10: Botones de los diálogos. | pass | 2026-12-22 | Observados en Televisión; en Escritorio comparten el componente. La confirmación de quitar de Biblioteca no se observó. |
 | HU-57 | CA-57.13: Teclado en pantalla. | blocked | 2026-12-22 | Ausente en Escritorio y presente en Televisión, observado. Con mando en Escritorio, solo con prueba. |
 
-## Idioma de las fuentes (HU-58 y HU-59, AD-99 y AD-100)
+## Idioma de las fuentes (HU-64 y HU-65, AD-105 y AD-106)
 
 Observado en Televisión a 1600 × 900 (125 %), con una copia de los datos: la lista con fuentes reales sin reproducir ninguna, y la comprobación y el reproductor solo con cortos libres de Blender y torrents inexistentes.
 
 | HU | Criterio | Resultado | Fecha | Evidencia |
 | --- | --- | --- | --- | --- |
-| HU-58 | CA-58.1: Idioma en el perfil. | pass | 2026-12-22 | Observado al editar; los perfiles existentes, en Sin preferencia. Al crear, con prueba. |
-| HU-58 | CA-58.2 y CA-58.3: Orden y botones. | blocked | 2026-12-22 | Observado con latino y con el motor apagado y encendido: tres y cinco filas enteras. Escritorio y los otros idiomas, solo con pruebas. |
-| HU-58 | CA-58.4: Idioma en la fila. | blocked | 2026-12-22 | Observado. De 138 fuentes reales en español reconoce 137; la otra va junto a «Multi Subs». Sin lector de pantalla. |
-| HU-58 | CA-58.5: Ninguna lo declara. | blocked | 2026-12-22 | Solo con prueba. |
-| HU-58 | CA-58.6: Suena el idioma del perfil. | blocked | 2026-12-22 | Con libmpv real y un archivo generado con inglés, castellano y latino. No observado en la aplicación. |
-| HU-58 | CA-58.7: Aviso y otra fuente. | pass | 2026-12-22 | Con un corto en inglés salió el aviso y «Elegir otra fuente» volvió a la lista. Con pistas sin idioma no avisó. |
-| HU-59 | CA-59.1 a CA-59.3: Automática, manual y estados. | blocked | 2026-12-22 | Observadas las 5, los cuatro estados y el botón con teclado y ratón. Falta un mando. |
-| HU-59 | CA-59.4: Solo el principio del vídeo. | blocked | 2026-12-22 | Medidos 458 KB y 262 KB en dos MP4 libres. MKV, solo con archivos generados: falta un torrent real. |
-| HU-59 | CA-59.5: Sin mover las filas. | pass | 2026-12-22 | Observado con el puntero sobre una fila. |
-| HU-59 | CA-59.6: Se recuerda. | pass | 2026-12-22 | Al volver a abrir la lista no se repitieron. |
-| HU-59 | CA-59.7: Cancelación. | blocked | 2026-12-22 | Reproducir una comprobada, observado. Las cancelaciones y apagar el motor, con pruebas. |
-| HU-59 | CA-59.8: Aviso e interruptor. | pass | 2026-12-22 | Observados. El efecto de apagarlo, con prueba. |
+| HU-64 | CA-64.1: Idioma en el perfil. | pass | 2026-12-22 | Observado al editar; los perfiles existentes, en Sin preferencia. Al crear, con prueba. |
+| HU-64 | CA-64.2 y CA-64.3: Orden y botones. | blocked | 2026-12-22 | Observado con latino y con el motor apagado y encendido: tres y cinco filas enteras. Escritorio y los otros idiomas, solo con pruebas. |
+| HU-64 | CA-64.4: Idioma en la fila. | blocked | 2026-12-22 | Observado. De 138 fuentes reales en español reconoce 137; la otra va junto a «Multi Subs». Sin lector de pantalla. |
+| HU-64 | CA-64.5: Ninguna lo declara. | blocked | 2026-12-22 | Solo con prueba. |
+| HU-64 | CA-64.6: Suena el idioma del perfil. | blocked | 2026-12-22 | Con libmpv real y un archivo generado con inglés, castellano y latino. No observado en la aplicación. |
+| HU-64 | CA-64.7: Aviso y otra fuente. | pass | 2026-12-22 | Con un corto en inglés salió el aviso y «Elegir otra fuente» volvió a la lista. Con pistas sin idioma no avisó. |
+| HU-65 | CA-65.1 a CA-65.3: Automática, manual y estados. | blocked | 2026-12-22 | Observadas las 5, los cuatro estados y el botón con teclado y ratón. Falta un mando. |
+| HU-65 | CA-65.4: Solo el principio del vídeo. | blocked | 2026-12-22 | Medidos 458 KB y 262 KB en dos MP4 libres. MKV, solo con archivos generados: falta un torrent real. |
+| HU-65 | CA-65.5: Sin mover las filas. | pass | 2026-12-22 | Observado con el puntero sobre una fila. |
+| HU-65 | CA-65.6: Se recuerda. | pass | 2026-12-22 | Al volver a abrir la lista no se repitieron. |
+| HU-65 | CA-65.7: Cancelación. | blocked | 2026-12-22 | Reproducir una comprobada, observado. Las cancelaciones y apagar el motor, con pruebas. |
+| HU-65 | CA-65.8: Aviso e interruptor. | pass | 2026-12-22 | Observados. El efecto de apagarlo, con prueba. |
 
-## Audio y subtítulos por perfil (HU-60, AD-101)
+## Audio y subtítulos por perfil (HU-60, AD-107)
 
 Observado en Televisión a 1600 × 900 (125 %) con una copia de los datos y un vídeo propio: audio japonés por defecto e inglés, y subtítulos solo en inglés. Los subtítulos en español los dio OpenSubtitles.
 

@@ -1,5 +1,5 @@
-//! Pistas de audio y subtítulos que declara un Matroska/WebM o un MP4/MOV (HU-59, HU-62,
-//! AD-100). Todo es dato ajeno: cada lectura tiene tope y nada se reserva según un tamaño declarado.
+//! Pistas de audio y subtítulos que declara un Matroska/WebM o un MP4/MOV (HU-65, HU-62,
+//! AD-106). Todo es dato ajeno: cada lectura tiene tope y nada se reserva según un tamaño declarado.
 
 use application::{TrackInfo, Tracks};
 use std::io::{Read, Seek, SeekFrom};
@@ -260,7 +260,7 @@ fn entries(tracks: &[u8]) -> Result<Tracks> {
             }
         }
         if let Some(kind @ (AUDIO | SUBTITLE)) = kind {
-            // Sin `Language` la norma dice «eng»; aquí es desconocido (AD-100).
+            // Sin `Language` la norma dice «eng»; aquí es desconocido (AD-106).
             track.lang = bcp47.or(lang).and_then(language);
             keep(&mut found, kind == SUBTITLE, track);
         }
@@ -385,7 +385,7 @@ fn mdhd_language(data: &[u8]) -> Option<String> {
     let at = if *data.first()? == 1 { 32 } else { 20 };
     let code = u16::from_be_bytes(data.get(at..at + 2)?.try_into().ok()?);
     // QuickTime (.mov) escribe el número de idioma de Macintosh: 6 es español. El 0 es
-    // inglés y también el valor por omisión, así que no dice nada (AD-100).
+    // inglés y también el valor por omisión, así que no dice nada (AD-106).
     if code == 6 {
         return Some("spa".into());
     }

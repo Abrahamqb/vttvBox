@@ -1,4 +1,4 @@
-//! Idiomas comprobados de las fuentes por torrent (HU-59, AD-100).
+//! Idiomas comprobados de las fuentes por torrent (HU-65, AD-106).
 
 use crate::SqliteStore;
 use application::{LanguageMemory, SettingsError, SourceCodes};

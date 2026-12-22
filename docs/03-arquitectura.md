@@ -156,9 +156,10 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-96](features/interfaz-adaptativa/decisiones.md#ad-96-un-solo-panel-lateral-para-elegir) Un solo panel lateral para elegir
 - [AD-97](features/interfaz-adaptativa/decisiones.md#ad-97-posición-fija-de-la-navegación-y-tamaño-mínimo) Posición fija de la navegación y tamaño mínimo
 - [AD-98](features/interfaz-adaptativa/decisiones.md#ad-98-filtros-en-marfil-y-teclado-en-pantalla-solo-con-mando-en-escritorio) Filtros en marfil y teclado en pantalla solo con mando en Escritorio
-- [AD-99](features/idioma-de-fuentes/decisiones.md#ad-99-idioma-de-audio-por-perfil) Idioma de audio por perfil
-- [AD-100](features/idioma-de-fuentes/decisiones.md#ad-100-comprobar-el-idioma-leyendo-el-principio-del-vídeo) Comprobar el idioma leyendo el principio del vídeo
-- [AD-101](features/idioma-de-fuentes/decisiones.md#ad-101-audio-y-subtítulos-por-separado-en-el-perfil) Audio y subtítulos por separado en el perfil
 - [AD-102](features/idioma-de-fuentes/decisiones.md#ad-102-un-interruptor-para-todo-lo-del-idioma) Un interruptor para todo lo del idioma
 - [AD-103](features/idioma-de-fuentes/decisiones.md#ad-103-doblada-y-subtitulada-en-cada-fuente) Doblada y subtitulada en cada fuente
 - [AD-104](features/interfaz-adaptativa/decisiones.md#ad-104-ondas-y-foto-del-título-mientras-carga-el-vídeo) Ondas y foto del título mientras carga el vídeo
+- [AD-105](features/idioma-de-fuentes/decisiones.md#ad-105-idioma-de-audio-por-perfil) Idioma de audio por perfil
+- [AD-106](features/idioma-de-fuentes/decisiones.md#ad-106-comprobar-el-idioma-leyendo-el-principio-del-vídeo) Comprobar el idioma leyendo el principio del vídeo
+- [AD-107](features/idioma-de-fuentes/decisiones.md#ad-107-audio-y-subtítulos-por-separado-en-el-perfil) Audio y subtítulos por separado en el perfil
+- [AD-108](features/idioma-de-fuentes/decisiones.md#ad-108-unión-de-las-dos-versiones-del-idioma-de-las-fuentes) Unión de las dos versiones del idioma de las fuentes

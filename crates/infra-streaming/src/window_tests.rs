@@ -550,7 +550,7 @@ fn a_damaged_piece_does_not_leave_the_window_waiting() {
     local.finish();
 }
 
-// Comprobación de pistas (HU-59, AD-100).
+// Comprobación de pistas (HU-65, AD-106).
 
 use crate::tracks::fixtures;
 use std::sync::Barrier;
@@ -799,7 +799,7 @@ fn a_probe_of_a_silent_torrent_ends_on_cancel_shutdown_or_deadline() {
 
 /// Sintel y Big Buck Bunny (Blender Foundation, CC BY), permitidos para esta comprobación.
 #[test]
-#[ignore = "usa la red de torrents; prueba de HU-59"]
+#[ignore = "usa la red de torrents; prueba de HU-65"]
 fn free_torrents_list_their_tracks() {
     let _guard = watchdog(Duration::from_secs(60));
     let work = work_dir("vttvbox-sondas-libres");

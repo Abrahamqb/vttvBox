@@ -1,4 +1,4 @@
-//! Idiomas de audio y de subtítulos que declara el texto de un stream (HU-58, AD-99, HU-62). Ante
+//! Idiomas de audio y de subtítulos que declara el texto de un stream (HU-64, AD-105, HU-62). Ante
 //! la duda no se declara ninguno: los subtítulos y las palabras del título no son audio.
 
 use crate::{Language, Stream, is_forced};
