@@ -86,7 +86,7 @@ pub(super) fn header(
                 .flex()
                 .items_center()
                 .gap_4()
-                .child(control("player-back", "‹ Volver", Command::Back, false, cx))
+                .child(control("player-back", "← Volver", Command::Back, false, cx))
                 .child(
                     div()
                         .min_w_0()

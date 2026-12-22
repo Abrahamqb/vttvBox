@@ -262,7 +262,7 @@ impl Library {
                     div()
                         .debug_selector(|| "collection-empty".into())
                         .text_color(theme::text_secondary())
-                        .child("Esta colección aún no tiene títulos."),
+                        .child("Esta colección está vacía. Agrega títulos con el botón +."),
                 )
             })
             .child(

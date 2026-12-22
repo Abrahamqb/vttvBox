@@ -28,7 +28,7 @@ pub(crate) fn history<V: 'static>(
                 div()
                     .debug_selector(|| "history-empty".into())
                     .text_color(theme::text_secondary())
-                    .child("Aún no hay historial."),
+                    .child("Aquí verás lo que termines de ver."),
             )
         })
         .children(entries.iter().enumerate().map(|(index, entry)| {

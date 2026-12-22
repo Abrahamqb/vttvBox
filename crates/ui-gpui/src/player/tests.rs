@@ -558,7 +558,7 @@ fn a_slow_start_counts_the_seconds(cx: &mut TestAppContext) {
     cx.executor().advance_clock(Duration::from_secs(12));
     assert_eq!(
         status(&view, cx).as_deref(),
-        Some("Buscando el torrent en la red… 12 s")
+        Some("Buscando la fuente… 12 s")
     );
 
     player.info.lock().unwrap().state = PlaybackState::Loading;

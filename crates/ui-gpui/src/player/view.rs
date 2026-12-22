@@ -241,7 +241,7 @@ impl PlayerView {
         self.info.state = PlaybackState::Loading;
         self.info.position_secs = None;
         self.info.duration_secs = None;
-        self.set_message(Some("Buscando el torrent en la red…".into()), cx);
+        self.set_message(Some("Buscando la fuente…".into()), cx);
     }
 
     pub(crate) fn source_ready(&mut self, result: Result<(), String>, cx: &mut Context<Self>) {

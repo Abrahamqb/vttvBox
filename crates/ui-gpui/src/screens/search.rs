@@ -203,7 +203,7 @@ impl CatalogView {
         let clear = input::clickable(
             button("search-clear", "✕", theme::surface_2())
                 .role(gpui::accesskit::Role::Button)
-                .aria_label("Vaciar el campo"),
+                .aria_label("Borrar búsqueda"),
             Spot::new("search/clear"),
             cx,
             |this, _: &ClickEvent, window, cx| {

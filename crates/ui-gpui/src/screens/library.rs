@@ -80,8 +80,8 @@ impl SavedList {
 
     fn empty(self) -> &'static str {
         match self {
-            Self::Favorites => "Aún no hay favoritos. Guarda títulos desde su ficha.",
-            Self::Watchlist => "Aún no hay pendientes. Guarda títulos desde su ficha.",
+            Self::Favorites => "Aún no tienes favoritos. Agrégalos con el botón + de cada título.",
+            Self::Watchlist => "Aún no tienes pendientes. Agrégalos con el botón + de cada título.",
         }
     }
 }
