@@ -430,11 +430,15 @@ struct Local {
 
 impl Local {
     fn new(name: &str, size: u64, piece: u32, limit: u64) -> Self {
+        Self::with(name, piece, limit, |video| write_random(video, size, 5))
+    }
+
+    fn with(name: &str, piece: u32, limit: u64, write: impl FnOnce(&Path)) -> Self {
         let work = work_dir(&format!("vttvbox-{name}-{}", std::process::id()));
         let source = work.join("source");
         std::fs::create_dir_all(&source).unwrap();
         let video = source.join("video.mkv");
-        write_random(&video, size, 5);
+        write(&video);
         let torrent = Runtime::new().unwrap().block_on(async {
             create_torrent(
                 &source,
@@ -544,4 +548,276 @@ fn a_damaged_piece_does_not_leave_the_window_waiting() {
     assert!(damaged());
     drop(player);
     local.finish();
+}
+
+// Comprobación de pistas (HU-59, AD-100).
+
+use crate::tracks::fixtures;
+use std::sync::Barrier;
+
+fn noise(len: u64) -> Vec<u8> {
+    let mut x = 9u64;
+    std::iter::repeat_with(|| {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        x.to_le_bytes()
+    })
+    .flatten()
+    .take(len as usize)
+    .collect()
+}
+
+/// Bytes que ha recibido el torrent que se está comprobando.
+fn fetched(probes: &Probes) -> u64 {
+    probes
+        .session
+        .with_torrents(|torrents| {
+            { torrents }
+                .next()
+                .and_then(|(_, torrent)| torrent.stats().live)
+                .map(|live| live.snapshot.fetched_bytes)
+        })
+        .unwrap()
+}
+
+fn cached_pieces(users: &Users) -> usize {
+    lock(&users.rings).values().map(|ring| ring.pieces()).sum()
+}
+
+fn playback_users(engine: &RqbitEngine) -> Arc<Users> {
+    lock(&engine.running).as_ref().unwrap().users.clone()
+}
+
+/// La reproducción llena su ventana: con la de una comprobación no pasaría de una pieza.
+fn fills_its_window(engine: &RqbitEngine) {
+    let users = playback_users(engine);
+    let start = Instant::now();
+    while cached_pieces(&users) < 100 {
+        assert!(
+            start.elapsed() < Duration::from_secs(20),
+            "la ventana se quedó en {} piezas",
+            cached_pieces(&users)
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn a_probe_asks_only_for_the_pieces_it_reads() {
+    let _guard = watchdog(Duration::from_secs(120));
+    const PIECE: u32 = 64 * 1024;
+    let padding = noise(40 * MIB);
+    // Matroska: todo al principio. MP4: además, `moov` en la última pieza.
+    for (name, content, most) in [
+        ("sonda-mkv", fixtures::mkv(&padding), 2),
+        ("sonda-mp4", fixtures::mp4(&padding), 4),
+    ] {
+        let local = Local::with(name, PIECE, DEFAULT_CACHE_LIMIT, |video| {
+            std::fs::write(video, &content).unwrap();
+        });
+        let start = Instant::now();
+        let (tracks, pieces, bytes) = local
+            .engine
+            .probe(&local.wanted, &AtomicBool::new(false), |probe, probes| {
+                let tracks = probe.audio_tracks().unwrap();
+                // Si pidiera por delante, en este rato llegaría.
+                std::thread::sleep(Duration::from_secs(1));
+                (tracks, cached_pieces(&probes.users), fetched(probes))
+            })
+            .unwrap();
+        println!(
+            "{name}: {pieces} piezas, {bytes} bytes, {:?} con la espera",
+            start.elapsed()
+        );
+        assert_eq!(tracks.len(), 2);
+        assert_eq!(tracks[0].title.as_deref(), Some("Latino"));
+        assert!(pieces <= most, "{name}: {pieces} piezas");
+        assert!(bytes <= most as u64 * u64::from(PIECE), "{name}: {bytes}");
+        // Se soltó el torrent y se borraron sus datos.
+        gone(&local.work.join("data").join(PROBE_DIR));
+        let cell = lock(&local.engine.running).as_ref().unwrap().probes.clone();
+        let session = &cell.get().unwrap().session;
+        assert_eq!(session.with_torrents(|torrents| torrents.count()), 0);
+        // Por el puerto, lo mismo.
+        let again = local
+            .engine
+            .audio_tracks(&local.wanted, &AtomicBool::new(false));
+        assert_eq!(again, Ok(tracks));
+        local.finish();
+    }
+}
+
+fn mkv_torrent(name: &str) -> Local {
+    Local::with(name, 64 * 1024, 16 * MIB, |video| {
+        std::fs::write(video, fixtures::mkv(&noise(32 * MIB))).unwrap();
+    })
+}
+
+#[test]
+fn a_playback_started_during_a_probe_keeps_its_own_window() {
+    let _guard = watchdog(Duration::from_secs(120));
+    let local = mkv_torrent("sonda-primero");
+    let mut original = File::open(&local.video).unwrap();
+    let mut player = local
+        .engine
+        .probe(&local.wanted, &AtomicBool::new(false), |probe, _| {
+            probe.audio_tracks().unwrap();
+            let mut player = local.engine.open(&local.wanted).unwrap();
+            check(&mut *player, &mut original, 0, MIB);
+            fills_its_window(&local.engine);
+            player
+        })
+        .unwrap();
+    // Soltada la comprobación, el torrent sigue y se lee más allá de la ventana.
+    check(&mut *player, &mut original, 0, 32 * MIB);
+    drop(player);
+    gone(&local.work.join("data"));
+    local.finish();
+}
+
+#[test]
+fn a_probe_during_a_playback_neither_shrinks_it_nor_takes_its_torrent() {
+    let _guard = watchdog(Duration::from_secs(120));
+    let local = mkv_torrent("reproduccion-primero");
+    let mut original = File::open(&local.video).unwrap();
+    let mut player = local.engine.open(&local.wanted).unwrap();
+    check(&mut *player, &mut original, 0, MIB);
+    let pieces = local
+        .engine
+        .probe(&local.wanted, &AtomicBool::new(false), |probe, probes| {
+            probe.audio_tracks().unwrap();
+            cached_pieces(&probes.users)
+        })
+        .unwrap();
+    assert!(pieces <= 2, "{pieces} piezas");
+    fills_its_window(&local.engine);
+    check(&mut *player, &mut original, 0, 32 * MIB);
+    drop(player);
+    gone(&local.work.join("data"));
+    local.finish();
+}
+
+#[test]
+fn five_probes_at_once_do_not_delay_a_playback_and_a_sixth_waits() {
+    let _guard = watchdog(Duration::from_secs(120));
+    let local = mkv_torrent("cinco-sondas");
+    let held = Barrier::new(MAX_PROBES + 1);
+    let release = Barrier::new(MAX_PROBES + 1);
+    std::thread::scope(|scope| {
+        for _ in 0..MAX_PROBES {
+            scope.spawn(|| {
+                local
+                    .engine
+                    .probe(&local.wanted, &AtomicBool::new(false), |probe, _| {
+                        probe.audio_tracks().unwrap();
+                        held.wait();
+                        release.wait();
+                    })
+                    .unwrap();
+            });
+        }
+        held.wait();
+        let cancelled = AtomicBool::new(false);
+        std::thread::scope(|sixth| {
+            let waiting = sixth.spawn(|| local.engine.audio_tracks(&local.wanted, &cancelled));
+            std::thread::sleep(Duration::from_millis(500));
+            assert!(!waiting.is_finished(), "la sexta no esperó su turno");
+            cancelled.store(true, Ordering::SeqCst);
+            assert_eq!(waiting.join().unwrap(), Err(cancelled_probe()));
+        });
+        let start = Instant::now();
+        let mut player = local.engine.open(&local.wanted).unwrap();
+        let mut original = File::open(&local.video).unwrap();
+        check(&mut *player, &mut original, 0, MIB);
+        println!("reproducir con cinco sondas: {:?}", start.elapsed());
+        assert!(start.elapsed() < Duration::from_secs(10));
+        release.wait();
+    });
+    gone(&local.work.join("data").join(PROBE_DIR));
+    local.finish();
+}
+
+#[test]
+fn a_probe_of_a_silent_torrent_ends_on_cancel_shutdown_or_deadline() {
+    let _guard = watchdog(Duration::from_secs(120));
+    // Un par que acepta la conexión y nunca contesta.
+    let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let work = work_dir(&format!("vttvbox-sonda-muda-{}", std::process::id()));
+    let mut engine = RqbitEngine::new(work.join("data"));
+    engine.test_peers = vec![silent.local_addr().unwrap()];
+    engine.turn_on().unwrap();
+    let wanted = TorrentFile {
+        info_hash: "1".repeat(40),
+        file_index: None,
+        trackers: Vec::new(),
+    };
+    let idle = AtomicBool::new(false);
+    let soon = Duration::from_millis(500);
+
+    let start = Instant::now();
+    assert_eq!(
+        engine.audio_tracks(&wanted, &idle),
+        Err(TorrentError::NotFound)
+    );
+    let took = start.elapsed();
+    println!("plazo agotado en {took:?}");
+    assert!(
+        took >= PROBE_TIMEOUT && took < Duration::from_secs(15),
+        "{took:?}"
+    );
+
+    let cancelled = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        let probe = scope.spawn(|| engine.audio_tracks(&wanted, &cancelled));
+        std::thread::sleep(soon);
+        let start = Instant::now();
+        cancelled.store(true, Ordering::SeqCst);
+        assert_eq!(probe.join().unwrap(), Err(cancelled_probe()));
+        assert!(start.elapsed() < soon, "{:?}", start.elapsed());
+    });
+
+    std::thread::scope(|scope| {
+        let probe = scope.spawn(|| engine.audio_tracks(&wanted, &idle));
+        std::thread::sleep(soon);
+        let start = Instant::now();
+        engine.turn_off();
+        assert_eq!(probe.join().unwrap(), Err(TorrentError::Off));
+        assert!(start.elapsed() < SHUTDOWN_WAIT, "{:?}", start.elapsed());
+    });
+    assert!(!work.join("data").exists());
+    remove_dir(&work);
+}
+
+/// Sintel y Big Buck Bunny (Blender Foundation, CC BY), permitidos para esta comprobación.
+#[test]
+#[ignore = "usa la red de torrents; prueba de HU-59"]
+fn free_torrents_list_their_audio_tracks() {
+    let _guard = watchdog(Duration::from_secs(60));
+    let work = work_dir("vttvbox-sondas-libres");
+    let engine = RqbitEngine::new(work.join("data"));
+    engine.turn_on().unwrap();
+    for (name, hash) in [
+        ("Sintel", "08ada5a7a6183aae1e09d831df6748d566095a10"),
+        ("Big Buck Bunny", "dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c"),
+    ] {
+        let wanted = TorrentFile {
+            info_hash: hash.into(),
+            file_index: None,
+            trackers: [
+                "udp://tracker.opentrackr.org:1337/announce",
+                "udp://explodie.org:6969/announce",
+            ]
+            .map(String::from)
+            .to_vec(),
+        };
+        let start = Instant::now();
+        let result = engine.probe(&wanted, &AtomicBool::new(false), |probe, probes| {
+            let tracks = probe.audio_tracks();
+            (tracks, cached_pieces(&probes.users), fetched(probes))
+        });
+        println!("{name}: {:?} {result:?}", start.elapsed());
+    }
+    engine.turn_off();
+    remove_dir(&work);
 }

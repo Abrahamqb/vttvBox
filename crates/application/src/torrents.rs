@@ -3,7 +3,7 @@
 use crate::{ManageSettings, MediaSource, SettingsError};
 use domain::TorrentFile;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 /// Tamaños de disco que se ofrecen para ver torrents, en GB (HU-43).
 pub const CACHE_CHOICES_GB: [u32; 4] = [2, 4, 8, 16];
@@ -29,6 +29,14 @@ pub enum TorrentError {
     NoSpace,
 }
 
+/// Pista de audio tal como la declara el archivo (HU-59).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TrackInfo {
+    /// Código de idioma sin traducir (por ejemplo `spa` o `es-419`).
+    pub lang: Option<String>,
+    pub title: Option<String>,
+}
+
 /// Puerto del motor de torrents. Apagado al crearse (CA-07.5).
 pub trait TorrentEngine: Send + Sync {
     fn is_on(&self) -> bool;
@@ -41,6 +49,15 @@ pub trait TorrentEngine: Send + Sync {
     /// Abre un archivo del torrent para leerlo mientras se descarga. Bloquea hasta conocer
     /// el contenido del torrent.
     fn open(&self, file: &TorrentFile) -> Result<Box<dyn MediaSource>, TorrentError>;
+    /// Las pistas de audio de un archivo del torrent, leyendo solo su cabecera y sin dejarlo
+    /// abierto (HU-59). Bloquea como mucho 15 s y antes si `cancelled` pasa a `true`.
+    fn audio_tracks(
+        &self,
+        _file: &TorrentFile,
+        _cancelled: &AtomicBool,
+    ) -> Result<Vec<TrackInfo>, TorrentError> {
+        Err(TorrentError::Open("no se pueden leer las pistas".into()))
+    }
 }
 
 /// Caso de uso de HU-07 y HU-08: encender, apagar y abrir torrents.
@@ -110,6 +127,18 @@ impl Torrents {
         }
         self.engine.open(file)
     }
+
+    /// Como `open`: con el motor apagado no lo enciende (CA-59.1).
+    pub fn audio_tracks(
+        &self,
+        file: &TorrentFile,
+        cancelled: &AtomicBool,
+    ) -> Result<Vec<TrackInfo>, TorrentError> {
+        if !self.engine.is_on() {
+            return Err(TorrentError::Off);
+        }
+        self.engine.audio_tracks(file, cancelled)
+    }
 }
 
 #[cfg(test)]
@@ -172,6 +201,22 @@ mod tests {
         assert!(!torrents.is_on());
         assert_eq!(torrents.open(&file()).err(), Some(TorrentError::Off));
         assert!(engine.opened.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn tracks_are_not_read_while_the_engine_is_off() {
+        let torrents = Torrents::new(Arc::new(FakeEngine::default()));
+        let cancelled = AtomicBool::new(false);
+        assert_eq!(
+            torrents.audio_tracks(&file(), &cancelled),
+            Err(TorrentError::Off)
+        );
+        torrents.turn_on().unwrap();
+        // Un motor que no sabe leerlas lo dice.
+        assert!(matches!(
+            torrents.audio_tracks(&file(), &cancelled),
+            Err(TorrentError::Open(_))
+        ));
     }
 
     #[test]
