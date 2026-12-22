@@ -717,6 +717,8 @@ Usar fuente, Agregar, Quitar, Eliminar, Biblioteca, Audio y subtítulos, video, 
 - La familia sale de la vía de lectura: XInput es Xbox; WinMM con fabricante `0x054C` (Sony) en `wMid` es PlayStation; el resto es genérico y muestra el número de cada botón, que es como los identifica Windows y como los rotulan muchos de estos mandos (petición del usuario).
 - Los mandos de Sony llevan su propio mapa de botones en WinMM (cuadrado, cruz, círculo y triángulo son los cuatro primeros; Options es el décimo). Con el mapa único de AD-41, cruz habría vuelto y cuadrado habría aceptado.
 - Los símbolos son letras y formas simples dibujadas para vttvBox, sin logotipos ni arte de los fabricantes.
+- Con el panel de audio y subtítulos abierto, el reproductor no muestra ayudas (petición del usuario, 2026-12-22): casi ninguna haría lo que dice, y la pantalla queda limpia.
+- Espacio y el botón principal del mando pausan aunque el icono de audio y subtítulos tenga el foco; Enter lo pulsa. Así la ayuda de la pausa siempre es cierta.
 
 **Consecuencias.** Amplía AD-41, que dejaba pendiente el mapa por dispositivo, y corrige la consecuencia de AD-86: Y y Menú ya se anuncian. Un mando de PlayStation que pase por Steam o DS4Windows se presenta como Xbox y mostrará los símbolos de Xbox. El mapa de Sony sale del orden conocido de sus botones, sin verificar aquí con un mando.
 

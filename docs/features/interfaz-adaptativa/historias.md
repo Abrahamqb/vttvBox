@@ -208,7 +208,7 @@ Cubre: RF-05.2. Mockup: 04.
 5. CA-18.5: Hay un control de volumen que permite silenciar, y el cambio se oye.
 6. CA-18.6: Hay un botón de pantalla completa que alterna entre ventana y pantalla completa.
 7. CA-18.7: Los controles se ocultan tras 4 segundos sin entrada y reaparecen con ratón, tecla o mando. [inferido: los 4 segundos]
-8. CA-18.8: Atajos de teclado: Espacio pausa, flechas izquierda y derecha saltan 10 segundos, flechas arriba y abajo cambian el volumen, F alterna pantalla completa y Esc vuelve.
+8. CA-18.8: Atajos de teclado: Espacio pausa siempre, salvo con el panel de audio y subtítulos abierto, donde elige, flechas izquierda y derecha saltan 10 segundos, flechas arriba y abajo cambian el volumen, F alterna pantalla completa y Esc vuelve.
 9. CA-18.9: Volver detiene la reproducción y regresa a la ficha; desde un episodio, a la lista de episodios de la misma temporada (CA-06.6).
 10. CA-18.10: El engranaje del mockup no se muestra hasta definir su contenido.
 11. CA-18.11: Mientras el reproductor espera datos (al empezar, al saltar o a mitad), lo dice con «Cargando…» y el porcentaje o los segundos transcurridos, y los controles no se ocultan.
@@ -601,7 +601,7 @@ Cubre: RNF-06.1. Petición del usuario del 2026-12-22.
 1. CA-55.1: Las ayudas cambian con lo último que se usó: teclas con el teclado y botones con el mando. Con el ratón no se ven, y su hueco se conserva para que nada se mueva.
 2. CA-55.2: Con un mando de Xbox se ven A, B, X, Y y Menú. Con un DualShock 4 o un DualSense se ven cruz, círculo, cuadrado, triángulo y Options. Con un mando genérico se ven símbolos neutros: un círculo con el número del botón (1, 2, 3, 4 y 8).
 3. CA-55.3: El botón que se muestra es el que hace la acción. En un mando de PlayStation, cruz acepta y círculo vuelve, también conectado sin programas intermedios.
-4. CA-55.4: «Elegir fuente» muestra navegar, elegir y cerrar. La banda del reproductor muestra junto a cada control su tecla o su botón: pausar, silenciar, pantalla completa, audio y subtítulos, y volver.
+4. CA-55.4: «Elegir fuente» muestra navegar, elegir y cerrar. La banda del reproductor muestra junto a cada control su tecla o su botón: pausar, saltar 10 segundos, silenciar, pantalla completa, audio y subtítulos, y volver. Con el panel de audio y subtítulos abierto no se ve ninguna.
 5. CA-55.5: Cambiar de mando con la aplicación abierta cambia las ayudas sin reiniciar. Un lector de pantalla recibe el nombre del botón, no el dibujo.
 
 **Estado.** implementada (2026-12-22), revisada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-94](decisiones.md#ad-94-ayudas-según-teclado-xbox-o-playstation). Los criterios con mando quedan `blocked` hasta probarlos con uno físico de cada tipo.

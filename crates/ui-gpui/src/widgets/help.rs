@@ -11,6 +11,8 @@ pub(crate) enum Button {
     Navigate,
     Choose,
     Pause,
+    Rewind,
+    Forward,
     Back,
     Tracks,
     Mute,
@@ -47,6 +49,8 @@ fn look(pad: Option<Family>, button: Button) -> (Look, &'static str) {
             Navigate => (Look::Key("↑ ↓"), "Flechas arriba y abajo"),
             Choose => (Look::Key("Enter"), "Tecla Enter"),
             Pause => (Look::Key("Espacio"), "Tecla Espacio"),
+            Rewind => (Look::Key("←"), "Flecha izquierda"),
+            Forward => (Look::Key("→"), "Flecha derecha"),
             Back => (Look::Key("Esc"), "Tecla Escape"),
             Tracks => (Look::Key("T"), "Tecla T"),
             Mute => (Look::Key("M"), "Tecla M"),
@@ -55,6 +59,8 @@ fn look(pad: Option<Family>, button: Button) -> (Look, &'static str) {
     };
     match (family, button) {
         (_, Navigate) => (Look::Dpad, "Cruceta"),
+        (_, Rewind) => (Look::Icon(icon::ARROW_LEFT), "Cruceta izquierda"),
+        (_, Forward) => (Look::Icon(icon::ARROW_RIGHT), "Cruceta derecha"),
         (Xbox, Choose | Pause) => (Look::Round("A"), "Botón A"),
         (Xbox, Back) => (Look::Round("B"), "Botón B"),
         (Xbox, Tracks) => (Look::Round("X"), "Botón X"),
@@ -132,11 +138,13 @@ mod tests {
             Some(Family::PlayStation),
             Some(Family::Generic),
         ];
-        for button in [Navigate, Choose, Pause, Back, Tracks, Mute, Fullscreen] {
+        for button in [
+            Navigate, Choose, Pause, Rewind, Forward, Back, Tracks, Mute, Fullscreen,
+        ] {
             for (i, &one) in devices.iter().enumerate() {
                 for &other in &devices[i + 1..] {
                     // Los tres mandos comparten la cruceta.
-                    if button != Navigate || one.is_none() {
+                    if !matches!(button, Navigate | Rewind | Forward) || one.is_none() {
                         assert_ne!(look(one, button), look(other, button), "{button:?}");
                     }
                 }

@@ -638,13 +638,18 @@ impl Render for PlayerView {
             .key_context(controls::CONTEXT)
             .on_key_down(cx.listener(|this, _: &gpui::KeyDownEvent, _, cx| this.activity(cx)))
             .on_action(cx.listener(|this, _: &Activate, w, cx| {
-                // Con el botón «Pistas» enfocado, Activar lo pulsa en lugar de pausar.
-                let command = if this.tracks_focus.is_focused(w) {
+                // Con el botón «Pistas» enfocado, Enter lo pulsa en lugar de pausar. El botón
+                // principal del mando pausa siempre, como dice su ayuda.
+                let from_pad = input::help_state(cx).0.is_some();
+                let command = if this.tracks_focus.is_focused(w) && !from_pad {
                     Command::Tracks
                 } else {
                     Command::Pause
                 };
                 this.perform(command, w, cx)
+            }))
+            .on_action(cx.listener(|this, _: &controls::TogglePause, w, cx| {
+                this.perform(Command::Pause, w, cx)
             }))
             .on_action(cx.listener(|this, _: &MoveLeft, w, cx| this.key_seek(-10., w, cx)))
             .on_action(cx.listener(|this, _: &MoveRight, w, cx| this.key_seek(10., w, cx)))
@@ -675,7 +680,8 @@ impl Render for PlayerView {
             let message = self.status(cx.background_executor().now());
             player = player
                 .child(deferred(
-                    controls::header(self.title.clone(), message.as_deref(), cx).occlude(),
+                    controls::header(self.title.clone(), message.as_deref(), self.tracks.open, cx)
+                        .occlude(),
                 ))
                 .child(controls::band(self, window, cx));
         }

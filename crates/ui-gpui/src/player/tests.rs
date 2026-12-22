@@ -488,6 +488,47 @@ fn a_lone_audio_track_still_offers_the_panel_and_the_button_gets_focus_back(
     cx.simulate_keystrokes("enter");
     assert!(view.read_with(cx, |v, _| v.tracks.open));
     assert!(player.calls.lock().unwrap().is_empty());
+    cx.simulate_keystrokes("escape");
+
+    // Espacio y el botón principal del mando pausan aunque el icono tenga el foco.
+    assert!(button_focused(&view, cx));
+    cx.simulate_keystrokes("space");
+    let mut send = crate::input::gamepad::connect_for_test(cx);
+    send(crate::input::gamepad::Command::Activate, cx);
+    assert!(!view.read_with(cx, |v, _| v.tracks.open));
+    assert_eq!(
+        *player.calls.lock().unwrap(),
+        [Call::Pause(true), Call::Pause(false)]
+    );
+}
+
+/// CA-55.4: con el panel abierto no hay ayudas, y Espacio elige la fila enfocada.
+#[gpui::test]
+fn the_open_track_panel_hides_the_help_and_space_picks_a_row(cx: &mut TestAppContext) {
+    let (view, player, cx) = open(cx);
+    with_tracks(&player);
+    cx.executor().advance_clock(REFRESH_INFO);
+    let keys = [
+        "help-Back",
+        "help-Mute",
+        "help-Rewind",
+        "help-Pause",
+        "help-Forward",
+        "help-Tracks",
+        "help-Fullscreen",
+    ];
+    let shown = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        keys.map(|key| cx.debug_bounds(key).is_some())
+    };
+    assert_eq!(shown(cx), [true; 7]);
+    cx.simulate_keystrokes("t");
+    assert_eq!(shown(cx), [false; 7]);
+    cx.simulate_keystrokes("down down space");
+    assert_eq!(*player.calls.lock().unwrap(), [Call::Audio(2)]);
+    cx.simulate_keystrokes("escape");
+    assert!(!view.read_with(cx, |v, _| v.tracks.open));
+    assert_eq!(shown(cx), [true; 7]);
 }
 
 #[gpui::test]
@@ -690,7 +731,9 @@ fn pause_stays_centred_and_the_help_takes_no_width(cx: &mut TestAppContext) {
         let band = cx.debug_bounds("player-band").unwrap();
         for (key, icon) in [
             ("help-Mute", mute),
+            ("help-Rewind", back),
             ("help-Pause", pause),
+            ("help-Forward", forward),
             ("help-Fullscreen", fullscreen),
         ] {
             let help = cx.debug_bounds(key).unwrap();

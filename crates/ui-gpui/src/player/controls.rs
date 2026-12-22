@@ -15,11 +15,13 @@ use std::{cell::Cell, rc::Rc, time::Duration};
 pub(super) const CONTEXT: &str = "Player";
 pub(super) const TRACKS_DIALOG: &str = "player/tracks";
 
-actions!(playback, [Fullscreen, Mute, ChooseTracks]);
+actions!(playback, [Fullscreen, Mute, ChooseTracks, TogglePause]);
 
 pub(crate) fn bindings() -> Vec<KeyBinding> {
     vec![
+        // El último manda: Espacio pausa y, si el panel de pistas lo deja pasar, elige la fila.
         KeyBinding::new("space", Activate, Some(CONTEXT)),
+        KeyBinding::new("space", TogglePause, Some(CONTEXT)),
         KeyBinding::new("f", Fullscreen, Some(CONTEXT)),
         KeyBinding::new("m", Mute, Some(CONTEXT)),
         KeyBinding::new("t", ChooseTracks, Some(CONTEXT)),
@@ -74,8 +76,18 @@ fn icon_control(
 }
 
 /// El control con su ayuda debajo, centrada y sin ocupar ancho; el alto lo reserva la fila.
-fn helped(control: impl IntoElement, button: Button, cx: &mut Context<PlayerView>) -> Div {
-    div().relative().flex_none().child(control).child(
+/// Con el panel de pistas abierto no hay ayudas: casi ninguna haría lo que dice (CA-55.4).
+fn helped(
+    control: impl IntoElement,
+    button: Button,
+    tracks_open: bool,
+    cx: &mut Context<PlayerView>,
+) -> Div {
+    let el = div().relative().flex_none().child(control);
+    if tracks_open {
+        return el;
+    }
+    el.child(
         div()
             .absolute()
             .top_full()
@@ -91,6 +103,7 @@ fn helped(control: impl IntoElement, button: Button, cx: &mut Context<PlayerView
 pub(super) fn header(
     title: SharedString,
     message: Option<&str>,
+    tracks_open: bool,
     cx: &mut Context<PlayerView>,
 ) -> Div {
     div()
@@ -109,14 +122,14 @@ pub(super) fn header(
                 .flex()
                 .items_center()
                 .gap_4()
-                .child(icon_control(
-                    "player-back",
-                    icon::ARROW_LEFT,
-                    "Volver",
-                    Command::Back,
+                // Alto de la ayuda, haya o no.
+                .pb(rems(1.5))
+                .child(helped(
+                    icon_control("player-back", icon::ARROW_LEFT, "Volver", Command::Back, cx),
+                    Button::Back,
+                    tracks_open,
                     cx,
                 ))
-                .child(help(Button::Back, theme::text(), cx))
                 .child(
                     div()
                         .min_w_0()
@@ -146,6 +159,7 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
         _ => (icon::PAUSE, "Pausar"),
     };
     let fill = theme::selection_fill();
+    let open = view.tracks.open;
     let pause = match view.info.state {
         PlaybackState::Ended => control(
             icon_text_button("player-pause", pause_icon, pause_label, fill, theme::text())
@@ -165,7 +179,7 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
         _ => disabled("player-pause", pause_icon, pause_label),
     };
     // Los saltos llevan además cuánto saltan.
-    let jump = |id, data, name, seconds, cx: &mut Context<PlayerView>| {
+    let jump = |id, data, name, seconds, button, cx: &mut Context<PlayerView>| {
         let enabled = view.can_seek();
         let tint = if enabled {
             theme::text()
@@ -184,11 +198,12 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
             .child(glyph(data, tint))
             .child("10");
         let face = named(face, name, None);
-        if enabled {
+        let face = if enabled {
             control(theme::pointer(face), id, Command::Seek(seconds), cx)
         } else {
             face
-        }
+        };
+        helped(face, button, open, cx)
     };
     let (fullscreen_icon, fullscreen) = if window.is_fullscreen() {
         (icon::MINIMIZE, "Salir de pantalla completa")
@@ -278,7 +293,7 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
                             .on_hover(cx.listener(|view, over: &bool, _, cx| {
                                 view.point_volume(*over, cx);
                             }))
-                            .child(helped(speaker, Button::Mute, cx))
+                            .child(helped(speaker, Button::Mute, open, cx))
                             .child(bar),
                     ),
                 )
@@ -292,14 +307,16 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
                             icon::ROTATE_CCW,
                             "Retroceder 10 s",
                             -10.,
+                            Button::Rewind,
                             cx,
                         ))
-                        .child(helped(pause, Button::Pause, cx))
+                        .child(helped(pause, Button::Pause, open, cx))
                         .child(jump(
                             "player-forward-10",
                             icon::ROTATE_CW,
                             "Avanzar 10 s",
                             10.,
+                            Button::Forward,
                             cx,
                         )),
                 )
@@ -328,7 +345,7 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
                             ));
                             let shown = crate::input::ring_visible(cx);
                             let button = crate::input::focus_ring(button, shown);
-                            row.child(helped(button, Button::Tracks, cx))
+                            row.child(helped(button, Button::Tracks, open, cx))
                         })
                         .child(helped(
                             icon_control(
@@ -339,6 +356,7 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
                                 cx,
                             ),
                             Button::Fullscreen,
+                            open,
                             cx,
                         )),
                 ),
