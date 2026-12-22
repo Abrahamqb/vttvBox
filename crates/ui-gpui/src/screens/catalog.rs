@@ -243,6 +243,11 @@ impl CatalogView {
         }
     }
 
+    #[cfg(test)]
+    pub(super) fn television_for_test(&mut self, cx: &mut Context<Self>) {
+        self.set_mode(DisplayMode::Television, cx);
+    }
+
     /// Aplica el modo al instante y lo guarda; si no se puede guardar, rige esta sesión.
     fn set_mode(&mut self, mode: DisplayMode, cx: &mut Context<Self>) {
         self.mode = mode;
@@ -474,9 +479,13 @@ impl CatalogView {
 
 impl CatalogView {
     /// Marca y, según el modo, barra de televisión o avatar. En Inicio flota sobre la portada.
-    fn header(&mut self, cx: &mut Context<Self>) -> Div {
+    fn header(&mut self, window: &Window, cx: &mut Context<Self>) -> Div {
         let tv = self.mode == DisplayMode::Television;
+        // El mismo aire en todas las pantallas: la marca y la barra no se mueven (AD-97).
         div()
+            .pt_4()
+            .pl(theme::header_left(window))
+            .pr(rems(theme::EDGE))
             .flex()
             .flex_wrap()
             .items_center()
@@ -578,7 +587,7 @@ impl Render for CatalogView {
             (None, Destination::Series) => {
                 vec![fill().child(self.browse(TitleKind::Series, window, cx))]
             }
-            (None, Destination::Search) => vec![fill().child(self.search_screen(window, cx))],
+            (None, Destination::Search) => vec![fill().child(self.search_screen(tv, window, cx))],
             (None, Destination::Home) => Vec::new(),
         };
         // La ficha lleva su foto dentro de la página: aquí solo se sube la cabecera con ella.
@@ -588,11 +597,17 @@ impl Render for CatalogView {
             None => None,
         };
         let at_home = self.opened.is_none() && self.destination == Destination::Home;
-        let header = self.header(cx);
+        let header = self.header(window, cx);
+        // Centrada en la banda de la foto y bajo la marca, también donde no hay foto (AD-97); en
+        // ventanas bajas puede pasar de la banda.
         let rail =
             div()
-                .flex_none()
-                .h_full()
+                .absolute()
+                .top_0()
+                .left_0()
+                .h(gpui::relative(theme::HERO_HEIGHT))
+                .min_h(rems(32.))
+                .pt(rems(3.))
                 .flex()
                 .items_center()
                 .pl_4()
@@ -622,21 +637,16 @@ impl Render for CatalogView {
                         .top(scrolled)
                         .left_0()
                         .w_full()
-                        .px_6()
-                        .pt_4()
                         .child(header),
                 ],
             };
-            // Centrada en la foto y bajo la marca; en ventanas bajas puede pasar de su borde.
-            root.children(page).child(
-                rail.absolute()
-                    .top_0()
-                    .left_0()
-                    .h(gpui::relative(theme::HERO_HEIGHT))
-                    .min_h(rems(32.))
-                    .pt(rems(3.)),
-            )
+            root.children(page).child(rail)
         } else {
+            // Las rejillas llegan hasta el borde inferior de la ventana (CA-57.4).
+            let grid = matches!(
+                self.destination,
+                Destination::Movies | Destination::Series | Destination::Search
+            );
             root.child(rail).child(
                 div()
                     .flex_1()
@@ -644,9 +654,17 @@ impl Render for CatalogView {
                     .flex()
                     .flex_col()
                     .gap_3()
-                    .p_4()
                     .child(header)
-                    .child(div().flex_1().min_h_0().flex().gap_4().children(screen)),
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_h_0()
+                            .flex()
+                            .pl(theme::content_left(window))
+                            .pr(rems(theme::EDGE))
+                            .when(!grid, |body| body.pb_4())
+                            .children(screen),
+                    ),
             )
         };
         // Aviso de consentimiento de torrents (AD-34): superpuesto, desde cualquier pantalla.
@@ -1096,6 +1114,39 @@ mod tests {
             reopened.read_with(cx, |v, _| v.mode),
             DisplayMode::Television
         );
+    }
+
+    #[gpui::test]
+    fn the_brand_and_the_navigation_never_move_between_screens(cx: &mut TestAppContext) {
+        let (catalog, cx) = cx.add_window_view(catalog(3));
+        cx.run_until_parked();
+        for mode in [DisplayMode::Desktop, DisplayMode::Television] {
+            let mut first = None;
+            for screen in [
+                Destination::Home,
+                Destination::Movies,
+                Destination::Search,
+                Destination::Library,
+                Destination::Settings,
+            ] {
+                catalog.update(cx, |view, cx| {
+                    view.mode = mode;
+                    view.go(screen, cx);
+                });
+                cx.run_until_parked();
+                let brand = cx.debug_bounds("brand").expect("marca").origin;
+                let nav = cx.update(|_, cx| input::center_for_test("shell/home", cx));
+                let here = (brand, nav);
+                assert_eq!(*first.get_or_insert(here), here, "{mode:?} {screen:?}");
+            }
+            // La ficha, con su foto, tampoco.
+            cx.update(|window, cx| catalog.update(cx, |view, cx| view.open(title(1), window, cx)));
+            cx.run_until_parked();
+            let brand = cx.debug_bounds("brand").expect("marca").origin;
+            let nav = cx.update(|_, cx| input::center_for_test("shell/home", cx));
+            assert_eq!(Some((brand, nav)), first, "{mode:?} ficha");
+            catalog.update(cx, |view, cx| view.close(cx));
+        }
     }
 
     #[gpui::test]

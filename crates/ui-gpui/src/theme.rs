@@ -4,9 +4,11 @@
 //! cristal) viven en diseno.md y AD-42, y cada historia los añade cuando los necesite.
 
 use gpui::{
-    Div, Pixels, Rems, Rgba, Stateful, Window, div, hsla, linear_color_stop, linear_gradient,
-    prelude::*, rems, rgb, rgba,
+    App, Div, FontWeight, Image, IndentAdjustment, LineFragment, ObjectFit, Pixels, Rems, Rgba,
+    Stateful, Window, div, hsla, img, linear_color_stop, linear_gradient, prelude::*, px, rems,
+    rgb, rgba,
 };
+use std::sync::Arc;
 
 /// Tamaño base del rem y factor del modo televisión (HU-10).
 pub const BASE_REM: f32 = 16.;
@@ -135,14 +137,85 @@ fn tint_of(photo: &image::RgbImage) -> Rgba {
     hsla(hue, (saturation / weight).min(0.45), 0.1, 1.).into()
 }
 
-/// Margen izquierdo del contenido sobre una foto: deja sitio a la barra lateral, que en
-/// televisión no está.
+/// Aire a la derecha de todas las pantallas y, en Escritorio, a la izquierda de la marca (rem).
+pub const EDGE: f32 = 1.5;
+/// Margen izquierdo del contenido en todas las pantallas (rem): deja sitio a la barra lateral,
+/// que en televisión no está. El modo se reconoce por el tamaño del rem.
+pub fn left_rems(rem: Pixels) -> f32 {
+    if f32::from(rem) > BASE_REM { 3. } else { 7.5 }
+}
 pub fn content_left(window: &Window) -> Rems {
+    rems(left_rems(window.rem_size()))
+}
+/// Donde empieza la marca: en televisión, con el contenido; en escritorio, sobre la barra lateral.
+pub fn header_left(window: &Window) -> Rems {
     if f32::from(window.rem_size()) > BASE_REM {
-        rems(3.)
+        content_left(window)
     } else {
-        rems(7.5)
+        rems(EDGE)
     }
+}
+
+/// Columnas de al menos `min` que caben en `width` y el ancho que las hace llenarlo (rem).
+pub fn columns(width: f32, min: f32, gap: f32) -> (usize, f32) {
+    let cols = (((width + gap) / (min + gap)).floor() as usize).max(1);
+    let size = (width - (cols - 1) as f32 * gap) / cols as f32;
+    (cols, size.max(min))
+}
+
+/// Título de una pantalla: el mismo tamaño en todas.
+pub fn screen_title(text: &'static str) -> Div {
+    div().text_2xl().font_weight(FontWeight::BOLD).child(text)
+}
+
+/// El mayor tamaño (rem), sin pasar de `big`, con el que `name` cabe en dos líneas de `width`
+/// sin partir ninguna palabra.
+pub fn title_size(name: &str, big: f32, width: Pixels, window: &Window, cx: &App) -> f32 {
+    let mut font = window.text_style().font();
+    font.weight = FontWeight::BOLD;
+    let rem = window.rem_size();
+    let sizes = [1., 0.85, 0.7, 0.55].map(|step| big * step);
+    sizes
+        .into_iter()
+        .find(|&size| {
+            let mut wrapper = cx
+                .text_system()
+                .line_wrapper(font.clone(), rems(size).to_pixels(rem));
+            let mut breaks = |text: &str| {
+                wrapper
+                    .wrap_line(
+                        &[LineFragment::text(text)],
+                        width,
+                        IndentAdjustment::NoIndent,
+                    )
+                    .count()
+            };
+            breaks(name) < 2 && name.split_whitespace().all(|word| breaks(word) == 0)
+        })
+        .unwrap_or(sizes[3])
+}
+
+/// Cuánto se mete la foto por dentro del oscurecido, para que el redondeo a píxeles no la deje
+/// asomar por debajo (CA-57.6).
+const PHOTO_INSET: f32 = 2.;
+
+/// La foto de una banda bajo su oscurecido.
+pub fn photo(image: Arc<Image>, tint: Rgba, edge: f32) -> Div {
+    let clip = div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .right_0()
+        .bottom(px(PHOTO_INSET))
+        .overflow_hidden()
+        .child(img(image).size_full().object_fit(ObjectFit::Cover));
+    div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+        .child(clip)
+        .children(photo_shade(tint, edge))
 }
 
 /// Dónde acaba la columna de texto sobre una foto, en fracción del ancho: a 48 rem del margen y
@@ -299,6 +372,17 @@ mod tests {
     fn contrast(a: Rgba, b: Rgba) -> f32 {
         let (x, y) = (luminance(a), luminance(b));
         (x.max(y) + 0.05) / (x.min(y) + 0.05)
+    }
+
+    #[test]
+    fn columns_fill_the_width_and_never_shrink_below_the_minimum() {
+        for width in [21., 30.5, 43.5, 51., 72.75] {
+            let (cols, size) = columns(width, 10., 1.);
+            assert!(size >= 10., "{width}: {size}");
+            let used = cols as f32 * size + (cols - 1) as f32;
+            assert!((used - width).abs() < 0.01, "{width}: {used}");
+        }
+        assert_eq!(columns(5., 10., 1.), (1, 10.));
     }
 
     #[test]

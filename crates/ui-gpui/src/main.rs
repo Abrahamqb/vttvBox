@@ -56,6 +56,8 @@ fn main() {
         .detach();
         let bounds = Bounds::centered(None, size(px(1100.), px(760.)), cx);
         let options = WindowOptions {
+            // Desde aquí cabe la interfaz en los dos modos (CA-57.2).
+            window_min_size: Some(size(px(960.), px(600.))),
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: Some(TitlebarOptions {
                 title: Some("vttvBox".into()),

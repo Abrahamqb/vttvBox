@@ -123,6 +123,16 @@ fn entry(section: Section, current: bool) -> Stateful<Div> {
     }
 }
 
+/// Un grupo de ajustes con su título. Entre grupos se deja `gap_6`, el triple que dentro.
+pub(crate) fn group(title: &'static str) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .items_start()
+        .gap_2()
+        .child(div().font_weight(FontWeight::BOLD).child(title))
+}
+
 fn note(text: &'static str) -> Div {
     div()
         .text_sm()
@@ -180,15 +190,12 @@ pub fn screen<V: 'static>(
         Section::Privacy => div()
             .flex()
             .flex_col()
-            .gap_2()
-            .child(note(
-                "Reproduce fuentes de torrent. Está apagado hasta que lo actives.",
-            ))
+            .gap_6()
             .child(torrents.update(cx, |panel, cx| panel.control(cx)))
-            .child(note("Si una fuente no trae subtítulos, vttvBox los busca en OpenSubtitles. El servicio recibe tu dirección IP y el título o episodio."))
+            .child(group("Subtítulos").child(note("Si una fuente no trae subtítulos, vttvBox los busca en OpenSubtitles. El servicio recibe tu dirección IP y el título o episodio.")))
             .when(
                 metadata.read(cx).source == application::MetadataSource::Cinemeta,
-                |view| view.child(note("Las fotos del reparto se piden a Wikidata y Wikimedia Commons. Reciben tu dirección IP y qué ficha abres.")),
+                |view| view.child(group("Fotos del reparto").child(note("Las fotos del reparto se piden a Wikidata y Wikimedia Commons. Reciben tu dirección IP y qué ficha abres."))),
             ),
         Section::Metadata => div().size_full().child(metadata.clone()),
         Section::About => div()
@@ -265,15 +272,16 @@ pub fn screen<V: 'static>(
                 .flex()
                 .flex_col()
                 .gap_1()
+                .child(theme::screen_title("Configuración").pb_2())
+                // El icono de cada entrada empieza en el borde del título (CA-57.8).
                 .child(
                     div()
-                        .px_3()
-                        .pb_2()
-                        .text_xl()
-                        .font_weight(FontWeight::BOLD)
-                        .child("Configuración"),
-                )
-                .children(menu),
+                        .ml(rems(-0.75))
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .children(menu),
+                ),
         )
         .child(
             div()

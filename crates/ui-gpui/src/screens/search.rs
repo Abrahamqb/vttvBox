@@ -6,26 +6,40 @@ use super::catalog::CatalogView;
 use crate::input::{self, Spot};
 use crate::theme;
 use crate::widgets::button::button;
-use crate::widgets::button::icon_button;
+use crate::widgets::button::{RING_ROOM, icon_button};
 use crate::widgets::icon;
-use crate::widgets::osk::{Key, osk};
-use crate::widgets::poster_card::{Card, poster_card};
-use crate::widgets::selectable::marked;
+use crate::widgets::osk::{self, Key, osk};
+use crate::widgets::poster_card::{self, Card, poster_card};
+use crate::widgets::selectable::chip;
 use crate::widgets::skeleton;
-use crate::widgets::text_field::TextField;
+use crate::widgets::text_field::{Submit, TextField};
 use application::{
     SearchError, SearchFilter, SearchProvider, SearchResponse, SearchResult, SearchTitles,
 };
 use domain::{Title, TitleKind};
 use gpui::{
-    AnyElement, ClickEvent, Context, Entity, FontWeight, ScrollHandle, SharedString, Window, div,
-    point, prelude::*, px,
+    AnyElement, ClickEvent, Context, Entity, ScrollHandle, SharedString, Window, div, point,
+    prelude::*, px, rems,
 };
 use std::sync::Arc;
 use std::time::Duration;
 
 /// Pausa tras la última tecla antes de pedir a TMDB: una escritura rápida es una sola consulta.
 const DEBOUNCE: Duration = Duration::from_millis(300);
+/// Separación entre columnas y aire que la tarjeta lleva a cada lado, por el anillo (rem).
+const GAP: f32 = 1.;
+const BLEED: f32 = 0.25;
+/// Alto de la fila del campo y de la de los filtros (rem).
+const BAR: f32 = 2.75;
+
+/// Si los resultados van junto al teclado y cuánto ancho tienen (rem). Debajo, si junto a él no
+/// caben dos columnas, y a todo lo ancho si no hay teclado (CA-57.2).
+fn arrange(available: f32, keys: bool) -> (bool, f32) {
+    let full = available + 2. * BLEED;
+    let beside = full - osk::WIDTH - GAP;
+    let side = keys && beside >= 2. * poster_card::WIDTH + GAP;
+    (side, if side { beside } else { full })
+}
 
 enum State {
     Idle,
@@ -59,6 +73,12 @@ impl Search {
         });
         cx.observe(&field, |view, _, cx| Self::typed(view, cx))
             .detach();
+        // Enter en el campo lleva al filtro elegido, sin pasar por el teclado.
+        cx.subscribe(&field, |view, _, _: &Submit, cx| {
+            input::refocus(format!("search/chip/{}", key(view.search.filter)), cx);
+            cx.notify();
+        })
+        .detach();
         let (engine, state) = match provider {
             Ok(provider) => (Ok(SearchTitles::new(provider)), State::Idle),
             Err(message) => (Err(message.clone()), State::Failed(message)),
@@ -175,27 +195,50 @@ impl Search {
     }
 }
 
+/// Clave de cada filtro en el foco.
+const fn key(filter: SearchFilter) -> &'static str {
+    match filter {
+        SearchFilter::All => "all",
+        SearchFilter::Movies => "movies",
+        SearchFilter::Series => "series",
+    }
+}
+
 impl CatalogView {
     pub(super) fn search_screen(
         &mut self,
+        television: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        // En escritorio el teclado en pantalla solo sale si lo último fue un mando.
+        let keys_shown = television || input::help_state(cx).0.is_some();
+        if !keys_shown && input::focused(window, cx).is_some_and(|k| k.starts_with("osk/")) {
+            input::refocus("search/field", cx);
+        }
+        let rem = window.rem_size();
+        let (side, width) = arrange(
+            f32::from(window.viewport_size().width) / f32::from(rem)
+                - theme::left_rems(rem)
+                - theme::EDGE,
+            keys_shown,
+        );
+        let (cols, card) = theme::columns(width, poster_card::WIDTH, GAP);
         let mut wanted = Vec::new();
         let search = &self.search;
         let chips = [
-            (SearchFilter::All, "all", "Todo"),
-            (SearchFilter::Movies, "movies", "Películas"),
-            (SearchFilter::Series, "series", "Series"),
+            (SearchFilter::All, "Todo"),
+            (SearchFilter::Movies, "Películas"),
+            (SearchFilter::Series, "Series"),
         ]
-        .map(|(filter, key, label)| {
+        .map(|(filter, label)| {
             let on = search.filter == filter;
+            let key = key(filter);
             input::clickable(
-                marked(
+                chip(
                     SharedString::from(format!("search-chip-{key}")),
                     label.into(),
                     on,
-                    false,
                 ),
                 Spot::new(format!("search/chip/{key}")),
                 cx,
@@ -226,9 +269,10 @@ impl CatalogView {
                 note("Escribe el nombre de una película o serie.".into()).into_any_element()
             }
             State::Loading => skeleton::zone("search-loading")
-                .flex_1()
-                .min_h_0()
-                .overflow_hidden()
+                .map(|zone| match side {
+                    true => zone.flex_1().min_h_0().overflow_hidden(),
+                    false => zone.flex_none(),
+                })
                 .flex()
                 .flex_wrap()
                 .content_start()
@@ -260,96 +304,129 @@ impl CatalogView {
                 ))
                 .into_any_element(),
             State::Done(titles) => {
-                let cards = titles.iter().enumerate().map(|(i, title)| {
-                    let key = format!("search/result/{i}");
-                    let focused = input::is_focused(&key, window, cx);
-                    let image = self.picture_of(title.poster.as_ref());
-                    wanted.extend(title.poster.clone());
-                    let kind = match title.kind {
-                        TitleKind::Movie => "Película",
-                        TitleKind::Series => "Serie",
-                    };
-                    let opened = title.clone();
-                    poster_card(
-                        ("search-result", i),
-                        Card {
-                            title,
-                            genre: Some(kind),
-                            image,
-                            focused,
-                        },
-                        Spot::new(key).in_list(&search.scroll, i),
-                        cx,
-                        move |this, _: &ClickEvent, window, cx| {
-                            this.open(opened.clone(), window, cx)
-                        },
-                    )
-                });
-                div()
+                let mut rows = Vec::new();
+                for (row, chunk) in titles.chunks(cols).enumerate() {
+                    let mut cards = Vec::new();
+                    for (i, title) in (row * cols..).zip(chunk) {
+                        let key = format!("search/result/{i}");
+                        let focused = input::is_focused(&key, window, cx);
+                        let image = self.picture_of(title.poster.as_ref());
+                        wanted.extend(title.poster.clone());
+                        let kind = match title.kind {
+                            TitleKind::Movie => "Película",
+                            TitleKind::Series => "Serie",
+                        };
+                        let opened = title.clone();
+                        // Debajo del teclado se desplaza la pantalla entera, no esta lista.
+                        let spot = Spot::new(key);
+                        let spot = if side {
+                            spot.in_list(&search.scroll, row)
+                        } else {
+                            spot
+                        };
+                        cards.push(poster_card(
+                            ("search-result", i),
+                            Card {
+                                title,
+                                genre: Some(kind),
+                                image,
+                                focused,
+                                width: card,
+                            },
+                            spot,
+                            cx,
+                            move |this, _: &ClickEvent, window, cx| {
+                                this.open(opened.clone(), window, cx)
+                            },
+                        ));
+                    }
+                    rows.push(div().flex().flex_none().gap(rems(GAP)).children(cards));
+                }
+                let results = div()
                     .id("search-results")
-                    .track_scroll(&search.scroll)
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
                     .flex()
-                    .flex_wrap()
-                    .content_start()
-                    .gap_4()
-                    .children(cards)
-                    .into_any_element()
+                    .flex_col()
+                    .gap(rems(GAP))
+                    // El relleno de la tarjeta queda fuera: los pósters llegan a los bordes.
+                    .mx(rems(-BLEED))
+                    .children(rows);
+                if side {
+                    results
+                        .track_scroll(&search.scroll)
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_y_scroll()
+                        .into_any_element()
+                } else {
+                    results.into_any_element()
+                }
             }
         };
-        let keys = osk(search.digits, cx, |this, key, _, cx| {
-            Search::press(this, key, cx)
+        let bar = || div().flex().flex_none().items_center().h(rems(BAR));
+        let field = bar()
+            .gap_2()
+            .child(div().flex_1().min_w_0().child(search.field.clone()))
+            .child(clear);
+        let chips = bar().ml(px(-RING_ROOM)).children(chips);
+        let keys = keys_shown.then(|| {
+            osk(search.digits, cx, |this, key, _, cx| {
+                Search::press(this, key, cx)
+            })
         });
+        let keyboard = div()
+            .flex_none()
+            .w(rems(osk::WIDTH))
+            .max_w_full()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(field)
+            .children(keys);
+        let title = theme::screen_title("Buscar");
         let screen = div()
             .size_full()
             .min_w_0()
             .min_h_0()
             .flex()
             .flex_col()
-            .gap_3()
-            .child(
-                div()
-                    .text_2xl()
-                    .font_weight(FontWeight::BOLD)
-                    .child("Buscar"),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .flex()
-                    .gap_4()
-                    .child(
-                        div()
-                            .flex_none()
-                            .flex()
-                            .flex_col()
-                            .gap_3()
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap_2()
-                                    .child(div().flex_1().min_w_0().child(search.field.clone()))
-                                    .child(clear),
-                            )
-                            .child(keys),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .min_h_0()
-                            .flex()
-                            .flex_col()
-                            .gap_3()
-                            .child(div().flex().gap_2().children(chips))
-                            .child(body),
-                    ),
-            )
-            .into_any_element();
+            .gap_3();
+        let screen = if side {
+            screen
+                .child(title)
+                .child(
+                    div()
+                        .flex_1()
+                        .min_h_0()
+                        .flex()
+                        .gap(rems(GAP))
+                        .child(keyboard)
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .min_h_0()
+                                .flex()
+                                .flex_col()
+                                .gap_3()
+                                .child(chips)
+                                .child(body),
+                        ),
+                )
+                .into_any_element()
+        } else {
+            let column = div()
+                .flex()
+                .flex_none()
+                .flex_col()
+                .gap_3()
+                .pb_4()
+                .child(title)
+                .child(keyboard)
+                .child(chips)
+                .child(body);
+            let page = screen.id("search-page").overflow_y_scroll();
+            input::page(page, &search.scroll, |page| page.child(column)).into_any_element()
+        };
         self.in_view = wanted.iter().cloned().collect();
         self.fetch_posters(wanted, cx);
         screen
@@ -455,10 +532,94 @@ mod tests {
         cx.run_until_parked();
     }
 
+    /// En televisión el teclado en pantalla está siempre.
+    fn television(catalog: &Entity<CatalogView>, cx: &mut Cx) {
+        catalog.update(cx, |view, cx| view.television_for_test(cx));
+        cx.run_until_parked();
+    }
+
+    fn at(key: &str, cx: &mut Cx) -> gpui::Point<gpui::Pixels> {
+        cx.update(|_, cx| input::center_for_test(key, cx))
+    }
+
+    #[test]
+    fn results_go_below_the_keyboard_only_when_two_columns_do_not_fit_beside_it() {
+        // 960 px en televisión y en escritorio; 1294 px en televisión.
+        assert!(!arrange(43.5, true).0);
+        assert_eq!(arrange(51., true), (true, 51.5 - osk::WIDTH - GAP));
+        assert!(arrange(60., true).0);
+        // Sin teclado, a todo lo ancho.
+        assert_eq!(arrange(60., false), (false, 60.5));
+    }
+
+    #[gpui::test]
+    fn the_on_screen_keyboard_shows_on_television_or_after_the_pad(cx: &mut TestAppContext) {
+        let fake = Arc::new(Fake::default());
+        let (catalog, cx) = open(&fake, cx);
+        cx.simulate_input("mar");
+        wait(cx, 300);
+        assert!(!painted("osk/A", cx), "con teclado y ratón no hace falta");
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        focused("search/chip/all", cx);
+
+        cx.update(|window, cx| input::pad_used(input::Family::Xbox, window, cx));
+        cx.run_until_parked();
+        assert!(
+            painted("osk/A", cx),
+            "con mando no hay otra forma de escribir"
+        );
+        // El ratón no lo quita; una tecla sí, y el foco que estaba en él vuelve al campo.
+        cx.update(|window, cx| input::focus_for_test("osk/A", window, cx));
+        cx.run_until_parked();
+        cx.update(|_, cx| input::pad_done(cx));
+        cx.simulate_keystrokes("x");
+        cx.run_until_parked();
+        assert!(!painted("osk/A", cx));
+        focused("search/field", cx);
+
+        television(&catalog, cx);
+        cx.simulate_keystrokes("x");
+        cx.run_until_parked();
+        assert!(painted("osk/A", cx));
+    }
+
+    #[gpui::test]
+    fn in_a_narrow_window_the_results_go_below_the_keyboard(cx: &mut TestAppContext) {
+        let fake = Arc::new(Fake::default());
+        let (catalog, cx) = open(&fake, cx);
+        television(&catalog, cx);
+        cx.simulate_input("mar");
+        wait(cx, 300);
+        cx.run_until_parked();
+        let beside = |cx: &mut Cx| at("search/result/0", cx).x > at("osk/I", cx).x;
+        assert!(beside(cx));
+        cx.simulate_resize(gpui::size(px(960.), px(600.)));
+        cx.run_until_parked();
+        assert!(!beside(cx));
+        assert!(at("search/result/0", cx).y > at("osk/Z", cx).y);
+    }
+
+    #[gpui::test]
+    fn choosing_a_filter_does_not_move_or_widen_the_others(cx: &mut TestAppContext) {
+        let fake = Arc::new(Fake::default());
+        let (_, cx) = open(&fake, cx);
+        let chips = |cx: &mut Cx| {
+            ["all", "movies", "series"].map(|key| at(&format!("search/chip/{key}"), cx))
+        };
+        let before = chips(cx);
+        click("search/chip/movies", cx);
+        cx.run_until_parked();
+        assert_eq!(chips(cx), before);
+        assert!(cx.debug_bounds("check").is_none(), "sin marca");
+        assert!(cx.debug_bounds("chip-on").is_some());
+    }
+
     #[gpui::test]
     fn search_opens_with_the_field_focused_and_a_prompt(cx: &mut TestAppContext) {
         let fake = Arc::new(Fake::default());
-        let (_, cx) = open(&fake, cx);
+        let (catalog, cx) = open(&fake, cx);
+        television(&catalog, cx);
         focused("search/field", cx);
         assert!(painted("shell/home", cx) && painted("osk/A", cx) && painted("osk/Ñ", cx));
         assert!(fake.calls().is_empty());
@@ -603,6 +764,7 @@ mod tests {
     ) {
         let fake = Arc::new(Fake::default());
         let (catalog, cx) = open(&fake, cx);
+        television(&catalog, cx);
         click("osk/M", cx);
         click("osk/A", cx);
         click("osk/Ñ", cx);

@@ -86,7 +86,7 @@ pub fn general<V: 'static>(
                 .font_weight(FontWeight::BOLD)
                 .child("Modo de pantalla"),
         )
-        .child(div().flex().gap_3().children(cards))
+        .child(div().flex().flex_wrap().gap_3().children(cards))
 }
 
 #[cfg(test)]

@@ -158,7 +158,15 @@ impl AppRoot {
 }
 
 impl Render for AppRoot {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        // El selector de perfiles mide como el resto en el modo guardado (CA-57.11); el catálogo
+        // fija el suyo.
+        if self.catalog.is_none() {
+            let saved = (self.services.store.as_ref().ok())
+                .and_then(|store| store.settings.display_mode().ok());
+            let scale = crate::theme::scale(saved.unwrap_or_default());
+            window.set_rem_size(gpui::px(crate::theme::BASE_REM * scale));
+        }
         match &self.catalog {
             Some(catalog) => div().size_full().child(catalog.clone()),
             None => div().size_full().child(self.profiles.clone()),
@@ -512,6 +520,17 @@ mod tests {
             window.dispatch_event(down.to_platform_input(), cx);
             window.dispatch_event(up.to_platform_input(), cx);
         });
+    }
+
+    #[gpui::test]
+    fn the_picker_measures_with_the_saved_mode_from_the_start(cx: &mut TestAppContext) {
+        let saved = services(&["ana"]);
+        let settings = &saved.store.as_ref().unwrap().settings;
+        settings
+            .set_display_mode(application::DisplayMode::Television)
+            .unwrap();
+        let (_, cx) = open(saved, cx);
+        cx.update(|window, _| assert_eq!(window.rem_size(), gpui::px(20.)));
     }
 
     #[gpui::test]
