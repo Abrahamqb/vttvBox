@@ -93,8 +93,27 @@ impl Language {
         Self::English,
         Self::Japanese,
     ];
+    /// Los que además admite el audio de un perfil, para «Más idiomas» (CA-66.8).
+    pub const MORE_AUDIO_CHOICES: [Self; 8] = [
+        Self::Other(*b"fra"),
+        Self::Other(*b"ita"),
+        Self::Other(*b"deu"),
+        Self::Other(*b"por"),
+        Self::Other(*b"kor"),
+        Self::Other(*b"zho"),
+        Self::Other(*b"rus"),
+        Self::Other(*b"hin"),
+    ];
     /// Subtítulos que se ofrecen en un perfil.
     pub const SUBTITLE_CHOICES: [Self; 3] = [Self::SpanishLatam, Self::SpanishSpain, Self::English];
+
+    /// Si el audio de un perfil puede ser este. «Español» no se ofrece: llega de la versión
+    /// publicada (AD-108).
+    pub fn is_audio_choice(self) -> bool {
+        self == Self::Spanish
+            || Self::AUDIO_CHOICES.contains(&self)
+            || Self::MORE_AUDIO_CHOICES.contains(&self)
+    }
 
     /// Un idioma que no se sabe cuál es: no coincide con ninguno, ni consigo mismo.
     pub const OTHER: Self = Self::Other(*b"und");

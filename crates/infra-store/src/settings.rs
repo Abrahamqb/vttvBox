@@ -204,6 +204,7 @@ mod tests {
                      ALTER TABLE addons DROP COLUMN types;
                      ALTER TABLE profiles DROP COLUMN language;
                      ALTER TABLE profiles DROP COLUMN subtitles;
+                     ALTER TABLE profiles DROP COLUMN source_prefs;
                      DROP TABLE source_languages;
                      PRAGMA user_version = 2;",
                 )
@@ -212,7 +213,7 @@ mod tests {
             drop(store);
 
             let store = Arc::new(SqliteStore::open(path).unwrap());
-            assert_eq!(schema_version(&store.conn().unwrap()), 13);
+            assert_eq!(schema_version(&store.conn().unwrap()), 14);
             assert_eq!(
                 ManageProfiles::new(store.clone()).list().unwrap(),
                 expected_profiles

@@ -329,20 +329,18 @@ impl Panel<'_> {
     /// El idioma primero o más semillas; de alto fijo, para que la lista no se mueva.
     fn order_chips(&self, language: Language, cx: &mut Context<MovieView>) -> Div {
         let by_seeds = self.order.language.is_none();
-        let first = match language {
-            _ if self.original => "Idioma original primero",
-            Language::SpanishSpain => "Castellano primero",
-            Language::English => "Inglés primero",
-            Language::Japanese => "Japonés primero",
-            _ => "Latino primero",
+        let first = if self.original {
+            "Idioma original primero".to_owned()
+        } else {
+            format!("{} primero", language.name().unwrap_or("Mi idioma"))
         };
         let chips = [
             (BY_LANGUAGE, first, false),
-            (BY_SEEDS, "Más semillas", true),
+            (BY_SEEDS, "Más semillas".to_owned(), true),
         ]
         .map(|(key, label, seeds)| {
             input::clickable(
-                chip(key, label.into(), seeds == by_seeds).debug_selector(move || key.to_owned()),
+                chip(key, label, seeds == by_seeds).debug_selector(move || key.to_owned()),
                 Spot::new(key).in_dialog(DIALOG),
                 cx,
                 move |view, _, _, cx| view.order_by_seeds(seeds, cx),
