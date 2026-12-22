@@ -1011,7 +1011,9 @@ fn the_fullest_row_keeps_its_language_at_960_wide(cx: &mut TestAppContext) {
     let row = cx.debug_bounds("source-0-0").unwrap();
     let audio = cx.debug_bounds("source-audio-0-0").unwrap();
     assert_eq!(row.size.height, px(56.));
+    let subtitles = cx.debug_bounds("source-subtitles-0-0").unwrap();
     assert!(audio.right() <= row.right(), "{audio:?} {row:?}");
+    assert!(subtitles.right() <= row.right(), "{subtitles:?} {row:?}");
 }
 
 fn audio_track(id: u32, lang: &str, selected: bool) -> application::Track {

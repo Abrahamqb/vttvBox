@@ -774,7 +774,7 @@ fn audio_label(mut found: Vec<Language>, wanted: Option<Language>) -> Option<Str
 }
 
 /// Cómo se nombra el audio de un perfil en un aviso.
-pub(crate) fn spoken(language: Language) -> &'static str {
+fn spoken(language: Language) -> &'static str {
     match language {
         Language::English => "inglés",
         _ => "español",

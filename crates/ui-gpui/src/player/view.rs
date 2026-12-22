@@ -2,7 +2,6 @@ use super::controls::{self, Command, Slider};
 use super::progress::PlaybackProgress;
 use super::tracks::{self, Tracks};
 use crate::input::{self, actions::*};
-use crate::screens::sources::spoken;
 use crate::theme;
 use application::{PlaybackInfo, PlaybackState, Player, PreferredAudio, preferred_audio};
 use domain::Language;
@@ -260,8 +259,8 @@ impl PlayerView {
         match preferred_audio(&self.info.audio_tracks, language) {
             PreferredAudio::Switch(id) => self.pick_audio(id, cx),
             PreferredAudio::Unavailable => self.notify(
-                match spoken(language) {
-                    "inglés" => "Esta fuente no trae audio en inglés.",
+                match language {
+                    Language::English => "Esta fuente no trae audio en inglés.",
                     _ => "Esta fuente no trae audio en español.",
                 },
                 cx,
