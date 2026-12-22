@@ -3,6 +3,7 @@
 pub(crate) mod checks;
 
 use crate::input::{self, Spot};
+use crate::player::loading::Cover;
 use crate::player::progress::PlaybackProgress;
 use crate::player::view::{PlayerAction, PlayerView};
 use crate::screens::library::{ActiveLibrary, Languages};
@@ -613,7 +614,11 @@ impl MovieView {
                 match (panel.engine(), panel.torrents()) {
                     (Engine::On, Some(torrents)) => {
                         let playback = self.started(stream, &player, window, cx);
-                        playback.update(cx, PlayerView::wait_for_source);
+                        let (counting, wanted) = (torrents.clone(), file.clone());
+                        playback.update(cx, |view, cx| {
+                            view.wait_for_source(cx);
+                            view.count_received(Box::new(move || counting.received(&wanted)));
+                        });
                         self.open_torrent(torrents, file.clone(), stream.clone(), player, cx);
                     }
                     (Engine::Stopping, _) => {
@@ -646,8 +651,10 @@ impl MovieView {
         }
         self.close_sources(cx);
         input::open_screen(window, cx);
+        let cover = self.cover();
         let view = cx.new(|cx| {
             let mut view = PlayerView::new(self.watch.heading(), player.clone(), window, cx);
+            view.describe(cover);
             view.prefer_language(self.language);
             view.prefer_subtitles(self.subtitles);
             if let Some(progress) = self.progress.clone() {
@@ -686,6 +693,28 @@ impl MovieView {
         self.playing = Some(view.clone());
         cx.emit(PlaybackChanged);
         view
+    }
+
+    /// La foto que ya tiene la ficha y el nombre, para la pantalla de apertura (HU-63).
+    fn cover(&self) -> Cover {
+        let title = self.watch.title();
+        let (detail, episode) = match &self.watch {
+            Watch::Episode(_, episode) => {
+                let number = format!("Temporada {} · Episodio {}", episode.season, episode.number);
+                (Some(number), true)
+            }
+            Watch::Movie(_) => {
+                let sheet = || self.detail.details().and_then(|d| d.title.year);
+                let year = title.year.or_else(sheet);
+                (year.map(|year| year.to_string()), false)
+            }
+        };
+        Cover {
+            title: title.name.clone().into(),
+            detail: detail.map(Into::into),
+            art: self.detail.backdrop(),
+            episode,
+        }
     }
 
     pub(crate) fn playback(&self) -> Option<&Entity<PlayerView>> {

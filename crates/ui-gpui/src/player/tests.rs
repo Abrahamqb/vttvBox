@@ -24,6 +24,7 @@ pub(crate) struct FakePlayer {
     pub(crate) info: Mutex<PlaybackInfo>,
     /// Aparte de `calls`: cada idioma preferido y cuántas llamadas llevaba el reproductor.
     pub(crate) preferred: Mutex<Vec<(Option<domain::Language>, usize)>>,
+    frame: Mutex<Option<VideoFrame>>,
 }
 
 impl Default for FakePlayer {
@@ -31,6 +32,7 @@ impl Default for FakePlayer {
         Self {
             calls: Mutex::default(),
             preferred: Mutex::default(),
+            frame: Mutex::default(),
             info: Mutex::new(PlaybackInfo {
                 state: PlaybackState::Playing,
                 position_secs: Some(20.),
@@ -110,13 +112,42 @@ impl Player for FakePlayer {
     }
 
     fn take_frame(&self) -> Option<VideoFrame> {
-        None
+        self.frame.lock().unwrap().take()
     }
 
     fn on_frame(&self, _: Box<dyn Fn() + Send + Sync>) {}
 }
 
+/// Llega un fotograma.
+pub(crate) fn frame(
+    view: &gpui::Entity<PlayerView>,
+    player: &FakePlayer,
+    cx: &mut VisualTestContext,
+) {
+    *player.frame.lock().unwrap() = Some(VideoFrame {
+        width: 1,
+        height: 1,
+        bgra: vec![0; 4],
+    });
+    view.update_in(cx, |view, window, cx| view.show_frame(window, cx));
+    cx.run_until_parked();
+}
+
+/// El reproductor con el vídeo ya en pantalla.
 fn open(
+    cx: &mut TestAppContext,
+) -> (
+    gpui::Entity<PlayerView>,
+    Arc<FakePlayer>,
+    &mut VisualTestContext,
+) {
+    let (view, player, cx) = opening(cx);
+    frame(&view, &player, cx);
+    (view, player, cx)
+}
+
+/// El reproductor antes del primer fotograma.
+fn opening(
     cx: &mut TestAppContext,
 ) -> (
     gpui::Entity<PlayerView>,
@@ -573,46 +604,180 @@ fn the_damaged_source_warning_hides_itself(cx: &mut TestAppContext) {
 }
 
 fn status(view: &gpui::Entity<PlayerView>, cx: &mut VisualTestContext) -> Option<String> {
-    let now = cx.executor().now();
-    view.read_with(cx, |view, _| view.status(now))
+    view.read_with(cx, |view, _| view.status())
 }
 
-/// Regresión: sin datos la imagen se congelaba, la banda se ocultaba y nada decía por qué.
+fn shown(selector: &'static str, cx: &mut VisualTestContext) -> bool {
+    cx.run_until_parked();
+    cx.debug_bounds(selector).is_some()
+}
+
+fn buffering(player: &FakePlayer, percent: Option<u8>, ms: u64, cx: &mut VisualTestContext) {
+    player.info.lock().unwrap().buffering = percent;
+    cx.executor().advance_clock(Duration::from_millis(ms));
+}
+
+/// CA-63.6, y la regresión de la banda que se ocultaba sin datos.
 #[gpui::test]
-fn waiting_for_data_is_said_and_brings_the_band_back(cx: &mut TestAppContext) {
+fn waiting_for_data_shows_small_waves_after_a_moment_and_brings_the_band_back(
+    cx: &mut TestAppContext,
+) {
     let (view, player, cx) = open(cx);
     cx.executor().advance_clock(HIDE_AFTER * 2);
     assert!(!visible(&view, cx));
 
-    player.info.lock().unwrap().buffering = Some(40);
-    cx.executor().advance_clock(REFRESH_INFO);
+    buffering(&player, Some(40), 200, cx);
     assert!(visible(&view, cx), "la espera devuelve la banda");
-    assert_eq!(status(&view, cx).as_deref(), Some("Cargando… 40 %"));
+    assert!(!shown("player-stall", cx), "una espera corta no se ve");
+    buffering(&player, Some(40), 400, cx);
+    assert!(shown("player-stall", cx));
+    assert_eq!(status(&view, cx), None, "sin texto ni porcentaje");
     cx.executor().advance_clock(HIDE_AFTER * 3);
     assert!(visible(&view, cx), "la banda no se oculta mientras espera");
+    // El clic en el centro sigue pausando.
+    let center = cx.update(|window, _| {
+        let size = window.viewport_size();
+        point(size.width / 2., size.height / 2.)
+    });
+    cx.simulate_click(center, Modifiers::default());
+    assert_eq!(*player.calls.lock().unwrap(), [Call::Pause(true)]);
 
-    player.info.lock().unwrap().buffering = None;
-    cx.executor().advance_clock(REFRESH_INFO);
-    assert_eq!(status(&view, cx), None);
-    cx.executor().advance_clock(HIDE_AFTER * 2);
-    assert!(!visible(&view, cx));
+    // Entre dos saltos hay un instante con datos: no parpadea.
+    buffering(&player, None, 200, cx);
+    assert!(shown("player-stall", cx));
+    buffering(&player, Some(0), 200, cx);
+    assert!(shown("player-stall", cx));
+    buffering(&player, None, 600, cx);
+    assert!(!shown("player-stall", cx));
+    buffering(&player, Some(0), 200, cx);
+    buffering(&player, None, 600, cx);
+    assert!(!shown("player-stall", cx), "menos de 300 ms no se ve");
 }
 
+/// CA-63.1, 63.5: antes del primer fotograma solo hay «volver» sobre la pantalla de apertura.
 #[gpui::test]
-fn a_slow_start_counts_the_seconds(cx: &mut TestAppContext) {
-    let (view, player, cx) = open(cx);
-    view.update(cx, |view, cx| view.wait_for_source(cx));
-    cx.executor().advance_clock(Duration::from_secs(12));
-    assert_eq!(
-        status(&view, cx).as_deref(),
-        Some("Buscando la fuente… 12 s")
-    );
+fn the_opening_screen_replaces_the_controls_until_the_first_frame(cx: &mut TestAppContext) {
+    let (view, player, cx) = opening(cx);
+    with_tracks(&player);
+    cx.executor().advance_clock(REFRESH_INFO);
+    assert!(shown("player-loading", cx) && shown("player-back", cx));
+    assert!(!shown("player-band", cx) && !shown("player-choose", cx));
+    // Sin foto queda el fondo neutro; el volumen sigue y el panel de pistas no se abre.
+    cx.simulate_keystrokes("t down");
+    assert!(!view.read_with(cx, |view, _| view.tracks.open));
+    assert_eq!(*player.calls.lock().unwrap(), [Call::Volume(75.)]);
 
+    // Un fotograma en negro antes de abrir el medio no la quita.
     player.info.lock().unwrap().state = PlaybackState::Loading;
-    view.update(cx, |view, cx| view.source_ready(Ok(()), cx));
-    assert_eq!(status(&view, cx).as_deref(), Some("Cargando…"));
-    cx.executor().advance_clock(Duration::from_secs(5));
-    assert_eq!(status(&view, cx).as_deref(), Some("Cargando… 5 s"));
+    cx.executor().advance_clock(REFRESH_INFO);
+    frame(&view, &player, cx);
+    assert!(shown("player-loading", cx));
+    player.info.lock().unwrap().state = PlaybackState::Playing;
+    frame(&view, &player, cx);
+    cx.executor().advance_clock(loading::FADE);
+    assert!(!shown("player-loading", cx) && shown("player-band", cx));
+
+    // Reintentar la vuelve a mostrar, y un fallo la quita.
+    player.info.lock().unwrap().state = PlaybackState::Loading;
+    view.update_in(cx, |view, window, cx| view.restart(window, cx));
+    assert!(shown("player-loading", cx));
+    player.info.lock().unwrap().state = PlaybackState::Failed("sin red".into());
+    cx.executor().advance_clock(REFRESH_INFO);
+    assert!(!shown("player-loading", cx));
+    assert_eq!(status(&view, cx).as_deref(), Some(crate::messages::PLAY));
+}
+
+/// CA-63.4: a los 20 s sin datos se ofrece otra fuente; si llegan, el aviso se va.
+#[gpui::test]
+fn a_late_source_offers_another_one_until_data_arrives(cx: &mut TestAppContext) {
+    let (view, player, cx) = opening(cx);
+    let bytes = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let read = bytes.clone();
+    view.update(cx, |view, cx| {
+        view.wait_for_source(cx);
+        view.count_received(Box::new(move || {
+            Some(read.load(std::sync::atomic::Ordering::Relaxed))
+        }));
+    });
+    let chosen = std::rc::Rc::new(std::cell::Cell::new(0));
+    let count = chosen.clone();
+    cx.update(|_, cx| {
+        cx.subscribe(&view, move |_, action, _| {
+            if matches!(action, PlayerAction::ChooseSource) {
+                count.set(count.get() + 1);
+            }
+        })
+        .detach();
+    });
+    cx.executor().advance_clock(Duration::from_millis(19_800));
+    assert!(!shown("player-choose", cx));
+    cx.executor().advance_clock(REFRESH_INFO);
+    assert!(shown("player-choose", cx));
+    cx.run_until_parked();
+    assert!(view.update_in(cx, |view, window, _| view.retry_focus.is_focused(window)));
+    cx.simulate_keystrokes("enter");
+    assert_eq!(chosen.get(), 1);
+    cx.simulate_keystrokes("space");
+    assert_eq!(chosen.get(), 1, "Espacio sigue siendo pausa");
+    cx.dispatch_action(Activate);
+    assert_eq!(chosen.get(), 2);
+
+    bytes.store(1, std::sync::atomic::Ordering::Relaxed);
+    cx.executor().advance_clock(REFRESH_INFO);
+    assert!(!shown("player-choose", cx));
+    cx.run_until_parked();
+    assert!(view.update_in(cx, |view, window, _| view.focus.is_focused(window)));
+    assert!(player.calls.lock().unwrap().is_empty());
+}
+
+/// En los dos modos: el de televisión escala un 25 %.
+#[gpui::test]
+fn the_opening_screen_fits_the_smallest_window_with_a_long_title_and_a_photo(
+    cx: &mut TestAppContext,
+) {
+    let (view, player, cx) = opening(cx);
+    let window = size(px(960.), px(600.));
+    cx.simulate_resize(window);
+    player.info.lock().unwrap().state = PlaybackState::Loading;
+    let photo = image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+        64,
+        36,
+        image::Rgb([255, 255, 255]),
+    ));
+    let mut jpeg = std::io::Cursor::new(Vec::new());
+    photo.write_to(&mut jpeg, image::ImageFormat::Jpeg).unwrap();
+    view.update(cx, |view, _| {
+        view.describe(loading::Cover {
+            title: "Un título larguísimo que no acaba nunca ".repeat(4).into(),
+            detail: Some("Temporada 1 · Episodio 1".into()),
+            art: Some(Arc::new(crate::widgets::picture(jpeg.into_inner()))),
+            episode: true,
+        });
+    });
+    cx.executor().advance_clock(Duration::from_secs(20));
+    for scale in [1., 1.25] {
+        cx.update(|window, _| window.set_rem_size(px(crate::theme::BASE_REM * scale)));
+        cx.update(|window, _| window.refresh());
+        assert!(shown("player-loading-veil", cx), "{scale}");
+        let veil = cx.debug_bounds("player-loading-veil").unwrap();
+        assert_eq!(veil.size, window, "el velo cubre la foto entera");
+        for selector in [
+            "player-loading-title",
+            "player-status",
+            "player-choose",
+            "player-back",
+        ] {
+            assert!(shown(selector, cx), "{selector}");
+            let bounds = cx.debug_bounds(selector).unwrap();
+            assert!(
+                bounds.left() >= px(0.)
+                    && bounds.top() >= px(0.)
+                    && bounds.right() <= window.width
+                    && bounds.bottom() <= window.height,
+                "{scale} {selector}: {bounds:?}"
+            );
+        }
+    }
 }
 
 /// CA-50.6: Y y Menú llegan al reproductor como silenciar y pantalla completa.

@@ -246,6 +246,11 @@ impl Detail {
         }
     }
 
+    /// La foto de fondo, si ya llegó.
+    pub(crate) fn backdrop(&self) -> Option<Arc<Image>> {
+        self.backdrop.clone()
+    }
+
     /// La foto de la serie, para la vista de uno de sus episodios, que no tiene ficha propia.
     pub(crate) fn borrow_backdrop(&mut self, series: &Detail) {
         self.backdrop = series.backdrop.clone();

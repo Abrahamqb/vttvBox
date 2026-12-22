@@ -648,6 +648,19 @@ fn a_probe_asks_only_for_the_pieces_it_reads() {
     }
 }
 
+#[test]
+fn the_bytes_received_by_an_open_torrent_are_reported() {
+    let _guard = watchdog(Duration::from_secs(120));
+    let local = Local::new("recibidos", 4 * MIB, 64 * 1024, DEFAULT_CACHE_LIMIT);
+    assert_eq!(local.engine.received(&local.wanted), None);
+    let mut original = File::open(&local.video).unwrap();
+    let mut player = local.engine.open(&local.wanted).unwrap();
+    check(&mut *player, &mut original, 0, MIB);
+    assert!(local.engine.received(&local.wanted).unwrap() >= MIB);
+    drop(player);
+    local.finish();
+}
+
 fn mkv_torrent(name: &str) -> Local {
     Local::with(name, 64 * 1024, 16 * MIB, |video| {
         std::fs::write(video, fixtures::mkv(&noise(32 * MIB))).unwrap();
