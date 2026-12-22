@@ -176,7 +176,7 @@ pub fn screen<V: 'static>(
                 cx,
                 move |this, _: &ClickEvent, _, cx| switch_profile(this, cx),
             )),
-        Section::Addons => div().size_full().child(addons.clone()),
+        Section::Addons => div().w_full().child(addons.clone()),
         Section::Privacy => div()
             .flex()
             .flex_col()

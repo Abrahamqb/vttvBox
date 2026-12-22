@@ -385,10 +385,9 @@ impl Render for AddonsPanel {
         } else {
             div()
                 .id("addon-list")
+                // Se desplaza la página de Configuración; el manejador sirve para que el
+                // foco encuentre cada fila.
                 .track_scroll(&self.list_scroll)
-                .flex_1()
-                .min_h_0()
-                .overflow_y_scroll()
                 .flex()
                 .flex_col()
                 .gap_2()
@@ -397,9 +396,8 @@ impl Render for AddonsPanel {
         };
 
         div()
-            .size_full()
+            .w_full()
             .max_w(px(640.))
-            .min_h_0()
             .flex()
             .flex_col()
             .gap_3()
