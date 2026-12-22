@@ -128,9 +128,13 @@ unsafe extern "C" fn read(data: *mut c_void, buf: *mut c_char, nbytes: u64) -> i
     if buf.is_null() || len == 0 {
         return 0;
     }
+    let buf = buf.cast::<u8>();
+    // mpv no garantiza que el búfer venga inicializado y un `&mut [u8]` lo exige.
     // SAFETY: mpv da un búfer escribible de `nbytes` bytes que nadie más usa durante la
     // llamada; `len` no lo supera.
-    let buf = unsafe { std::slice::from_raw_parts_mut(buf.cast::<u8>(), len) };
+    unsafe { std::ptr::write_bytes(buf, 0, len) };
+    // SAFETY: los mismos `len` bytes, ya inicializados.
+    let buf = unsafe { std::slice::from_raw_parts_mut(buf, len) };
     guarded(cookie, |source| match source.read(buf) {
         Ok(n) => i64::try_from(n).unwrap_or(-1),
         Err(_) => -1,
@@ -177,8 +181,9 @@ unsafe extern "C" fn close(data: *mut c_void) {
 mod tests {
     use super::*;
     use std::ffi::CString;
-    use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::mpsc::{Receiver, Sender, channel};
+    use std::sync::{Arc, Mutex};
 
     struct Bytes {
         data: Vec<u8>,
@@ -285,6 +290,56 @@ mod tests {
             assert!(cancelled.load(Ordering::SeqCst));
             (info.close_fn.unwrap())(info.cookie);
         }
+    }
+
+    /// Fuente que mira el búfer antes de escribir; o que no entrega nada hasta que la cancelan.
+    struct Probe {
+        seen: Arc<Mutex<Vec<u8>>>,
+        wait: Option<(Sender<()>, Receiver<()>)>,
+        cancel: Sender<()>,
+    }
+
+    impl MediaSource for Probe {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            self.seen.lock().unwrap().extend_from_slice(buf);
+            if let Some((reading, cancelled)) = &self.wait {
+                reading.send(()).unwrap();
+                cancelled.recv().unwrap();
+                return Err(std::io::ErrorKind::Interrupted.into());
+            }
+            Ok(0)
+        }
+        fn seek(&mut self, offset: u64) -> std::io::Result<u64> {
+            Ok(offset)
+        }
+        fn size(&self) -> Option<u64> {
+            None
+        }
+        fn canceller(&self) -> Box<dyn Fn() + Send + Sync> {
+            let cancel = self.cancel.clone();
+            Box::new(move || drop(cancel.send(())))
+        }
+    }
+
+    #[test]
+    fn the_source_never_sees_uninitialised_memory() {
+        let pending = Pending::default();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let uri = pending.put(Box::new(Probe {
+            seen: seen.clone(),
+            wait: None,
+            cancel: channel().0,
+        }));
+        let mut info = empty_info();
+        assert_eq!(open_uri(&pending, &uri, &mut info), 0);
+        // Basura reconocible en el búfer que presta mpv.
+        let mut buf = [0xAAu8; 8];
+        // SAFETY: cookie abierta y búfer de 8 bytes; se cierra una sola vez.
+        unsafe {
+            (info.read_fn.unwrap())(info.cookie, buf.as_mut_ptr().cast(), 8);
+            (info.close_fn.unwrap())(info.cookie);
+        }
+        assert_eq!(*seen.lock().unwrap(), [0; 8]);
     }
 
     #[test]
