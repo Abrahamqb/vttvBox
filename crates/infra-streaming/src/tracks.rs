@@ -8,6 +8,10 @@ use std::io::{Read, Seek, SeekFrom};
 const MAX_READ: u64 = 4 << 20;
 /// Elementos o cajas que se recorren como mucho: cada salto puede pedir otra pieza.
 const MAX_ELEMENTS: u32 = 4096;
+/// Saltos largos hacia delante: cada uno puede descargar una pieza entera. Una película
+/// salta como mucho un par de veces por pista.
+const MAX_JUMPS: u32 = 128;
+const JUMP: u64 = 64 << 10;
 const MAX_TRACKS: usize = 64;
 const MAX_TEXT: usize = 200;
 
@@ -39,6 +43,8 @@ pub(crate) fn audio_tracks(source: impl Read + Seek, size: u64) -> Result<Vec<Tr
         size,
         left: MAX_READ,
         elements: MAX_ELEMENTS,
+        reached: 0,
+        jumps: MAX_JUMPS,
     };
     let head = scan.read(0, 8)?;
     if head.starts_with(&EBML) {
@@ -58,6 +64,9 @@ struct Scan<R> {
     size: u64,
     left: u64,
     elements: u32,
+    /// Hasta dónde se ha leído.
+    reached: u64,
+    jumps: u32,
 }
 
 impl<R: Read + Seek> Scan<R> {
@@ -65,6 +74,10 @@ impl<R: Read + Seek> Scan<R> {
     fn read(&mut self, at: u64, len: u64) -> Result<Vec<u8>> {
         let len = len.min(self.size.saturating_sub(at));
         self.left = self.left.checked_sub(len).ok_or(Unreadable)?;
+        if at > self.reached.saturating_add(JUMP) {
+            self.jumps = self.jumps.checked_sub(1).ok_or(Unreadable)?;
+        }
+        self.reached = self.reached.max(at.saturating_add(len));
         self.source
             .seek(SeekFrom::Start(at))
             .map_err(|_| Unreadable)?;
@@ -338,6 +351,11 @@ fn sound_track<R: Read + Seek>(
 fn mdhd_language(data: &[u8]) -> Option<String> {
     let at = if *data.first()? == 1 { 32 } else { 20 };
     let code = u16::from_be_bytes(data.get(at..at + 2)?.try_into().ok()?);
+    // QuickTime (.mov) escribe el número de idioma de Macintosh: 6 es español. El 0 es
+    // inglés y también el valor por omisión, así que no dice nada (AD-100).
+    if code == 6 {
+        return Some("spa".into());
+    }
     let letters = [10, 5, 0].map(|shift| ((code >> shift) & 31) as u8 + 0x60);
     letters
         .iter()
@@ -575,6 +593,30 @@ mod tests {
         // Una pista que no cabe en `Tracks` no deja una lista a medias.
         let cut = [entry(AUDIO, &[]), vec![0xAE, 0x88]].concat();
         assert_eq!(read(&segment(&element(TRACKS, &cut))), Err(Unreadable));
+    }
+
+    #[test]
+    fn quicktime_numbers_say_spanish_and_nothing_else() {
+        let mdhd = |code: u16| {
+            let mut body = vec![0; 20];
+            body.extend(code.to_be_bytes());
+            mdhd_language(&body)
+        };
+        assert_eq!(mdhd(6), Some("spa".into()));
+        for code in [0, 1, 0x7FFF] {
+            assert_eq!(mdhd(code), None, "{code}");
+        }
+    }
+
+    #[test]
+    fn a_file_that_makes_the_reader_jump_too_often_is_given_up() {
+        let free = mp4box(b"free", &vec![0; 70_000]);
+        let file = |boxes: u32| {
+            let moov = mp4box(b"moov", &trak(b"soun", "spa", "", 0));
+            [free.repeat(boxes as usize), moov].concat()
+        };
+        assert_eq!(read(&file(MAX_JUMPS)).map(|t| t.len()), Ok(1));
+        assert_eq!(read(&file(MAX_JUMPS + 1)), Err(Unreadable));
     }
 
     fn samples() -> [Vec<u8>; 2] {

@@ -236,10 +236,6 @@ impl Ring {
     fn apply_lookahead(&self) {
         let ahead = {
             let state = lock(&self.state);
-            // Sin lecturas no hay ventana; así no se agranda la de una comprobación (HU-59).
-            if state.readers.is_empty() {
-                return;
-            }
             window(
                 state.capacity * self.piece,
                 self.piece,
