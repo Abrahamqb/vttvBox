@@ -4,6 +4,7 @@
 use crate::input::{self, Spot};
 use crate::movie_view::MovieView;
 use crate::theme;
+use crate::torrent_panel::Engine;
 use crate::widgets::button::button;
 use crate::widgets::button::icon_button;
 use crate::widgets::icon::{self, glyph};
@@ -11,8 +12,8 @@ use application::{Connection, StreamsReport};
 use domain::{Stream, StreamSource};
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, Div, Element, ElementId, FontWeight,
-    GlobalElementId, InspectorElementId, LayoutId, Pixels, Point, ScrollHandle, Window, div, point,
-    prelude::*, px, relative,
+    GlobalElementId, InspectorElementId, LayoutId, Pixels, Point, ScrollHandle, SharedString,
+    Window, div, point, prelude::*, px, rems,
 };
 use std::cell::Cell;
 use std::rc::Rc;
@@ -27,7 +28,7 @@ const CLICK_GRACE: Duration = Duration::from_millis(500);
 /// Posición del addon y del stream dentro de su respuesta: identifica una fila aunque se mueva.
 pub(crate) type RowId = (usize, usize);
 
-fn row_key((addon, stream): RowId) -> String {
+pub(crate) fn row_key((addon, stream): RowId) -> String {
     format!("sources/row/{addon}-{stream}")
 }
 
@@ -42,6 +43,8 @@ pub(crate) struct Listing {
     touched: bool,
     /// Fila que estaba bajo el puntero en el último cambio.
     hovered: Option<RowId>,
+    /// Fila bajo el puntero ahora: su texto completo sale al pie.
+    pointed: Option<RowId>,
     /// Última vez que cambiaron de sitio las filas que ya se veían.
     moved_at: Option<Instant>,
 }
@@ -130,8 +133,20 @@ impl Listing {
         self.touched
     }
 
+    pub(crate) fn pointed(&self) -> Option<RowId> {
+        self.pointed
+    }
+
     /// Un clic recién movida la lista pudo apuntarse a otra fuente. El teclado y el mando
     /// siguen a la fila enfocada y no se filtran.
+    fn point(&mut self, row: RowId, over: bool) {
+        if over {
+            self.pointed = Some(row);
+        } else if self.pointed == Some(row) {
+            self.pointed = None;
+        }
+    }
+
     fn stale_click(&self, event: &ClickEvent, row: RowId, now: Instant) -> bool {
         matches!(event, ClickEvent::Mouse(_))
             && self.hovered != Some(row)
@@ -157,7 +172,9 @@ pub(crate) struct Panel<'a> {
     pub anchor: Option<Anchor>,
     /// La lista ya se tocó: necesita sitio de sobra para mantener una fila donde estaba.
     pub touched: bool,
-    pub engine_on: bool,
+    pub engine: Engine,
+    pub focused: Option<RowId>,
+    pub pointed: Option<RowId>,
     pub waiting: bool,
     pub error: Option<&'a str>,
 }
@@ -198,6 +215,7 @@ impl Panel<'_> {
             StreamsState::Loading => loading(),
             StreamsState::Ready(_) if !rows && self.searching => loading(),
             StreamsState::Failed { message, retryable } => div()
+                .flex_1()
                 .flex()
                 .flex_col()
                 .items_start()
@@ -208,18 +226,17 @@ impl Panel<'_> {
             StreamsState::Ready(report) => self.list(report, cx).into_any_element(),
         };
         let panel = div()
-            .w_full()
-            .max_w(px(640.))
-            .max_h(relative(0.8))
-            .when(fixed, |panel| panel.h(relative(0.8)))
+            .debug_selector(|| "sources-panel".into())
+            .w(rems(32.5))
+            .max_w_full()
+            .h_full()
             .flex()
             .flex_col()
-            .gap_4()
-            .p_6()
-            .rounded(px(12.))
-            .bg(theme::glass_panel())
+            .gap_3()
+            .p_4()
+            .bg(theme::surface_color())
             .text_color(theme::text())
-            .border_1()
+            .border_l_1()
             .border_color(theme::border())
             .child(
                 div()
@@ -231,38 +248,33 @@ impl Panel<'_> {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .child(secondary().child(self.title))
+                            .child(secondary().truncate().child(self.title.clone()))
                             .child(
                                 div()
-                                    .text_size(px(28.))
+                                    .text_2xl()
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child("Elegir fuente"),
                             ),
                     )
                     .child(close),
             )
-            .when(self.waiting, |panel| {
-                panel.child(
-                    div()
-                        .debug_selector(|| "sources-waiting".into())
-                        .text_color(theme::warning())
-                        .child("Activando el motor de torrents…"),
-                )
-            })
+            .children(fixed.then(|| self.engine_slot(cx)).flatten())
             .children(self.error.map(error_box))
             .child(body)
             .when(fixed, |panel| {
-                // Su hueco está siempre, para que aparecer o irse no mueva la lista.
-                panel.child(secondary().h(px(20.)).flex_shrink_0().when(
-                    self.searching && rows,
-                    |slot| {
-                        slot.child(
-                            div()
-                                .debug_selector(|| "sources-more".into())
-                                .child("Buscando más fuentes…"),
-                        )
-                    },
-                ))
+                // Los huecos están siempre, para que nada mueva la lista.
+                panel
+                    .child(secondary().h(rems(1.25)).flex_shrink_0().when(
+                        self.searching && rows,
+                        |slot| {
+                            slot.child(
+                                div()
+                                    .debug_selector(|| "sources-more".into())
+                                    .child("Buscando más fuentes…"),
+                            )
+                        },
+                    ))
+                    .child(self.detail(cx))
             })
             .child(
                 secondary()
@@ -273,7 +285,7 @@ impl Panel<'_> {
                     .gap_y_2()
                     .border_t_1()
                     .border_color(theme::border())
-                    .pt_3()
+                    .pt_2()
                     .child(shortcut("↑ ↓", "Navegar"))
                     .child(shortcut("Enter", "Elegir"))
                     .child(shortcut("Esc", "Cerrar")),
@@ -283,13 +295,78 @@ impl Panel<'_> {
             div()
                 .absolute()
                 .inset_0()
-                .px_4()
                 .flex()
-                .items_center()
-                .justify_center()
+                .justify_end()
+                .bg(theme::scrim())
                 .child(panel),
             cx,
         )
+    }
+
+    /// Un solo aviso del motor apagado en la cabecera, con su botón; de alto fijo porque el
+    /// consentimiento y la activación cambian su texto y la lista no debe moverse.
+    fn engine_slot(&self, cx: &mut Context<MovieView>) -> Option<Div> {
+        let slot = div()
+            .flex()
+            .flex_shrink_0()
+            .h(rems(2.75))
+            .items_center()
+            .gap_3()
+            .text_sm()
+            .text_color(theme::warning());
+        if self.waiting || self.engine == Engine::Starting {
+            return Some(
+                slot.child(
+                    div()
+                        .debug_selector(|| "sources-waiting".into())
+                        .child("Activando el motor de torrents…"),
+                ),
+            );
+        }
+        (self.engine != Engine::On).then(|| {
+            slot.debug_selector(|| "sources-engine-off".into())
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child("El motor de torrents está apagado."),
+                )
+                .child(input::clickable(
+                    button("sources-engine-on", "Activar", theme::selection_fill())
+                        .text_color(theme::text())
+                        .role(gpui::accesskit::Role::Button)
+                        .aria_label("Activar el motor de torrents"),
+                    Spot::new("sources/engine").in_dialog(DIALOG),
+                    cx,
+                    |view, _, _, cx| view.ask_engine(cx),
+                ))
+        })
+    }
+
+    /// Texto completo de la fuente enfocada o bajo el puntero, según con qué se esté moviendo.
+    fn detail(&self, cx: &mut Context<MovieView>) -> gpui::Stateful<Div> {
+        let row = if input::ring_visible(cx) {
+            self.focused.or(self.pointed)
+        } else {
+            self.pointed.or(self.focused)
+        };
+        let text = match self.state {
+            StreamsState::Ready(report) => row.and_then(|row| {
+                report
+                    .ranked()
+                    .find(|(id, _)| *id == row)
+                    .map(|(_, stream)| full_text(stream))
+            }),
+            _ => None,
+        };
+        secondary()
+            .id("sources-detail")
+            .debug_selector(|| "sources-detail".into())
+            .flex_shrink_0()
+            .h(rems(6.))
+            .overflow_y_scroll()
+            .text_xs()
+            .children(text.map(SharedString::from))
     }
 
     fn list(&self, report: &StreamsReport, cx: &mut Context<MovieView>) -> AnyElement {
@@ -329,15 +406,21 @@ impl Panel<'_> {
             .overflow_y_scroll()
             .flex()
             .flex_col()
-            .gap_2()
+            .gap_1p5()
             .children(connection_line(report).map(|line| secondary().child(line)))
             .children(report.ranked().enumerate().map(|(i, (id, stream))| {
                 let spot = Spot::new(row_key(id))
                     .in_dialog(DIALOG)
                     .in_list(self.scroll, i + lead(report));
                 let chosen = stream.clone();
+                let row = row(id, stream, self.engine == Engine::On).on_hover(cx.listener(
+                    move |view, hovered: &bool, _, cx| {
+                        view.listing.point(id, *hovered);
+                        cx.notify();
+                    },
+                ));
                 let row = input::clickable(
-                    row(id, stream, self.engine_on),
+                    row,
                     if i == 0 { spot.initial() } else { spot },
                     cx,
                     move |view, event, window, cx| {
@@ -498,94 +581,154 @@ fn pinned(
     }
 }
 
+/// Dos líneas de alto fijo: resolución en su columna; tamaño, semillas y addon; y la versión.
 fn row((addon, n): RowId, stream: &Stream, engine_on: bool) -> gpui::Stateful<Div> {
     let torrent = matches!(stream.source, StreamSource::Torrent(_));
-    let mut subtitles: Vec<_> = stream
+    let version = version_of(stream);
+    let fact = |data: &'static [u8], text: String| {
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap_1()
+            .child(glyph(data, theme::text_secondary()).size_3p5())
+            .child(text)
+    };
+    let facts = div()
+        .flex()
+        .items_center()
+        .gap_3()
+        .text_sm()
+        .whitespace_nowrap()
+        .children(stream.size().map(|size| {
+            div()
+                .debug_selector(move || format!("source-size-{addon}-{n}"))
+                .flex_none()
+                .child(video_size(size))
+        }))
+        .children(stream.seeders().filter(|_| torrent).map(|seeders| {
+            fact(icon::USERS, seeders.to_string())
+                .debug_selector(move || format!("source-seeds-{addon}-{n}"))
+        }))
+        .when(!stream.subtitles.is_empty(), |line| {
+            line.child(
+                fact(icon::CAPTIONS, languages(stream))
+                    .debug_selector(move || format!("source-subtitles-{addon}-{n}")),
+            )
+        })
+        .when(torrent && !engine_on, |line| {
+            line.child(
+                div()
+                    .flex_none()
+                    .text_color(theme::warning())
+                    .child("Torrent"),
+            )
+        })
+        .child(
+            div()
+                .min_w_0()
+                .truncate()
+                .text_color(theme::text_secondary())
+                .child(stream.addon.clone()),
+        );
+    theme::pointer(div().id(SharedString::from(row_key((addon, n)))))
+        .debug_selector(move || format!("source-{addon}-{n}"))
+        .role(gpui::accesskit::Role::Button)
+        .aria_label(accessible_name(stream, engine_on))
+        .flex()
+        .flex_shrink_0()
+        .h(rems(3.5))
+        .items_center()
+        .gap_3()
+        .px_3()
+        .rounded_md()
+        .bg(theme::surface_2())
+        .child(
+            div()
+                .w(rems(3.75))
+                .flex_none()
+                .text_lg()
+                .font_weight(FontWeight::SEMIBOLD)
+                .children(resolution_label(stream.resolution())),
+        )
+        .child(
+            div().flex_1().min_w_0().child(facts).child(
+                div()
+                    .text_sm()
+                    .text_color(theme::text_secondary())
+                    .truncate()
+                    .child(version),
+            ),
+        )
+}
+
+fn version_of(stream: &Stream) -> String {
+    match stream.version_name() {
+        name if name.is_empty() => "Fuente sin nombre".to_owned(),
+        name => name,
+    }
+}
+
+fn resolution_label(lines: u16) -> Option<String> {
+    match lines {
+        0 => None,
+        4320 => Some("8K".into()),
+        2160 => Some("4K".into()),
+        lines => Some(format!("{lines}p")),
+    }
+}
+
+fn seeds_text(seeders: u32) -> String {
+    match seeders {
+        1 => "1 semilla".to_owned(),
+        _ => format!("{seeders} semillas"),
+    }
+}
+
+/// Lo que oye un lector de pantalla: los mismos datos que se ven en la fila.
+fn accessible_name(stream: &Stream, engine_on: bool) -> String {
+    let torrent = matches!(stream.source, StreamSource::Torrent(_));
+    let action = if torrent && !engine_on {
+        "Activar motor para ver"
+    } else {
+        "Reproducir"
+    };
+    [
+        Some(action.to_owned()),
+        resolution_label(stream.resolution()),
+        stream.size().map(video_size),
+        stream.seeders().filter(|_| torrent).map(seeds_text),
+        Some(stream.addon.clone()),
+        (!stream.subtitles.is_empty()).then(|| format!("subtítulos {}", languages(stream))),
+        Some(version_of(stream)),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join(", ")
+}
+
+fn languages(stream: &Stream) -> String {
+    let mut languages: Vec<_> = stream
         .subtitles
         .iter()
         .map(|subtitle| subtitle.lang.trim())
         .filter(|lang| !lang.is_empty())
         .collect();
-    subtitles.sort_unstable();
-    subtitles.dedup();
-    let name = match stream.name.trim() {
-        "" if stream.description.trim().is_empty() => "Fuente sin nombre",
-        "" => stream.description.trim(),
-        name => name,
-    };
-    let description = stream.description.trim();
-    theme::pointer(div().id(gpui::SharedString::from(row_key((addon, n)))))
-        .debug_selector(move || format!("source-{addon}-{n}"))
-        .role(gpui::accesskit::Role::Button)
-        .aria_label(if torrent && !engine_on {
-            format!("Activar motor para ver {name}")
-        } else {
-            format!("Reproducir {name}")
-        })
-        .flex()
-        .flex_shrink_0()
-        .items_center()
-        .gap_3()
-        .p_3()
-        .rounded(px(10.))
-        .bg(theme::surface_color())
-        .border_1()
-        .border_color(theme::border())
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .child(
-                    div()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(stream.addon.clone()),
-                )
-                .child(div().text_sm().child(name.to_owned()))
-                .when(!description.is_empty() && description != name, |content| {
-                    content.child(secondary().child(description.to_owned()))
-                })
-                .children(stream.seeders().filter(|_| torrent).map(|seeders| {
-                    secondary()
-                        .debug_selector(move || format!("source-seeds-{addon}-{n}"))
-                        .child(match seeders {
-                            1 => "1 semilla".to_owned(),
-                            _ => format!("{seeders} semillas"),
-                        })
-                }))
-                .children(stream.size_bytes.map(|size| {
-                    secondary()
-                        .debug_selector(move || format!("source-size-{addon}-{n}"))
-                        .child(video_size(size))
-                }))
-                .when(!stream.subtitles.is_empty(), |content| {
-                    let label = if subtitles.is_empty() {
-                        "Subtítulos externos".to_owned()
-                    } else {
-                        format!("Subtítulos externos: {}", subtitles.join(" · "))
-                    };
-                    content.child(
-                        secondary()
-                            .debug_selector(move || format!("source-subtitles-{addon}-{n}"))
-                            .child(label),
-                    )
-                })
-                .when(torrent, |content| {
-                    content.child(
-                        secondary()
-                            .text_color(theme::warning())
-                            .child(if engine_on {
-                                "Torrent"
-                            } else {
-                                "Torrent · Activa el motor para verla"
-                            }),
-                    )
-                }),
-        )
-        .child(if torrent && !engine_on {
-            div().child("Activar motor")
-        } else {
-            div().child(glyph(icon::PLAY, theme::text()))
-        })
+    languages.sort_unstable();
+    languages.dedup();
+    if languages.is_empty() {
+        "externos".to_owned()
+    } else {
+        languages.join(" · ")
+    }
+}
+
+/// El texto tal como lo declara el addon, sin recortar.
+fn full_text(stream: &Stream) -> String {
+    let parts = [stream.name.trim(), stream.description.trim()];
+    let parts: Vec<_> = parts.into_iter().filter(|part| !part.is_empty()).collect();
+    parts.join("\n")
 }
 
 fn video_size(bytes: u64) -> String {
@@ -638,4 +781,35 @@ fn connection_line(report: &StreamsReport) -> Option<String> {
             report.connection.addon_wait().as_secs()
         )
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_accessible_name_says_resolution_size_seeds_and_addon() {
+        let mut stream = Stream {
+            addon: "Prueba".into(),
+            name: "Prueba\n4k".into(),
+            description: "Versión.larga.mkv\n👤 45 💾 2.1 GB".into(),
+            size_bytes: None,
+            source: StreamSource::Torrent(domain::TorrentFile {
+                info_hash: "a".repeat(40),
+                file_index: None,
+                trackers: vec![],
+            }),
+            subtitles: vec![],
+        };
+        assert_eq!(
+            accessible_name(&stream, false),
+            "Activar motor para ver, 4K, 2.1 GB, 45 semillas, Prueba, Versión.larga.mkv"
+        );
+        stream.description = String::new();
+        stream.name = String::new();
+        assert_eq!(
+            accessible_name(&stream, true),
+            "Reproducir, Prueba, Fuente sin nombre"
+        );
+    }
 }

@@ -1,5 +1,5 @@
-//! Lo que un addon declara solo dentro del texto de un stream: semillas y resolución. Es texto
-//! de un tercero: se lee con tolerancia y ante cualquier rareza queda sin dato (AD-76).
+//! Lo que un addon declara solo dentro del texto de un stream: semillas, tamaño, resolución y el
+//! nombre de la versión. Es texto de un tercero: se lee con tolerancia y ante cualquier rareza queda sin dato (AD-76).
 
 use crate::Stream;
 
@@ -13,6 +13,158 @@ impl Stream {
     pub fn resolution(&self) -> u16 {
         resolution(&self.name).max(resolution(&self.description))
     }
+
+    /// Tamaño en bytes: el declarado o, si no, la cifra que el texto marca como tamaño.
+    pub fn size(&self) -> Option<u64> {
+        self.size_bytes
+            .or_else(|| size(&self.description))
+            .or_else(|| size(&self.name))
+    }
+
+    /// Nombre de la versión en una línea: la primera de la descripción (o del nombre) que dice
+    /// algo más que el addon, la resolución, las semillas y el tamaño, que ya se ven aparte.
+    /// Si ninguna lo dice, el nombre tal cual; vacío solo si el stream no trae texto.
+    pub fn version_name(&self) -> String {
+        let known = Known {
+            addon: self
+                .addon
+                .split_whitespace()
+                .map(str::to_lowercase)
+                .collect(),
+            seeders: self.seeders().is_some(),
+            size: self.size().is_some(),
+            resolution: self.resolution(),
+        };
+        self.description
+            .lines()
+            .chain(self.name.lines())
+            .map(|line| known.strip(line))
+            .find(|line| line.chars().any(char::is_alphabetic))
+            .unwrap_or_else(|| {
+                let text = match self.name.trim() {
+                    "" => &self.description,
+                    name => name,
+                };
+                text.split_whitespace().collect::<Vec<_>>().join(" ")
+            })
+    }
+}
+
+/// Lo que la fila ya enseña por separado y por tanto sobra en el nombre.
+struct Known {
+    addon: Vec<String>,
+    seeders: bool,
+    size: bool,
+    resolution: u16,
+}
+
+impl Known {
+    /// Quita palabras sueltas enteras; un nombre de archivo, que no lleva espacios, queda intacto.
+    fn strip(&self, line: &str) -> String {
+        let mut words: Vec<&str> = line
+            .split(|c: char| c.is_whitespace() || decorative(c))
+            .filter(|word| !word.is_empty())
+            .collect();
+        if !self.addon.is_empty() {
+            let mut at = 0;
+            while at + self.addon.len() <= words.len() {
+                let here = &words[at..at + self.addon.len()];
+                if here
+                    .iter()
+                    .zip(&self.addon)
+                    .all(|(word, part)| word.to_lowercase() == *part)
+                {
+                    words.drain(at..at + self.addon.len());
+                } else {
+                    at += 1;
+                }
+            }
+        }
+        let mut kept: Vec<&str> = Vec::new();
+        let marked = line.trim_start().starts_with(['👤', '👥', '🌱']);
+        let mut i = 0;
+        while i < words.len() {
+            let word = words[i];
+            let next = words.get(i + 1).copied().unwrap_or_default();
+            match self.repeated(word, next, marked && i == 0) {
+                0 => {
+                    kept.push(word);
+                    i += 1;
+                }
+                skip => i += skip,
+            }
+        }
+        // Los separadores que quedan colgando en las puntas no dicen nada.
+        let edge = |word: &&str| !word.chars().any(char::is_alphanumeric);
+        let start = kept.iter().position(|w| !edge(w)).unwrap_or(kept.len());
+        let end = kept.iter().rposition(|w| !edge(w)).map_or(start, |i| i + 1);
+        kept[start..end].join(" ")
+    }
+
+    /// Cuántas palabras desde `word` repiten un dato de la fila; `marked` si la cifra venía tras
+    /// el icono de semillas.
+    fn repeated(&self, word: &str, next: &str, marked: bool) -> usize {
+        let lower = word.to_lowercase();
+        let label = lower.trim_end_matches([':', '=']);
+        let size = self.size;
+        let seeds = self.seeders;
+        let pair = (size && bytes(word, next).is_some())
+            || (seeds && is_seed_label(label) && is_count(next))
+            || (seeds && is_count(word) && is_seed_label(&next.to_lowercase()));
+        let single = (size && (matches!(label, "size" | "tamaño") || bytes(word, "").is_some()))
+            || (seeds && marked && is_count(word))
+            || (self.resolution != 0
+                && resolution(word) == self.resolution
+                && word.chars().all(char::is_alphanumeric));
+        if single { 1 } else { usize::from(pair) * 2 }
+    }
+}
+
+/// Emojis e iconos con que los addons marcan sus datos.
+fn decorative(c: char) -> bool {
+    matches!(c, '\u{2300}'..='\u{2bff}' | '\u{fe00}'..='\u{fe0f}' | '\u{1f000}'..='\u{1faff}' | '\u{200d}')
+}
+
+fn is_seed_label(word: &str) -> bool {
+    matches!(word, "seeders" | "seeder" | "seeds" | "seed" | "semillas")
+}
+
+fn is_count(word: &str) -> bool {
+    number(word).is_some_and(|(_, len)| len == word.len())
+}
+
+/// «2.1GB» en `word`, o «2.1» en `word` y «GB» en `next`.
+fn bytes(word: &str, next: &str) -> Option<u64> {
+    let digits = word
+        .find(|c: char| !(c.is_ascii_digit() || c == '.' || c == ','))
+        .unwrap_or(word.len());
+    let (figure, unit) = word.split_at(digits);
+    let unit = if unit.is_empty() { next } else { unit };
+    let power = match unit.to_ascii_uppercase().as_str() {
+        "KB" | "KIB" => 1,
+        "MB" | "MIB" => 2,
+        "GB" | "GIB" => 3,
+        "TB" | "TIB" => 4,
+        _ => return None,
+    };
+    let value: f64 = figure.replace(',', ".").parse().ok()?;
+    Some((value * 1000f64.powi(power)) as u64)
+}
+
+/// Solo vale una cifra marcada como tamaño: «💾 2.1 GB», «Size: 4 GB».
+fn size(text: &str) -> Option<u64> {
+    let text = text.to_lowercase();
+    ["💾", "size", "tamaño"].into_iter().find_map(|mark| {
+        text.match_indices(mark).find_map(|(at, mark)| {
+            let rest = &text[at + mark.len()..];
+            let rest = rest.trim_start_matches(|c: char| {
+                c.is_whitespace() || matches!(c, ':' | '=' | '\u{fe0f}')
+            });
+            let mut words = rest.split_whitespace();
+            let word = words.next()?;
+            bytes(word, words.next().unwrap_or_default())
+        })
+    })
 }
 
 /// Solo vale una cifra marcada como semillas: el tamaño, el año o la calidad no lo están.
@@ -144,7 +296,67 @@ mod tests {
         assert_eq!(resolution("2160 MB 1080 peers"), 0);
     }
 
+    fn stream(addon: &str, name: &str, description: &str) -> Stream {
+        Stream {
+            addon: addon.into(),
+            name: name.into(),
+            description: description.into(),
+            size_bytes: None,
+            source: crate::StreamSource::Url(String::new()),
+            subtitles: vec![],
+        }
+    }
+
+    #[test]
+    fn the_version_name_does_not_repeat_what_the_row_already_shows() {
+        for (name, description, version) in [
+            (
+                "Fuente\n4k",
+                "Película.2019.2160p.WEB-DL.mkv\n👤 45 💾 2.1 GB ⚙️ origen",
+                "Película.2019.2160p.WEB-DL.mkv",
+            ),
+            (
+                "Fuente\n1080p",
+                "Película 2019 1080p HDR\n👤 45 💾 2.1 GB",
+                "Película 2019 HDR",
+            ),
+            ("Fuente 720p", "👤 45 💾 2.1 GB ⚙️ origen", "origen"),
+            ("Fuente 720p", "👤 45 💾 2.1 GB", "Fuente 720p"),
+            ("Calidad alta", "", "Calidad alta"),
+            (
+                "",
+                "Seeders: 7 | Size: 4 GB | Corte del director",
+                "Corte del director",
+            ),
+            ("Versión 2", "", "Versión 2"),
+            ("", "", ""),
+        ] {
+            assert_eq!(
+                stream("Fuente", name, description).version_name(),
+                version,
+                "{name:?} {description:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_size_is_read_only_when_it_is_marked_as_one() {
+        assert_eq!(size("👤 45 💾 2.1 GB ⚙️ origen"), Some(2_100_000_000));
+        assert_eq!(size("Size: 700MB"), Some(700_000_000));
+        assert_eq!(size("Película de 4 GB"), None);
+        assert_eq!(size("💾 mucho"), None);
+    }
+
     proptest! {
+        #[test]
+        fn any_stream_text_gives_a_one_line_name_without_panicking(
+            addon in ".*", name in ".*", description in ".*",
+        ) {
+            let stream = stream(&addon, &name, &description);
+            prop_assert!(!stream.version_name().contains('\n'));
+            let _ = stream.size();
+        }
+
         #[test]
         fn any_text_is_read_without_panicking(text in ".*") {
             let _ = (seeders(&text), resolution(&text));

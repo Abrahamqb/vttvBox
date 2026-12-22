@@ -357,6 +357,20 @@ fn reopening_sources_starts_the_list_at_the_top(cx: &mut TestAppContext) {
     focus_is("sources/row/0-0", cx);
 }
 
+#[gpui::test]
+fn six_sources_fit_without_scrolling_at_1280_by_720(cx: &mut TestAppContext) {
+    let (page, cx, _) = movie_page(cx);
+    cx.simulate_resize(gpui::size(px(1280.), px(720.)));
+    cx.simulate_keystrokes("enter");
+    update_sources(&page, ready(vec![torrent_stream(); 9]), cx);
+    let sixth = cx.debug_bounds("source-0-5").unwrap();
+    let detail = cx.debug_bounds("sources-detail").unwrap();
+    let panel = cx.debug_bounds("sources-panel").unwrap();
+    assert_eq!(panel.size.width, px(520.));
+    assert!(cx.debug_bounds("sources-engine-off").is_some());
+    assert!(sixth.bottom() <= detail.top(), "{sixth:?} {detail:?}");
+}
+
 fn torrent_stream() -> Stream {
     stream(StreamSource::Torrent(TorrentFile {
         info_hash: "a".repeat(40),

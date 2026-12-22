@@ -355,6 +355,11 @@ impl MovieView {
         cx.emit(OpenAddons);
     }
 
+    /// «Activar» de la cabecera de fuentes: el mismo consentimiento que al elegir un torrent.
+    pub(crate) fn ask_engine(&mut self, cx: &mut Context<Self>) {
+        self.torrents.update(cx, |panel, cx| panel.ask(cx));
+    }
+
     pub(crate) fn dismiss_sources(&mut self, cx: &mut Context<Self>) {
         self.close_sources(cx);
         if self.from_library || matches!(self.watch, Watch::Episode(..)) {
@@ -797,6 +802,13 @@ impl Render for MovieView {
             ),
             _ => None,
         };
+        let focused = match &self.streams {
+            StreamsState::Ready(report) if self.sources_open => report
+                .ranked()
+                .map(|(id, _)| id)
+                .find(|&id| input::is_focused(&sources::row_key(id), window, cx)),
+            _ => None,
+        };
         let dialog = self.sources_open.then(|| {
             sources::Panel {
                 title: self.watch.heading(),
@@ -806,7 +818,9 @@ impl Render for MovieView {
                 searching: !self.unanswered.is_empty(),
                 anchor,
                 touched: self.listing.touched(),
-                engine_on: self.torrents.read(cx).engine() == &Engine::On,
+                engine: self.torrents.read(cx).engine().clone(),
+                focused,
+                pointed: self.listing.pointed(),
                 waiting: self.waiting.is_some(),
                 error: self.message.as_deref(),
             }
