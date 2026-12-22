@@ -356,4 +356,19 @@ mod tests {
         cx.simulate_keystrokes("left");
         focused("settings/profiles", cx);
     }
+
+    /// Lo que no cabe en una sección se alcanza desplazando (CA-57.2).
+    #[gpui::test]
+    fn the_catalog_section_scrolls_when_it_does_not_fit(cx: &mut TestAppContext) {
+        let (_, cx) = cx.add_window_view(|_, cx| Host {
+            section: Section::Metadata,
+            addons: cx.new(|cx| AddonsPanel::new(Err("sin almacén".into()), cx)),
+            metadata: cx.new(|cx| metadata::MetadataPanel::new(None, cx)),
+            torrents: cx.new(|_| TorrentPanel::new(Err("sin motor".into()))),
+        });
+        cx.simulate_resize(gpui::size(gpui::px(700.), gpui::px(300.)));
+        cx.run_until_parked();
+        let max = cx.update(|_, cx| cx.default_global::<Scroll>().1.max_offset().y);
+        assert!(max > gpui::px(0.), "no se desplaza");
+    }
 }

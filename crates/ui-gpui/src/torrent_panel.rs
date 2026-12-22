@@ -136,6 +136,7 @@ impl TorrentPanel {
             .flex()
             .items_center()
             .gap_2()
+            .text_sm()
             .child(SharedString::from(status(&self.engine)));
         let line = match (&self.service, &self.engine) {
             (Err(_), _) => line.child(
@@ -157,9 +158,13 @@ impl TorrentPanel {
             )),
             _ => line,
         };
-        let panel = div().flex().flex_col().gap_6().text_sm().child(
+        let note = || div().text_sm().text_color(theme::text_secondary());
+        let panel = div().flex().flex_col().gap_6().child(
             group("Torrents")
-                .child("Reproduce fuentes de torrent. Está apagado hasta que lo actives.")
+                .child(
+                    note()
+                        .child("Reproduce fuentes de torrent. Está apagado hasta que lo actives."),
+                )
                 .child(line),
         );
         let Ok(service) = &self.service else {
@@ -181,11 +186,7 @@ impl TorrentPanel {
         panel.child(
             group("Espacio para streaming")
                 .child(div().flex().flex_wrap().gap_2().children(choices))
-                .child(
-                    div()
-                        .text_color(theme::text_secondary())
-                        .child("Lo que ya viste se borra solo para no pasar de este límite."),
-                ),
+                .child(note().child("Lo que ya viste se borra solo para no pasar de este límite.")),
         )
     }
 

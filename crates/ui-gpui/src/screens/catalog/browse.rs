@@ -410,7 +410,7 @@ impl CatalogView {
     }
 
     /// Mensaje en lugar de la rejilla: carga, error con reintento o vacío con salida.
-    fn browse_message(&self, kind: TitleKind, cx: &mut Context<Self>) -> AnyElement {
+    fn browse_message(&self, kind: TitleKind, card: f32, cx: &mut Context<Self>) -> AnyElement {
         let (id, _) = names(kind);
         let browse = self.browse_ref(kind);
         let panel = div().flex().flex_col().items_start().gap_3();
@@ -449,7 +449,9 @@ impl CatalogView {
                 .min_h_0()
                 .overflow_hidden()
                 .content_start()
-                .children((0..GRID_BLOCKS).map(|_| skeleton::poster()))
+                .mx(rems(-0.25))
+                // Un pelo menos, para que el redondeo no baje la última columna.
+                .children((0..GRID_BLOCKS).map(|_| skeleton::poster_sized(card - 0.05)))
                 .into_any_element(),
         }
     }
@@ -538,7 +540,7 @@ impl CatalogView {
                     .flex_none()
                     .gap(px(gap))
                     .h(px(row_h))
-                    .children((0..cols).map(|_| skeleton::poster()))
+                    .children((0..cols).map(|_| skeleton::poster_sized(card)))
                     .into_any_element(),
             ),
             Status::Failed(message) if len > 0 => Some(
@@ -572,7 +574,7 @@ impl CatalogView {
         .absolute()
         .size_0();
         let body = if len == 0 {
-            self.browse_message(kind, cx)
+            self.browse_message(kind, card, cx)
         } else {
             div()
                 .id(match kind {

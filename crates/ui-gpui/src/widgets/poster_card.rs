@@ -14,7 +14,6 @@ use std::sync::Arc;
 
 /// Medidas en rem, para que el modo televisión (AD-63) las escale con la interfaz.
 pub const WIDTH: f32 = 10.;
-pub const POSTER_HEIGHT: f32 = poster_height(WIDTH);
 const CAPTION_HEIGHT: f32 = 2.5;
 /// Alto total: póster, pie, el relleno de 0,25 rem por lado que deja ver el anillo de foco
 /// y la separación de 0,25 rem entre ambos.
@@ -22,7 +21,7 @@ pub const HEIGHT: f32 = height(WIDTH);
 
 /// Alto del póster 2:3 y alto total de una tarjeta de `width` rem; las rejillas la ensanchan
 /// para llenar su ancho.
-const fn poster_height(width: f32) -> f32 {
+pub const fn poster_height(width: f32) -> f32 {
     width * 1.5
 }
 pub const fn height(width: f32) -> f32 {

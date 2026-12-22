@@ -93,11 +93,12 @@ pub fn zone(id: impl Into<ElementId>) -> Stateful<Div> {
 
 /// Una tarjeta de póster por venir, con las medidas de `poster_card`.
 pub fn poster() -> Div {
-    let [width, picture, height] = [
-        poster_card::WIDTH,
-        poster_card::POSTER_HEIGHT,
-        poster_card::HEIGHT,
-    ];
+    poster_sized(poster_card::WIDTH)
+}
+
+/// La de una rejilla, con el ancho de sus columnas (rem).
+pub fn poster_sized(width: f32) -> Div {
+    let height = poster_card::height(width);
     div()
         .w(rems(width))
         .h(rems(height))
@@ -106,7 +107,7 @@ pub fn poster() -> Div {
         .flex()
         .flex_col()
         .gap_1()
-        .child(block().w_full().h(rems(picture)))
+        .child(block().w_full().h(rems(poster_card::poster_height(width))))
         .child(line(7., 0.875))
         .child(line(4., 0.75))
 }

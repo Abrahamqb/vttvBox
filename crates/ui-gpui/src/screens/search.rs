@@ -277,7 +277,9 @@ impl CatalogView {
                 .flex_wrap()
                 .content_start()
                 .gap_4()
-                .children((0..12).map(|_| skeleton::poster()))
+                .mx(rems(-BLEED))
+                // Un pelo menos, para que el redondeo no baje la última columna.
+                .children((0..12).map(|_| skeleton::poster_sized(card - 0.05)))
                 .into_any_element(),
             State::Done(titles) if titles.is_empty() => {
                 note(format!("Sin resultados para «{}».", search.query)).into_any_element()

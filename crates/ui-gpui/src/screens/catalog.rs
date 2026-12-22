@@ -1437,10 +1437,13 @@ mod tests {
         });
         cx.run_until_parked();
 
+        // Los dos últimos, la ventana mínima (CA-57.2).
         let screens = [
             (DisplayMode::Desktop, 1920., 1080.),
             (DisplayMode::Desktop, 1100., 760.),
             (DisplayMode::Television, 1920., 1080.),
+            (DisplayMode::Desktop, 960., 600.),
+            (DisplayMode::Television, 960., 600.),
         ];
         // Con foto, la capa de oscurecido se pinta, cubre el texto y lo deja a 4,5:1 aunque la
         // foto sea blanca. GPUI no deja leer píxeles en las pruebas: el color se calcula.
