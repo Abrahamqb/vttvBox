@@ -24,6 +24,8 @@
 
 **Decisión.** Se comprueban solas las 5 con más semillas que no digan su idioma, y las demás con un botón. El motor abre el torrent, lee la cabecera y lo cierra, con 15 segundos como máximo. El resultado se guarda en el dispositivo por torrent y archivo. Es la mezcla que pidió el usuario: automática para las primeras y manual para el resto.
 
+**Sesión aparte.** Las comprobaciones usan una segunda sesión de `librqbit`, con su carpeta dentro de la del motor y hasta 5 a la vez. `librqbit` comparte cada torrent por su hash y pide por adelantado para el torrent entero, así que en la misma sesión una comprobación podría encoger la ventana de lo que se reproduce, o al revés. Se crea con la primera comprobación y se cierra con el motor. Cuesta un segundo nodo DHT. El analizador de MKV y MP4 es propio, sin dependencias, con topes de lectura, saltos y pistas.
+
 **Privacidad.** Comprobar conecta el equipo a torrents que la persona quizá no elija, y los demás participantes pueden ver su dirección IP. Por eso solo ocurre con el motor encendido, que exige consentimiento (AD-34), el aviso lo explica y Privacidad permite apagar la automática. No contradice AD-34: el motor sigue apagado por defecto y sin puertos de escucha.
 
 **Consecuencias.** Comprobar toda la lista se descartó: puede pasar de 150 torrents por título. Los enlaces directos no se comprueban. La etiqueta de un vídeo la escribe quien lo creó y puede faltar o ser falsa; si falta, el idioma queda desconocido.
