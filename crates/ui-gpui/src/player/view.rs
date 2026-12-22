@@ -643,10 +643,10 @@ impl Render for PlayerView {
                     .flex_col()
                     .gap_2()
                     .children(self.notices.iter().map(|(text, _)| {
-                        let selector = if *text == PROGRAMS_NOTICE {
-                            "player-programs-notice"
-                        } else {
-                            "player-damaged-source"
+                        let selector = match *text {
+                            PROGRAMS_NOTICE => "player-programs-notice",
+                            DAMAGED_SOURCE => "player-damaged-source",
+                            _ => "player-notice",
                         };
                         div()
                             .p_4()

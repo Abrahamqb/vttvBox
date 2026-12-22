@@ -29,6 +29,7 @@ $env:VTTVBOX_TEST_STREAM_URLS = "$base/hls/index.m3u8 $base/prueba.mkv $base/pru
 $env:VTTVBOX_TEST_MULTI_URL = "$base/multi.mkv"
 $env:VTTVBOX_TEST_SUB_FILE = Join-Path $media 'subs/ext.srt'
 $env:VTTVBOX_TEST_MEDIA_FILE = Join-Path $media 'prueba.mp4'
+$env:VTTVBOX_TEST_SILENT = '1'  # sin sonido (ao=null)
 cargo test -p infra-player --test real_libmpv -- --ignored
 ```
 
