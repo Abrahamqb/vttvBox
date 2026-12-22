@@ -355,6 +355,7 @@ mod tests {
             let stream = stream(&addon, &name, &description);
             prop_assert!(!stream.version_name().contains('\n'));
             let _ = stream.size();
+            let _ = stream.languages();
         }
 
         #[test]
@@ -369,6 +370,21 @@ mod tests {
             tail in "[0-9., ]{0,30}.*",
         ) {
             let _ = seeders(&format!("{head}{mark}{tail}"));
+        }
+
+        #[test]
+        fn language_marks_surrounded_by_any_text_never_panic(
+            head in ".*",
+            marks in prop::collection::vec(
+                prop::sample::select(vec![
+                    "🇲🇽", "\u{1f1ea}", "Sub:", "audio", "|", "2019", "es-", "latin ", "español de ",
+                ]),
+                0..6,
+            ),
+            tail in ".*",
+        ) {
+            let text = format!("{head}{}{tail}", marks.concat());
+            let _ = stream("", "", &text).languages();
         }
 
         #[test]
