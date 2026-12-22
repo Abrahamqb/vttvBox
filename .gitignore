@@ -55,3 +55,6 @@ Thumbs.db
 experiments/**/*.dll
 experiments/**/*.7z
 experiments/**/target/
+
+# test experimentales que seguramente nunca voy a subir por pereza
+web-Proveedor-test/
