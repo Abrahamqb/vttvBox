@@ -484,3 +484,19 @@ Como espectador, quiero mensajes claros y acciones accesibles para saber cómo c
 1. CA-44.1: Los errores muestran acciones según el tipo de fallo y mantienen el detalle técnico en el registro.
 2. CA-44.2: Sin addons, «Ir a Addons» abre Configuración → Addons con teclado y ratón.
 3. CA-44.3: El botón «Audio y subtítulos» es legible a 1100 y 360 px.
+
+## HU-45: Ver las fuentes según responde cada addon
+
+Cubre: RF-04.2, RNF-04.1. Petición del usuario del 2026-12-21.
+
+**Historia.** Como espectador, quiero ver las fuentes en cuanto responde cada addon, para no esperar al más lento y sin que la lista salte mientras elijo.
+
+**Criterios de aceptación.**
+
+1. CA-45.1: Las fuentes de cada addon aparecen al responder, con el orden de CA-17.10. Mientras falte alguno se ve «Buscando más fuentes…», que no mueve la lista.
+2. CA-45.2: Si no se ha tocado nada, el foco está en la primera fila. Si se ha tocado, el foco sigue en la misma fuente y la fila enfocada, o la que está bajo el puntero, no cambia de sitio en pantalla.
+3. CA-45.3: Un clic hecho justo después de que las filas se muevan no elige otra fuente.
+4. CA-45.4: Elegir una fuente o cerrar el diálogo cancela lo pendiente; al volver del reproductor a la lista se pide otra vez lo que faltaba.
+5. CA-45.5: Los addons que fallan no aparecen, y «no hay fuentes» o «los addons no respondieron» sale solo cuando han terminado todos.
+
+**Estado.** implementada (2026-12-21); pendiente de revisión cruzada y de observar en la app.

@@ -136,3 +136,4 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-78](features/streams-por-torrent/decisiones.md#ad-78-ventana-de-caché-librqbit-parcheado-en-vendor-y-almacenamiento-en-anillo) Ventana de caché de torrents: `librqbit` parcheado en `vendor/` y almacenamiento en anillo
 
 - [AD-79](features/interfaz-adaptativa/decisiones.md#ad-79-vocabulario-y-avisos-de-la-interfaz) Vocabulario y avisos de la interfaz
+- [AD-80](features/interfaz-adaptativa/decisiones.md#ad-80-las-fuentes-llegan-addon-a-addon-sin-mover-la-fila) Las fuentes llegan addon a addon sin mover la fila

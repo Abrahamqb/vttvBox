@@ -236,11 +236,11 @@ fn loading_empty_and_failed_render_inside_the_modal(cx: &mut TestAppContext) {
     );
     assert!(cx.debug_bounds("sources-error").is_none());
     assert!(cx.debug_bounds("sources-silent").is_none());
-    assert!(cx.debug_bounds("source-seeds-0").is_none());
+    assert!(cx.debug_bounds("source-seeds-1-0").is_none());
     let mut seeded = torrent_stream();
     seeded.description = "👤 45".into();
     update_sources(&page, ready(vec![seeded]), cx);
-    assert!(cx.debug_bounds("source-seeds-0").is_some());
+    assert!(cx.debug_bounds("source-seeds-0-0").is_some());
     update_sources(&page, ready(vec![]), cx);
     click("sources/retry", cx);
     cx.run_until_parked();
@@ -275,13 +275,13 @@ fn arrows_enter_and_replay_use_the_player_and_escape_restores_the_trigger(cx: &m
         lang: "spa".into(),
     });
     update_sources(&page, ready(vec![http(), declared]), cx);
-    focus_is("sources/row/0", cx);
-    assert!(cx.debug_bounds("source-subtitles-0").is_none());
-    assert!(cx.debug_bounds("source-size-0").is_none());
-    assert!(cx.debug_bounds("source-subtitles-1").is_some());
-    assert!(cx.debug_bounds("source-size-1").is_some());
+    focus_is("sources/row/0-0", cx);
+    assert!(cx.debug_bounds("source-subtitles-0-0").is_none());
+    assert!(cx.debug_bounds("source-size-0-0").is_none());
+    assert!(cx.debug_bounds("source-subtitles-0-1").is_some());
+    assert!(cx.debug_bounds("source-size-0-1").is_some());
     cx.simulate_keystrokes("down");
-    focus_is("sources/row/1", cx);
+    focus_is("sources/row/0-1", cx);
     cx.simulate_keystrokes("enter");
     assert_eq!(*player.calls.lock().unwrap(), [Call::Load]);
     page.read_with(cx, |page, cx| {
@@ -322,14 +322,14 @@ fn clicking_torrent_requests_consent_and_escape_restores_the_row(cx: &mut TestAp
         }))]),
         cx,
     );
-    click("sources/row/0", cx);
+    click("sources/row/0-0", cx);
     cx.update(|_, cx| assert_eq!(input::top_dialog(cx), Some(torrent_panel::DIALOG)));
     focus_is("torrents/reject", cx);
     assert!(cx.debug_bounds("sources-waiting").is_some());
     assert!(player.calls.lock().unwrap().is_empty());
     cx.simulate_keystrokes("escape");
     cx.update(|_, cx| assert_eq!(input::top_dialog(cx), Some(sources::DIALOG)));
-    focus_is("sources/row/0", cx);
+    focus_is("sources/row/0-0", cx);
     assert!(cx.debug_bounds("sources-waiting").is_none());
     cx.run_until_parked();
     assert_eq!(turned_on.load(Ordering::SeqCst), 0, "rechazado");
@@ -354,7 +354,7 @@ fn reopening_sources_starts_the_list_at_the_top(cx: &mut TestAppContext) {
             point(px(0.), px(0.))
         );
     });
-    focus_is("sources/row/0", cx);
+    focus_is("sources/row/0-0", cx);
 }
 
 fn torrent_stream() -> Stream {
@@ -371,7 +371,7 @@ fn accepting_the_consent_starts_the_chosen_torrent(cx: &mut TestAppContext) {
     let (page, cx, _) = movie_page_with(cx, TestEngine(turned_on.clone(), false));
     click(sources::TRIGGER, cx);
     update_sources(&page, ready(vec![torrent_stream()]), cx);
-    click("sources/row/0", cx);
+    click("sources/row/0-0", cx);
     focus_is("torrents/reject", cx);
     page.read_with(cx, |page, cx| {
         assert!(page.movie.read(cx).playback().is_none())
@@ -398,7 +398,7 @@ fn closing_the_dialog_drops_the_lookup_in_flight(cx: &mut TestAppContext) {
     let movie = page.read_with(cx, |page, _| page.movie.clone());
     movie.update(cx, |movie, cx| {
         movie.streams = StreamsState::Loading;
-        movie.source_lookup = Some(cx.spawn(async move |this, cx| {
+        movie.lookup.push(cx.spawn(async move |this, cx| {
             cx.background_executor()
                 .timer(std::time::Duration::from_secs(1))
                 .await;
@@ -411,7 +411,7 @@ fn closing_the_dialog_drops_the_lookup_in_flight(cx: &mut TestAppContext) {
         .advance_clock(std::time::Duration::from_secs(2));
     cx.run_until_parked();
     movie.read_with(cx, |movie, _| {
-        assert!(movie.source_lookup.is_none());
+        assert!(movie.lookup.is_empty());
         assert!(matches!(movie.streams, StreamsState::Loading));
         assert!(!movie.sources_open);
     });
@@ -436,9 +436,9 @@ fn gamepad_chooses_a_source_and_backs_out_of_the_player(cx: &mut TestAppContext)
     let mut send = connect_for_test(cx);
     send(Pad::Activate, cx);
     update_sources(&page, ready(vec![http(), http()]), cx);
-    focus_is("sources/row/0", cx);
+    focus_is("sources/row/0-0", cx);
     send(Pad::Down, cx);
-    focus_is("sources/row/1", cx);
+    focus_is("sources/row/0-1", cx);
     send(Pad::Up, cx);
     send(Pad::Down, cx);
     send(Pad::Activate, cx);
@@ -576,3 +576,6 @@ fn a_long_synopsis_is_cut_and_read_more_shows_it_whole(cx: &mut TestAppContext) 
     cx.run_until_parked();
     assert_eq!(height(cx), cut);
 }
+
+#[path = "movie_view_lookup_tests.rs"]
+mod lookup;

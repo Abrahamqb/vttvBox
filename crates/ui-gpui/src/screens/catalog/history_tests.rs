@@ -205,7 +205,7 @@ fn fallback_subtitles_are_added_only_when_the_media_has_none(cx: &mut TestAppCon
         cx.run_until_parked();
     };
     click("movie/play", cx);
-    click("sources/row/0", cx);
+    click("sources/row/0-0", cx);
     wait(cx);
     assert_eq!(count(&player), 0, "el medio aún no ha cargado");
     sample(&player, PlaybackState::Playing, 1., 600.);
@@ -222,14 +222,14 @@ fn fallback_subtitles_are_added_only_when_the_media_has_none(cx: &mut TestAppCon
     assert_eq!(count(&player), 0, "el medio ya traía subtítulos");
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
-    click("sources/row/0", cx);
+    click("sources/row/0-0", cx);
     sample(&player, PlaybackState::Playing, 1., 600.);
     wait(cx);
     wait(cx);
     assert_eq!(count(&player), 1);
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
-    click("sources/row/1", cx);
+    click("sources/row/0-1", cx);
     sample(&player, PlaybackState::Playing, 1., 600.);
     wait(cx);
     wait(cx);
@@ -248,7 +248,7 @@ fn exit_saves_latest_position_and_resume_waits_for_a_fresh_source(cx: &mut TestA
     cx.update(|window, cx| catalog.update(cx, |view, cx| view.open(title, window, cx)));
     cx.run_until_parked();
     click("movie/play", cx);
-    click("sources/row/0", cx);
+    click("sources/row/0-0", cx);
     sample(&player, PlaybackState::Playing, 297., 600.);
     cx.executor().advance_clock(Duration::from_secs(5));
     assert_eq!(
@@ -266,8 +266,8 @@ fn exit_saves_latest_position_and_resume_waits_for_a_fresh_source(cx: &mut TestA
     assert!(cx.debug_bounds("progress-bar").is_some());
 
     click("continue/0", cx);
-    assert!(visible("sources/row/0", cx));
-    click("sources/row/0", cx);
+    assert!(visible("sources/row/0-0", cx));
+    click("sources/row/0-0", cx);
     sample(&player, PlaybackState::Loading, 0., 600.);
     cx.executor().advance_clock(Duration::from_secs(1));
     assert!(!player.calls.lock().unwrap().contains(&Call::Seek(303.)));
@@ -289,7 +289,7 @@ fn exit_saves_latest_position_and_resume_waits_for_a_fresh_source(cx: &mut TestA
 
     player.calls.lock().unwrap().clear();
     click("continue/0", cx);
-    click("sources/row/0", cx);
+    click("sources/row/0-0", cx);
     sample(&player, PlaybackState::Paused, 0., 600.);
     cx.executor().advance_clock(Duration::from_secs(1));
     assert_eq!(
@@ -320,7 +320,7 @@ fn a_position_still_waiting_for_data_is_not_saved(cx: &mut TestAppContext) {
     cx.update(|window, cx| catalog.update(cx, |view, cx| view.open(title, window, cx)));
     cx.run_until_parked();
     click("movie/play", cx);
-    click("sources/row/0", cx);
+    click("sources/row/0-0", cx);
     sample(&player, PlaybackState::Playing, 100., 600.);
     cx.executor().advance_clock(Duration::from_secs(5));
     sample(&player, PlaybackState::Playing, 580., 600.);
@@ -356,7 +356,7 @@ fn switching_profile_releases_playback_and_saves_for_the_original_profile(cx: &m
     });
     cx.run_until_parked();
     click("movie/play", cx);
-    click("sources/row/0", cx);
+    click("sources/row/0-0", cx);
     sample(&player, PlaybackState::Playing, 123., 600.);
     cx.executor().advance_clock(Duration::from_millis(200));
     assert!(progress.continue_watching(profile.id).unwrap().is_empty());
@@ -396,7 +396,7 @@ fn history_retains_watched_on_rewatch_and_both_tabs_confirm_removal(cx: &mut Tes
     cx.update(|window, cx| catalog.update(cx, |view, cx| view.open(title, window, cx)));
     cx.run_until_parked();
     click("movie/play", cx);
-    click("sources/row/0", cx);
+    click("sources/row/0-0", cx);
     sample(&player, PlaybackState::Playing, 90., 100.);
     cx.executor().advance_clock(Duration::from_millis(200));
     assert!(progress.history(profile).unwrap()[0].watched);
@@ -407,7 +407,7 @@ fn history_retains_watched_on_rewatch_and_both_tabs_confirm_removal(cx: &mut Tes
 
     click("library/history", cx);
     click("history/0", cx);
-    click("sources/row/0", cx);
+    click("sources/row/0-0", cx);
     sample(&player, PlaybackState::Playing, 10., 100.);
     cx.simulate_keystrokes("escape");
     assert_eq!(progress.history(profile).unwrap()[0].position_secs, 10.);
@@ -524,8 +524,8 @@ fn home_shows_continue_watching_only_with_progress_and_play_opens_the_sources(
     click("home/dot/0", cx);
 
     click("home/play", cx);
-    assert!(visible("sources/row/0", cx), "CA-15.2: abre las fuentes");
-    click("sources/row/0", cx);
+    assert!(visible("sources/row/0-0", cx), "CA-15.2: abre las fuentes");
+    click("sources/row/0-0", cx);
     sample(&player, PlaybackState::Playing, 120., 600.);
     cx.executor().advance_clock(Duration::from_secs(5));
     cx.simulate_keystrokes("escape escape escape");
@@ -535,7 +535,7 @@ fn home_shows_continue_watching_only_with_progress_and_play_opens_the_sources(
         "con progreso aparece"
     );
     click("continue/0", cx);
-    assert!(visible("sources/row/0", cx));
+    assert!(visible("sources/row/0-0", cx));
 }
 
 #[gpui::test]

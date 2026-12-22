@@ -77,6 +77,6 @@ Configuración → Privacidad explica cuándo se consulta OpenSubtitles y qué d
 
 **Límites.**
 - Se usan los nombres de recurso y los tipos globales que guarda AD-64, no los tipos propios de cada recurso.
-- La lista aparece completa cuando han respondido todos o ha vencido su espera, como antes: no hay llegada por partes, así que no se mueve bajo el foco. Si se añade, el foco deberá seguir a la fuente y no a la posición (las claves de fila son hoy por posición).
+- La lista aparece completa cuando han respondido todos o ha vencido su espera, como antes: no hay llegada por partes, así que no se mueve bajo el foco. Si se añade, el foco deberá seguir a la fuente y no a la posición (las claves de fila son hoy por posición). Desde el 2026-12-21 llegan por partes: ver AD-80.
 
 **Estado** Activa. Sustituye el error por addon de CA-03.5, CA-03.6 y CA-37.4.

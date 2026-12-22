@@ -582,3 +582,24 @@ Consecuencias: los subtítulos se dibujan al tamaño del video, así que en un v
 ## AD-79: Vocabulario y avisos de la interfaz
 
 Usar fuente, Agregar, Quitar, Eliminar, Biblioteca, Audio y subtítulos, video, ← Volver y Activar o Desactivar según la acción. Los errores visibles se eligen por tipo en la UI. Un aviso solo aparece si cambia lo que la persona ve o puede hacer. Esta regla sustituye el aviso de programas de AD-77 y conserva la notificación por partes omitidas y los consentimientos obligatorios.
+
+## AD-80: Las fuentes llegan addon a addon sin mover la fila
+
+**Fecha** 2026-12-21
+
+**Contexto.** «Elegir fuente» esperaba a todos los addons, hasta 45 s si uno iba lento. Sustituye el límite de AD-76 sobre la lista completa.
+
+**Decisión.**
+- `ListStreams` se parte en `prepare`, `ask` (un addon) y `record`; la interfaz lanza una tarea por addon. Soltarlas cancela: lo que ya estaba en la red termina solo y se descarta.
+- Cada fila se identifica por addon y posición en su respuesta, no por su lugar en la lista.
+- «Tocado» es haber movido el foco con flechas o mando, haber desplazado la lista o haber movido el puntero sobre una fila. Sin tocar, el foco sigue a la primera fila. Tocado, se queda quieta la fila bajo el puntero, si no la enfocada visible, si no la primera visible.
+- El desplazamiento se corrige entre el cálculo del diseño y el pintado (`Hook` en `screens/sources.rs`), así que no hay un fotograma con el salto. El panel tiene alto fijo mientras hay fuentes o se buscan.
+- Un clic de ratón en los 500 ms siguientes a que se muevan las filas se ignora, salvo en la fila que estaba bajo el puntero.
+- La calidad de la conexión (AD-25) solo se anota cuando responden todos: elegir o cerrar antes deja la anterior.
+
+**Límites.**
+- En una lista tocada se añade al final un hueco del alto de la lista, para poder mantener la fila en listas cortas; se puede desplazar hasta él.
+- Cada addon ocupa un hilo del ejecutor de fondo de GPUI mientras responde. En Windows es el pool del sistema, que crece; en Linux tiene tantos hilos como núcleos y muchos addons lentos harían cola. No se ha medido.
+- `for_movie` y `for_episode` quedan para las pruebas del caso de uso; la interfaz usa `prepare` y `ask`.
+
+**Estado** Activa.

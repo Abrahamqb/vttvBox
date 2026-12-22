@@ -143,6 +143,8 @@ struct Nav {
     origins: Vec<Option<SharedString>>,
     /// Posición en `pool` donde esperar mientras no se pinta el foco de partida.
     meanwhile: usize,
+    /// Veces que la persona movió el foco con las flechas o el mando.
+    moves: u64,
 }
 
 impl Default for Nav {
@@ -159,6 +161,7 @@ impl Default for Nav {
             focus_key: None,
             origins: Vec::new(),
             meanwhile: 0,
+            moves: 0,
         }
     }
 }
@@ -585,6 +588,7 @@ fn move_focus(dir: Dir, window: &mut Window, cx: &mut App) {
             return;
         }
         nav.pending = None;
+        nav.moves += 1;
         let to = match nav.focused(&pool, window) {
             Some(at) => {
                 let to = nav.neighbour(&pool, at, dir, window.viewport_size());
@@ -620,6 +624,19 @@ pub fn open_screen(window: &Window, cx: &mut App) {
 /// Pide el foco de partida de la pantalla que se acaba de mostrar, sin tocar los orígenes.
 pub fn focus_initial(cx: &mut App) {
     cx.default_global::<Nav>().pending = Some(Pending::Initial { landed: None });
+}
+
+/// Lleva el foco a `key` tras el próximo fotograma.
+pub fn refocus(key: impl Into<SharedString>, cx: &mut App) {
+    cx.default_global::<Nav>().pending = Some(Pending::Return {
+        key: key.into(),
+        previous: Vec::new(),
+    });
+}
+
+/// Cuántas veces se ha movido el foco a mano: si cambió, la persona ya tocó la pantalla.
+pub fn moves(cx: &mut App) -> u64 {
+    cx.default_global::<Nav>().moves
 }
 
 /// Se cierra la pantalla: el foco vuelve al elemento que la abrió (CA-11.4).
@@ -696,6 +713,12 @@ pub fn close_dialog(name: &'static str, cx: &mut App) {
 /// Diálogo que recibe la navegación, si se está abriendo o está pintado.
 pub fn top_dialog(cx: &mut App) -> Option<&'static str> {
     cx.default_global::<Nav>().active_dialog()
+}
+
+/// El último diálogo abierto. A diferencia de `top_dialog`, sirve también mientras se pinta,
+/// antes de que sus elementos se registren.
+pub fn last_dialog(cx: &mut App) -> Option<&'static str> {
+    cx.default_global::<Nav>().dialogs.last().map(|d| d.name)
 }
 
 /// Si el elemento con esa clave tiene el foco real: lo usan las tarjetas, que muestran su

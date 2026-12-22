@@ -176,13 +176,25 @@ impl StreamsReport {
     /// conservan su orden; después los torrents de más a menos semillas y, a igualdad, por
     /// resolución; los que no declaran semillas detrás, y los de 0 al final.
     pub fn streams(&self) -> impl Iterator<Item = &Stream> {
+        self.ranked().map(|(_, stream)| stream)
+    }
+
+    /// Lo mismo que `streams`, con la posición del addon y la del stream dentro de su
+    /// respuesta: no cambian al responder otros, así que identifican la fila (AD-80).
+    pub fn ranked(&self) -> impl Iterator<Item = ((usize, usize), &Stream)> {
         let mut all: Vec<_> = self
             .addons
             .iter()
-            .filter_map(|a| a.result.as_ref().ok())
-            .flatten()
+            .enumerate()
+            .filter_map(|(addon, a)| a.result.as_ref().ok().map(|streams| (addon, streams)))
+            .flat_map(|(addon, streams)| {
+                streams
+                    .iter()
+                    .enumerate()
+                    .map(move |(i, stream)| ((addon, i), stream))
+            })
             .collect();
-        all.sort_by_cached_key(|stream| rank(stream));
+        all.sort_by_cached_key(|(_, stream)| rank(stream));
         all.into_iter()
     }
 
@@ -216,6 +228,45 @@ fn offers_streams(addon: &Addon, kind: TitleKind) -> bool {
     };
     let has = |list: &[String], wanted: &str| list.is_empty() || list.iter().any(|x| x == wanted);
     has(&addon.resources, "stream") && has(&addon.types, kind)
+}
+
+/// Lo necesario para preguntar a los addons de uno en uno (AD-80).
+pub struct StreamsQuery {
+    addons: Vec<Addon>,
+    /// `None` solo si no hay ningún addon al que preguntar.
+    target: Option<StreamTarget>,
+    installed: usize,
+    connection: Connection,
+    mbps: Option<f64>,
+}
+
+impl StreamsQuery {
+    /// Cuántos addons hay que preguntar.
+    pub fn len(&self) -> usize {
+        self.addons.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.addons.is_empty()
+    }
+
+    /// El informe antes de ninguna respuesta: un hueco sin streams por addon, en el orden de
+    /// instalación.
+    pub fn report(&self) -> StreamsReport {
+        StreamsReport {
+            addons: self
+                .addons
+                .iter()
+                .map(|addon| AddonStreams {
+                    addon: addon.name.clone(),
+                    result: Ok(vec![]),
+                })
+                .collect(),
+            installed: self.installed,
+            connection: self.connection,
+            mbps: self.mbps,
+        }
+    }
 }
 
 /// Caso de uso de HU-03 y HU-06: pedir a cada addon instalado los streams de una película
@@ -298,7 +349,7 @@ impl ListStreams {
     /// no sume su espera a la de los demás, sin dejar que el fallo de uno oculte los
     /// streams de otro. Si un addon agota su espera, la siguiente consulta espera más.
     pub fn for_movie(&self, movie: &Title) -> Result<StreamsReport, StreamsError> {
-        self.query(movie, |imdb_id| StreamTarget::Movie { imdb_id })
+        self.query(movie, None)
     }
 
     /// Lo mismo que `for_movie`, para el episodio `episode` de `series` (HU-06, AD-32).
@@ -307,63 +358,87 @@ impl ListStreams {
         series: &Title,
         episode: &Episode,
     ) -> Result<StreamsReport, StreamsError> {
-        self.query(series, |imdb_id| StreamTarget::Episode {
-            imdb_id,
-            season: episode.season,
-            episode: episode.number,
+        self.query(series, Some(episode))
+    }
+
+    /// Mide la conexión, elige a quién preguntar y busca el id de IMDb. `episode` es `None`
+    /// para una película. Junto a `ask` y `record`, permite mostrar cada respuesta según
+    /// llega (AD-80).
+    pub fn prepare(
+        &self,
+        title: &Title,
+        episode: Option<&Episode>,
+    ) -> Result<StreamsQuery, StreamsError> {
+        let (connection, mbps) = self.monitor.refresh(title.poster.as_deref());
+        let mut addons = self.addons.list()?;
+        let installed = addons.len();
+        addons.retain(|addon| offers_streams(addon, title.kind));
+        let target = if addons.is_empty() {
+            None
+        } else {
+            let imdb_id = self
+                .metadata
+                .imdb_id(title.kind, title.id)?
+                .ok_or(StreamsError::NoImdbId)?;
+            Some(match episode {
+                None => StreamTarget::Movie { imdb_id },
+                Some(episode) => StreamTarget::Episode {
+                    imdb_id,
+                    season: episode.season,
+                    episode: episode.number,
+                },
+            })
+        };
+        Ok(StreamsQuery {
+            addons,
+            target,
+            installed,
+            connection,
+            mbps,
         })
+    }
+
+    /// Pregunta al addon número `addon` de `query`. Bloquea como mucho la espera de la conexión.
+    pub fn ask(&self, query: &StreamsQuery, addon: usize) -> Result<Vec<Stream>, StreamError> {
+        let (Some(addon), Some(target)) = (query.addons.get(addon), &query.target) else {
+            return Ok(vec![]);
+        };
+        let wait = query.connection.addon_wait();
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            self.provider.streams(addon, target, wait)
+        }))
+        .unwrap_or_else(|_| Err(StreamError::Unavailable("falló la consulta".into())))
+    }
+
+    /// Anota el informe completo: si alguno agotó su espera, la siguiente espera más.
+    pub fn record(&self, report: &StreamsReport) {
+        self.monitor.record(report);
     }
 
     fn query(
         &self,
         title: &Title,
-        target: impl FnOnce(String) -> StreamTarget,
+        episode: Option<&Episode>,
     ) -> Result<StreamsReport, StreamsError> {
-        let (connection, mbps) = self.monitor.refresh(title.poster.as_deref());
-        let mut addons = self.addons.list()?;
-        let installed = addons.len();
-        addons.retain(|addon| offers_streams(addon, title.kind));
-        if addons.is_empty() {
-            return Ok(StreamsReport {
-                addons: vec![],
-                installed,
-                connection,
-                mbps,
-            });
+        let query = self.prepare(title, episode)?;
+        let mut report = query.report();
+        if query.is_empty() {
+            return Ok(report);
         }
-        let imdb_id = self
-            .metadata
-            .imdb_id(title.kind, title.id)?
-            .ok_or(StreamsError::NoImdbId)?;
-        let target = target(imdb_id);
-        let wait = connection.addon_wait();
-        let results = std::thread::scope(|scope| {
-            let jobs: Vec<_> = addons
-                .iter()
-                .map(|addon| scope.spawn(|| self.provider.streams(addon, &target, wait)))
+        std::thread::scope(|scope| {
+            let jobs: Vec<_> = (0..query.len())
+                .map(|i| {
+                    let query = &query;
+                    scope.spawn(move || self.ask(query, i))
+                })
                 .collect();
-            jobs.into_iter()
-                .map(|job| {
-                    job.join().unwrap_or_else(|_| {
-                        Err(StreamError::Unavailable("falló la consulta".into()))
-                    })
-                })
-                .collect::<Vec<_>>()
+            for (slot, job) in report.addons.iter_mut().zip(jobs) {
+                slot.result = job
+                    .join()
+                    .unwrap_or_else(|_| Err(StreamError::Unavailable("falló la consulta".into())));
+            }
         });
-        let report = StreamsReport {
-            addons: addons
-                .into_iter()
-                .zip(results)
-                .map(|(addon, result)| AddonStreams {
-                    addon: addon.name,
-                    result,
-                })
-                .collect(),
-            installed,
-            connection,
-            mbps,
-        };
-        self.monitor.record(&report);
+        self.record(&report);
         Ok(report)
     }
 }

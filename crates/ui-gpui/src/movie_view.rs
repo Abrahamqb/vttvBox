@@ -9,7 +9,7 @@ use crate::torrent_panel::{Engine, TorrentPanel, category};
 use crate::widgets::{add_to_panel::AddToPanel, button::primary_button};
 use application::{
     BrowseCatalog, Connection, ExternalSubtitle, ListStreams, ManageProgress, PlaybackState,
-    Player, ProgressEntry, StreamError, Torrents,
+    Player, ProgressEntry, StreamError, StreamsError, StreamsQuery, Torrents,
 };
 use domain::{Episode, ProfileId, Stream, StreamSource, Subtitle, Title, TitleKind, TorrentFile};
 use gpui::{
@@ -122,7 +122,15 @@ pub struct MovieView {
     watch: Watch,
     service: Result<ListStreams, String>,
     streams: StreamsState,
-    source_lookup: Option<Task<()>>,
+    /// La consulta en curso: su preparación y una tarea por addon. Soltarlas la cancela.
+    lookup: Vec<Task<()>>,
+    query: Option<Arc<StreamsQuery>>,
+    /// Addons de `query` que aún no han respondido.
+    unanswered: Vec<usize>,
+    pub(crate) listing: sources::Listing,
+    /// En las pruebas, cuánto tarda cada addon según el reloj simulado.
+    #[cfg(test)]
+    delays: Vec<Duration>,
     sources_open: bool,
     add_to: AddToPanel,
     detail: Detail,
@@ -160,7 +168,12 @@ impl MovieView {
             watch,
             service,
             streams: StreamsState::Loading,
-            source_lookup: None,
+            lookup: Vec::new(),
+            query: None,
+            unanswered: Vec::new(),
+            listing: sources::Listing::default(),
+            #[cfg(test)]
+            delays: Vec::new(),
             sources_open: false,
             add_to: AddToPanel::default(),
             detail: Detail::new(),
@@ -221,48 +234,27 @@ impl MovieView {
         input::open_dialog(sources::DIALOG, cx);
         self.sources_open = true;
         self.streams_scroll = ScrollHandle::new();
+        self.lookup.clear();
+        self.query = None;
+        self.unanswered.clear();
+        self.listing = sources::Listing::default();
         self.streams = match self.service.clone() {
             Ok(service) => {
                 let wanted = self.watch.clone();
-                self.source_lookup = Some(cx.spawn(async move |this, cx| {
-                    // La consulta mide la conexión y decide cuánto esperar a cada addon (AD-25).
-                    let result = cx
+                self.lookup.push(cx.spawn(async move |this, cx| {
+                    // Antes de preguntar se mide la conexión, que decide cuánto esperar (AD-25).
+                    let query = cx
                         .background_executor()
                         .spawn(async move {
                             match &wanted {
-                                Watch::Movie(movie) => service.for_movie(movie),
+                                Watch::Movie(movie) => service.prepare(movie, None),
                                 Watch::Episode(series, episode) => {
-                                    service.for_episode(series, episode)
+                                    service.prepare(series, Some(episode))
                                 }
                             }
                         })
                         .await;
-                    this.update(cx, |view, cx| {
-                        view.streams = match result {
-                            Ok(report) => {
-                                // Sin direcciones: los errores del adaptador no las llevan.
-                                for (addon, error) in report.failures() {
-                                    tracing::warn!(addon, %error, "un addon no dio fuentes");
-                                }
-                                StreamsState::Ready(report)
-                            }
-                            Err(error) => {
-                                tracing::warn!(%error, "no se pudieron pedir los streams");
-                                StreamsState::Failed {
-                                    message: crate::messages::streams(&error).into(),
-                                    retryable: !matches!(
-                                        &error,
-                                        application::StreamsError::NoImdbId
-                                            | application::StreamsError::Metadata(
-                                                application::MetadataError::Unauthorized
-                                            )
-                                    ),
-                                }
-                            }
-                        };
-                        cx.notify();
-                    })
-                    .ok();
+                    this.update(cx, |view, cx| view.prepared(query, cx)).ok();
                 }));
                 StreamsState::Loading
             }
@@ -271,6 +263,80 @@ impl MovieView {
                 retryable: false,
             },
         };
+        cx.notify();
+    }
+
+    fn prepared(&mut self, query: Result<StreamsQuery, StreamsError>, cx: &mut Context<Self>) {
+        match query {
+            Ok(query) => {
+                self.streams = StreamsState::Ready(query.report());
+                self.unanswered = (0..query.len()).collect();
+                self.query = Some(Arc::new(query));
+                self.ask_unanswered(cx);
+            }
+            Err(error) => {
+                tracing::warn!(%error, "no se pudieron pedir los streams");
+                self.streams = StreamsState::Failed {
+                    message: crate::messages::streams(&error).into(),
+                    retryable: !matches!(
+                        &error,
+                        StreamsError::NoImdbId
+                            | StreamsError::Metadata(application::MetadataError::Unauthorized)
+                    ),
+                };
+            }
+        }
+        cx.notify();
+    }
+
+    /// Pregunta a la vez a los addons que faltan; cada respuesta se muestra al llegar (AD-80).
+    fn ask_unanswered(&mut self, cx: &mut Context<Self>) {
+        let (Ok(service), Some(query)) = (&self.service, &self.query) else {
+            return;
+        };
+        for &addon in &self.unanswered {
+            let (service, query) = (service.clone(), query.clone());
+            #[cfg(test)]
+            let delay = self.delays.get(addon).copied().unwrap_or_default();
+            self.lookup.push(cx.spawn(async move |this, cx| {
+                #[cfg(test)]
+                cx.background_executor().timer(delay).await;
+                let result = cx
+                    .background_executor()
+                    .spawn(async move { service.ask(&query, addon) })
+                    .await;
+                this.update(cx, |view, cx| view.answered(addon, result, cx))
+                    .ok();
+            }));
+        }
+    }
+
+    fn answered(
+        &mut self,
+        addon: usize,
+        result: Result<Vec<Stream>, StreamError>,
+        cx: &mut Context<Self>,
+    ) {
+        let StreamsState::Ready(report) = &mut self.streams else {
+            return;
+        };
+        let (Some(at), Some(slot)) = (
+            self.unanswered.iter().position(|&a| a == addon),
+            report.addons.get_mut(addon),
+        ) else {
+            return;
+        };
+        self.unanswered.remove(at);
+        // Sin direcciones: los errores del adaptador no las llevan.
+        if let Err(error) = &result {
+            tracing::warn!(addon = slot.addon, %error, "un addon no dio fuentes");
+        }
+        slot.result = result;
+        if self.unanswered.is_empty()
+            && let Ok(service) = &self.service
+        {
+            service.record(report);
+        }
         cx.notify();
     }
 
@@ -283,7 +349,7 @@ impl MovieView {
     fn close_sources(&mut self, cx: &mut Context<Self>) {
         input::close_dialog(sources::DIALOG, cx);
         self.sources_open = false;
-        self.source_lookup = None;
+        self.lookup.clear();
         self.waiting = None;
         self.message = None;
         cx.notify();
@@ -692,6 +758,8 @@ impl MovieView {
         } else {
             input::restore_dialog(sources::DIALOG, sources::TRIGGER, cx);
             self.sources_open = true;
+            // Elegir canceló lo que faltaba: al volver a la lista se pide otra vez.
+            self.ask_unanswered(cx);
             cx.notify();
         }
     }
@@ -724,12 +792,25 @@ impl Render for MovieView {
             }
             Watch::Episode(..) => (None, None),
         };
+        let anchor = match &self.streams {
+            StreamsState::Ready(report) if self.sources_open => self.listing.sync(
+                report.ranked().map(|(id, _)| id).collect(),
+                sources::lead(report),
+                &self.streams_scroll,
+                window,
+                cx,
+            ),
+            _ => None,
+        };
         let dialog = self.sources_open.then(|| {
             sources::Panel {
                 title: self.watch.heading(),
                 subject: self.watch.this(),
                 state: &self.streams,
                 scroll: &self.streams_scroll,
+                searching: !self.unanswered.is_empty(),
+                anchor,
+                touched: self.listing.touched(),
                 engine_on: self.torrents.read(cx).engine() == &Engine::On,
                 waiting: self.waiting.is_some(),
                 error: self.message.as_deref(),
