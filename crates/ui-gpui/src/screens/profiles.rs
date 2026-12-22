@@ -4,14 +4,15 @@
 
 use crate::input::{self, Spot, actions::GoBack};
 use crate::theme;
-use crate::widgets::button::button;
+use crate::widgets::button::{RING_ROOM, button};
 use crate::widgets::collection_name::{actions, card, scrim};
 use crate::widgets::icon::{self, glyph};
+use crate::widgets::selectable::chip;
 use crate::widgets::text_field::{Submit, TextField};
 use application::ManageProfiles;
 #[cfg(test)]
 use application::ProfileError;
-use domain::Profile;
+use domain::{Language, Profile};
 use gpui::accesskit::Role;
 use gpui::{
     ClickEvent, Context, Div, Entity, EventEmitter, FontWeight, ScrollHandle, Window, div,
@@ -22,6 +23,21 @@ use gpui::{
 const DIALOG: &str = "profiles";
 const CONFIRM: &str = "profiles-confirm";
 const AVATAR: f32 = 144.;
+/// Idioma del audio que se puede elegir en un perfil (CA-58.1).
+const LANGUAGES: [(&str, Option<Language>, &str); 4] = [
+    (
+        "profiles/language/latino",
+        Some(Language::SpanishLatam),
+        "Español latino",
+    ),
+    (
+        "profiles/language/spain",
+        Some(Language::SpanishSpain),
+        "Español de España",
+    ),
+    ("profiles/language/english", Some(Language::English), "Inglés"),
+    ("profiles/language/none", None, "Sin preferencia"),
+];
 
 /// La persona eligió este perfil. Quien la escucha lo conserva en memoria (AD-49).
 pub struct Chosen(pub Profile);
@@ -43,6 +59,8 @@ pub struct ProfilesView {
     form: Option<Form>,
     confirm: Option<Profile>,
     name: Entity<TextField>,
+    /// El elegido en el formulario; se guarda con él.
+    language: Option<Language>,
     /// Error del formulario (nombre vacío, largo o repetido, o fallo al guardar).
     error: Option<String>,
     /// Fallo de la pantalla en sí: leer la lista o elegir un perfil.
@@ -83,6 +101,7 @@ impl ProfilesView {
             form: None,
             confirm: None,
             name,
+            language: None,
             error: None,
             notice: None,
             retrying: false,
@@ -123,6 +142,7 @@ impl ProfilesView {
         }
         // Sin perfiles solo cabe crear el primero (CA-23.1, CA-23.9).
         if self.notice.is_none() && self.profiles.is_empty() {
+            self.language = None;
             self.form = Some(Form::Create);
         }
     }
@@ -147,6 +167,10 @@ impl ProfilesView {
             Form::Create => String::new(),
         };
         self.set_name(&name, cx);
+        self.language = match &form {
+            Form::Edit(profile) => profile.language,
+            Form::Create => None,
+        };
         self.error = None;
         self.form = Some(form);
         input::open_dialog(DIALOG, cx);
@@ -184,6 +208,27 @@ impl ProfilesView {
             _ => service.create(&name),
         };
         let first = self.inline();
+        // El idioma se guarda aparte: si falla, el perfil ya existe y el formulario pasa a
+        // editarlo, para que reintentar no lo duplique.
+        let saved = match saved {
+            Ok(profile) if profile.language != self.language => {
+                match service.set_language(profile.id, self.language) {
+                    Ok(profile) => Ok(profile),
+                    Err(error) => {
+                        let message = describe(&error);
+                        self.form = Some(Form::Edit(profile));
+                        self.reload();
+                        if first {
+                            input::open_dialog(DIALOG, cx);
+                        }
+                        self.error = Some(message);
+                        cx.notify();
+                        return;
+                    }
+                }
+            }
+            saved => saved,
+        };
         match saved {
             Ok(profile) if first => {
                 self.form = None;
@@ -393,12 +438,39 @@ impl ProfilesView {
                     .child("Solo necesitas un nombre. Se guarda en este equipo.")
             }))
             .child(field)
+            .child(self.language_choice(cx))
             .children(
                 self.error
                     .clone()
                     .map(|e| div().text_color(theme::error()).child(e)),
             )
             .child(buttons)
+    }
+
+    fn language_choice(&self, cx: &mut Context<Self>) -> Div {
+        let chips = LANGUAGES.map(|(key, language, label)| {
+            input::clickable(
+                chip(key, label.into(), self.language == language),
+                self.spot(key),
+                cx,
+                move |this, _: &ClickEvent, _, cx| {
+                    this.language = language;
+                    cx.notify();
+                },
+            )
+        });
+        div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .child(div().text_sm().child("Idioma del audio"))
+            .child(div().flex().flex_wrap().mx(px(-RING_ROOM)).children(chips))
+            .child(
+                div()
+                    .text_sm()
+                    .text_color(theme::text_secondary())
+                    .child("Las fuentes en este idioma salen primero."),
+            )
     }
 
     fn confirm_panel(&self, profile: &Profile, cx: &mut Context<Self>) -> Div {
@@ -577,11 +649,13 @@ mod tests {
     use application::ProfileStore;
     use domain::ProfileId;
     use gpui::{Modifiers, ScrollDelta, ScrollEvent, TestAppContext, point};
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
 
     /// Almacén en memoria con la unicidad sin distinguir mayúsculas del real.
+    /// El segundo campo hace que falle guardar el idioma.
     #[derive(Default)]
-    struct Memory(Mutex<(i64, Vec<Profile>)>);
+    struct Memory(Mutex<(i64, Vec<Profile>)>, AtomicBool);
 
     impl ProfileStore for Memory {
         fn list(&self) -> Result<Vec<Profile>, ProfileError> {
@@ -616,6 +690,9 @@ mod tests {
             id: ProfileId,
             language: Option<domain::Language>,
         ) -> Result<Profile, ProfileError> {
+            if self.1.load(Ordering::SeqCst) {
+                return Err(ProfileError::NotFound);
+            }
             let mut state = self.0.lock().unwrap();
             let at = (state.1.iter().position(|p| p.id == id)).ok_or(ProfileError::NotFound)?;
             state.1[at].language = language;
@@ -780,7 +857,7 @@ mod tests {
         click("profiles/tile/1", cx);
         assert!(focused("profiles/field", cx));
 
-        cx.simulate_keystrokes("backspace backspace backspace z o e down right");
+        cx.simulate_keystrokes("backspace backspace backspace z o e down down down right");
         assert!(focused("profiles/save", cx));
         cx.simulate_keystrokes("enter");
         cx.run_until_parked();
@@ -817,6 +894,91 @@ mod tests {
         assert!(names(&view, cx).is_empty());
         assert!(view.read_with(cx, |v, _| v.inline() && !v.managing));
         assert!(focused("profiles/field", cx));
+    }
+
+    fn languages(store: &Memory) -> Vec<(String, Option<Language>)> {
+        let profiles = store.list().unwrap();
+        profiles
+            .into_iter()
+            .map(|p| (p.name, p.language))
+            .collect()
+    }
+
+    fn open_store<'a>(
+        store: Arc<Memory>,
+        cx: &'a mut TestAppContext,
+    ) -> (gpui::Entity<ProfilesView>, &'a mut gpui::VisualTestContext) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let service = ManageProfiles::new(store);
+        cx.add_window_view(|_, cx| ProfilesView::new(Ok(service), cx))
+    }
+
+    #[gpui::test]
+    fn the_audio_language_is_chosen_when_creating_and_editing(cx: &mut TestAppContext) {
+        let store = Arc::new(Memory::default());
+        store.insert("Ana").unwrap();
+        let (view, cx) = open_store(store.clone(), cx);
+        cx.run_until_parked();
+
+        // Uno nuevo empieza sin preferencia y con el foco en el nombre.
+        click("profiles/add", cx);
+        assert!(focused("profiles/field", cx));
+        assert_eq!(view.read_with(cx, |v, _| v.language), None);
+        // Las flechas bajan del nombre a las fichas.
+        cx.simulate_keystrokes("l u i s down left");
+        assert!(focused("profiles/language/latino", cx));
+        cx.simulate_keystrokes("enter");
+        click("profiles/save", cx);
+        assert_eq!(
+            languages(&store),
+            [
+                ("Ana".into(), None),
+                ("luis".into(), Some(Language::SpanishLatam))
+            ]
+        );
+
+        // Al editar se ve el guardado, y se puede quitar.
+        click("profiles/manage", cx);
+        click("profiles/tile/2", cx);
+        assert_eq!(
+            view.read_with(cx, |v, _| v.language),
+            Some(Language::SpanishLatam)
+        );
+        click("profiles/language/none", cx);
+        click("profiles/save", cx);
+        assert_eq!(languages(&store)[1], ("luis".into(), None));
+    }
+
+    #[gpui::test]
+    fn a_language_that_fails_to_save_does_not_duplicate_the_new_profile(cx: &mut TestAppContext) {
+        for names in [&["Ana"][..], &[]] {
+            let store = Arc::new(Memory::default());
+            for name in names {
+                store.insert(name).unwrap();
+            }
+            store.1.store(true, Ordering::SeqCst);
+            let (view, cx) = open_store(store.clone(), cx);
+            cx.run_until_parked();
+            if !names.is_empty() {
+                click("profiles/add", cx);
+            }
+            cx.simulate_keystrokes("l u i s");
+            click("profiles/language/english", cx);
+            click("profiles/save", cx);
+
+            assert_eq!(languages(&store).len(), names.len() + 1);
+            assert!(view.read_with(cx, |v, _| matches!(v.form, Some(Form::Edit(_)))));
+            assert!(view.read_with(cx, |v, _| v.error.is_some()));
+
+            store.1.store(false, Ordering::SeqCst);
+            click("profiles/save", cx);
+            assert_eq!(languages(&store).len(), names.len() + 1);
+            assert_eq!(
+                languages(&store).last(),
+                Some(&("luis".into(), Some(Language::English)))
+            );
+            assert!(view.read_with(cx, |v, _| v.form.is_none()));
+        }
     }
 
     #[test]
