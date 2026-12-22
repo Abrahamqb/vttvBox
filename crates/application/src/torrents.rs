@@ -1,7 +1,7 @@
 //! Motor de torrents integrado (HU-07, HU-08, AD-34): puerto y caso de uso.
 
 use crate::{ManageSettings, MediaSource, SettingsError};
-use domain::TorrentFile;
+use domain::{Language, TorrentFile, is_commentary};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
@@ -10,7 +10,7 @@ pub const CACHE_CHOICES_GB: [u32; 4] = [2, 4, 8, 16];
 const DEFAULT_CACHE_GB: u32 = 4;
 
 /// Aviso que se muestra antes de activar el motor (CA-07.1).
-pub const TORRENT_WARNING: &str = "Mientras esté activo, vttvBox se conecta a redes de torrents y comparte con otros equipos las partes que descarga. Lo usas bajo tu responsabilidad.";
+pub const TORRENT_WARNING: &str = "Mientras esté activo, vttvBox se conecta a redes de torrents y comparte con otros equipos las partes que descarga. También se conecta a algunas fuentes que no reproduces, solo para comprobar su idioma. Lo usas bajo tu responsabilidad.";
 
 /// Error del motor, sin detalles de la biblioteca concreta.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -35,6 +35,31 @@ pub struct TrackInfo {
     /// Código de idioma sin traducir (por ejemplo `spa` o `es-419`).
     pub lang: Option<String>,
     pub title: Option<String>,
+}
+
+/// Puerto de lo ya comprobado (HU-59): idiomas por torrent y archivo, sin títulos ni direcciones.
+pub trait LanguageMemory: Send + Sync {
+    /// En el orden de `files`; `None` si ese archivo no se ha comprobado.
+    fn languages(&self, files: &[TorrentFile])
+    -> Result<Vec<Option<Vec<Language>>>, SettingsError>;
+    fn remember(&self, file: &TorrentFile, languages: &[Language]) -> Result<(), SettingsError>;
+}
+
+/// Idiomas de audio que declaran las pistas, sin repetir y sin comentarios. Vacío si ninguna
+/// dice el suyo.
+pub fn track_languages(tracks: &[TrackInfo]) -> Vec<Language> {
+    let mut found = Vec::new();
+    for track in tracks {
+        if track.title.as_deref().is_some_and(is_commentary) {
+            continue;
+        }
+        if let Some(language) = Language::of_track(track.lang.as_deref(), track.title.as_deref())
+            && !found.contains(&language)
+        {
+            found.push(language);
+        }
+    }
+    found
 }
 
 /// Puerto del motor de torrents. Apagado al crearse (CA-07.5).
@@ -67,6 +92,7 @@ pub struct Torrents {
     /// Espacio elegido, en GB; lo comparten las copias.
     space: Arc<AtomicU32>,
     settings: Option<ManageSettings>,
+    memory: Option<Arc<dyn LanguageMemory>>,
 }
 
 impl Torrents {
@@ -75,7 +101,62 @@ impl Torrents {
             engine,
             space: Arc::new(AtomicU32::new(DEFAULT_CACHE_GB)),
             settings: None,
+            memory: None,
         }
+    }
+
+    /// Recuerda los idiomas comprobados (CA-59.6).
+    pub fn with_memory(mut self, memory: Arc<dyn LanguageMemory>) -> Self {
+        self.memory = Some(memory);
+        self
+    }
+
+    /// Lo recordado de `files`, en su orden.
+    pub fn known_languages(
+        &self,
+        files: &[TorrentFile],
+    ) -> Result<Vec<Option<Vec<Language>>>, SettingsError> {
+        match &self.memory {
+            Some(memory) => memory.languages(files),
+            None => Ok(vec![None; files.len()]),
+        }
+    }
+
+    /// Recuerda lo que dicen las pistas de `file`, también que no dicen nada.
+    pub fn remember_languages(
+        &self,
+        file: &TorrentFile,
+        tracks: &[TrackInfo],
+    ) -> Result<(), SettingsError> {
+        self.memory.as_ref().map_or(Ok(()), |memory| {
+            memory.remember(file, &track_languages(tracks))
+        })
+    }
+
+    /// Si se comprueba sola al abrir las fuentes (CA-59.8). Sin poder leerlo, no.
+    pub fn auto_check(&self) -> bool {
+        self.settings
+            .as_ref()
+            .is_some_and(|settings| settings.check_languages().unwrap_or(false))
+    }
+
+    pub fn set_auto_check(&self, on: bool) -> Result<(), SettingsError> {
+        self.settings
+            .as_ref()
+            .map_or(Ok(()), |settings| settings.set_check_languages(on))
+    }
+
+    /// Los idiomas de `file` leyendo su cabecera, que quedan recordados. Un fallo no se guarda.
+    /// Bloquea como `TorrentEngine::audio_tracks`.
+    pub fn check_languages(
+        &self,
+        file: &TorrentFile,
+        cancelled: &AtomicBool,
+    ) -> Result<Vec<Language>, TorrentError> {
+        let tracks = self.audio_tracks(file, cancelled)?;
+        // Si no se puede guardar, el resultado sigue valiendo ahora.
+        let _ = self.remember_languages(file, &tracks);
+        Ok(track_languages(&tracks))
     }
 
     /// Guarda el espacio elegido en las preferencias del dispositivo y aplica el guardado.
@@ -201,6 +282,25 @@ mod tests {
         assert!(!torrents.is_on());
         assert_eq!(torrents.open(&file()).err(), Some(TorrentError::Off));
         assert!(engine.opened.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn track_languages_skip_commentary_repeats_and_silent_tracks() {
+        let track = |lang: &str, title: &str| TrackInfo {
+            lang: Some(lang.into()),
+            title: Some(title.into()),
+        };
+        assert_eq!(
+            track_languages(&[
+                track("spa", "Latino"),
+                track("es-419", "5.1"),
+                track("eng", "Director's commentary"),
+                track("und", ""),
+                track("eng", "Original"),
+            ]),
+            [Language::SpanishLatam, Language::English]
+        );
+        assert!(track_languages(&[track("und", "")]).is_empty());
     }
 
     #[test]

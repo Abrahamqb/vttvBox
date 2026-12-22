@@ -1013,6 +1013,7 @@ mod tests {
                 collections: application::ManageCollections::new(database.clone()),
                 progress: application::ManageProgress::new(database.clone()),
                 settings,
+                languages: database.clone(),
                 streams: Ok(ListStreams::new(
                     fake::Fake::new(0),
                     database,

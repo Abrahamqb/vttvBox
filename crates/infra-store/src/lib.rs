@@ -2,6 +2,7 @@
 
 mod collections;
 mod images;
+mod languages;
 mod library;
 mod metadata;
 mod migrations;

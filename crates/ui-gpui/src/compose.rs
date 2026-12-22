@@ -1,8 +1,8 @@
 //! Raíz de composición: elige los adaptadores concretos de cada puerto.
 
 use application::{
-    AddonStore, CatalogProvider, ImageSpace, LinkProbe, MetadataProvider, MetadataSource,
-    MetadataStore,
+    AddonStore, CatalogProvider, ImageSpace, LanguageMemory, LinkProbe, MetadataProvider,
+    MetadataSource, MetadataStore,
 };
 use application::{
     BrowseCatalog, ConnectionMonitor, DiscoverCatalog, ListStreams, ManageAddons, ManageProfiles,
@@ -50,6 +50,7 @@ pub fn compose() -> (Services, Result<ManageLibrary, String>, OpenStore) {
             progress: ManageProgress::new(store.clone()),
             collections: ManageCollections::new(store.clone()),
             settings,
+            languages: store.clone(),
             setup: Some(ProviderSetup::new(store.clone(), store).with_images(images)),
             streams: Err(crate::messages::TITLES.into()),
         };
@@ -73,7 +74,9 @@ pub fn compose() -> (Services, Result<ManageLibrary, String>, OpenStore) {
     };
     // El espacio para ver torrents se recuerda en el almacén, si abrió (HU-43).
     let torrents = torrents.map(|torrents| match &store {
-        Ok(store) => torrents.remembering(store.settings.clone()),
+        Ok(store) => torrents
+            .remembering(store.settings.clone())
+            .with_memory(store.languages.clone()),
         Err(_) => torrents,
     });
     let services = Services {
@@ -95,6 +98,7 @@ pub struct StoreServices {
     pub progress: ManageProgress,
     pub collections: ManageCollections,
     pub settings: ManageSettings,
+    pub languages: Arc<dyn LanguageMemory>,
     pub streams: Result<ListStreams, String>,
 }
 

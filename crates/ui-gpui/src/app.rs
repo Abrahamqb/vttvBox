@@ -470,6 +470,7 @@ mod tests {
             profiles: service(names),
             progress: application::ManageProgress::new(database.clone()),
             collections: application::ManageCollections::new(database.clone()),
+            languages: database.clone(),
             settings: ManageSettings::new(database),
             streams: Err("sin fuentes".into()),
         }

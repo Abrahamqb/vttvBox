@@ -54,5 +54,6 @@ pub use streams::{
     StreamTarget, StreamsError, StreamsQuery, StreamsReport, SubtitleFinder,
 };
 pub use torrents::{
-    CACHE_CHOICES_GB, TORRENT_WARNING, TorrentEngine, TorrentError, Torrents, TrackInfo,
+    CACHE_CHOICES_GB, LanguageMemory, TORRENT_WARNING, TorrentEngine, TorrentError, Torrents,
+    TrackInfo, track_languages,
 };

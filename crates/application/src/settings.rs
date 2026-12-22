@@ -26,6 +26,9 @@ pub trait SettingsStore: Send + Sync {
     /// Disco para las imágenes de catálogo, en MB; `None` si no se ha elegido (HU-49).
     fn image_mb(&self) -> Result<Option<u32>, SettingsError>;
     fn set_image_mb(&self, mb: u32) -> Result<(), SettingsError>;
+    /// Comprobar solo el idioma de las fuentes; `None` si no se ha elegido (HU-59).
+    fn check_languages(&self) -> Result<Option<bool>, SettingsError>;
+    fn set_check_languages(&self, on: bool) -> Result<(), SettingsError>;
 }
 
 #[derive(Clone)]
@@ -60,6 +63,15 @@ impl ManageSettings {
     pub fn set_image_mb(&self, mb: u32) -> Result<(), SettingsError> {
         self.0.set_image_mb(mb)
     }
+
+    /// Encendida mientras no se apague (CA-59.8).
+    pub fn check_languages(&self) -> Result<bool, SettingsError> {
+        Ok(self.0.check_languages()?.unwrap_or(true))
+    }
+
+    pub fn set_check_languages(&self, on: bool) -> Result<(), SettingsError> {
+        self.0.set_check_languages(on)
+    }
 }
 
 #[cfg(test)]
@@ -72,6 +84,7 @@ mod tests {
         mode: Mutex<Option<DisplayMode>>,
         cache_gb: Mutex<Option<u32>>,
         image_mb: Mutex<Option<u32>>,
+        check: Mutex<Option<bool>>,
         fail: bool,
     }
 
@@ -111,6 +124,52 @@ mod tests {
             *self.image_mb.lock().unwrap() = Some(mb);
             Ok(())
         }
+
+        fn check_languages(&self) -> Result<Option<bool>, SettingsError> {
+            if self.fail {
+                return Err(SettingsError::Storage("sin acceso".into()));
+            }
+            Ok(*self.check.lock().unwrap())
+        }
+
+        fn set_check_languages(&self, on: bool) -> Result<(), SettingsError> {
+            *self.check.lock().unwrap() = Some(on);
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn the_automatic_check_starts_on_and_is_off_if_it_cannot_be_read() {
+        use crate::{MediaSource, TorrentEngine, TorrentError, Torrents};
+        use domain::TorrentFile;
+
+        struct Engine;
+        impl TorrentEngine for Engine {
+            fn is_on(&self) -> bool {
+                true
+            }
+            fn turn_on(&self) -> Result<(), TorrentError> {
+                Ok(())
+            }
+            fn turn_off(&self) {}
+            fn open(&self, _: &TorrentFile) -> Result<Box<dyn MediaSource>, TorrentError> {
+                Err(TorrentError::Off)
+            }
+        }
+
+        let torrents = |store: MemoryStore| {
+            Torrents::new(Arc::new(Engine)).remembering(ManageSettings::new(Arc::new(store)))
+        };
+        let on = torrents(MemoryStore::default());
+        assert!(on.auto_check());
+        on.set_auto_check(false).unwrap();
+        assert!(!on.auto_check());
+        let broken = MemoryStore {
+            fail: true,
+            ..MemoryStore::default()
+        };
+        assert!(!torrents(broken).auto_check());
+        assert!(!Torrents::new(Arc::new(Engine)).auto_check());
     }
 
     #[test]
