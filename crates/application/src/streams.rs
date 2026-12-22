@@ -123,8 +123,8 @@ fn words(text: &str) -> HashSet<String> {
 }
 
 /// Los de nombre más parecido a `release`, el texto de la fuente elegida, van primero. Los de
-/// una copia de cine van al final, salvo que la fuente también lo sea, y los de personas sordas
-/// detrás de los completos. Con `wanted`, primero los de su idioma y sin forzados.
+/// una copia de cine van al final, salvo que la fuente también lo sea. Con `wanted`, primero los
+/// de su idioma, los de personas sordas detrás de los completos y sin forzados.
 fn pick_fallback(
     found: Vec<FoundSubtitle>,
     release: &str,
@@ -150,7 +150,7 @@ fn pick_fallback(
                 let other_copy = is_cinema(&name) && !cinema_release;
                 let rank = (
                     other_copy,
-                    is_sdh(&file_name),
+                    wanted.is_some() && is_sdh(&file_name),
                     Reverse(common),
                     name.len() - common,
                 );
@@ -797,9 +797,8 @@ mod tests {
         );
         assert_eq!(urls(Some(SpanishSpain))[..2], ["cast", "spn"]);
         assert_eq!(urls(Some(English))[0], "en");
-        // Sin preferencia se ofrece también lo forzado, como siempre; lo de personas sordas, al
-        // final de su idioma.
-        assert_eq!(urls(None)[..3], ["es", "forced", "sdh"]);
+        // Sin preferencia el orden es el de siempre: solo el parecido con la fuente.
+        assert_eq!(urls(None)[..3], ["es", "sdh", "forced"]);
     }
 
     #[test]

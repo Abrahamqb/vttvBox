@@ -18,7 +18,7 @@ pub enum Language {
 /// Otros idiomas con nombre: ISO 639-1, 639-2/T, 639-2/B y nombre.
 // shortcut: los más habituales como idioma original; el resto se compara por su código tal cual
 // y se muestra como «Otro idioma». Añadir filas cuando haga falta.
-const KNOWN: [(&str, &str, &str, &str); 40] = [
+const KNOWN: [(&str, &str, &str, &str); 52] = [
     ("ar", "ara", "ara", "Árabe"),
     ("bg", "bul", "bul", "Búlgaro"),
     ("bn", "ben", "ben", "Bengalí"),
@@ -59,6 +59,18 @@ const KNOWN: [(&str, &str, &str, &str); 40] = [
     ("tr", "tur", "tur", "Turco"),
     ("uk", "ukr", "ukr", "Ucraniano"),
     ("zh", "zho", "chi", "Chino"),
+    ("hy", "hye", "arm", "Armenio"),
+    ("ka", "kat", "geo", "Georgiano"),
+    ("kk", "kaz", "kaz", "Kazajo"),
+    ("kn", "kan", "kan", "Canarés"),
+    ("mk", "mkd", "mac", "Macedonio"),
+    ("ml", "mal", "mal", "Malayalam"),
+    ("mr", "mar", "mar", "Maratí"),
+    ("sq", "sqi", "alb", "Albanés"),
+    ("sw", "swa", "swa", "Suajili"),
+    ("tl", "tgl", "tgl", "Tagalo"),
+    ("ur", "urd", "urd", "Urdu"),
+    ("vi", "vie", "vie", "Vietnamita"),
 ];
 
 /// Códigos que usan algunos proveedores y no son de la norma.
@@ -110,6 +122,9 @@ impl Language {
         (code.len() == 2 && code != "xx" && code.bytes().all(|b| b.is_ascii_lowercase()))
             .then(|| Self::of_track(Some(code), None))
             .flatten()
+            // Sin fila en `KNOWN`, dos letras no coinciden con las tres de una pista y se
+            // avisaría de que falta un idioma que sí está.
+            .filter(|language| language.name().is_some())
     }
 
     /// Nombre en español; `None` si no se conoce.
@@ -419,7 +434,11 @@ mod tests {
         assert_eq!(Language::of_original("es"), Some(Spanish));
         assert_eq!(Language::of_original("ja"), Some(Japanese));
         assert_eq!(Language::of_original("ko"), Some(Other(*b"kor")));
-        for bad in ["", "xx", "eng", "EN", "e1", "es-419"] {
+        assert_eq!(
+            Language::of_original("vi"),
+            Language::of_track(Some("vie"), None)
+        );
+        for bad in ["", "xx", "eng", "EN", "e1", "es-419", "zz"] {
             assert_eq!(Language::of_original(bad), None, "{bad}");
         }
     }

@@ -16,6 +16,8 @@ struct Fakes {
     subtitles: Mutex<usize>,
     /// Idioma original que da la ficha; Cinemeta no da ninguno.
     original: Option<Language>,
+    /// Fichas pedidas.
+    sheets: Mutex<usize>,
 }
 
 impl MetadataProvider for Fakes {
@@ -29,6 +31,7 @@ impl MetadataProvider for Fakes {
         Ok(Some("tt1".into()))
     }
     fn details(&self, kind: TitleKind, id: u64) -> Result<TitleDetails, MetadataError> {
+        *self.sheets.lock().unwrap() += 1;
         Ok(TitleDetails {
             title: Title {
                 id,
@@ -153,6 +156,7 @@ fn open_as<'a>(
         asked: Mutex::default(),
         subtitles: Mutex::default(),
         original,
+        sheets: Mutex::default(),
     });
     let service = ListStreams::new(
         fakes.clone(),
@@ -335,7 +339,29 @@ fn the_original_language_comes_from_the_sheet_before_the_list(cx: &mut TestAppCo
     it.advance(1);
     assert!(it.painted("sources-order"));
     assert!(it.painted("sources-no-language"));
+    assert_eq!(*it.fakes.sheets.lock().unwrap(), 1);
     assert_eq!(preferred_on_play(&mut it), japanese);
+}
+
+/// Con la ficha ya en pantalla no se pide otra, tampoco para saber que no lo da.
+#[gpui::test]
+fn a_sheet_that_already_arrived_is_not_asked_again(cx: &mut TestAppContext) {
+    let japanese = Some(Language::Japanese);
+    let mut it = open_as(cx, &[(1, Some(1))], original_audio(), japanese);
+    it.advance(1);
+    let movie = it.page.read_with(it.cx, |page, _| page.movie.clone());
+    let sheet = it.fakes.details(TitleKind::Movie, 1).unwrap();
+    let asked = *it.fakes.sheets.lock().unwrap();
+    movie.update(it.cx, |movie, cx| {
+        let mut sheet = sheet;
+        sheet.title.original_language = None;
+        movie.set_details_for_test(sheet);
+        movie.retry_sources(cx);
+    });
+    it.advance(1);
+    assert_eq!(*it.fakes.sheets.lock().unwrap(), asked);
+    assert!(it.painted("source-0-0"));
+    assert!(!it.painted("sources-order"));
 }
 
 /// CA-60.2: Cinemeta no lo da, así que no hay preferencia.

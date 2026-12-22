@@ -244,6 +244,8 @@ pub struct MovieView {
     language: Option<Language>,
     /// El perfil pide el idioma original (CA-60.2).
     original: bool,
+    /// Lo que dice la ficha de la serie, para un episodio, que no tiene la suya.
+    series_original: Option<Option<Language>>,
     /// Idioma de los subtítulos del perfil, leído con `language` (HU-60).
     subtitles: Option<Language>,
     /// Se eligió «Más semillas» en lugar del idioma primero.
@@ -294,6 +296,7 @@ impl MovieView {
             sources_open: false,
             language: None,
             original: false,
+            series_original: None,
             subtitles: None,
             by_seeds: false,
             add_to: AddToPanel::default(),
@@ -340,6 +343,15 @@ impl MovieView {
 
     pub(crate) fn borrow_backdrop(&mut self, series: &Detail) {
         self.detail.borrow_backdrop(series);
+        self.series_original = series.details().map(|d| d.title.original_language);
+    }
+
+    /// El idioma original que ya se sabe sin pedir nada: el del título o el de una ficha que ya
+    /// llegó. `Some(None)` es que el proveedor no lo da.
+    fn held_original(&self) -> Option<Option<Language>> {
+        let sheet = || self.detail.details().map(|d| d.title.original_language);
+        let title = self.watch.title().original_language;
+        title.map(Some).or(self.series_original).or_else(sheet)
     }
 
     #[cfg(test)]
@@ -353,10 +365,11 @@ impl MovieView {
         let preferences = ActiveLibrary::preferences(cx);
         self.subtitles = preferences.subtitles;
         let audio = preferences.audio;
+        let held = self.held_original();
         self.original = audio == Some(AudioPreference::Original);
         self.language = match audio {
             Some(AudioPreference::Language(language)) => Some(language),
-            Some(AudioPreference::Original) => self.watch.title().original_language,
+            Some(AudioPreference::Original) => held.flatten(),
             None => None,
         };
         self.by_seeds = false;
@@ -371,24 +384,31 @@ impl MovieView {
             Ok(service) => {
                 let wanted = self.watch.clone();
                 // Se resuelve antes de pintar ninguna fila, para que la lista no salte después.
-                let unknown = self.original && self.language.is_none();
+                let unknown = self.original && held.is_none();
                 self.lookup.push(cx.spawn(async move |this, cx| {
                     // Antes de preguntar se mide la conexión, que decide cuánto esperar (AD-25).
-                    let (original, query) = cx
+                    // La ficha de un título que llegó sin ella (biblioteca, Continuar viendo) se
+                    // pide a la vez, no antes.
+                    let original = unknown.then(|| {
+                        let (service, title) = (service.clone(), wanted.title().clone());
+                        cx.background_executor()
+                            .spawn(async move { service.original_language(&title) })
+                    });
+                    let query = cx
                         .background_executor()
                         .spawn(async move {
-                            let original = unknown
-                                .then(|| service.original_language(wanted.title()))
-                                .flatten();
-                            let query = match &wanted {
+                            match &wanted {
                                 Watch::Movie(movie) => service.prepare(movie, None),
                                 Watch::Episode(series, episode) => {
                                     service.prepare(series, Some(episode))
                                 }
-                            };
-                            (original, query)
+                            }
                         })
                         .await;
+                    let original = match original {
+                        Some(sheet) => sheet.await,
+                        None => None,
+                    };
                     this.update(cx, |view, cx| {
                         view.language = view.language.or(original);
                         view.prepared(query, cx);

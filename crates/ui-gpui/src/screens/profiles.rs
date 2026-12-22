@@ -423,7 +423,7 @@ impl ProfilesView {
         });
         let field = self.name.clone();
         let save = input::clickable(
-            button("save", save, theme::selection_fill()),
+            button("save", save, theme::selection_fill()).debug_selector(|| "profiles-save".into()),
             self.spot("profiles/save"),
             cx,
             |this, _: &ClickEvent, _, cx| this.submit(cx),
@@ -1044,15 +1044,12 @@ mod tests {
             });
             cx.run_until_parked();
             let card = cx.debug_bounds("profiles-card").unwrap();
-            let save = cx.debug_bounds("profiles/audio/none").unwrap();
-            println!(
-                "rem {rem}: tarjeta {:?} a {:?}; «Sin preferencia» {:?}",
-                card.size.height, card.origin.y, save.origin.y
-            );
+            let save = cx.debug_bounds("profiles-save").unwrap();
             assert!(
                 card.origin.y >= px(0.) && card.bottom() <= px(600.),
                 "{rem}: {card:?}"
             );
+            assert!(save.bottom() <= px(600.), "{rem}: {save:?}");
         }
     }
 
@@ -1072,10 +1069,8 @@ mod tests {
             });
             cx.run_until_parked();
             let card = cx.debug_bounds("profiles-card").unwrap();
-            println!(
-                "rem {rem}: primero {:?} a {:?}",
-                card.size.height, card.origin.y
-            );
+            let save = cx.debug_bounds("profiles-save").unwrap();
+            assert!(save.bottom() <= px(600.), "{rem}: {save:?}");
             assert!(
                 card.origin.y >= px(0.) && card.bottom() <= px(600.),
                 "{rem}: {card:?}"
