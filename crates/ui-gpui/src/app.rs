@@ -131,6 +131,8 @@ impl AppRoot {
                 this.show_catalog(profile.clone(), cx);
                 if let (Some(place), Some(view)) = (place, &this.catalog) {
                     view.update(cx, |view, cx| view.restore(place, cx));
+                    // El control pulsado puede no existir ya: el foco vuelve a su sección.
+                    input::refocus("settings/metadata", cx);
                 }
             },
         )
@@ -414,6 +416,7 @@ mod tests {
             assert!(!view.featured_names().is_empty());
             assert!(view.featured_names().iter().all(|name| name == "Nuevo"));
         });
+        cx.update(|window, cx| assert!(input::is_focused("settings/metadata", window, cx)));
     }
 
     /// Motor que solo recuerda si está encendido.

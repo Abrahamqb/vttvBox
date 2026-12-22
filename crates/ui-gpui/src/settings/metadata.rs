@@ -15,6 +15,8 @@ pub struct MetadataPanel {
     field: Entity<TextField>,
     pending: Option<Task<()>>,
     note: &'static str,
+    /// Hay una clave en el almacén del sistema. La de `TMDB_API_KEY` no cuenta.
+    saved: bool,
     pub source: MetadataSource,
 }
 
@@ -38,7 +40,20 @@ impl MetadataPanel {
             .as_ref()
             .map(ProviderSetup::source)
             .unwrap_or_default();
+        let read = cx.read_credentials(CREDENTIAL);
+        cx.spawn(async move |this, cx| {
+            // Un almacén que no se puede leer no se avisa aquí: lo dirá la acción que lo use.
+            if let Ok(Some(_)) = read.await {
+                this.update(cx, |this, cx| {
+                    this.saved = true;
+                    cx.notify();
+                })
+                .ok();
+            }
+        })
+        .detach();
         Self {
+            saved: false,
             field,
             setup,
             source,
@@ -59,6 +74,15 @@ impl MetadataPanel {
             _ => MetadataSource::Cinemeta,
         };
         let entered = self.field.read(cx).text().trim().to_owned();
+        // Con TMDB en uso el campo solo sirve para cambiar la clave: vacío no hay nada que hacer.
+        if matches!(action, Action::Tmdb)
+            && self.source == MetadataSource::Tmdb
+            && entered.is_empty()
+        {
+            self.note = "Pega la clave nueva en el campo.";
+            cx.notify();
+            return;
+        }
         self.field.update(cx, |field, cx| field.set_text("", cx));
         self.note = match action {
             Action::Tmdb => "Validando la clave…",
@@ -92,11 +116,13 @@ impl MetadataPanel {
                     cx.update(|cx| cx.write_credentials(CREDENTIAL, "tmdb", entered.as_bytes()))
                         .await
                         .map_err(|_| VAULT)?;
+                    this.update(cx, |this, _| this.saved = true).ok();
                 }
                 if matches!(action, Action::Delete) && saved.is_some() {
                     cx.update(|cx| cx.delete_credentials(CREDENTIAL))
                         .await
                         .map_err(|_| VAULT)?;
+                    this.update(cx, |this, _| this.saved = false).ok();
                 }
                 setup.save(provider.source)?;
                 Ok::<_, &'static str>(provider)
@@ -130,38 +156,64 @@ impl Render for MetadataPanel {
                 move |this, _, _, cx| this.apply(action, cx),
             )
         };
+        let tmdb = self.source == MetadataSource::Tmdb;
+        let (activate, key_note) = match (tmdb, self.saved) {
+            (false, false) => (
+                "Activar TMDB",
+                "Para usar TMDB, pega tu clave y pulsa «Activar TMDB». Se guarda en el almacén \
+                 de claves de tu sistema. Si la tienes en TMDB_API_KEY, deja el campo vacío.",
+            ),
+            (false, true) => (
+                "Activar TMDB",
+                "Tu clave de TMDB ya está guardada. Para usarla, deja el campo vacío y pulsa \
+                 «Activar TMDB». Si pegas otra, la sustituye.",
+            ),
+            (true, false) => (
+                "Guardar clave",
+                "TMDB está activo. Si pegas una clave y pulsas «Guardar clave», se guarda en el \
+                 almacén de claves de tu sistema.",
+            ),
+            (true, true) => (
+                "Cambiar clave",
+                "Tu clave está guardada en el almacén de claves de tu sistema. Para cambiarla, \
+                 pega la nueva y pulsa «Cambiar clave».",
+            ),
+        };
         div()
             .flex()
             .flex_col()
             .items_start()
             .gap_3()
             .child(format!("En uso: {active}"))
-            .child(super::note(
-                "Cinemeta muestra los textos en inglés. Con TMDB los ves en español.",
-            ))
-            .child(control(
-                "settings/cinemeta",
-                "Usar Cinemeta",
-                Action::Cinemeta,
-                cx,
-            ))
-            .child(super::note(
-                "Para usar TMDB pega tu clave. Se guarda en el almacén de claves de tu sistema. \
-                 Si ya tienes una, deja el campo vacío.",
-            ))
+            .child(super::note(if tmdb {
+                "Cinemeta no necesita clave y muestra los títulos y las sinopsis en inglés."
+            } else {
+                "Cinemeta muestra los títulos y las sinopsis en inglés. Con TMDB los ves en español."
+            }))
+            .when(tmdb, |view| {
+                view.child(control(
+                    "settings/cinemeta",
+                    "Usar Cinemeta",
+                    Action::Cinemeta,
+                    cx,
+                ))
+            })
+            .child(super::note(key_note))
             .child(div().w_full().child(self.field.clone()))
             .child(
                 div()
                     .flex()
                     .flex_wrap()
                     .gap_2()
-                    .child(control("settings/tmdb", "Activar TMDB", Action::Tmdb, cx))
-                    .child(control(
-                        "settings/delete-key",
-                        "Quitar clave guardada",
-                        Action::Delete,
-                        cx,
-                    )),
+                    .child(control("settings/tmdb", activate, Action::Tmdb, cx))
+                    .when(self.saved, |row| {
+                        row.child(control(
+                            "settings/delete-key",
+                            "Quitar clave guardada",
+                            Action::Delete,
+                            cx,
+                        ))
+                    }),
             )
             .child(super::note(self.note))
     }
@@ -176,6 +228,50 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use wiremock::matchers::{path, query_param};
     use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    struct Page(Entity<MetadataPanel>);
+
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            input::root(div().size_full().child(self.0.clone()), cx)
+        }
+    }
+
+    #[gpui::test]
+    fn only_the_actions_that_apply_are_shown(cx: &mut TestAppContext) {
+        let db = Arc::new(SqliteStore::open(std::path::Path::new(":memory:")).unwrap());
+        let setup = ProviderSetup::new(db.clone(), db);
+        let (page, cx) =
+            cx.add_window_view(|_, cx| Page(cx.new(|cx| MetadataPanel::new(Some(setup), cx))));
+        cx.run_until_parked();
+        let panel = page.read_with(cx, |page, _| page.0.clone());
+
+        // (con TMDB, con clave guardada) y qué se ve: «Usar Cinemeta» y «Quitar clave guardada».
+        for (tmdb, saved) in [(false, false), (false, true), (true, true), (true, false)] {
+            panel.update(cx, |panel, cx| {
+                panel.source = match tmdb {
+                    true => MetadataSource::Tmdb,
+                    false => MetadataSource::Cinemeta,
+                };
+                panel.saved = saved;
+                cx.notify();
+            });
+            cx.run_until_parked();
+            let shown = cx.update(|_, cx| {
+                ["settings/cinemeta", "settings/delete-key", "settings/tmdb"]
+                    .map(|key| input::is_painted_for_test(key, cx))
+            });
+            assert_eq!(shown, [tmdb, saved, true], "tmdb {tmdb}, guardada {saved}");
+        }
+
+        // Con TMDB en uso y el campo vacío no se revalida ni se reconstruye el catálogo.
+        panel.update(cx, |panel, cx| {
+            panel.source = MetadataSource::Tmdb;
+            panel.apply(Action::Tmdb, cx);
+            assert!(panel.pending.is_none());
+            assert_eq!(panel.note, "Pega la clave nueva en el campo.");
+        });
+    }
 
     #[gpui::test]
     fn a_rejected_key_keeps_the_provider_and_an_accepted_one_switches(cx: &mut TestAppContext) {
