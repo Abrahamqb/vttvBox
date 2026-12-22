@@ -10,6 +10,7 @@ pub mod osk;
 pub mod poster_card;
 pub mod row;
 pub mod selectable;
+pub(crate) mod side_panel;
 pub mod skeleton;
 pub mod text_field;
 

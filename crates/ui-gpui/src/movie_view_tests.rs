@@ -775,8 +775,8 @@ fn photo_credits_open_and_close_with_keyboard_mouse_and_gamepad(cx: &mut TestApp
     focus_is("sheet/photo-credits", cx);
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    focus_is("credits/close", cx);
-    cx.simulate_keystrokes("down left enter");
+    focus_is("credits/license/0", cx);
+    cx.simulate_keystrokes("enter");
     assert_eq!(
         cx.opened_url().as_deref(),
         Some("https://creativecommons.org/7")
@@ -804,7 +804,7 @@ fn photo_credits_open_and_close_with_keyboard_mouse_and_gamepad(cx: &mut TestApp
     cx.update(|window, cx| input::focus_for_test("sheet/photo-credits", window, cx));
     send(Pad::Activate, cx);
     cx.run_until_parked();
-    focus_is("credits/close", cx);
+    focus_is("credits/license/0", cx);
     send(Pad::Back, cx);
     cx.run_until_parked();
     cx.update(|_, cx| assert_eq!(input::top_dialog(cx), None));

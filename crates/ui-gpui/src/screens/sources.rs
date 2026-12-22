@@ -6,9 +6,8 @@ use crate::movie_view::MovieView;
 use crate::theme;
 use crate::torrent_panel::Engine;
 use crate::widgets::button::button;
-use crate::widgets::button::icon_button;
-use crate::widgets::help::{Button, help};
 use crate::widgets::icon::{self, glyph};
+use crate::widgets::side_panel::SidePanel;
 use application::{Connection, StreamsReport};
 use domain::{Stream, StreamSource};
 use gpui::{
@@ -182,18 +181,6 @@ pub(crate) struct Panel<'a> {
 
 impl Panel<'_> {
     pub fn render(self, cx: &mut Context<MovieView>) -> gpui::AnyElement {
-        let close = input::clickable(
-            icon_button(
-                "sources-close",
-                icon::CLOSE,
-                "Cerrar",
-                Some("sources/close"),
-                theme::text(),
-            ),
-            Spot::new("sources/close").in_dialog(DIALOG),
-            cx,
-            |view, _, _, cx| view.dismiss_sources(cx),
-        );
         let rows = match self.state {
             StreamsState::Ready(report) => report.streams().next().is_some(),
             _ => false,
@@ -226,84 +213,39 @@ impl Panel<'_> {
                 .into_any_element(),
             StreamsState::Ready(report) => self.list(report, cx).into_any_element(),
         };
-        let panel = div()
-            .debug_selector(|| "sources-panel".into())
-            .w(rems(32.5))
-            .max_w_full()
-            .h_full()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .p_4()
-            .bg(theme::surface_color())
-            .text_color(theme::text())
-            .border_l_1()
-            .border_color(theme::border())
-            .child(
-                div()
-                    .flex()
-                    .flex_shrink_0()
-                    .items_start()
-                    .gap_3()
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .child(secondary().truncate().child(self.title.clone()))
-                            .child(
-                                div()
-                                    .text_2xl()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child("Elegir fuente"),
-                            ),
-                    )
-                    .child(close),
-            )
-            .children(fixed.then(|| self.engine_slot(cx)).flatten())
-            .children(self.error.map(error_box))
-            .child(body)
-            .when(fixed, |panel| {
-                // Los huecos están siempre, para que nada mueva la lista.
-                panel
-                    .child(secondary().h(rems(1.25)).flex_shrink_0().when(
-                        self.searching && rows,
-                        |slot| {
-                            slot.child(
-                                div()
-                                    .debug_selector(|| "sources-more".into())
-                                    .child("Buscando más fuentes…"),
-                            )
-                        },
-                    ))
-                    .child(self.detail(cx))
-            })
-            .child(
+        let mut content = Vec::new();
+        content.extend(
+            fixed
+                .then(|| self.engine_slot(cx))
+                .flatten()
+                .map(IntoElement::into_any_element),
+        );
+        content.extend(self.error.map(|error| error_box(error).into_any_element()));
+        content.push(body);
+        if fixed {
+            // Los huecos están siempre, para que nada mueva la lista.
+            content.push(
                 secondary()
-                    .flex()
-                    .flex_wrap()
+                    .h(rems(1.25))
                     .flex_shrink_0()
-                    .gap_x_5()
-                    .gap_y_2()
-                    .border_t_1()
-                    .border_color(theme::border())
-                    .pt_2()
-                    // Con el ratón el pie entero calla sin ceder su hueco.
-                    .when(!input::help_state(cx).1, |footer| footer.invisible())
-                    .child(hint(Button::Navigate, "Navegar", cx))
-                    .child(hint(Button::Choose, "Elegir", cx))
-                    .child(hint(Button::Back, "Cerrar", cx)),
+                    .when(self.searching && rows, |slot| {
+                        slot.child(
+                            div()
+                                .debug_selector(|| "sources-more".into())
+                                .child("Buscando más fuentes…"),
+                        )
+                    })
+                    .into_any_element(),
             );
-        input::dialog(
-            DIALOG,
-            div()
-                .absolute()
-                .inset_0()
-                .flex()
-                .justify_end()
-                .bg(theme::scrim())
-                .child(panel),
-            cx,
-        )
+            content.push(self.detail(cx).into_any_element());
+        }
+        SidePanel {
+            dialog: DIALOG,
+            subject: self.title,
+            title: "Elegir fuente",
+            close_key: "sources/close",
+        }
+        .render(content, |view, cx| view.dismiss_sources(cx), cx)
     }
 
     /// Un solo aviso del motor apagado en la cabecera, con su botón; de alto fijo porque el
@@ -747,16 +689,6 @@ fn video_size(bytes: u64) -> String {
 
 fn secondary() -> Div {
     div().text_sm().text_color(theme::text_secondary())
-}
-
-/// Una entrada del pie: la tecla o el botón y lo que hace.
-fn hint(button: Button, label: &'static str, cx: &mut Context<MovieView>) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .gap_2()
-        .child(help(button, cx))
-        .child(label)
 }
 
 fn error_box(message: &str) -> Div {

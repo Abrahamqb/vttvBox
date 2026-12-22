@@ -856,6 +856,21 @@ pub fn close_dialog(name: &'static str, cx: &mut App) {
     }
 }
 
+/// Si un diálogo tapa lo que haya en `at`: hay uno abierto y ninguno de sus controles está ahí.
+pub fn behind_dialog(at: gpui::Point<Pixels>, cx: &mut App) -> bool {
+    let nav = cx.default_global::<Nav>();
+    let Some(dialog) = nav.active_dialog() else {
+        return false;
+    };
+    let (x, y) = (f32::from(at.x), f32::from(at.y));
+    !nav.items.iter().any(|item| {
+        let r = item.rect;
+        item.spot.dialog == Some(dialog)
+            && (r.x..r.x + r.w).contains(&x)
+            && (r.y..r.y + r.h).contains(&y)
+    })
+}
+
 /// Diálogo que recibe la navegación, si se está abriendo o está pintado.
 pub fn top_dialog(cx: &mut App) -> Option<&'static str> {
     cx.default_global::<Nav>().active_dialog()

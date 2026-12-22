@@ -133,8 +133,14 @@ pub(crate) fn tooltip(name: SharedString) -> impl Fn(&mut Window, &mut App) -> A
 struct Hint(SharedString);
 
 impl Render for Hint {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        hint(self.0.clone())
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // GPUI no cancela con el clic el aviso que aún esperaba: si ese clic abrió un diálogo
+        // encima de su botón, saldría sobre él (CA-56.6).
+        if input::behind_dialog(window.mouse_position(), cx) {
+            return div();
+        }
+        let selector = self.0.clone();
+        hint(self.0.clone()).debug_selector(move || format!("tooltip-{selector}"))
     }
 }
 
@@ -288,6 +294,51 @@ mod tests {
                 cx,
             )
         }
+    }
+
+    /// Un botón de solo icono que abre un diálogo vacío encima de sí mismo.
+    struct Opener;
+
+    impl Render for Opener {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let button = icon_button("o", icon::PLUS, "Abrir", Some("o"), theme::text());
+            let button = input::clickable(button, Spot::new("o"), cx, |_, _, _, cx| {
+                input::open_dialog("d", cx);
+                cx.notify();
+            });
+            let open = input::last_dialog(cx).is_some();
+            let dialog = open.then(|| {
+                let close = icon_button("c", icon::CLOSE, "Cerrar", None, theme::text());
+                let close =
+                    input::clickable(close, Spot::new("c").in_dialog("d"), cx, |_, _, _, _| {});
+                let overlay = div().absolute().size_full().flex().justify_end();
+                input::dialog("d", overlay.child(close), cx)
+            });
+            input::root(div().size_full().child(button).children(dialog), cx)
+        }
+    }
+
+    /// CA-56.6: el clic llega antes que el aviso, que GPUI no cancela.
+    #[gpui::test]
+    fn a_name_does_not_show_over_the_dialog_its_button_opened(cx: &mut TestAppContext) {
+        let (_, cx) = cx.add_window_view(|_, _| Opener);
+        cx.run_until_parked();
+        let at = cx.update(|_, cx| input::center_for_test("o", cx));
+        cx.simulate_mouse_move(at, None, Modifiers::default());
+        cx.simulate_click(at, Modifiers::default());
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(2));
+        cx.run_until_parked();
+        cx.update(|_, cx| assert_eq!(input::top_dialog(cx), Some("d")));
+        assert!(cx.debug_bounds("tooltip-Abrir").is_none());
+
+        // El de un control del propio diálogo sí sale.
+        let close = cx.update(|_, cx| input::center_for_test("c", cx));
+        cx.simulate_mouse_move(close, None, Modifiers::default());
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(2));
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("tooltip-Cerrar").is_some());
     }
 
     #[gpui::test]
