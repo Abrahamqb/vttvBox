@@ -2,11 +2,11 @@ use crate::theme;
 use crate::widgets::button::RING_ROOM;
 use crate::widgets::icon::{self, glyph};
 use gpui::{
-    SharedString,
+    Rems, SharedString,
     accesskit::{Role, Toggled},
     div,
     prelude::*,
-    px,
+    px, rems,
 };
 
 /// Fila elegible con la marca de selección delante (CA-19.2): la elegida no depende solo del
@@ -49,11 +49,29 @@ pub fn chip(
     label: String,
     selected: bool,
 ) -> gpui::Stateful<gpui::Div> {
+    padded_chip(id, label, selected, rems(1.))
+}
+
+/// `chip` con menos relleno a los lados, para que una fila de cuatro quepa en un diálogo.
+pub fn narrow_chip(
+    id: impl Into<gpui::ElementId>,
+    label: String,
+    selected: bool,
+) -> gpui::Stateful<gpui::Div> {
+    padded_chip(id, label, selected, rems(0.375))
+}
+
+fn padded_chip(
+    id: impl Into<gpui::ElementId>,
+    label: String,
+    selected: bool,
+    side: Rems,
+) -> gpui::Stateful<gpui::Div> {
     let face = div()
         .flex_1()
         .flex()
         .justify_center()
-        .px_4()
+        .px(side)
         .py_2()
         .rounded_md()
         .map(|face| {
