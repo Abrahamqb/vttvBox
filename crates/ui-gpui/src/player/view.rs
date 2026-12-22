@@ -656,7 +656,7 @@ impl Render for PlayerView {
             .on_key_down(cx.listener(|this, _: &gpui::KeyDownEvent, _, cx| this.activity(cx)))
             .on_action(cx.listener(|this, _: &Activate, w, cx| {
                 // Con el botón «Pistas» enfocado, Enter lo pulsa en lugar de pausar. El botón
-                // principal del mando pausa siempre, como dice su ayuda.
+                // principal del mando pausa siempre.
                 let from_pad = input::help_state(cx).0.is_some();
                 let command = if this.tracks_focus.is_focused(w) && !from_pad {
                     Command::Tracks
@@ -704,8 +704,7 @@ impl Render for PlayerView {
             let message = self.status(cx.background_executor().now());
             player = player
                 .child(deferred(
-                    controls::header(self.title.clone(), message.as_deref(), self.tracks.open, cx)
-                        .occlude(),
+                    controls::header(self.title.clone(), message.as_deref(), cx).occlude(),
                 ))
                 .child(controls::band(self, window, cx));
         }

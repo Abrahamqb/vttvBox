@@ -2,7 +2,6 @@ use super::view::PlayerView;
 use crate::input::actions::Activate;
 use crate::theme;
 use crate::widgets::button::{hint, hint_while, icon_button, icon_text_button, named, square};
-use crate::widgets::help::{Button, help};
 use crate::widgets::icon::{self, glyph};
 use application::PlaybackState;
 use gpui::{
@@ -75,37 +74,9 @@ fn icon_control(
     )
 }
 
-/// El control con su ayuda debajo, centrada y sin ocupar sitio: cabe en el aire del botón y
-/// el margen de la banda, así nada se mueve ni queda un hueco con el ratón.
-/// Con el panel de pistas abierto no hay ayudas: casi ninguna haría lo que dice (CA-55.4).
-fn helped(
-    control: impl IntoElement,
-    button: Button,
-    tracks_open: bool,
-    cx: &mut Context<PlayerView>,
-) -> Div {
-    let el = div().relative().flex_none().child(control);
-    if tracks_open {
-        return el;
-    }
-    el.child(
-        div()
-            .absolute()
-            .top(rems(2.1))
-            .line_height(rems(1.))
-            // Más ancha que el control para que «Espacio» quede centrado.
-            .left(rems(-2.))
-            .right(rems(-2.))
-            .flex()
-            .justify_center()
-            .child(help(button, theme::text(), cx)),
-    )
-}
-
 pub(super) fn header(
     title: SharedString,
     message: Option<&str>,
-    tracks_open: bool,
     cx: &mut Context<PlayerView>,
 ) -> Div {
     div()
@@ -116,7 +87,7 @@ pub(super) fn header(
         .bg(theme::video_glass())
         .px_6()
         .pt_2()
-        .pb_3()
+        .pb_2()
         .flex()
         .flex_col()
         .gap_3()
@@ -126,15 +97,10 @@ pub(super) fn header(
                 .items_center()
                 .gap_4()
                 .child(
-                    helped(
-                        // El margen negativo de los iconos de los extremos quita el aire del botón:
-                        // su dibujo empieza donde el tiempo y la barra.
-                        icon_control("player-back", icon::ARROW_LEFT, "Volver", Command::Back, cx),
-                        Button::Back,
-                        tracks_open,
-                        cx,
-                    )
-                    .ml(rems(-1.)),
+                    // El margen negativo de los iconos de los extremos quita el aire del botón:
+                    // su dibujo empieza donde el tiempo y la barra.
+                    icon_control("player-back", icon::ARROW_LEFT, "Volver", Command::Back, cx)
+                        .ml(rems(-1.)),
                 )
                 .child(
                     div()
@@ -165,7 +131,6 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
         _ => (icon::PAUSE, "Pausar"),
     };
     let fill = theme::selection_fill();
-    let open = view.tracks.open;
     let pause = match view.info.state {
         PlaybackState::Ended => control(
             icon_text_button("player-pause", pause_icon, pause_label, fill, theme::text())
@@ -185,7 +150,7 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
         _ => disabled("player-pause", pause_icon, pause_label),
     };
     // Los saltos llevan además cuánto saltan.
-    let jump = |id, data, name, seconds, button, cx: &mut Context<PlayerView>| {
+    let jump = |id, data, name, seconds, cx: &mut Context<PlayerView>| {
         let enabled = view.can_seek();
         let tint = if enabled {
             theme::text()
@@ -204,12 +169,11 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
             .child(glyph(data, tint))
             .child("10");
         let face = named(face, name, None);
-        let face = if enabled {
+        if enabled {
             control(theme::pointer(face), id, Command::Seek(seconds), cx)
         } else {
             face
-        };
-        helped(face, button, open, cx)
+        }
     };
     let (fullscreen_icon, fullscreen) = if window.is_fullscreen() {
         (icon::MINIMIZE, "Salir de pantalla completa")
@@ -263,7 +227,7 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
         .bg(theme::video_glass())
         .px_6()
         .pt_3()
-        .pb_3()
+        .pb_2()
         .flex()
         .flex_col()
         .debug_selector(|| "player-band".to_owned())
@@ -298,7 +262,7 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
                             .on_hover(cx.listener(|view, over: &bool, _, cx| {
                                 view.point_volume(*over, cx);
                             }))
-                            .child(helped(speaker, Button::Mute, open, cx).ml(rems(-0.85)))
+                            .child(speaker.ml(rems(-0.85)))
                             .child(bar),
                     ),
                 )
@@ -312,16 +276,14 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
                             icon::ROTATE_CCW,
                             "Retroceder 10 s",
                             -10.,
-                            Button::Rewind,
                             cx,
                         ))
-                        .child(helped(pause, Button::Pause, open, cx))
+                        .child(pause)
                         .child(jump(
                             "player-forward-10",
                             icon::ROTATE_CW,
                             "Avanzar 10 s",
                             10.,
-                            Button::Forward,
                             cx,
                         )),
                 )
@@ -350,19 +312,14 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
                             ));
                             let shown = crate::input::ring_visible(cx);
                             let button = crate::input::focus_ring(button, shown);
-                            row.child(helped(button, Button::Tracks, open, cx))
+                            row.child(button)
                         })
                         .child(
-                            helped(
-                                icon_control(
-                                    "player-fullscreen",
-                                    fullscreen_icon,
-                                    fullscreen,
-                                    Command::Fullscreen,
-                                    cx,
-                                ),
-                                Button::Fullscreen,
-                                open,
+                            icon_control(
+                                "player-fullscreen",
+                                fullscreen_icon,
+                                fullscreen,
+                                Command::Fullscreen,
                                 cx,
                             )
                             .mr(rems(-0.8)),

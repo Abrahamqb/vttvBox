@@ -502,33 +502,18 @@ fn a_lone_audio_track_still_offers_the_panel_and_the_button_gets_focus_back(
     );
 }
 
-/// CA-55.4: con el panel abierto no hay ayudas, y Espacio elige la fila enfocada.
+/// CA-18.8 y CA-55.4: en el panel, Espacio elige la fila; el reproductor no muestra ayudas.
 #[gpui::test]
-fn the_open_track_panel_hides_the_help_and_space_picks_a_row(cx: &mut TestAppContext) {
+fn space_picks_a_row_and_the_player_shows_no_help(cx: &mut TestAppContext) {
     let (view, player, cx) = open(cx);
     with_tracks(&player);
     cx.executor().advance_clock(REFRESH_INFO);
-    let keys = [
-        "help-Back",
-        "help-Mute",
-        "help-Rewind",
-        "help-Pause",
-        "help-Forward",
-        "help-Tracks",
-        "help-Fullscreen",
-    ];
-    let shown = |cx: &mut VisualTestContext| {
-        cx.run_until_parked();
-        keys.map(|key| cx.debug_bounds(key).is_some())
-    };
-    assert_eq!(shown(cx), [true; 7]);
-    cx.simulate_keystrokes("t");
-    assert_eq!(shown(cx), [false; 7]);
-    cx.simulate_keystrokes("down down space");
+    cx.simulate_keystrokes("t down down space");
     assert_eq!(*player.calls.lock().unwrap(), [Call::Audio(2)]);
     cx.simulate_keystrokes("escape");
     assert!(!view.read_with(cx, |v, _| v.tracks.open));
-    assert_eq!(shown(cx), [true; 7]);
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("help-Back").is_none());
 }
 
 #[gpui::test]
@@ -732,10 +717,9 @@ fn clicking_the_video_pauses_and_double_clicking_a_side_jumps(cx: &mut TestAppCo
     assert_eq!(click(100., 2, cx), []);
 }
 
-/// La pausa queda en el centro de la ventana, con las ayudas debajo de su icono o sin verse, en
-/// una sola fila y en los dos tamaños de letra.
+/// La pausa queda en el centro de la ventana, en una sola fila y en los dos tamaños de letra.
 #[gpui::test]
-fn pause_stays_centred_and_the_help_takes_no_width(cx: &mut TestAppContext) {
+fn pause_stays_centred(cx: &mut TestAppContext) {
     let (_, player, cx) = open(cx);
     with_tracks(&player);
     cx.executor().advance_clock(REFRESH_INFO);
@@ -764,20 +748,6 @@ fn pause_stays_centred_and_the_help_takes_no_width(cx: &mut TestAppContext) {
         assert!(off(sides.0, sides.1) <= 1., "{rem}: {sides:?}");
         for other in [mute, fullscreen] {
             assert!(off(other.center().y, pause.center().y) <= 1., "una fila");
-        }
-        let band = cx.debug_bounds("player-band").unwrap();
-        for (key, icon) in [
-            ("help-Mute", mute),
-            ("help-Rewind", back),
-            ("help-Pause", pause),
-            ("help-Forward", forward),
-            ("help-Fullscreen", fullscreen),
-        ] {
-            let help = cx.debug_bounds(key).unwrap();
-            assert!(off(help.center().x, icon.center().x) <= 1., "{key} {rem}");
-            // Bajo el dibujo, que mide como mucho 1,5 rem, y dentro de la banda.
-            assert!(help.top() >= icon.center().y + px(0.7 * rem), "{key} {rem}");
-            assert!(help.bottom() <= band.bottom(), "{key} {rem}");
         }
         cx.simulate_mouse_move(pause.center(), None, Modifiers::default());
         assert_eq!(measure(cx), [mute, back, pause, forward, fullscreen]);

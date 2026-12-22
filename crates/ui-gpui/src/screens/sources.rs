@@ -755,7 +755,7 @@ fn hint(button: Button, label: &'static str, cx: &mut Context<MovieView>) -> Div
         .flex()
         .items_center()
         .gap_2()
-        .child(help(button, theme::text_secondary(), cx))
+        .child(help(button, cx))
         .child(label)
 }
 

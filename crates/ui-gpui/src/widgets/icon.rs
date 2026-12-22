@@ -76,6 +76,5 @@ pub(crate) const SHIELD: &[u8] = lucide!(
 );
 pub(crate) const INFO: &[u8] =
     lucide!(r#"<circle cx="12" cy="12" r="10"/><path d="M12 16v-4m0-4h.01"/>"#);
-pub(crate) const ARROW_RIGHT: &[u8] = lucide!(r#"<path d="M5 12h14m-7-7 7 7-7 7"/>"#);
 pub(crate) const ARROW_UP: &[u8] = lucide!(r#"<path d="m5 12 7-7 7 7M12 19V5"/>"#);
 pub(crate) const ARROW_DOWN: &[u8] = lucide!(r#"<path d="M12 5v14m7-7-7 7-7-7"/>"#);
