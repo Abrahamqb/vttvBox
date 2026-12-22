@@ -78,7 +78,8 @@ impl Language {
             _ => return Some(Self::Other),
         };
         let title = title.unwrap_or_default();
-        if has_word(title, &["latino", "latin", "lat", "latam"]) {
+        // «latin» también vale como comienzo: «Latinoamérica», «Latinoamericano».
+        if has_word(title, &["lat", "latam"]) || words(title).any(|w| w.starts_with("latin")) {
             Some(Self::SpanishLatam)
         } else if has_word(
             title,
@@ -114,9 +115,15 @@ pub fn is_commentary(title: &str) -> bool {
 
 /// Palabras enteras, sin distinguir mayúsculas: «Platinum» no es «latin».
 fn has_word(text: &str, words: &[&str]) -> bool {
+    self::words(text).any(|word| words.contains(&word.as_str()))
+}
+
+fn words(text: &str) -> impl Iterator<Item = String> {
     text.to_lowercase()
         .split(|c: char| !c.is_alphanumeric())
-        .any(|word| words.contains(&word))
+        .map(str::to_owned)
+        .collect::<Vec<_>>()
+        .into_iter()
 }
 
 #[cfg(test)]
@@ -145,6 +152,12 @@ mod tests {
             (Some("spa"), Some("Español (LAT)"), Some(SpanishLatam)),
             (None, Some("Audio LATAM 5.1"), Some(SpanishLatam)),
             (Some("es"), Some("Latin American"), Some(SpanishLatam)),
+            (
+                Some("spa"),
+                Some("Español (Latinoamérica)"),
+                Some(SpanishLatam),
+            ),
+            (Some("spa"), Some("Latinoamericano"), Some(SpanishLatam)),
             (Some("spa"), Some("Castellano"), Some(SpanishSpain)),
             (Some("spa"), Some("European Spanish"), Some(SpanishSpain)),
             (None, Some("ESPAÑA"), Some(SpanishSpain)),
