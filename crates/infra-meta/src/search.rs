@@ -74,7 +74,7 @@ mod tests {
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn search_reports_offline_after_timing_out_three_times() {
+    async fn search_reports_service_unavailable_after_timing_out_three_times() {
         let server = MockServer::start().await;
         Mock::given(path("/search/multi"))
             .and(query_param("query", "Ejemplo"))
@@ -93,6 +93,9 @@ mod tests {
         })
         .await
         .unwrap();
-        assert_eq!(result, Err(SearchError::Offline));
+        assert!(matches!(
+            result,
+            Err(SearchError::Provider(MetadataError::Unavailable(_)))
+        ));
     }
 }

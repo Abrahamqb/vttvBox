@@ -90,7 +90,8 @@ impl TmdbClient {
 /// El `bool` del error indica si vale la pena reintentar.
 fn send(request: RequestBuilder) -> Result<Vec<u8>, (RequestError, bool)> {
     let response = request.send().map_err(|e| {
-        let offline = e.is_timeout() || e.is_request() || e.is_connect();
+        let offline = e.is_connect();
+        let retry = offline || e.is_timeout() || e.is_request();
         let reason = e.without_url().to_string();
         let error = if offline {
             RequestError::Offline(reason)
@@ -98,7 +99,7 @@ fn send(request: RequestBuilder) -> Result<Vec<u8>, (RequestError, bool)> {
             RequestError::Metadata(MetadataError::Unavailable(reason))
         };
         // Solo se reintenta lo recuperable; un error de construcción o redirección no cambia.
-        (error, offline)
+        (error, retry)
     })?;
     let status = response.status();
     if status == StatusCode::UNAUTHORIZED {
@@ -131,7 +132,9 @@ fn send(request: RequestBuilder) -> Result<Vec<u8>, (RequestError, bool)> {
         .read_to_end(&mut body)
         .map_err(|_| {
             (
-                RequestError::Offline("se interrumpió la lectura de la respuesta".into()),
+                RequestError::Metadata(MetadataError::Unavailable(
+                    "se interrumpió la lectura de la respuesta".into(),
+                )),
                 true,
             )
         })?;

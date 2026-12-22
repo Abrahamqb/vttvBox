@@ -348,7 +348,7 @@ async fn network_errors_do_not_leak_the_key() {
     )
     .await
     .unwrap_err();
-    assert!(matches!(err, MetadataError::Unavailable(_)), "{err:?}");
+    assert!(matches!(err, MetadataError::Offline(_)), "{err:?}");
     assert!(!err.to_string().contains(V3_KEY), "{err}");
     assert!(!format!("{err:?}").contains(V3_KEY), "{err:?}");
 }
