@@ -179,8 +179,8 @@ impl StreamsReport {
         self.identified().map(|(_, stream)| stream)
     }
 
-    /// Los streams que pasan el filtro de idioma, mezclados (AD-76, AD-99): primero los del
-    /// idioma preferente. Dentro de cada grupo, los directos, que empiezan al momento y
+    /// Los streams que pasan el filtro de idioma, mezclados (AD-76, AD-99): primero los que
+    /// declaran el idioma preferente y después los «multi audio». Dentro de cada grupo, los directos, que empiezan al momento y
     /// conservan su orden; después los torrents por semillas y, a igualdad, por resolución; los
     /// que no declaran semillas detrás, y los de 0 al final salvo que se pidan de menos a más.
     pub fn ranked(&self, prefs: &SourcePrefs) -> impl Iterator<Item = ((usize, usize), &Stream)> {
@@ -220,15 +220,20 @@ impl StreamsReport {
 /// Lugar de un stream en la lista; el orden es estable.
 fn rank(stream: &Stream, prefs: &SourcePrefs) -> (u8, u8, u32, Reverse<u16>) {
     let other = match prefs.preferred {
-        Some(lang) if !stream.speaks(lang) => {
-            // La otra variante del español va antes que un idioma distinto.
-            if lang.sibling().is_some_and(|near| stream.speaks(near)) {
+        None => 0,
+        Some(lang) => {
+            let declared = stream.languages();
+            if declared.contains(&lang) {
+                0
+            } else if stream.speaks(lang) {
+                // «Multi audio» puede traerlo, pero no lo dice: detrás de las que sí.
                 1
-            } else {
+            } else if lang.sibling().is_some_and(|near| declared.contains(&near)) {
                 2
+            } else {
+                3
             }
         }
-        _ => 0,
     };
     if matches!(stream.source, StreamSource::Url(_)) {
         return (other, 0, 0, Reverse(0));
@@ -1028,9 +1033,15 @@ mod tests {
         let latin = StreamsReport {
             addons: vec![AddonStreams {
                 addon: "A".into(),
-                result: Ok(["👤 90 ENG", "👤 50 ESP", "👤 2 LAT", "👤 5 multiaudio"]
-                    .map(torrent)
-                    .into()),
+                result: Ok([
+                    "👤 90 ENG",
+                    "👤 50 ESP",
+                    "👤 2 LAT",
+                    "👤 770 Multi Audio 🇫🇷",
+                    "👤 9 LAT",
+                ]
+                .map(torrent)
+                .into()),
             }],
             ..report
         };
@@ -1041,7 +1052,13 @@ mod tests {
         let order: Vec<_> = latin.ranked(&prefs).map(|(_, s)| s.name.as_str()).collect();
         assert_eq!(
             order,
-            ["👤 5 multiaudio", "👤 2 LAT", "👤 50 ESP", "👤 90 ENG"]
+            [
+                "👤 9 LAT",
+                "👤 2 LAT",
+                "👤 770 Multi Audio 🇫🇷",
+                "👤 50 ESP",
+                "👤 90 ENG",
+            ]
         );
     }
 
