@@ -188,6 +188,12 @@ impl Ring {
         }))
     }
 
+    /// Piezas que hay en la caché.
+    #[cfg(test)]
+    pub(crate) fn pieces(&self) -> usize {
+        lock(&self.state).slots.len()
+    }
+
     /// El disco sobre el que escribe `VideoOnlyStorage`.
     pub(crate) fn storage(self: &Arc<Self>) -> Box<dyn TorrentStorage> {
         Box::new(Storage(self.clone()))
@@ -230,6 +236,10 @@ impl Ring {
     fn apply_lookahead(&self) {
         let ahead = {
             let state = lock(&self.state);
+            // Sin lecturas no hay ventana; así no se agranda la de una comprobación (HU-59).
+            if state.readers.is_empty() {
+                return;
+            }
             window(
                 state.capacity * self.piece,
                 self.piece,
