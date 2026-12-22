@@ -16,6 +16,8 @@ pub(crate) struct SidePanel {
     pub subject: String,
     pub title: &'static str,
     pub close_key: &'static str,
+    /// Aviso detrás del nombre de la obra, en su línea: no mueve nada.
+    pub note: Option<&'static str>,
 }
 
 impl SidePanel {
@@ -57,10 +59,17 @@ impl SidePanel {
                     .min_w_0()
                     .child(
                         div()
+                            .flex()
+                            .gap_3()
                             .text_sm()
                             .text_color(theme::text_secondary())
-                            .truncate()
-                            .child(self.subject),
+                            .child(div().min_w_0().truncate().child(self.subject))
+                            .children(self.note.map(|note| {
+                                div()
+                                    .debug_selector(move || format!("{dialog}-more"))
+                                    .flex_none()
+                                    .child(note)
+                            })),
                     )
                     .child(
                         div()

@@ -1,11 +1,7 @@
 //! Fuentes de una película (HU-03) o de un episodio (HU-06, AD-33).
 
 pub(crate) mod checks;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "se conecta al unir la lista (HU-62)")
-)]
-mod labels;
+pub(crate) mod labels;
 
 use crate::input::{self, Spot};
 use crate::player::loading::Cover;
@@ -18,8 +14,8 @@ use crate::torrent_panel::{Engine, TorrentPanel, category};
 use crate::widgets::{add_to_panel::AddToPanel, button::primary_button};
 use application::{
     BrowseCatalog, Connection, ExternalSubtitle, FALLBACK_ORIGIN, ListStreams, ManageProgress,
-    Order, PlaybackState, Player, ProgressEntry, StreamError, StreamsError, StreamsQuery, Torrents,
-    preferred_subtitle,
+    PlaybackState, Player, ProgressEntry, SourcePrefs, SourceTab, StreamError, StreamsError,
+    StreamsQuery, Torrents, preferred_subtitle,
 };
 use domain::{
     AudioPreference, Episode, Language, ProfileId, Stream, StreamSource, Subtitle, Title,
@@ -254,8 +250,15 @@ pub struct MovieView {
     series_original: Option<Option<Language>>,
     /// Idioma de los subtítulos del perfil, leído con `language` (HU-60).
     subtitles: Option<Language>,
-    /// Se eligió «Más semillas» en lugar del idioma primero.
-    by_seeds: bool,
+    /// Idioma original del título, para decir qué fuentes están dobladas (HU-62).
+    title_language: Option<Language>,
+    /// La pestaña guardada del perfil; `None` sigue su audio (CA-66.6).
+    tab: Option<SourceTab>,
+    /// Los idiomas con pestaña, en el orden en que aparecieron, que no cambia (CA-66.2).
+    tabs: Vec<Language>,
+    tabs_scroll: ScrollHandle,
+    /// Falta mostrar la pestaña guardada, que puede quedar fuera de la vista.
+    reveal_tab: bool,
     add_to: AddToPanel,
     detail: Detail,
     streams_scroll: ScrollHandle,
@@ -304,7 +307,11 @@ impl MovieView {
             original: false,
             series_original: None,
             subtitles: None,
-            by_seeds: false,
+            title_language: None,
+            tab: None,
+            tabs: Vec::new(),
+            tabs_scroll: ScrollHandle::new(),
+            reveal_tab: false,
             add_to: AddToPanel::default(),
             detail: Detail::new(),
             streams_scroll: ScrollHandle::new(),
@@ -378,7 +385,11 @@ impl MovieView {
             Some(AudioPreference::Original) => held.flatten(),
             None => None,
         };
-        self.by_seeds = false;
+        self.title_language = held.flatten();
+        self.tab = ActiveLibrary::source_prefs(cx).tab;
+        self.tabs.clear();
+        self.tabs_scroll = ScrollHandle::new();
+        self.reveal_tab = true;
         self.streams_scroll = ScrollHandle::new();
         self.lookup.clear();
         self.query = None;
@@ -389,12 +400,16 @@ impl MovieView {
         self.streams = match self.service.clone() {
             Ok(service) => {
                 let wanted = self.watch.clone();
-                // Se resuelve antes de pintar ninguna fila, para que la lista no salte después.
+                // La ficha de un título que llegó sin ella (biblioteca, Continuar viendo) se
+                // pide sin retrasar la lista; si el perfil pide el idioma original, antes de
+                // pintar ninguna fila, para que la lista no salte después.
                 let unknown = self.original && held.is_none();
+                if !self.original {
+                    self.ask_title_language(cx);
+                }
                 self.lookup.push(cx.spawn(async move |this, cx| {
                     // Antes de preguntar se mide la conexión, que decide cuánto esperar (AD-25).
-                    // La ficha de un título que llegó sin ella (biblioteca, Continuar viendo) se
-                    // pide a la vez, no antes.
+                    // La ficha se pide a la vez que se prepara, no antes.
                     let original = unknown.then(|| {
                         let (service, title) = (service.clone(), wanted.title().clone());
                         cx.background_executor()
@@ -417,6 +432,7 @@ impl MovieView {
                     };
                     this.update(cx, |view, cx| {
                         view.language = view.language.or(original);
+                        view.title_language = view.title_language.or(original);
                         view.prepared(query, cx);
                     })
                     .ok();
@@ -431,21 +447,52 @@ impl MovieView {
         cx.notify();
     }
 
-    /// Cambia el orden y vuelve arriba; el elegido ya no hace nada (CA-64.3).
-    pub(crate) fn order_by_seeds(&mut self, by_seeds: bool, cx: &mut Context<Self>) {
-        if self.by_seeds == by_seeds {
+    /// Pide el idioma original que falte; al llegar cambian las etiquetas, no las filas.
+    fn ask_title_language(&mut self, cx: &mut Context<Self>) {
+        let Ok(service) = self.service.clone() else {
+            return;
+        };
+        if self.held_original().is_some() || !Languages::on(cx) {
             return;
         }
-        self.by_seeds = by_seeds;
-        self.listing.reorder(cx.background_executor().now());
-        self.streams_scroll.set_offset(Default::default());
+        let title = self.watch.title().clone();
+        self.lookup.push(cx.spawn(async move |this, cx| {
+            let found = cx
+                .background_executor()
+                .spawn(async move { service.original_language(&title) })
+                .await;
+            this.update(cx, |view, cx| {
+                view.title_language = found;
+                cx.notify();
+            })
+            .ok();
+        }));
+    }
+
+    /// La pestaña que se ve: la guardada o la del audio del perfil.
+    fn shown_tab(&self, cx: &gpui::App) -> SourceTab {
+        if !Languages::on(cx) {
+            return SourceTab::All;
+        }
+        SourcePrefs { tab: self.tab }.shown(self.language)
+    }
+
+    /// Cambia de pestaña, vuelve arriba y la guarda para el perfil.
+    pub(crate) fn choose_tab(&mut self, tab: SourceTab, cx: &mut Context<Self>) {
+        let changed = self.shown_tab(cx) != tab;
+        self.tab = Some(tab);
+        ActiveLibrary::set_source_prefs(SourcePrefs { tab: self.tab }, cx);
+        if changed {
+            self.listing.reorder(cx.background_executor().now());
+            self.streams_scroll.set_offset(Default::default());
+        }
         cx.notify();
     }
 
     fn prepared(&mut self, query: Result<StreamsQuery, StreamsError>, cx: &mut Context<Self>) {
         match query {
             Ok(query) => {
-                self.streams = StreamsState::Ready(query.report());
+                self.streams = StreamsState::Ready(query.report().into());
                 self.unanswered = (0..query.len()).collect();
                 self.query = Some(Arc::new(query));
                 self.ask_unanswered(cx);
@@ -496,9 +543,10 @@ impl MovieView {
         if let Ok(streams) = &result {
             self.recall(streams, cx);
         }
-        let StreamsState::Ready(report) = &mut self.streams else {
+        let StreamsState::Ready(found) = &mut self.streams else {
             return;
         };
+        let report = found.edit();
         let (Some(at), Some(slot)) = (
             self.unanswered.iter().position(|&a| a == addon),
             report.addons.get_mut(addon),
@@ -827,7 +875,7 @@ impl MovieView {
         let (Ok(service), StreamsState::Ready(report)) = (&self.service, &self.streams) else {
             return;
         };
-        let (play_id, connection) = (self.play_id, report.connection);
+        let (play_id, connection) = (self.play_id, report.report.connection);
         let downloads: Vec<_> = stream
             .subtitles
             .iter()
@@ -947,6 +995,9 @@ impl MovieView {
         self.sources_open = true;
         // Elegir canceló lo que faltaba: al volver a la lista se pide otra vez.
         self.ask_unanswered(cx);
+        if self.title_language.is_none() {
+            self.ask_title_language(cx);
+        }
         self.auto_check(cx);
         cx.notify();
     }
@@ -979,21 +1030,45 @@ impl Render for MovieView {
             }
             Watch::Episode(..) => (None, None),
         };
-        // Lo comprobado vale más que el texto al ordenar (CA-65.5).
-        let states = &self.checks.states;
-        let known = |stream: &Stream| checks::known(states, stream);
-        let order = Order {
-            language: self.language.filter(|_| !self.by_seeds),
-            known: &known,
+        let languages = Languages::on(cx);
+        let tab = self.shown_tab(cx);
+        let profile = self.language.filter(|_| languages);
+        let key = sources::TableKey {
+            tab,
+            profile,
+            original: self.title_language,
+            subtitles: self.subtitles,
+            languages,
         };
-        let ranked: Vec<_> = match &self.streams {
-            StreamsState::Ready(report) if self.sources_open => report.ranked(&order).collect(),
-            _ => Vec::new(),
+        let searching = !self.unanswered.is_empty();
+        let (table, lead) = match &mut self.streams {
+            StreamsState::Ready(found) if self.sources_open => (
+                found.table(key, &self.checks.states),
+                sources::lead(&found.report),
+            ),
+            _ => Default::default(),
         };
+        for &(language, _) in &table.counts {
+            if !self.tabs.contains(&language) {
+                self.tabs.push(language);
+            }
+        }
+        let tabs = if languages {
+            sources::tabs(profile, &self.tabs, tab, &table)
+        } else {
+            Vec::new()
+        };
+        if self.reveal_tab && table.total > 0 {
+            self.reveal_tab = false;
+            if let Some(at) = tabs.iter().position(|&(of, _)| of == tab) {
+                self.tabs_scroll.scroll_to_item(at);
+            }
+        }
+        let notice = table.none_in(tab, searching).is_some();
         let anchor = match &self.streams {
-            StreamsState::Ready(report) if self.sources_open => self.listing.sync(
-                ranked.iter().map(|&(id, _)| id).collect(),
-                sources::lead(report),
+            StreamsState::Ready(_) if self.sources_open => self.listing.sync(
+                table.rows.iter().map(|source| source.id).collect(),
+                (table.slots(lead, notice), notice),
                 &self.streams_scroll,
                 window,
                 cx,
@@ -1002,13 +1077,14 @@ impl Render for MovieView {
         };
         let engine_on = *self.torrents.read(cx).engine() == Engine::On;
         let mut focused = None;
-        for &(id, stream) in &ranked {
+        for source in &table.rows {
+            let id = source.id;
             if input::is_focused(&sources::row_key(id), window, cx) {
                 focused = Some(id);
             } else if input::is_focused(&sources::check_key(id), window, cx) {
                 focused = Some(id);
                 // Si el resultado quitó el botón enfocado, el foco va a su fila.
-                if !sources::checkable(engine_on, stream, checks::state(states, stream)) {
+                if !(engine_on && source.checkable) {
                     input::refocus(sources::row_key(id), cx);
                 }
             }
@@ -1018,17 +1094,15 @@ impl Render for MovieView {
                 title: self.watch.heading(),
                 subject: self.watch.this(),
                 state: &self.streams,
-                ranked: &ranked,
-                order,
-                checks: states,
-                language: self.language,
-                original: self.original,
+                table,
+                tabs,
+                tab,
+                tabs_scroll: &self.tabs_scroll,
                 scroll: &self.streams_scroll,
-                searching: !self.unanswered.is_empty(),
+                searching,
                 anchor,
                 touched: self.listing.touched(),
                 engine: self.torrents.read(cx).engine().clone(),
-                languages: Languages::on(cx),
                 focused,
                 pointed: self.listing.pointed(),
                 waiting: self.waiting.is_some(),

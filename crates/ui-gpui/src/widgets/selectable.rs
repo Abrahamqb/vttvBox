@@ -2,7 +2,7 @@ use crate::theme;
 use crate::widgets::button::RING_ROOM;
 use crate::widgets::icon::{self, glyph};
 use gpui::{
-    Rems, SharedString,
+    FontFeatures, Rems, Rgba, SharedString,
     accesskit::{Role, Toggled},
     div,
     prelude::*,
@@ -49,7 +49,17 @@ pub fn chip(
     label: String,
     selected: bool,
 ) -> gpui::Stateful<gpui::Div> {
-    padded_chip(id, label, selected, rems(1.))
+    padded_chip(id, label, None, selected, rems(1.), theme::surface_color())
+}
+
+/// `chip` sobre un panel, que necesita otro fondo para no parecer texto suelto, con su cuenta.
+pub fn tab_chip(
+    id: impl Into<gpui::ElementId>,
+    label: String,
+    count: Option<usize>,
+    selected: bool,
+) -> gpui::Stateful<gpui::Div> {
+    padded_chip(id, label, count, selected, rems(0.875), theme::surface_2())
 }
 
 /// `chip` con menos relleno a los lados, para que una fila de cuatro quepa en un diálogo.
@@ -58,19 +68,46 @@ pub fn narrow_chip(
     label: String,
     selected: bool,
 ) -> gpui::Stateful<gpui::Div> {
-    padded_chip(id, label, selected, rems(0.375))
+    padded_chip(
+        id,
+        label,
+        None,
+        selected,
+        rems(0.375),
+        theme::surface_color(),
+    )
 }
 
 fn padded_chip(
     id: impl Into<gpui::ElementId>,
     label: String,
+    count: Option<usize>,
     selected: bool,
     side: Rems,
+    fill: Rgba,
 ) -> gpui::Stateful<gpui::Div> {
+    // Cifras de ancho fijo: la ficha no cambia de ancho al contar.
+    let tint = if selected {
+        Rgba {
+            a: 0.7,
+            ..theme::on_ivory()
+        }
+    } else {
+        theme::text_secondary()
+    };
+    let spoken = count.map_or_else(|| label.clone(), |count| format!("{label}, {count}"));
+    let count = count.map(|count| {
+        div()
+            .text_color(tint)
+            .font_features(FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)])))
+            .child(count.to_string())
+    });
     let face = div()
         .flex_1()
         .flex()
         .justify_center()
+        .gap_1p5()
+        .whitespace_nowrap()
         .px(side)
         .py_2()
         .rounded_md()
@@ -80,11 +117,12 @@ fn padded_chip(
                     .bg(theme::ivory())
                     .text_color(theme::on_ivory())
             } else {
-                face.bg(theme::surface_color())
+                face.bg(fill)
                     .group_hover(CHIP, |face| face.bg(theme::hover()))
             }
         })
-        .child(SharedString::from(label.clone()));
+        .child(SharedString::from(label))
+        .children(count);
     div()
         .id(id)
         .flex()
@@ -94,7 +132,7 @@ fn padded_chip(
         .cursor_pointer()
         .text_sm()
         .role(Role::Button)
-        .aria_label(label)
+        .aria_label(spoken)
         .aria_toggled(if selected {
             Toggled::True
         } else {

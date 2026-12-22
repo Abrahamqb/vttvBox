@@ -3,7 +3,7 @@
 use super::MovieView;
 use crate::player::view::PlayerView;
 use crate::screens::library::Languages;
-use crate::screens::sources::StreamsState;
+use crate::screens::sources::{self, StreamsState};
 use crate::torrent_panel::{Engine, category};
 use application::{
     SourceLanguages, TorrentError, Torrents, Track, TrackInfo, Tracks, source_codes,
@@ -67,7 +67,7 @@ impl Checks {
         matches!(event, ClickEvent::Mouse(_))
             && file_key(stream)
                 .and_then(|key| self.settled.get(&key))
-                .is_some_and(|&at| now.duration_since(at) < crate::screens::sources::CLICK_GRACE)
+                .is_some_and(|&at| now.duration_since(at) < sources::CLICK_GRACE)
     }
 }
 
@@ -86,7 +86,7 @@ pub(crate) fn state<'a>(states: &'a HashMap<FileKey, Check>, stream: &Stream) ->
     states.get(&file_key(stream)?)
 }
 
-/// Lo comprobado de `stream`, para `Order::known`.
+/// Los idiomas de audio ya comprobados de `stream`.
 pub(crate) fn known(states: &HashMap<FileKey, Check>, stream: &Stream) -> Option<Vec<Language>> {
     match state(states, stream)? {
         Check::Known(found) => Some(found.audio.clone()),
@@ -117,6 +117,7 @@ impl MovieView {
         if files.is_empty() {
             return;
         }
+        self.streams.forget();
         match torrents.known_languages(&files) {
             Ok(known) => {
                 for (file, found) in files.iter().zip(known) {
@@ -133,12 +134,12 @@ impl MovieView {
     }
 
     /// Las de más semillas que no dicen su idioma, con todas las respuestas ya recibidas
-    /// (CA-65.1). Sin motor, idioma de perfil o preferencia, ninguna.
+    /// (CA-65.1, CA-66.5). Sin motor, con lo del idioma apagado o sin la automática, ninguna.
     pub(super) fn auto_check(&mut self, cx: &mut Context<Self>) {
-        let StreamsState::Ready(report) = &self.streams else {
+        let StreamsState::Ready(found) = &self.streams else {
             return;
         };
-        if !self.sources_open || !self.unanswered.is_empty() || self.language.is_none() {
+        if !self.sources_open || !self.unanswered.is_empty() || !Languages::on(cx) {
             return;
         }
         if !self
@@ -151,10 +152,10 @@ impl MovieView {
         let chosen = self.checks.automatic.get_or_insert_with(|| {
             let mut chosen: Vec<TorrentFile> = Vec::new();
             // En el orden de CA-17.10, no en el del idioma.
-            for stream in report.streams() {
+            for stream in found.report.streams() {
                 if let StreamSource::Torrent(file) = &stream.source
                     && stream.seeders() != Some(0)
-                    && stream.languages().is_empty()
+                    && sources::unsaid(stream)
                     && !states.contains_key(&key_of(file))
                     && !chosen.iter().any(|other| key_of(other) == key_of(file))
                     && chosen.len() < AUTOMATIC
@@ -181,6 +182,7 @@ impl MovieView {
             return;
         }
         self.checks.states.insert(key, Check::Checking);
+        self.streams.forget();
         self.checks.queue.push_back(file);
         self.pump(cx);
         cx.notify();
@@ -233,6 +235,7 @@ impl MovieView {
         cx: &mut Context<Self>,
     ) {
         self.checks.running.remove(&key);
+        self.streams.forget();
         match result {
             Ok(found) => {
                 let now = cx.background_executor().now();
@@ -258,6 +261,7 @@ impl MovieView {
 
     pub(super) fn cancel_checks(&mut self) {
         self.checks.cancel();
+        self.streams.forget();
     }
 
     /// Recuerda también los idiomas de lo que se reproduce, a partir de sus pistas (CA-65.6,
@@ -302,5 +306,6 @@ impl MovieView {
             key_of(file),
             Check::Known(SourceLanguages::from(&source_codes(&tracks))),
         );
+        self.streams.forget();
     }
 }

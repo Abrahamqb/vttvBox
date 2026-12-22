@@ -215,7 +215,7 @@ fn with_languages_off_the_list_is_the_one_from_before(cx: &mut TestAppContext) {
     std::thread::sleep(Duration::from_millis(20));
     t.cx.run_until_parked();
     assert!(t.engine.asked.lock().unwrap().is_empty());
-    for selector in ["sources-order", "sources/check/0-0", "source-audio-0-1"] {
+    for selector in ["sources-tabs", "sources/check/0-0", "source-audio-0-1"] {
         assert!(!t.painted(selector), "{selector}");
     }
     let (a, b) = (
@@ -238,7 +238,7 @@ fn the_five_best_seeded_unknown_sources_are_checked_once(cx: &mut TestAppContext
             trackers: vec![],
         },
         &SourceCodes {
-            audio: vec!["jpn".into()],
+            audio: vec!["es-419".into()],
             subtitles: None,
         },
     )
@@ -286,7 +286,8 @@ fn the_check_button_does_not_play_and_waits_its_turn(cx: &mut TestAppContext) {
 #[gpui::test]
 fn results_are_shown_and_remembered_and_a_failure_can_be_retried(cx: &mut TestAppContext) {
     let mut t = setup(cx, true);
-    t.open(LATINO, seven());
+    // Sin idioma en el perfil la pestaña es «Todas», que enseña cualquier resultado.
+    t.open(None, seven());
     t.asked(5);
     let row = t.cx.debug_bounds("source-0-0").unwrap();
     t.answer('a', Ok(&["es-419"]));
@@ -327,7 +328,7 @@ fn results_are_shown_and_remembered_and_a_failure_can_be_retried(cx: &mut TestAp
     // Al volver a abrir, las recordadas no se preguntan.
     t.cx.simulate_keystrokes("escape");
     t.engine.asked.lock().unwrap().clear();
-    t.open(LATINO, seven());
+    t.open(None, seven());
     assert_eq!(t.asked(4), hashes("defg"));
     assert!(t.painted("source-audio-0-0"));
 }
@@ -381,7 +382,8 @@ fn a_late_result_does_not_reach_another_list(cx: &mut TestAppContext) {
     t.open(LATINO, seven());
     t.asked(5);
     t.cx.simulate_keystrokes("escape");
-    t.open(None, vec![source('q', "")]);
+    // Con 0 semillas no se comprueba sola.
+    t.open(None, vec![source('q', "👤 0")]);
     for of in "abcde".chars() {
         t.answer(of, Ok(&["es-419"]));
     }
@@ -396,14 +398,14 @@ fn a_late_result_does_not_reach_another_list(cx: &mut TestAppContext) {
     assert!(!t.painted("source-audio-0-0"));
 }
 
-/// CA-65.1 y 65.8: sin idioma de perfil o con el interruptor apagado no se comprueba solo,
-/// y el botón sigue valiendo.
-fn only_by_hand(cx: &mut TestAppContext, language: Option<Language>, switch: bool) {
+/// CA-65.8: con el interruptor apagado no se comprueba solo, y el botón sigue valiendo.
+#[gpui::test]
+fn with_the_switch_off_checking_is_only_manual(cx: &mut TestAppContext) {
     let mut t = setup(cx, true);
     ManageSettings::new(t.store.clone())
-        .set_check_languages(switch)
+        .set_check_languages(false)
         .unwrap();
-    t.open(language, seven());
+    t.open(LATINO, seven());
     std::thread::sleep(Duration::from_millis(20));
     t.cx.run_until_parked();
     assert!(t.engine.asked.lock().unwrap().is_empty());
@@ -411,14 +413,19 @@ fn only_by_hand(cx: &mut TestAppContext, language: Option<Language>, switch: boo
     assert_eq!(t.asked(1), hashes("a"));
 }
 
+/// CA-66.5: también sin idioma en el perfil, y las «multi audio» aunque declaren alguno.
 #[gpui::test]
-fn without_a_language_checking_is_only_manual(cx: &mut TestAppContext) {
-    only_by_hand(cx, None, true);
-}
-
-#[gpui::test]
-fn with_the_switch_off_checking_is_only_manual(cx: &mut TestAppContext) {
-    only_by_hand(cx, LATINO, false);
+fn without_a_language_and_with_many_dubs_it_is_checked_too(cx: &mut TestAppContext) {
+    let mut t = setup(cx, true);
+    let streams = vec![
+        source('m', "👤 9 Multi Audio Latino"),
+        source('n', "👤 5"),
+        source('o', "👤 3 English"),
+    ];
+    t.open(None, streams);
+    assert_eq!(t.asked(2), hashes("mn"));
+    assert!(t.painted("sources/check/0-0"));
+    assert!(!t.painted("sources/check/0-2"));
 }
 
 #[gpui::test]
@@ -434,7 +441,7 @@ fn turning_the_engine_on_with_the_panel_open_starts_checking(cx: &mut TestAppCon
 #[gpui::test]
 fn the_focus_of_a_button_that_goes_away_moves_to_its_row(cx: &mut TestAppContext) {
     let mut t = setup(cx, true);
-    t.open(LATINO, seven());
+    t.open(None, seven());
     t.asked(5);
     t.cx.simulate_keystrokes("right");
     focus_is("sources/check/0-0", t.cx);
@@ -462,7 +469,8 @@ fn a_result_reorders_without_moving_the_focused_row(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_click_on_a_button_that_just_went_away_does_not_play(cx: &mut TestAppContext) {
     let mut t = setup(cx, true);
-    t.open(LATINO, seven());
+    // En «Todas» la fila no cambia de sitio con el resultado.
+    t.open(None, seven());
     t.asked(5);
     let button = t.cx.debug_bounds("sources/check/0-0").unwrap().center();
     t.answer('a', Ok(&["es-419"]));

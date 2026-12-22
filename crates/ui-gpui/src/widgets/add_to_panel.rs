@@ -347,6 +347,7 @@ impl Panel {
             subject: title.name.clone(),
             title: "Agregar a",
             close_key: "add-to/close",
+            note: None,
         }
         .render(content, move |view, cx| state(view).close(cx), cx);
         div()

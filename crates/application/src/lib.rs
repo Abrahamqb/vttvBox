@@ -52,7 +52,7 @@ pub use settings::{
     DisplayMode, ManageSettings, SettingsError, SettingsStore, SourcePrefs, SourceTab,
 };
 pub use streams::{
-    AddonStreams, Connection, FoundSubtitle, ListStreams, Order, StreamError, StreamProvider,
+    AddonStreams, Connection, FoundSubtitle, ListStreams, StreamError, StreamProvider,
     StreamTarget, StreamsError, StreamsQuery, StreamsReport, SubtitleFinder, TabSources,
     audio_languages,
 };

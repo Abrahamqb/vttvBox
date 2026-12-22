@@ -729,6 +729,7 @@ impl Detail {
                 subject,
                 title: "Créditos de las fotos",
                 close_key: "credits/close",
+                note: None,
             }
             .render(
                 vec![

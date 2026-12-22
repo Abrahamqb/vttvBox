@@ -120,6 +120,12 @@ impl AppRoot {
                 .map(|store| store.collections.clone())
                 .map_err(Clone::clone),
             catalog: self.services.catalog.as_ref().ok().cloned(),
+            settings: self
+                .services
+                .store
+                .as_ref()
+                .ok()
+                .map(|store| store.settings.clone()),
         })));
         let catalog = cx.new(|cx| CatalogView::new(self.services.clone(), profile.clone(), cx));
         cx.subscribe(

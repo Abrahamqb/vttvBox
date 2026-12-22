@@ -214,27 +214,6 @@ pub struct StreamsReport {
     pub mbps: Option<f64>,
 }
 
-/// Lo que la persona prefiere al ordenar las fuentes (HU-64). Por defecto, el orden sin idioma.
-pub struct Order<'a> {
-    /// Idioma que va primero.
-    pub language: Option<Language>,
-    /// Idiomas ya comprobados de un stream, que valen más que su texto (AD-106).
-    pub known: &'a dyn Fn(&Stream) -> Option<Vec<Language>>,
-}
-
-fn unchecked(_: &Stream) -> Option<Vec<Language>> {
-    None
-}
-
-impl Default for Order<'_> {
-    fn default() -> Self {
-        Self {
-            language: None,
-            known: &unchecked,
-        }
-    }
-}
-
 /// Los idiomas de audio de una fuente, para ordenar, filtrar y etiquetar: lo comprobado en el
 /// video si dice alguno y, si no, lo que declara su texto (CA-65.5).
 pub fn audio_languages(stream: &Stream, checked: Option<Vec<Language>>) -> Vec<Language> {
@@ -269,16 +248,12 @@ impl StreamsReport {
     /// conservan su orden; después los torrents de más a menos semillas y, a igualdad, por
     /// resolución; los que no declaran semillas detrás, y los de 0 al final.
     pub fn streams(&self) -> impl Iterator<Item = &Stream> {
-        self.ranked(&Order::default()).map(|(_, stream)| stream)
+        self.ranked().map(|(_, stream)| stream)
     }
 
-    /// Lo mismo que `streams` según `order`, con la posición del addon y la del stream dentro de
-    /// su respuesta: no cambian al responder otros, así que identifican la fila (AD-80). Con
-    /// idioma, este pesa más que todo lo demás salvo tener 0 semillas.
-    pub fn ranked<'a>(
-        &'a self,
-        order: &Order<'_>,
-    ) -> impl Iterator<Item = ((usize, usize), &'a Stream)> + use<'a> {
+    /// Lo mismo que `streams`, con la posición del addon y la del stream dentro de su respuesta:
+    /// no cambian al responder otros, así que identifican la fila (AD-80).
+    fn ranked(&self) -> impl Iterator<Item = ((usize, usize), &Stream)> {
         let mut all: Vec<_> = self
             .addons
             .iter()
@@ -291,13 +266,7 @@ impl StreamsReport {
                     .map(move |(i, stream)| ((addon, i), stream))
             })
             .collect();
-        all.sort_by_cached_key(|(_, stream)| {
-            let rank = rank(stream);
-            let distance = order.language.map_or(0, |wanted| {
-                wanted.distance(&audio_languages(stream, (order.known)(stream)))
-            });
-            (rank.0 == NO_SEEDERS, distance, rank)
-        });
+        all.sort_by_cached_key(|(_, stream)| rank(stream));
         all.into_iter()
     }
 
@@ -310,7 +279,7 @@ impl StreamsReport {
         tab: SourceTab,
         known: &dyn Fn(&Stream) -> Option<Vec<Language>>,
     ) -> TabSources<'a> {
-        let classic = self.ranked(&Order::default());
+        let classic = self.ranked();
         let SourceTab::Language(language) = tab else {
             return TabSources {
                 shown: classic.collect(),
@@ -1095,10 +1064,6 @@ mod tests {
         }
     }
 
-    fn names(report: &StreamsReport, order: &Order<'_>) -> Vec<String> {
-        report.ranked(order).map(|(_, s)| s.name.clone()).collect()
-    }
-
     fn one_addon(streams: Vec<Stream>) -> StreamsReport {
         StreamsReport {
             installed: 1,
@@ -1224,101 +1189,6 @@ mod tests {
             let shown = report.in_tab(SourceTab::Language(language), &none).shown;
             assert_eq!(shown.len(), count, "{language:?}");
         }
-    }
-
-    #[test]
-    fn the_language_goes_first_and_torrents_without_seeders_stay_last() {
-        let named = |name: &str| Stream {
-            name: name.into(),
-            ..stream("x", "http://127.0.0.1:1/1")
-        };
-        let report = StreamsReport {
-            installed: 1,
-            connection: Connection::Stable,
-            mbps: None,
-            addons: vec![AddonStreams {
-                addon: "A".into(),
-                result: Ok(vec![
-                    named("directa"),
-                    torrent("👤 90 English"),
-                    torrent("👤 50 Latino"),
-                    torrent("👤 40 🇪🇸"),
-                    torrent("👤 30 Castellano"),
-                    torrent("👤 0 Latino"),
-                ]),
-            }],
-        };
-        let ordered = |language| {
-            let order = Order {
-                language,
-                ..Order::default()
-            };
-            names(&report, &order)
-        };
-        let plain = [
-            "directa",
-            "👤 90 English",
-            "👤 50 Latino",
-            "👤 40 🇪🇸",
-            "👤 30 Castellano",
-            "👤 0 Latino",
-        ];
-        assert_eq!(ordered(None), plain);
-        assert_eq!(
-            ordered(Some(Language::SpanishLatam)),
-            [
-                "👤 50 Latino",
-                "👤 40 🇪🇸",
-                "👤 30 Castellano",
-                "directa",
-                "👤 90 English",
-                "👤 0 Latino",
-            ]
-        );
-        assert_eq!(
-            ordered(Some(Language::SpanishSpain)),
-            [
-                "👤 30 Castellano",
-                "👤 40 🇪🇸",
-                "👤 50 Latino",
-                "directa",
-                "👤 90 English",
-                "👤 0 Latino",
-            ]
-        );
-        assert_eq!(
-            ordered(Some(Language::English)),
-            [
-                "👤 90 English",
-                "directa",
-                "👤 50 Latino",
-                "👤 40 🇪🇸",
-                "👤 30 Castellano",
-                "👤 0 Latino",
-            ]
-        );
-        // Lo comprobado gana al texto; comprobar sin hallar idioma no lo desmiente.
-        let known = |s: &Stream| match s.name.as_str() {
-            "directa" => Some(vec![Language::SpanishLatam]),
-            "👤 50 Latino" => Some(vec![Language::English]),
-            "👤 40 🇪🇸" => Some(vec![]),
-            _ => None,
-        };
-        let order = Order {
-            language: Some(Language::SpanishLatam),
-            known: &known,
-        };
-        assert_eq!(
-            names(&report, &order),
-            [
-                "directa",
-                "👤 40 🇪🇸",
-                "👤 30 Castellano",
-                "👤 90 English",
-                "👤 50 Latino",
-                "👤 0 Latino",
-            ]
-        );
     }
 
     #[test]

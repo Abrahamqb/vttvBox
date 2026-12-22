@@ -236,6 +236,12 @@ impl Nav {
         window: Size<Pixels>,
     ) -> Option<usize> {
         let item = |p: usize| &self.items[pool[p]];
+        if let Some((toward, key)) = &item(at).spot.toward
+            && *toward == dir
+            && let Some(to) = (0..pool.len()).find(|&p| item(p).spot.key == *key)
+        {
+            return Some(to);
+        }
         let within = |scope: fn(&Item) -> Option<&ScrollHandle>| {
             let area = scope(item(at))?.bounds();
             // shortcut: dos áreas son la misma si miden igual; `ScrollHandle` no se compara
@@ -386,6 +392,8 @@ pub struct Spot {
     meanwhile: bool,
     /// Entrada de un menú vertical junto a su contenido; `true` si es la sección en uso.
     menu: Option<bool>,
+    /// Adónde lleva una flecha cuando no vale el vecino por posición.
+    toward: Option<(Dir, SharedString)>,
 }
 
 impl Spot {
@@ -398,6 +406,7 @@ impl Spot {
             initial: false,
             meanwhile: false,
             menu: None,
+            toward: None,
         }
     }
 
@@ -421,6 +430,12 @@ impl Spot {
     /// Foco de partida de su pantalla o diálogo.
     pub fn initial(mut self) -> Self {
         self.initial = true;
+        self
+    }
+
+    /// En `dir` se va a `key`, si se está pintando.
+    pub fn toward(mut self, dir: Dir, key: impl Into<SharedString>) -> Self {
+        self.toward = Some((dir, key.into()));
         self
     }
 
