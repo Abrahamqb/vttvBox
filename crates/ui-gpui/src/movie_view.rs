@@ -269,7 +269,7 @@ impl MovieView {
     fn prepared(&mut self, query: Result<StreamsQuery, StreamsError>, cx: &mut Context<Self>) {
         match query {
             Ok(query) => {
-                self.streams = StreamsState::Ready(query.report());
+                self.streams = StreamsState::Ready(query.report().into());
                 self.unanswered = (0..query.len()).collect();
                 self.query = Some(Arc::new(query));
                 self.ask_unanswered(cx);
@@ -317,9 +317,10 @@ impl MovieView {
         result: Result<Vec<Stream>, StreamError>,
         cx: &mut Context<Self>,
     ) {
-        let StreamsState::Ready(report) = &mut self.streams else {
+        let StreamsState::Ready(found) = &mut self.streams else {
             return;
         };
+        let report = found.edit();
         let (Some(at), Some(slot)) = (
             self.unanswered.iter().position(|&a| a == addon),
             report.addons.get_mut(addon),
@@ -375,7 +376,7 @@ impl MovieView {
     fn restart_list(&mut self, cx: &mut Context<Self>) {
         if let StreamsState::Ready(report) = &self.streams {
             let prefs = languages::prefs(cx);
-            let rows = report.ranked(&prefs).map(|(id, _)| id).collect();
+            let rows = report.ids(&prefs);
             self.listing.restart(rows, cx);
             self.streams_scroll.set_offset(Default::default());
         }
@@ -840,7 +841,7 @@ impl Render for MovieView {
         let listed = self.sources_open && !self.choosing_languages;
         let anchor = match &self.streams {
             StreamsState::Ready(report) if listed => self.listing.sync(
-                report.ranked(&prefs).map(|(id, _)| id).collect(),
+                report.ids(&prefs),
                 sources::lead(report),
                 &self.streams_scroll,
                 window,
@@ -850,8 +851,8 @@ impl Render for MovieView {
         };
         let focused = match &self.streams {
             StreamsState::Ready(report) if listed => report
-                .ranked(&prefs)
-                .map(|(id, _)| id)
+                .ids(&prefs)
+                .into_iter()
                 .find(|&id| input::is_focused(&sources::row_key(id), window, cx)),
             _ => None,
         };

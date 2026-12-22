@@ -175,12 +175,15 @@ fn http() -> Stream {
 }
 
 fn report(addons: Vec<AddonStreams>) -> StreamsState {
-    StreamsState::Ready(StreamsReport {
-        installed: addons.len(),
-        addons,
-        connection: Connection::Stable,
-        mbps: None,
-    })
+    StreamsState::Ready(
+        StreamsReport {
+            installed: addons.len(),
+            addons,
+            connection: Connection::Stable,
+            mbps: None,
+        }
+        .into(),
+    )
 }
 
 fn ready(streams: Vec<Stream>) -> StreamsState {

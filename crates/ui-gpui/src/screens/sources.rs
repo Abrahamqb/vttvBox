@@ -16,7 +16,7 @@ use gpui::{
     GlobalElementId, InspectorElementId, LayoutId, Pixels, Point, ScrollHandle, SharedString,
     Window, div, point, prelude::*, px, rems,
 };
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -181,7 +181,100 @@ impl Listing {
 pub(crate) enum StreamsState {
     Loading,
     Failed { message: String, retryable: bool },
-    Ready(StreamsReport),
+    Ready(Found),
+}
+
+/// Lo que respondieron los addons y sus filas ya ordenadas. Leer el texto de cada fuente es lo
+/// caro de la lista, y se repinta con cada tecla y cada movimiento: se lee una sola vez.
+pub(crate) struct Found {
+    report: StreamsReport,
+    rows: RefCell<Option<(SourcePrefs, Rc<[Source]>)>>,
+}
+
+impl From<StreamsReport> for Found {
+    fn from(report: StreamsReport) -> Self {
+        Self {
+            report,
+            rows: RefCell::default(),
+        }
+    }
+}
+
+impl std::ops::Deref for Found {
+    type Target = StreamsReport;
+
+    fn deref(&self) -> &StreamsReport {
+        &self.report
+    }
+}
+
+impl Found {
+    /// La única forma de cambiar el informe: olvida las filas.
+    pub(crate) fn edit(&mut self) -> &mut StreamsReport {
+        self.rows.take();
+        &mut self.report
+    }
+
+    /// Las fuentes que pasan el filtro, en orden.
+    pub(crate) fn rows(&self, prefs: &SourcePrefs) -> Rc<[Source]> {
+        let mut cached = self.rows.borrow_mut();
+        if let Some((_, rows)) = cached.as_ref().filter(|(of, _)| of == prefs) {
+            return rows.clone();
+        }
+        let ranked = self.report.ranked(prefs);
+        let rows: Rc<[_]> = ranked.map(|(id, stream)| Source::new(id, stream)).collect();
+        *cached = Some((prefs.clone(), rows.clone()));
+        rows
+    }
+
+    pub(crate) fn ids(&self, prefs: &SourcePrefs) -> Vec<RowId> {
+        self.rows(prefs).iter().map(|source| source.id).collect()
+    }
+}
+
+/// Una fuente con los textos de su fila ya leídos.
+pub(crate) struct Source {
+    pub id: RowId,
+    stream: Stream,
+    key: SharedString,
+    resolution: Option<SharedString>,
+    size: Option<SharedString>,
+    seeders: Option<SharedString>,
+    audio: Option<SharedString>,
+    subtitles: Option<SharedString>,
+    addon: SharedString,
+    version: SharedString,
+    /// Lo que oye un lector de pantalla, con el motor de torrents apagado y encendido.
+    names: [SharedString; 2],
+}
+
+impl Source {
+    fn new(id: RowId, stream: &Stream) -> Self {
+        let audio: Vec<_> = stream
+            .languages()
+            .iter()
+            .map(|lang| lang.code().to_uppercase())
+            .collect();
+        Self {
+            id,
+            key: row_key(id).into(),
+            resolution: resolution_label(stream.resolution()).map(Into::into),
+            size: stream.size().map(|size| video_size(size).into()),
+            seeders: (stream.seeders())
+                .filter(|_| is_torrent(stream))
+                .map(|seeders| seeders.to_string().into()),
+            audio: (!audio.is_empty()).then(|| audio.join(" · ").into()),
+            subtitles: (!stream.subtitles.is_empty()).then(|| languages(stream).into()),
+            addon: stream.addon.clone().into(),
+            version: version_of(stream).into(),
+            names: [false, true].map(|engine_on| accessible_name(stream, engine_on).into()),
+            stream: stream.clone(),
+        }
+    }
+}
+
+fn is_torrent(stream: &Stream) -> bool {
+    matches!(stream.source, StreamSource::Torrent(_))
 }
 
 pub(crate) struct Panel<'a> {
@@ -220,7 +313,7 @@ impl Panel<'_> {
         let (any, rows) = match self.state {
             StreamsState::Ready(report) => (
                 report.streams().next().is_some(),
-                report.ranked(&self.prefs).next().is_some(),
+                !report.rows(&self.prefs).is_empty(),
             ),
             _ => (false, false),
         };
@@ -445,9 +538,10 @@ impl Panel<'_> {
         let text = match self.state {
             StreamsState::Ready(report) => row.and_then(|row| {
                 report
-                    .ranked(&self.prefs)
-                    .find(|(id, _)| *id == row)
-                    .map(|(_, stream)| full_text(stream))
+                    .rows(&self.prefs)
+                    .iter()
+                    .find(|source| source.id == row)
+                    .map(|source| full_text(&source.stream))
             }),
             _ => None,
         };
@@ -461,7 +555,7 @@ impl Panel<'_> {
             .children(text.map(SharedString::from))
     }
 
-    fn list(&self, report: &StreamsReport, cx: &mut Context<MovieView>) -> AnyElement {
+    fn list(&self, report: &Found, cx: &mut Context<MovieView>) -> AnyElement {
         if report.installed == 0 {
             return div()
                 .id("sources-list")
@@ -487,6 +581,7 @@ impl Panel<'_> {
                 .into_any_element();
         }
         let anchored: Rc<Cell<Option<LayoutId>>> = Rc::default();
+        let sources = report.rows(&self.prefs);
         // shortcut: una pantalla de hueco al final deja sitio para no mover la fila en listas
         // cortas, y permite desplazar hasta ese vacío. Medirlo justo si molesta.
         let room = self.touched.then(|| self.scroll.bounds().size.height);
@@ -500,47 +595,43 @@ impl Panel<'_> {
             .flex_col()
             .gap_1p5()
             .children(connection_line(report).map(|line| secondary().child(line)))
-            .children(
-                report
-                    .ranked(&self.prefs)
-                    .enumerate()
-                    .map(|(i, (id, stream))| {
-                        let spot = Spot::new(row_key(id))
-                            .in_dialog(DIALOG)
-                            .in_list(self.scroll, i + lead(report));
-                        let chosen = stream.clone();
-                        let row = row(id, stream, self.engine == Engine::On).on_hover(cx.listener(
-                            move |view, hovered: &bool, _, cx| {
-                                view.listing.point(id, *hovered);
-                                cx.notify();
-                            },
-                        ));
-                        let row = input::clickable(
-                            row,
-                            if i == 0 { spot.initial() } else { spot },
-                            cx,
-                            move |view, event, window, cx| {
-                                let now = cx.background_executor().now();
-                                if !view.listing.stale_click(event, id, now) {
-                                    view.play(&chosen, window, cx);
-                                }
-                            },
-                        );
-                        match self.anchor {
-                            Some(anchor) if anchor.row == id => {
-                                let anchored = anchored.clone();
-                                Hook {
-                                    child: row.into_any_element(),
-                                    on_layout: Box::new(move |layout| anchored.set(Some(layout))),
-                                    on_prepaint: Box::new(|_, _| {}),
-                                }
-                                .into_any_element()
-                            }
-                            _ => row.into_any_element(),
+            .children(sources.iter().enumerate().map(|(i, source)| {
+                let id = source.id;
+                let spot = Spot::new(source.key.clone())
+                    .in_dialog(DIALOG)
+                    .in_list(self.scroll, i + lead(report));
+                let chosen = sources.clone();
+                let row = row(source, self.engine == Engine::On).on_hover(cx.listener(
+                    move |view, hovered: &bool, _, cx| {
+                        view.listing.point(id, *hovered);
+                        cx.notify();
+                    },
+                ));
+                let row = input::clickable(
+                    row,
+                    if i == 0 { spot.initial() } else { spot },
+                    cx,
+                    move |view, event, window, cx| {
+                        let now = cx.background_executor().now();
+                        if !view.listing.stale_click(event, id, now) {
+                            view.play(&chosen[i].stream, window, cx);
                         }
-                    }),
-            )
-            .when(report.ranked(&self.prefs).next().is_none(), |list| {
+                    },
+                );
+                match self.anchor {
+                    Some(anchor) if anchor.row == id => {
+                        let anchored = anchored.clone();
+                        Hook {
+                            child: row.into_any_element(),
+                            on_layout: Box::new(move |layout| anchored.set(Some(layout))),
+                            on_prepaint: Box::new(|_, _| {}),
+                        }
+                        .into_any_element()
+                    }
+                    _ => row.into_any_element(),
+                }
+            }))
+            .when(sources.is_empty(), |list| {
                 list.child(self.nothing(report, cx))
             })
             .children(room.map(|height| div().h(height).flex_shrink_0()));
@@ -710,11 +801,10 @@ fn pinned(
 
 /// Dos líneas de alto fijo: resolución en su columna; tamaño, semillas, idiomas y addon; y la
 /// versión.
-fn row((addon, n): RowId, stream: &Stream, engine_on: bool) -> gpui::Stateful<Div> {
-    let torrent = matches!(stream.source, StreamSource::Torrent(_));
-    let version = version_of(stream);
-    let audio = stream.languages();
-    let fact = |data: &'static [u8], text: String| {
+fn row(source: &Source, engine_on: bool) -> gpui::Stateful<Div> {
+    let (addon, n) = source.id;
+    let torrent = is_torrent(&source.stream);
+    let fact = |data: &'static [u8], text: SharedString| {
         div()
             .flex()
             .flex_none()
@@ -730,32 +820,22 @@ fn row((addon, n): RowId, stream: &Stream, engine_on: bool) -> gpui::Stateful<Di
         .text_sm()
         .whitespace_nowrap()
         .overflow_hidden()
-        .children(stream.size().map(|size| {
+        .children(source.size.clone().map(|size| {
             div()
                 .debug_selector(move || format!("source-size-{addon}-{n}"))
                 .flex_none()
-                .child(video_size(size))
+                .child(size)
         }))
-        .children(stream.seeders().filter(|_| torrent).map(|seeders| {
-            fact(icon::USERS, seeders.to_string())
-                .debug_selector(move || format!("source-seeds-{addon}-{n}"))
+        .children(source.seeders.clone().map(|seeders| {
+            fact(icon::USERS, seeders).debug_selector(move || format!("source-seeds-{addon}-{n}"))
         }))
-        .when(!audio.is_empty(), |line| {
-            let codes: Vec<_> = audio
-                .iter()
-                .map(|lang| lang.code().to_uppercase())
-                .collect();
-            line.child(
-                fact(icon::VOLUME, codes.join(" · "))
-                    .debug_selector(move || format!("source-audio-{addon}-{n}")),
-            )
-        })
-        .when(!stream.subtitles.is_empty(), |line| {
-            line.child(
-                fact(icon::CAPTIONS, languages(stream))
-                    .debug_selector(move || format!("source-subtitles-{addon}-{n}")),
-            )
-        })
+        .children(source.audio.clone().map(|audio| {
+            fact(icon::VOLUME, audio).debug_selector(move || format!("source-audio-{addon}-{n}"))
+        }))
+        .children(source.subtitles.clone().map(|subtitles| {
+            fact(icon::CAPTIONS, subtitles)
+                .debug_selector(move || format!("source-subtitles-{addon}-{n}"))
+        }))
         .when(torrent && !engine_on, |line| {
             line.child(
                 div()
@@ -769,12 +849,12 @@ fn row((addon, n): RowId, stream: &Stream, engine_on: bool) -> gpui::Stateful<Di
                 .min_w_0()
                 .truncate()
                 .text_color(theme::text_secondary())
-                .child(stream.addon.clone()),
+                .child(source.addon.clone()),
         );
-    theme::pointer(div().id(SharedString::from(row_key((addon, n)))))
+    theme::pointer(div().id(source.key.clone()))
         .debug_selector(move || format!("source-{addon}-{n}"))
         .role(gpui::accesskit::Role::Button)
-        .aria_label(accessible_name(stream, engine_on))
+        .aria_label(source.names[usize::from(engine_on)].clone())
         .flex()
         .flex_shrink_0()
         .h(rems(3.5))
@@ -789,7 +869,7 @@ fn row((addon, n): RowId, stream: &Stream, engine_on: bool) -> gpui::Stateful<Di
                 .flex_none()
                 .text_lg()
                 .font_weight(FontWeight::SEMIBOLD)
-                .children(resolution_label(stream.resolution())),
+                .children(source.resolution.clone()),
         )
         .child(
             div().flex_1().min_w_0().child(facts).child(
@@ -797,7 +877,7 @@ fn row((addon, n): RowId, stream: &Stream, engine_on: bool) -> gpui::Stateful<Di
                     .text_sm()
                     .text_color(theme::text_secondary())
                     .truncate()
-                    .child(version),
+                    .child(source.version.clone()),
             ),
         )
 }
@@ -827,7 +907,7 @@ fn seeds_text(seeders: u32) -> String {
 
 /// Lo que oye un lector de pantalla: los mismos datos que se ven en la fila.
 fn accessible_name(stream: &Stream, engine_on: bool) -> String {
-    let torrent = matches!(stream.source, StreamSource::Torrent(_));
+    let torrent = is_torrent(stream);
     let action = if torrent && !engine_on {
         "Activar motor para ver"
     } else {
