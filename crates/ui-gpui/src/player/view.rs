@@ -406,8 +406,8 @@ impl PlayerView {
         }
     }
 
-    /// Una sola vez por medio, cuando ya se ven sus pistas, pone el audio del perfil o dice que
-    /// no lo trae (CA-64.6 y 64.7).
+    /// Una sola vez por medio, cuando ya se ven sus pistas, dice si no trae el audio del perfil
+    /// (CA-64.7). La pista la elige el reproductor al abrirlo (CA-66.9).
     fn settle_audio(&mut self, cx: &mut Context<Self>) {
         let playing = matches!(
             self.info.state,
@@ -420,19 +420,15 @@ impl PlayerView {
             return;
         }
         self.audio_settled = true;
-        match preferred_audio(&self.info.audio_tracks, language) {
-            PreferredAudio::Switch(id) => self.pick_audio(id, cx),
-            PreferredAudio::Unavailable => {
-                self.lacks_language = true;
-                self.notify(
-                    format!(
-                        "Esta fuente no trae audio en {}. Puedes elegir otra en Audio y subtítulos.",
-                        sources::spoken(language)
-                    ),
-                    cx,
-                );
-            }
-            PreferredAudio::Playing | PreferredAudio::Unknown => {}
+        if preferred_audio(&self.info.audio_tracks, language) == PreferredAudio::Unavailable {
+            self.lacks_language = true;
+            self.notify(
+                format!(
+                    "Esta fuente no trae audio en {}. Puedes elegir otra en Audio y subtítulos.",
+                    sources::spoken(language)
+                ),
+                cx,
+            );
         }
     }
 

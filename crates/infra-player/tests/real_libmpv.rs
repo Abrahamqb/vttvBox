@@ -288,8 +288,8 @@ fn plays_a_source_read_inside_the_process() {
     player.stop();
 }
 
-/// HU-64 contra la libmpv real. Requiere `VTTVBOX_TEST_LANG_FILE`, un MKV con el audio `eng`
-/// marcado por defecto, `spa` «Castellano» y `spa` «Latino», en ese orden. Se genera con:
+/// HU-64 y CA-66.9 contra la libmpv real. Requiere `VTTVBOX_TEST_LANG_FILE`, un MKV con el audio
+/// `eng` marcado por defecto, `spa` «Castellano» y `spa` «Latino», en ese orden. Se genera con:
 /// `ffmpeg -f lavfi -i testsrc=d=3 -f lavfi -i sine=d=3 -map 0 -map 1 -map 1 -map 1 -c:a aac
 /// -metadata:s:a:0 language=eng -metadata:s:a:1 language=spa -metadata:s:a:1 title=Castellano
 /// -metadata:s:a:2 language=spa -metadata:s:a:2 title=Latino -disposition:a:0 default
@@ -313,22 +313,44 @@ fn starts_in_the_language_of_the_profile() {
     };
     let selected = |tracks: &[Track]| tracks.iter().find(|t| t.selected).unwrap().id;
 
+    // Desde el principio y sin cambiarla después.
     let tracks = start(Some(Language::SpanishLatam));
-    let chosen = preferred_audio(&tracks, Language::SpanishLatam);
-    eprintln!("latino: alang elige {}, {chosen:?}", selected(&tracks));
-    assert_eq!(selected(&tracks), 2, "alang gana a la pista por defecto");
-    assert_eq!(chosen, PreferredAudio::Switch(3));
-    player.select_audio(3);
-    let info = wait_for(&player, "latino", |i| {
-        i.audio_tracks.iter().any(|t| t.id == 3 && t.selected)
-    });
+    assert_eq!(selected(&tracks), 3);
     assert_eq!(
-        preferred_audio(&info.audio_tracks, Language::SpanishLatam),
+        preferred_audio(&tracks, Language::SpanishLatam),
         PreferredAudio::Playing
     );
-
-    // Sin preferencia vuelve la pista por defecto: `alang` no pasa al perfil siguiente.
+    assert_eq!(selected(&start(Some(Language::SpanishSpain))), 2);
+    // A igualdad, la que el medio marca por defecto; si no, la primera.
+    assert_eq!(selected(&start(Some(Language::Spanish))), 2);
+    // Un idioma que no trae y la falta de preferencia dejan la del medio.
+    assert_eq!(selected(&start(Some(Language::Japanese))), 1);
     assert_eq!(selected(&start(None)), 1);
+    player.stop();
+}
+
+/// CA-66.9 contra la libmpv real, con `multi.mkv` (`spa` por defecto y `eng`), por red. Requiere
+/// `VTTVBOX_TEST_MULTI_URL`.
+#[test]
+#[ignore = "necesita libmpv y VTTVBOX_TEST_MULTI_URL"]
+fn starts_in_the_preferred_dub() {
+    let video = std::env::var("VTTVBOX_TEST_MULTI_URL").unwrap();
+    let player = MpvPlayer::open_default().unwrap();
+    for (language, expected) in [(Some(Language::English), 2), (None, 1)] {
+        player.prefer_audio(language);
+        player.load(&video).unwrap();
+        let info = wait_for(&player, "pista de partida", |i| {
+            i.state == PlaybackState::Playing && i.audio_tracks.iter().any(|t| t.selected)
+        });
+        eprintln!(
+            "{language:?}: {:?} en {:?}",
+            info.audio_tracks, info.position_secs
+        );
+        let playing = info.audio_tracks.iter().find(|t| t.selected).unwrap();
+        assert_eq!(playing.id, expected);
+        // Regresión: elegir la pista tarde hacía empezar segundos después.
+        assert!(info.position_secs.is_none_or(|at| at < 2.0), "{info:?}");
+    }
     player.stop();
 }
 

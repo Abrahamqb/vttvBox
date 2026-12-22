@@ -10,7 +10,7 @@ mod source;
 use api::{Api, Core, Event};
 use application::{
     AudioInfo, ExternalSubtitle, MediaSource, PlaybackInfo, PlaybackState, Player, PlayerError,
-    Track, VideoFrame,
+    PreferredAudio, Track, VideoFrame, preferred_audio,
 };
 use domain::Language;
 use source::Pending;
@@ -353,6 +353,9 @@ fn run(api: Arc<Api>, shared: Arc<Shared>, started: mpsc::Sender<Result<(), Stri
             if let Err(why) = core.add_protocol(source::PROTOCOL, pending, source::open) {
                 tracing::warn!(%why, "mpv no aceptó el protocolo propio; los torrents no se reproducirán");
             }
+            if let Err(why) = core.pause_before_tracks() {
+                tracing::warn!(%why, "el vídeo no empezará en el idioma del perfil");
+            }
             started.send(Ok(())).ok();
             core
         }
@@ -365,8 +368,8 @@ fn run(api: Arc<Api>, shared: Arc<Shared>, started: mpsc::Sender<Result<(), Stri
     // Subtítulos que llegaron antes de que el medio terminara de cargar, que mpv solo acepta
     // una vez cargado.
     let mut subtitles = SubtitleQueue::default();
-    // `alang` de las cargas siguientes: cambiarlo no toca lo que ya suena.
-    let mut alang = String::new();
+    // Idioma de las cargas siguientes: cambiarlo no toca lo que ya suena.
+    let mut preferred = None;
     loop {
         let (commands, render, events) = {
             let mut signal = lock(&shared.signal);
@@ -387,11 +390,11 @@ fn run(api: Arc<Api>, shared: Arc<Shared>, started: mpsc::Sender<Result<(), Stri
         for command in commands {
             match command {
                 Command::Quit => return,
-                Command::PreferAudio(language) => alang = audio_languages(language),
-                command => apply(&core, &shared, command, &mut subtitles, &alang),
+                Command::PreferAudio(language) => preferred = language,
+                command => apply(&core, &shared, command, &mut subtitles),
             }
         }
-        if events && drain_events(&core, &shared) {
+        if events && drain_events(&core, &shared, preferred) {
             subtitles.media_loaded(&core);
         }
         if render && core.frame_ready() {
@@ -404,21 +407,15 @@ fn run(api: Arc<Api>, shared: Arc<Shared>, started: mpsc::Sender<Result<(), Stri
     }
 }
 
-fn apply(
-    core: &Core,
-    shared: &Shared,
-    command: Command,
-    subtitles: &mut SubtitleQueue,
-    alang: &str,
-) {
+fn apply(core: &Core, shared: &Shared, command: Command, subtitles: &mut SubtitleQueue) {
     let result = match command {
         Command::Load(url) => {
             shared.pending.clear();
-            load(core, subtitles, alang, &url)
+            load(core, subtitles, &url)
         }
         Command::LoadSource(source) => {
             let url = shared.pending.put(source);
-            load(core, subtitles, alang, &url)
+            load(core, subtitles, &url)
         }
         Command::SelectAudio(id) => core.set_property("aid", &id.to_string()),
         Command::SelectSubtitle(id) => core.set_property(
@@ -473,29 +470,10 @@ fn warn_control_error(result: Result<(), String>) {
     }
 }
 
-/// Valor de `alang` de mpv: idiomas por orden de preferencia, vacío sin preferencia.
-fn audio_languages(language: Option<Language>) -> String {
-    match language {
-        Some(Language::SpanishLatam) => "es-419,es-MX,es,spa".into(),
-        Some(Language::SpanishSpain) => "es-ES,es,spa".into(),
-        Some(Language::Spanish) => "es,spa".into(),
-        Some(Language::English) => "en,eng".into(),
-        Some(Language::Japanese) => "ja,jpn".into(),
-        Some(other @ Language::Other(_)) => other.iso_codes(),
-        None => String::new(),
-    }
-}
-
-fn load(core: &Core, subtitles: &mut SubtitleQueue, alang: &str, url: &str) -> Result<(), String> {
+fn load(core: &Core, subtitles: &mut SubtitleQueue, url: &str) -> Result<(), String> {
     subtitles.reset();
-    // Cada medio empieza reproduciendo, con el audio del idioma preferido (o el del medio) y sin
-    // subtítulos. `alang` se pone siempre: el reproductor se comparte entre perfiles.
-    for (name, value) in [
-        ("alang", alang),
-        ("aid", "auto"),
-        ("sid", "no"),
-        ("pause", "no"),
-    ] {
+    // Cada medio empieza reproduciendo, con la pista de audio que toque y sin subtítulos.
+    for (name, value) in [("aid", "auto"), ("sid", "no"), ("pause", "no")] {
         if let Err(why) = core.set_property(name, value) {
             tracing::warn!(%why, name, "no se pudo restablecer el ajuste para la carga");
         }
@@ -503,12 +481,35 @@ fn load(core: &Core, subtitles: &mut SubtitleQueue, alang: &str, url: &str) -> R
     core.command(&["loadfile", url, "replace"])
 }
 
+/// Con el medio abierto y antes de que mpv lea datos, elige la pista del idioma del perfil con
+/// las reglas de `preferred_audio` (CA-66.9). Cambiarla después dejaría oír otra, y en una fuente
+/// que no admite saltos perdería el principio (AD-100).
+fn start_in(core: &Core, language: Language) {
+    // Aún no suena ninguna: a igualdad manda la que el medio marca por defecto.
+    let (mut audio, _) = read_tracks(|name| match name.strip_suffix("/selected") {
+        Some(track) => core.property(&format!("{track}/default")),
+        None => core.property(name),
+    });
+    audio.sort_by_key(|track| !track.selected);
+    audio.iter_mut().for_each(|track| track.selected = false);
+    if let PreferredAudio::Switch(id) = preferred_audio(&audio, language) {
+        warn_control_error(core.set_property("aid", &id.to_string()));
+    }
+}
+
 /// Vacía la cola de eventos; `true` si el medio acaba de cargarse.
-fn drain_events(core: &Core, shared: &Shared) -> bool {
+fn drain_events(core: &Core, shared: &Shared, preferred: Option<Language>) -> bool {
     let mut loaded = false;
     loop {
         match core.next_event() {
             Event::None | Event::Shutdown => return loaded,
+            // mpv espera la respuesta para seguir cargando: se le da siempre.
+            Event::Opened(id) => {
+                if let Some(language) = preferred {
+                    start_in(core, language);
+                }
+                core.resume_load(id);
+            }
             Event::FileLoaded => {
                 loaded = true;
                 let paused = core.property("pause").as_deref() == Some("yes");

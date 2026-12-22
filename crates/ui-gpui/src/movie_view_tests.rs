@@ -1126,7 +1126,7 @@ fn play_first(page: &Entity<MoviePage>, language: Option<Language>, cx: &mut Vis
 }
 
 #[gpui::test]
-fn the_profile_audio_is_chosen_once_and_the_person_keeps_the_last_word(cx: &mut TestAppContext) {
+fn the_profile_audio_is_asked_before_loading_and_not_changed_afterwards(cx: &mut TestAppContext) {
     let (page, cx, player) = movie_page(cx);
     play_first(&page, Some(Language::SpanishLatam), cx);
     // Se prefirió antes de cargar.
@@ -1134,17 +1134,12 @@ fn the_profile_audio_is_chosen_once_and_the_person_keeps_the_last_word(cx: &mut 
         *player.preferred.lock().unwrap(),
         [(Some(Language::SpanishLatam), 0)]
     );
-    let tracks = |spanish: bool| {
-        vec![
-            audio_track(1, "eng", !spanish),
-            audio_track(2, "es-419", spanish),
-        ]
-    };
-    playing(&player, tracks(false), cx);
-    assert_eq!(*player.calls.lock().unwrap(), [Call::Load, Call::Audio(2)]);
-    // Vuelve a sonar otra pista: ya no se toca.
-    playing(&player, tracks(false), cx);
-    assert_eq!(*player.calls.lock().unwrap(), [Call::Load, Call::Audio(2)]);
+    // La pista la elige el reproductor al abrir el medio (CA-66.9): la pantalla no la cambia,
+    // aunque suene otra, ni avisa, porque el medio trae el idioma.
+    let tracks = vec![audio_track(1, "eng", true), audio_track(2, "es-419", false)];
+    playing(&player, tracks, cx);
+    assert_eq!(*player.calls.lock().unwrap(), [Call::Load]);
+    assert!(cx.debug_bounds("player-notice").is_none());
 }
 
 #[gpui::test]

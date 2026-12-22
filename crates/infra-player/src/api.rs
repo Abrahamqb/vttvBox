@@ -44,9 +44,17 @@ struct RawEndFile {
     error: c_int,
 }
 
+/// `mpv_event_hook`.
+#[repr(C)]
+struct RawHook {
+    name: *const c_char,
+    id: u64,
+}
+
 const EVENT_SHUTDOWN: c_int = 1;
 const EVENT_END_FILE: c_int = 7;
 const EVENT_FILE_LOADED: c_int = 8;
+const EVENT_HOOK: c_int = 25;
 const END_FILE_EOF: c_int = 0;
 const END_FILE_ERROR: c_int = 4;
 
@@ -70,6 +78,8 @@ pub struct Api {
     render_set_update_callback: unsafe extern "C" fn(Handle, Callback, *mut c_void),
     render_free: unsafe extern "C" fn(Handle),
     stream_cb_add_ro: unsafe extern "C" fn(Handle, *const c_char, *mut c_void, OpenFn) -> c_int,
+    hook_add: unsafe extern "C" fn(Handle, u64, *const c_char, c_int) -> c_int,
+    hook_continue: unsafe extern "C" fn(Handle, u64) -> c_int,
     _lib: Library,
 }
 
@@ -108,6 +118,8 @@ impl Api {
             render_set_update_callback: symbol!("mpv_render_context_set_update_callback"),
             render_free: symbol!("mpv_render_context_free"),
             stream_cb_add_ro: symbol!("mpv_stream_cb_add_ro"),
+            hook_add: symbol!("mpv_hook_add"),
+            hook_continue: symbol!("mpv_hook_continue"),
             _lib: lib,
         }))
     }
@@ -130,6 +142,8 @@ impl Api {
 pub enum Event {
     None,
     Shutdown,
+    /// El medio está abierto y mpv espera a `resume_load` para elegir pistas.
+    Opened(u64),
     FileLoaded,
     Ended,
     Failed(String),
@@ -230,6 +244,24 @@ impl Core {
         Ok(())
     }
 
+    /// Pide `Event::Opened` en cada carga. Cada uno exige su `resume_load`.
+    pub fn pause_before_tracks(&self) -> Result<(), String> {
+        // SAFETY: manejador válido y nombre C estático, que mpv copia.
+        let code = unsafe { (self.api.hook_add)(self.handle, 0, c"on_preloaded".as_ptr(), 0) };
+        if code < 0 {
+            return Err(self.api.error(code));
+        }
+        Ok(())
+    }
+
+    pub fn resume_load(&self, id: u64) {
+        // SAFETY: manejador válido; mpv rechaza un `id` que no espera respuesta.
+        let code = unsafe { (self.api.hook_continue)(self.handle, id) };
+        if code < 0 {
+            tracing::warn!(why = self.api.error(code), "mpv no pudo seguir la carga");
+        }
+    }
+
     pub fn command(&self, args: &[&str]) -> Result<(), String> {
         let owned = args
             .iter()
@@ -285,6 +317,10 @@ impl Core {
             0 => Event::None,
             EVENT_SHUTDOWN => Event::Shutdown,
             EVENT_FILE_LOADED => Event::FileLoaded,
+            EVENT_HOOK if !event.data.is_null() => {
+                // SAFETY: en `HOOK`, `data` apunta a un `mpv_event_hook`.
+                Event::Opened(unsafe { &*event.data.cast::<RawHook>() }.id)
+            }
             EVENT_END_FILE if !event.data.is_null() => {
                 // SAFETY: en `END_FILE`, `data` apunta a un `mpv_event_end_file`.
                 let end = unsafe { &*event.data.cast::<RawEndFile>() };
