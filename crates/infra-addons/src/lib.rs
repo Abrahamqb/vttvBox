@@ -761,7 +761,7 @@ mod tests {
     fn invalid_address_does_not_touch_the_network() {
         assert!(matches!(
             StremioAddons.fetch("http://127.0.0.1:1/"),
-            Err(AddonError::NotAnAddon(_))
+            Err(AddonError::InvalidAddress(_))
         ));
     }
 
