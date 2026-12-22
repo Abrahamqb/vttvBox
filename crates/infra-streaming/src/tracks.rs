@@ -1,7 +1,7 @@
-//! Pistas de audio que declara un Matroska/WebM o un MP4/MOV (HU-59, AD-100). Todo es dato
-//! ajeno: cada lectura tiene tope y nada se reserva según un tamaño declarado.
+//! Pistas de audio y subtítulos que declara un Matroska/WebM o un MP4/MOV (HU-59, HU-62,
+//! AD-100). Todo es dato ajeno: cada lectura tiene tope y nada se reserva según un tamaño declarado.
 
-use application::TrackInfo;
+use application::{TrackInfo, Tracks};
 use std::io::{Read, Seek, SeekFrom};
 
 /// Lo que se lee como mucho de un archivo, contando cabeceras y cuerpos.
@@ -26,6 +26,10 @@ const TRACKS: u64 = 0x1654_AE6B;
 const TRACK_ENTRY: u64 = 0xAE;
 const TRACK_TYPE: u64 = 0x83;
 const AUDIO: u64 = 2;
+const SUBTITLE: u64 = 17;
+const FLAG_FORCED: u64 = 0x55AA;
+const FLAG_HEARING_IMPAIRED: u64 = 0x55AB;
+const FLAG_COMMENTARY: u64 = 0x55AF;
 const LANGUAGE: u64 = 0x22_B59C;
 const LANGUAGE_BCP47: u64 = 0x22_B59D;
 const NAME: u64 = 0x536E;
@@ -37,7 +41,7 @@ pub(crate) struct Unreadable;
 type Result<T> = std::result::Result<T, Unreadable>;
 
 /// `size` es el tamaño del archivo.
-pub(crate) fn audio_tracks(source: impl Read + Seek, size: u64) -> Result<Vec<TrackInfo>> {
+pub(crate) fn tracks(source: impl Read + Seek, size: u64) -> Result<Tracks> {
     let mut scan = Scan {
         source,
         size,
@@ -168,7 +172,7 @@ fn children(mut data: &[u8]) -> impl Iterator<Item = Result<(u64, &[u8])>> {
     })
 }
 
-fn matroska_tracks<R: Read + Seek>(scan: &mut Scan<R>) -> Result<Vec<TrackInfo>> {
+fn matroska_tracks<R: Read + Seek>(scan: &mut Scan<R>) -> Result<Tracks> {
     let (_, body, len) = scan.element(0)?;
     let mut at = body.saturating_add(len.ok_or(Unreadable)?);
     let (start, end) = loop {
@@ -221,31 +225,51 @@ fn tracks_position(seek_head: &[u8]) -> Option<u64> {
         })
 }
 
-fn entries(tracks: &[u8]) -> Result<Vec<TrackInfo>> {
-    let mut audio = Vec::new();
+/// Cada lista tiene su tope.
+fn keep(found: &mut Tracks, subtitle: bool, track: TrackInfo) {
+    let list = if subtitle {
+        &mut found.subtitles
+    } else {
+        &mut found.audio
+    };
+    if list.len() < MAX_TRACKS {
+        list.push(track);
+    }
+}
+
+fn entries(tracks: &[u8]) -> Result<Tracks> {
+    let mut found = Tracks::default();
     for child in children(tracks) {
         let (id, entry) = child?;
         if id != TRACK_ENTRY {
             continue;
         }
-        let (mut kind, mut lang, mut bcp47, mut title) = (None, None, None, None);
+        let (mut kind, mut lang, mut bcp47) = (None, None, None);
+        let mut track = TrackInfo::default();
         for child in children(entry) {
             let (id, value) = child?;
             match id {
                 TRACK_TYPE => kind = uint(value),
                 LANGUAGE => lang = Some(value),
                 LANGUAGE_BCP47 => bcp47 = Some(value),
-                NAME => title = text(value),
+                NAME => track.title = text(value),
+                FLAG_FORCED => track.forced = flag(value),
+                FLAG_HEARING_IMPAIRED => track.hearing_impaired = flag(value),
+                FLAG_COMMENTARY => track.commentary = flag(value),
                 _ => {}
             }
         }
-        if kind == Some(AUDIO) && audio.len() < MAX_TRACKS {
+        if let Some(kind @ (AUDIO | SUBTITLE)) = kind {
             // Sin `Language` la norma dice «eng»; aquí es desconocido (AD-100).
-            let lang = bcp47.or(lang).and_then(language);
-            audio.push(TrackInfo { lang, title });
+            track.lang = bcp47.or(lang).and_then(language);
+            keep(&mut found, kind == SUBTITLE, track);
         }
     }
-    Ok(audio)
+    Ok(found)
+}
+
+fn flag(value: &[u8]) -> bool {
+    uint(value).is_some_and(|value| value != 0)
 }
 
 fn text(data: &[u8]) -> Option<String> {
@@ -275,36 +299,35 @@ fn mp4_box(data: &[u8]) -> Option<([u8; 4], u64, Option<u64>)> {
     Some((kind, header, Some(total.checked_sub(header)?)))
 }
 
-/// Solo se leen las cabeceras y tres cajas pequeñas por pista: las tablas de muestras, que
+/// Solo se leen las cabeceras y unas cajas pequeñas por pista: las tablas de muestras, que
 /// en una película son varios MB, se saltan.
-fn mp4_tracks<R: Read + Seek>(scan: &mut Scan<R>) -> Result<Vec<TrackInfo>> {
+fn mp4_tracks<R: Read + Seek>(scan: &mut Scan<R>) -> Result<Tracks> {
     let mut at = 0;
     while let Some((kind, body, end)) = scan.next_box(&mut at, scan.size)? {
         if &kind != b"moov" {
             continue;
         }
         let mut at = body;
-        let mut audio = Vec::new();
+        let mut found = Tracks::default();
         while let Some((kind, body, end)) = scan.next_box(&mut at, end)? {
             if &kind == b"trak"
-                && let Some(track) = sound_track(scan, body, end)?
-                && audio.len() < MAX_TRACKS
+                && let Some((subtitle, track)) = media_track(scan, body, end)?
             {
-                audio.push(track);
+                keep(&mut found, subtitle, track);
             }
         }
-        return Ok(audio);
+        return Ok(found);
     }
     Err(Unreadable)
 }
 
-/// La pista, si es de audio.
-fn sound_track<R: Read + Seek>(
+/// La pista, si es de audio o de subtítulos, y si es lo segundo.
+fn media_track<R: Read + Seek>(
     scan: &mut Scan<R>,
     body: u64,
     end: u64,
-) -> Result<Option<TrackInfo>> {
-    let mut sound = false;
+) -> Result<Option<(bool, TrackInfo)>> {
+    let mut subtitle = None;
     let (mut lang, mut tag, mut name, mut handler) = (None, None, None, None);
     let mut at = body;
     while let Some((kind, body, end)) = scan.next_box(&mut at, end)? {
@@ -318,7 +341,13 @@ fn sound_track<R: Read + Seek>(
                         b"elng" => tag = Some(scan.read(body, len.min(64))?),
                         b"hdlr" => {
                             let data = scan.read(body, len.min(24 + 256))?;
-                            sound = data.get(8..12) == Some(b"soun");
+                            subtitle = match data.get(8..12) {
+                                Some(b"soun") => Some(false),
+                                // shortcut: los capítulos de QuickTime también son «text»;
+                                // distinguirlos (`tref`/`chap`) pide leer más cajas.
+                                Some(b"sbtl" | b"subt" | b"text" | b"clcp") => Some(true),
+                                _ => None,
+                            };
                             handler = data.get(24..).and_then(handler_name);
                         }
                         _ => {}
@@ -341,9 +370,13 @@ fn sound_track<R: Read + Seek>(
         Some(tag) => tag.get(4..).and_then(language),
         None => lang,
     };
-    Ok(sound.then(|| TrackInfo {
-        lang,
-        title: name.or(handler),
+    Ok(subtitle.map(|subtitle| {
+        let track = TrackInfo {
+            lang,
+            title: name.or(handler),
+            ..TrackInfo::default()
+        };
+        (subtitle, track)
     }))
 }
 
@@ -404,7 +437,7 @@ pub(crate) mod fixtures {
         element(TRACK_ENTRY, &body)
     }
 
-    /// Video, un audio latino con nombre y un audio sin idioma, seguidos de un Cluster con
+    /// Video, un audio latino con nombre, un audio sin idioma y un subtítulo, seguidos de un Cluster con
     /// `padding`.
     pub(crate) fn mkv(padding: &[u8]) -> Vec<u8> {
         let tracks = [
@@ -418,6 +451,7 @@ pub(crate) mod fixtures {
                 ],
             ),
             entry(AUDIO, &[]),
+            entry(SUBTITLE, &[(LANGUAGE, "spa")]),
         ]
         .concat();
         let segment = [element(TRACKS, &tracks), element(CLUSTER, padding)].concat();
@@ -462,6 +496,7 @@ pub(crate) mod fixtures {
             trak(b"vide", "eng", "", 0),
             trak(b"soun", "spa", "Latino", 1),
             trak(b"soun", "und", "", 0),
+            trak(b"sbtl", "spa", "", 0),
         ]
         .concat();
         [
@@ -481,13 +516,18 @@ mod tests {
     use std::io::Cursor;
 
     fn read(data: &[u8]) -> Result<Vec<TrackInfo>> {
-        audio_tracks(Cursor::new(data), data.len() as u64)
+        read_all(data).map(|found| found.audio)
+    }
+
+    fn read_all(data: &[u8]) -> Result<Tracks> {
+        tracks(Cursor::new(data), data.len() as u64)
     }
 
     fn track(lang: Option<&str>, title: Option<&str>) -> TrackInfo {
         TrackInfo {
             lang: lang.map(String::from),
             title: title.map(String::from),
+            ..TrackInfo::default()
         }
     }
 
@@ -548,6 +588,52 @@ mod tests {
             read(&mp4(b"video")),
             Ok(vec![track(Some("spa"), Some("Latino")), track(None, None)])
         );
+    }
+
+    #[test]
+    fn matroska_subtitles_come_with_their_flags() {
+        let flagged = |flag: u64| {
+            let body = [number(TRACK_TYPE, SUBTITLE), number(flag, 1)].concat();
+            element(TRACK_ENTRY, &body)
+        };
+        let tracks = [
+            entry(SUBTITLE, &[(LANGUAGE, "spa"), (NAME, "Latino")]),
+            flagged(FLAG_FORCED),
+            flagged(FLAG_HEARING_IMPAIRED),
+            flagged(FLAG_COMMENTARY),
+        ]
+        .concat();
+        let found = read_all(&segment(&element(TRACKS, &tracks))).unwrap();
+        assert!(found.audio.is_empty());
+        assert_eq!(found.subtitles[0], track(Some("spa"), Some("Latino")));
+        let flags: Vec<_> = found
+            .subtitles
+            .iter()
+            .map(|t| (t.forced, t.hearing_impaired, t.commentary))
+            .collect();
+        assert_eq!(
+            flags,
+            [
+                (false, false, false),
+                (true, false, false),
+                (false, true, false),
+                (false, false, true)
+            ]
+        );
+    }
+
+    #[test]
+    fn mp4_reads_every_kind_of_subtitle_handler() {
+        let moov: Vec<u8> = [b"sbtl", b"subt", b"text", b"clcp", b"vide"]
+            .iter()
+            .flat_map(|handler| trak(handler, "eng", "", 0))
+            .collect();
+        let data = [mp4box(b"ftyp", b"isom"), mp4box(b"moov", &moov)].concat();
+        let found = read_all(&data).unwrap();
+        assert!(found.audio.is_empty());
+        assert_eq!(found.subtitles, vec![track(Some("eng"), None); 4]);
+        assert_eq!(read_all(&mp4(b"")).unwrap().subtitles.len(), 1);
+        assert_eq!(read_all(&mkv(b"")).unwrap().subtitles.len(), 1);
     }
 
     #[test]
@@ -635,7 +721,7 @@ mod tests {
             }
             let _ = read(&data);
             // Un tamaño que no es el del archivo tampoco.
-            let _ = audio_tracks(Cursor::new(&data), size);
+            let _ = tracks(Cursor::new(&data), size);
         }
 
         #[test]

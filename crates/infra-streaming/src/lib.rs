@@ -9,7 +9,7 @@
 //! torrent por hash y lo que pide por delante es del torrent entero, así que solo aparte se
 //! puede pedir la pieza que se lee sin tocar la ventana de quien reproduce.
 
-use application::{MediaSource, TorrentEngine, TorrentError, TrackInfo};
+use application::{MediaSource, TorrentEngine, TorrentError, Tracks};
 use domain::TorrentFile;
 use librqbit::api::TorrentIdOrHash;
 use librqbit::storage::StorageFactoryExt;
@@ -313,12 +313,8 @@ impl TorrentEngine for RqbitEngine {
         Ok(Box::new(source))
     }
 
-    fn audio_tracks(
-        &self,
-        file: &TorrentFile,
-        cancelled: &AtomicBool,
-    ) -> Result<Vec<TrackInfo>, TorrentError> {
-        self.probe(file, cancelled, |probe, _| probe.audio_tracks())?
+    fn tracks(&self, file: &TorrentFile, cancelled: &AtomicBool) -> Result<Tracks, TorrentError> {
+        self.probe(file, cancelled, |probe, _| probe.tracks())?
     }
 }
 
@@ -358,9 +354,9 @@ struct Probe<'a> {
 }
 
 impl Probe<'_> {
-    fn audio_tracks(&mut self) -> Result<Vec<TrackInfo>, TorrentError> {
+    fn tracks(&mut self) -> Result<Tracks, TorrentError> {
         let size = self.source.size;
-        let tracks = tracks::audio_tracks(&mut *self, size);
+        let tracks = tracks::tracks(&mut *self, size);
         match self.failure.take() {
             Some(error) => Err(error),
             None => tracks.map_err(|_| {

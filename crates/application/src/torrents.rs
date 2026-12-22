@@ -29,12 +29,23 @@ pub enum TorrentError {
     NoSpace,
 }
 
-/// Pista de audio tal como la declara el archivo (HU-59).
+/// Pista tal como la declara el archivo (HU-59).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TrackInfo {
     /// Código de idioma sin traducir (por ejemplo `spa` o `es-419`).
     pub lang: Option<String>,
     pub title: Option<String>,
+    /// El archivo la marca como forzada, para personas sordas o de comentarios.
+    pub forced: bool,
+    pub hearing_impaired: bool,
+    pub commentary: bool,
+}
+
+/// Las pistas de audio y de subtítulos de un video (HU-62).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Tracks {
+    pub audio: Vec<TrackInfo>,
+    pub subtitles: Vec<TrackInfo>,
 }
 
 /// Largo máximo de un código de idioma que se guarda (BCP 47).
@@ -56,7 +67,7 @@ pub fn track_codes(tracks: &[TrackInfo]) -> Vec<String> {
     let mut codes: Vec<String> = Vec::new();
     for track in tracks {
         let title = track.title.as_deref();
-        if title.is_some_and(is_commentary) {
+        if track.commentary || title.is_some_and(is_commentary) {
             continue;
         }
         let lang = track.lang.as_deref().map(str::trim);
@@ -109,13 +120,9 @@ pub trait TorrentEngine: Send + Sync {
     /// Abre un archivo del torrent para leerlo mientras se descarga. Bloquea hasta conocer
     /// el contenido del torrent.
     fn open(&self, file: &TorrentFile) -> Result<Box<dyn MediaSource>, TorrentError>;
-    /// Las pistas de audio de un archivo del torrent, leyendo solo su cabecera y sin dejarlo
-    /// abierto (HU-59). Bloquea como mucho 15 s y antes si `cancelled` pasa a `true`.
-    fn audio_tracks(
-        &self,
-        _file: &TorrentFile,
-        _cancelled: &AtomicBool,
-    ) -> Result<Vec<TrackInfo>, TorrentError> {
+    /// Las pistas de audio y subtítulos de un archivo del torrent, leyendo solo su cabecera y
+    /// sin dejarlo abierto (HU-59). Bloquea como mucho 15 s y antes si `cancelled` pasa a `true`.
+    fn tracks(&self, _file: &TorrentFile, _cancelled: &AtomicBool) -> Result<Tracks, TorrentError> {
         Err(TorrentError::Open("no se pueden leer las pistas".into()))
     }
 }
@@ -186,13 +193,13 @@ impl Torrents {
     }
 
     /// Los idiomas de `file` leyendo su cabecera, que quedan recordados. Un fallo no se guarda.
-    /// Bloquea como `TorrentEngine::audio_tracks`.
+    /// Bloquea como `TorrentEngine::tracks`.
     pub fn check_languages(
         &self,
         file: &TorrentFile,
         cancelled: &AtomicBool,
     ) -> Result<Vec<Language>, TorrentError> {
-        let tracks = self.audio_tracks(file, cancelled)?;
+        let tracks = self.tracks(file, cancelled)?.audio;
         // Si no se puede guardar, el resultado sigue valiendo ahora.
         let _ = self.remember_languages(file, &tracks);
         Ok(code_languages(&track_codes(&tracks)))
@@ -249,15 +256,15 @@ impl Torrents {
     }
 
     /// Como `open`: con el motor apagado no lo enciende (CA-59.1).
-    pub fn audio_tracks(
+    pub fn tracks(
         &self,
         file: &TorrentFile,
         cancelled: &AtomicBool,
-    ) -> Result<Vec<TrackInfo>, TorrentError> {
+    ) -> Result<Tracks, TorrentError> {
         if !self.engine.is_on() {
             return Err(TorrentError::Off);
         }
-        self.engine.audio_tracks(file, cancelled)
+        self.engine.tracks(file, cancelled)
     }
 }
 
@@ -328,6 +335,7 @@ mod tests {
         let track = |lang: Option<&str>, title: &str| TrackInfo {
             lang: lang.map(Into::into),
             title: Some(title.into()),
+            ..TrackInfo::default()
         };
         let codes = track_codes(&[
             track(Some("spa"), "Latino"),
@@ -343,6 +351,11 @@ mod tests {
             track(Some("a,b"), ""),
             track(Some(&"a".repeat(36)), ""),
             track(None, "Surround"),
+            TrackInfo {
+                lang: Some("kor".into()),
+                commentary: true,
+                ..TrackInfo::default()
+            },
         ]);
         assert_eq!(codes, ["es-419", "jpn", "fre", "es-ES", "und", "eng"]);
         assert_eq!(
@@ -361,14 +374,11 @@ mod tests {
     fn tracks_are_not_read_while_the_engine_is_off() {
         let torrents = Torrents::new(Arc::new(FakeEngine::default()));
         let cancelled = AtomicBool::new(false);
-        assert_eq!(
-            torrents.audio_tracks(&file(), &cancelled),
-            Err(TorrentError::Off)
-        );
+        assert_eq!(torrents.tracks(&file(), &cancelled), Err(TorrentError::Off));
         torrents.turn_on().unwrap();
         // Un motor que no sabe leerlas lo dice.
         assert!(matches!(
-            torrents.audio_tracks(&file(), &cancelled),
+            torrents.tracks(&file(), &cancelled),
             Err(TorrentError::Open(_))
         ));
     }

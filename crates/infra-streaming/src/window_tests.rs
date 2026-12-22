@@ -620,7 +620,7 @@ fn a_probe_asks_only_for_the_pieces_it_reads() {
         let (tracks, pieces, bytes) = local
             .engine
             .probe(&local.wanted, &AtomicBool::new(false), |probe, probes| {
-                let tracks = probe.audio_tracks().unwrap();
+                let tracks = probe.tracks().unwrap();
                 // Si pidiera por delante, en este rato llegaría.
                 std::thread::sleep(Duration::from_secs(1));
                 (tracks, cached_pieces(&probes.users), fetched(probes))
@@ -630,8 +630,8 @@ fn a_probe_asks_only_for_the_pieces_it_reads() {
             "{name}: {pieces} piezas, {bytes} bytes, {:?} con la espera",
             start.elapsed()
         );
-        assert_eq!(tracks.len(), 2);
-        assert_eq!(tracks[0].title.as_deref(), Some("Latino"));
+        assert_eq!((tracks.audio.len(), tracks.subtitles.len()), (2, 1));
+        assert_eq!(tracks.audio[0].title.as_deref(), Some("Latino"));
         assert!(pieces <= most, "{name}: {pieces} piezas");
         assert!(bytes <= most as u64 * u64::from(PIECE), "{name}: {bytes}");
         // Se soltó el torrent y se borraron sus datos.
@@ -640,9 +640,7 @@ fn a_probe_asks_only_for_the_pieces_it_reads() {
         let session = &cell.get().unwrap().session;
         assert_eq!(session.with_torrents(|torrents| torrents.count()), 0);
         // Por el puerto, lo mismo.
-        let again = local
-            .engine
-            .audio_tracks(&local.wanted, &AtomicBool::new(false));
+        let again = local.engine.tracks(&local.wanted, &AtomicBool::new(false));
         assert_eq!(again, Ok(tracks));
         local.finish();
     }
@@ -662,7 +660,7 @@ fn a_playback_started_during_a_probe_keeps_its_own_window() {
     let mut player = local
         .engine
         .probe(&local.wanted, &AtomicBool::new(false), |probe, _| {
-            probe.audio_tracks().unwrap();
+            probe.tracks().unwrap();
             let mut player = local.engine.open(&local.wanted).unwrap();
             check(&mut *player, &mut original, 0, MIB);
             fills_its_window(&local.engine);
@@ -686,7 +684,7 @@ fn a_probe_during_a_playback_neither_shrinks_it_nor_takes_its_torrent() {
     let pieces = local
         .engine
         .probe(&local.wanted, &AtomicBool::new(false), |probe, probes| {
-            probe.audio_tracks().unwrap();
+            probe.tracks().unwrap();
             cached_pieces(&probes.users)
         })
         .unwrap();
@@ -710,7 +708,7 @@ fn five_probes_at_once_do_not_delay_a_playback_and_a_sixth_waits() {
                 local
                     .engine
                     .probe(&local.wanted, &AtomicBool::new(false), |probe, _| {
-                        probe.audio_tracks().unwrap();
+                        probe.tracks().unwrap();
                         held.wait();
                         release.wait();
                     })
@@ -720,7 +718,7 @@ fn five_probes_at_once_do_not_delay_a_playback_and_a_sixth_waits() {
         held.wait();
         let cancelled = AtomicBool::new(false);
         std::thread::scope(|sixth| {
-            let waiting = sixth.spawn(|| local.engine.audio_tracks(&local.wanted, &cancelled));
+            let waiting = sixth.spawn(|| local.engine.tracks(&local.wanted, &cancelled));
             std::thread::sleep(Duration::from_millis(500));
             assert!(!waiting.is_finished(), "la sexta no esperó su turno");
             cancelled.store(true, Ordering::SeqCst);
@@ -756,10 +754,7 @@ fn a_probe_of_a_silent_torrent_ends_on_cancel_shutdown_or_deadline() {
     let soon = Duration::from_millis(500);
 
     let start = Instant::now();
-    assert_eq!(
-        engine.audio_tracks(&wanted, &idle),
-        Err(TorrentError::NotFound)
-    );
+    assert_eq!(engine.tracks(&wanted, &idle), Err(TorrentError::NotFound));
     let took = start.elapsed();
     println!("plazo agotado en {took:?}");
     assert!(
@@ -769,7 +764,7 @@ fn a_probe_of_a_silent_torrent_ends_on_cancel_shutdown_or_deadline() {
 
     let cancelled = AtomicBool::new(false);
     std::thread::scope(|scope| {
-        let probe = scope.spawn(|| engine.audio_tracks(&wanted, &cancelled));
+        let probe = scope.spawn(|| engine.tracks(&wanted, &cancelled));
         std::thread::sleep(soon);
         let start = Instant::now();
         cancelled.store(true, Ordering::SeqCst);
@@ -778,7 +773,7 @@ fn a_probe_of_a_silent_torrent_ends_on_cancel_shutdown_or_deadline() {
     });
 
     std::thread::scope(|scope| {
-        let probe = scope.spawn(|| engine.audio_tracks(&wanted, &idle));
+        let probe = scope.spawn(|| engine.tracks(&wanted, &idle));
         std::thread::sleep(soon);
         let start = Instant::now();
         engine.turn_off();
@@ -792,7 +787,7 @@ fn a_probe_of_a_silent_torrent_ends_on_cancel_shutdown_or_deadline() {
 /// Sintel y Big Buck Bunny (Blender Foundation, CC BY), permitidos para esta comprobación.
 #[test]
 #[ignore = "usa la red de torrents; prueba de HU-59"]
-fn free_torrents_list_their_audio_tracks() {
+fn free_torrents_list_their_tracks() {
     let _guard = watchdog(Duration::from_secs(60));
     let work = work_dir("vttvbox-sondas-libres");
     let engine = RqbitEngine::new(work.join("data"));
@@ -813,7 +808,7 @@ fn free_torrents_list_their_audio_tracks() {
         };
         let start = Instant::now();
         let result = engine.probe(&wanted, &AtomicBool::new(false), |probe, probes| {
-            let tracks = probe.audio_tracks();
+            let tracks = probe.tracks();
             (tracks, cached_pieces(&probes.users), fetched(probes))
         });
         println!("{name}: {:?} {result:?}", start.elapsed());

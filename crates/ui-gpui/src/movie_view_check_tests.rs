@@ -2,7 +2,7 @@
 //! prueba quiere y la memoria de SQLite.
 
 use super::*;
-use application::{ManageSettings, TrackInfo};
+use application::{ManageSettings, TrackInfo, Tracks};
 use infra_store::SqliteStore;
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -17,7 +17,7 @@ struct Checker {
     cancelled: AtomicUsize,
     finished: AtomicUsize,
     /// Sin respuesta para un hash, se espera hasta que se dé o se cancele.
-    answers: Mutex<HashMap<String, Result<Vec<TrackInfo>, TorrentError>>>,
+    answers: Mutex<HashMap<String, Result<Tracks, TorrentError>>>,
     /// No atiende a la cancelación: su resultado llega tarde.
     deaf: AtomicBool,
 }
@@ -36,11 +36,7 @@ impl TorrentEngine for Checker {
     fn open(&self, _: &TorrentFile) -> Result<Box<dyn MediaSource>, TorrentError> {
         Ok(Box::new(TestMedia))
     }
-    fn audio_tracks(
-        &self,
-        file: &TorrentFile,
-        cancelled: &AtomicBool,
-    ) -> Result<Vec<TrackInfo>, TorrentError> {
+    fn tracks(&self, file: &TorrentFile, cancelled: &AtomicBool) -> Result<Tracks, TorrentError> {
         self.asked.lock().unwrap().push(file.info_hash.clone());
         let result = loop {
             if cancelled.load(Ordering::SeqCst) && !self.deaf.load(Ordering::SeqCst) {
@@ -140,14 +136,15 @@ impl Checks<'_> {
     }
 
     fn answer(&mut self, of: char, answer: Result<&[&str], TorrentError>) {
-        let tracks = answer.map(|codes| {
-            codes
+        let tracks = answer.map(|codes| Tracks {
+            audio: codes
                 .iter()
                 .map(|code| TrackInfo {
                     lang: Some((*code).into()),
-                    title: None,
+                    ..TrackInfo::default()
                 })
-                .collect()
+                .collect(),
+            subtitles: vec![],
         });
         self.engine.answers.lock().unwrap().insert(hash(of), tracks);
         self.until("el resultado", |this| {

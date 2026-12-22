@@ -283,6 +283,7 @@ impl MovieView {
             .map(|track| TrackInfo {
                 lang: track.lang.clone(),
                 title: track.title.clone(),
+                ..TrackInfo::default()
             })
             .collect();
         if let Err(error) = torrents.remember_languages(file, &tracks) {
