@@ -615,7 +615,7 @@ Cubre: RNF-06.1. Petición del usuario del 2026-12-22: «Temporadas» y «Agrega
 
 **Criterios de aceptación.**
 
-1. CA-56.1: «Temporadas» y «Agregar a» son paneles a la derecha, de alto completo, con el mismo velo, ancho, cabecera, cierre y pie de ayudas que «Elegir fuente». La cabecera lleva el título de la obra en pequeño y el del panel en grande.
+1. CA-56.1: «Temporadas», «Agregar a» y los créditos de las fotos del reparto son paneles a la derecha, de alto completo, con el mismo velo, ancho, cabecera, cierre y pie de ayudas que «Elegir fuente». La cabecera lleva el título de la obra en pequeño y el del panel en grande.
 2. CA-56.2: En «Temporadas», al abrir se ve la temporada actual, marcada y con el foco. Cada fila dice cuántos episodios tiene, si se sabe.
 3. CA-56.3: En «Agregar a», cada fila es una casilla: marcada o sin marcar se distingue sin depender del color, y pulsarla no cierra el panel. «Nueva colección» se distingue de las casillas y siempre está a la vista, por larga que sea la lista.
 4. CA-56.4: Si la lista no cabe, se nota: una fila asoma cortada o el borde se difumina.
@@ -641,7 +641,7 @@ Cubre: RNF-06.1. Revisión de disposición de toda la aplicación, aprobada por 
 7. CA-57.7: En Configuración, cada grupo de ajustes lleva su título y queda separado del siguiente. Las tarjetas de modo bajan de línea si no caben.
 8. CA-57.8: Los elementos de una misma columna empiezan en el mismo borde: «Volver» y las pestañas de la ficha, el título de Configuración y los filtros de Buscar. Los títulos de pantalla miden lo mismo.
 9. CA-57.9: Dentro de una colección, «Volver» y el nombre van a la izquierda y las acciones a la derecha, con «Eliminar» separado. Colecciones vacía dice qué hacer.
-10. CA-57.10: En los diálogos, los botones se alinean con los bordes del campo; «Eliminar perfil» queda apartado de «Guardar» y «Cancelar».
+10. CA-57.10: En todos los diálogos centrados, los botones terminan en el borde derecho del contenido, con «Cancelar» antes de la acción; «Eliminar perfil» queda apartado de «Guardar» y «Cancelar».
 11. CA-57.11: El selector de perfiles mide lo mismo al abrir la aplicación que al llegar desde Configuración.
 
 **Estado.** aprobada, sin empezar. Decisión [AD-97](decisiones.md#ad-97-posición-fija-de-la-navegación-y-tamaño-mínimo).

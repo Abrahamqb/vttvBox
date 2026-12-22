@@ -741,11 +741,11 @@ Usar fuente, Agregar, Quitar, Eliminar, Biblioteca, Audio y subtítulos, video, 
 
 **Fecha** 2026-12-22
 
-**Contexto.** «Elegir fuente» es un panel lateral (AD-90), mientras «Temporadas» y «Agregar a» eran diálogos centrados con otro ancho, otra cabecera y otro cierre. El usuario pidió la misma filosofía en los tres.
+**Contexto.** «Elegir fuente» es un panel lateral (AD-90), mientras «Temporadas», «Agregar a» y los créditos de las fotos eran diálogos centrados con otro ancho, otra cabecera y otro cierre. El usuario pidió la misma filosofía en todos.
 
-**Decisión.** Un componente común pone velo, panel, cabecera, cuerpo y pie de ayudas, y los tres lo usan. Los formularios cortos y las confirmaciones siguen centrados: piden una respuesta, no elegir de una lista.
+**Decisión.** Un componente común pone velo, panel, cabecera, cuerpo y pie de ayudas, y los cuatro lo usan. Los formularios cortos y las confirmaciones siguen centrados: piden una respuesta, no elegir de una lista. El de audio y subtítulos del reproductor sigue compacto, para no tapar el vídeo.
 
-**Consecuencias.** Un cambio de aspecto se hace en un solo sitio. Sustituye la presentación de los diálogos de temporadas y de «Agregar a».
+**Consecuencias.** Un cambio de aspecto se hace en un solo sitio. Sustituye la presentación de los diálogos de temporadas, de «Agregar a» y de créditos.
 
 **Estado** Activa.
 
