@@ -338,6 +338,18 @@ fn clicking_torrent_requests_consent_and_escape_restores_the_row(cx: &mut TestAp
 }
 
 #[gpui::test]
+fn activating_from_the_header_asks_for_the_same_consent(cx: &mut TestAppContext) {
+    let (page, cx, _) = movie_page(cx);
+    click(sources::TRIGGER, cx);
+    update_sources(&page, ready(vec![torrent_stream()]), cx);
+    click("sources/engine", cx);
+    cx.update(|_, cx| assert_eq!(input::top_dialog(cx), Some(torrent_panel::DIALOG)));
+    cx.simulate_keystrokes("escape");
+    cx.update(|_, cx| assert_eq!(input::top_dialog(cx), Some(sources::DIALOG)));
+    focus_is("sources/engine", cx);
+}
+
+#[gpui::test]
 fn reopening_sources_starts_the_list_at_the_top(cx: &mut TestAppContext) {
     let (page, cx, _) = movie_page(cx);
     cx.simulate_keystrokes("enter");
