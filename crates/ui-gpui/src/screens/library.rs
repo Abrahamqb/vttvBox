@@ -6,6 +6,7 @@ use super::{catalog::CatalogView, library_history};
 use crate::input::{self, Spot};
 use crate::theme;
 use crate::widgets::button::icon_button;
+use crate::widgets::collection_name::{actions, card, scrim};
 use crate::widgets::icon;
 use crate::widgets::poster_card::Picture;
 use crate::widgets::{button::button, continue_row, selectable::selectable};
@@ -554,44 +555,26 @@ impl Library {
         );
         input::dialog(
             REMOVE,
-            div()
-                .absolute()
-                .inset_0()
-                .bg(theme::scrim())
-                .px_4()
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(
-                    div()
-                        .w_full()
-                        .max_w(rems(28.))
-                        .p_5()
-                        .rounded_lg()
-                        .bg(theme::glass_panel())
-                        .border_1()
-                        .border_color(theme::border())
-                        .flex()
-                        .flex_col()
-                        .gap_3()
-                        .child(
-                            div()
-                                .text_xl()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(format!("¿Quitar «{}»?", continue_row::title(entry))),
-                        )
-                        .child(
-                            div()
-                                .text_color(theme::text_secondary())
-                                .child("Se borrarán el avance y la marca de visto de este perfil."),
-                        )
-                        .children(
-                            self.remove_error
-                                .as_ref()
-                                .map(|error| div().text_color(theme::error()).child(error.clone())),
-                        )
-                        .child(div().flex().gap_2().child(cancel).child(remove)),
-                ),
+            scrim().child(
+                card()
+                    .child(
+                        div()
+                            .text_xl()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(format!("¿Quitar «{}»?", continue_row::title(entry))),
+                    )
+                    .child(
+                        div()
+                            .text_color(theme::text_secondary())
+                            .child("Se borrarán el avance y la marca de visto de este perfil."),
+                    )
+                    .children(
+                        self.remove_error
+                            .as_ref()
+                            .map(|error| div().text_color(theme::error()).child(error.clone())),
+                    )
+                    .child(actions().child(cancel).child(remove)),
+            ),
             cx,
         )
     }

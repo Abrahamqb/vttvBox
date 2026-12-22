@@ -5,6 +5,7 @@
 use crate::input::{self, Spot, actions::GoBack};
 use crate::theme;
 use crate::widgets::button::button;
+use crate::widgets::collection_name::{actions, card, scrim};
 use crate::widgets::icon::{self, glyph};
 use crate::widgets::text_field::{Submit, TextField};
 use application::ManageProfiles;
@@ -350,35 +351,41 @@ impl ProfilesView {
             cx,
             |this, _: &ClickEvent, _, cx| this.submit(cx),
         );
-        let row = div().gap_2();
-        let mut buttons = if let Some(Form::Edit(target)) = &self.form {
-            let target = target.clone();
-            let delete = input::clickable(
-                button("delete", "Eliminar perfil", theme::surface_2()).text_color(theme::error()),
-                self.spot("profiles/delete"),
-                cx,
-                move |this, _: &ClickEvent, _, cx| {
-                    this.confirm = Some(target.clone());
-                    input::open_dialog(CONFIRM, cx);
-                    cx.notify();
-                },
-            );
-            row.grid()
-                .grid_cols(3)
-                .child(div().flex().justify_center().child(delete))
-                .child(div().flex().justify_center().child(save))
-        } else {
-            row.flex().child(save)
-        };
-        if !self.inline() {
-            buttons = buttons.child(div().flex().justify_center().child(input::clickable(
+        let cancel = (!self.inline()).then(|| {
+            input::clickable(
                 button("cancel", "Cancelar", theme::surface_2()),
                 self.spot("profiles/cancel"),
                 cx,
                 |this, _: &ClickEvent, _, cx| this.close_form(cx),
-            )));
-        }
-        panel()
+            )
+        });
+        let delete = match &self.form {
+            Some(Form::Edit(target)) => {
+                let target = target.clone();
+                Some(input::clickable(
+                    button("delete", "Eliminar perfil", theme::surface_2())
+                        .text_color(theme::error()),
+                    self.spot("profiles/delete"),
+                    cx,
+                    move |this, _: &ClickEvent, _, cx| {
+                        this.confirm = Some(target.clone());
+                        input::open_dialog(CONFIRM, cx);
+                        cx.notify();
+                    },
+                ))
+            }
+            _ => None,
+        };
+        // Eliminar, apartado a la izquierda; las otras acaban en el borde del campo (CA-57.10).
+        let buttons = div().flex().flex_wrap().gap_2().children(delete).child(
+            div()
+                .flex()
+                .gap_2()
+                .when(!self.inline(), |end| end.ml_auto())
+                .children(cancel)
+                .child(save),
+        );
+        card()
             .child(div().text_xl().font_weight(FontWeight::BOLD).child(title))
             .children(self.inline().then(|| {
                 div()
@@ -395,7 +402,7 @@ impl ProfilesView {
     }
 
     fn confirm_panel(&self, profile: &Profile, cx: &mut Context<Self>) -> Div {
-        panel()
+        card()
             .child(
                 div()
                     .text_xl()
@@ -407,16 +414,7 @@ impl ProfilesView {
                      No se puede deshacer.",
             ))
             .child(
-                div()
-                    .flex()
-                    .gap_2()
-                    .child(input::clickable(
-                        button("confirm-delete", "Eliminar", theme::surface_2())
-                            .text_color(theme::error()),
-                        Spot::new("profiles/confirm-delete").in_dialog(CONFIRM),
-                        cx,
-                        |this, _: &ClickEvent, _, cx| this.delete(cx),
-                    ))
+                actions()
                     // La acción segura es el foco de partida.
                     .child(input::clickable(
                         button("confirm-cancel", "Cancelar", theme::selection_fill()),
@@ -425,6 +423,13 @@ impl ProfilesView {
                             .initial(),
                         cx,
                         |this, _: &ClickEvent, _, cx| this.cancel_delete(cx),
+                    ))
+                    .child(input::clickable(
+                        button("confirm-delete", "Eliminar", theme::surface_2())
+                            .text_color(theme::error()),
+                        Spot::new("profiles/confirm-delete").in_dialog(CONFIRM),
+                        cx,
+                        |this, _: &ClickEvent, _, cx| this.delete(cx),
                     )),
             )
     }
@@ -484,29 +489,9 @@ impl ProfilesView {
     }
 }
 
-fn panel() -> Div {
-    div()
-        .w(px(420.))
-        .flex()
-        .flex_col()
-        .gap_3()
-        .p_6()
-        .rounded(px(12.))
-        .bg(theme::surface_2())
-        .border_1()
-        .border_color(theme::border())
-}
-
 /// Centra un panel sobre toda la pantalla; `input::dialog` lo pinta encima y bloquea lo demás.
 fn modal(panel: Div) -> Div {
-    div()
-        .absolute()
-        .size_full()
-        .bg(theme::scrim())
-        .flex()
-        .items_center()
-        .justify_center()
-        .child(panel)
+    scrim().child(panel)
 }
 
 impl Render for ProfilesView {
@@ -784,7 +769,7 @@ mod tests {
         click("profiles/tile/1", cx);
         assert!(focused("profiles/field", cx));
 
-        cx.simulate_keystrokes("backspace backspace backspace z o e down");
+        cx.simulate_keystrokes("backspace backspace backspace z o e down right");
         assert!(focused("profiles/save", cx));
         cx.simulate_keystrokes("enter");
         cx.run_until_parked();
