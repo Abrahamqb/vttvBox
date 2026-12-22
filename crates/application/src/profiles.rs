@@ -68,16 +68,14 @@ impl ManageProfiles {
         self.0.rename(id, validate_profile_name(name)?)
     }
 
-    /// Guarda audio y subtítulos a la vez. Solo admite los que se ofrecen en el perfil.
+    /// Guarda audio y subtítulos a la vez. Solo admite los que puede tener un perfil.
     pub fn set_preferences(
         &self,
         id: ProfileId,
         preferences: Preferences,
     ) -> Result<Profile, ProfileError> {
         let audio = match preferences.audio {
-            Some(AudioPreference::Language(language)) => {
-                Language::AUDIO_CHOICES.contains(&language)
-            }
+            Some(AudioPreference::Language(language)) => language.is_audio_choice(),
             Some(AudioPreference::Original) | None => true,
         };
         let subtitles = preferences
@@ -230,7 +228,12 @@ mod tests {
         let offered = Language::AUDIO_CHOICES
             .map(audio)
             .into_iter()
-            .chain([Some(AudioPreference::Original), None])
+            .chain(Language::MORE_AUDIO_CHOICES.map(audio))
+            .chain([
+                audio(Language::Spanish),
+                Some(AudioPreference::Original),
+                None,
+            ])
             .map(|audio| Preferences {
                 audio,
                 subtitles: None,
@@ -247,8 +250,8 @@ mod tests {
         }
         let saved = manage.choose(id).unwrap().preferences;
         let refused = [
-            (audio(Language::Spanish), None),
             (audio(Language::OTHER), None),
+            (audio(Language::Other(*b"swe")), None),
             (None, Some(Language::Japanese)),
             (audio(Language::English), Some(Language::Spanish)),
         ];

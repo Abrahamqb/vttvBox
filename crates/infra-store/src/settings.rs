@@ -1,9 +1,12 @@
-//! Adaptador SQLite de las preferencias del dispositivo (AD-52).
+//! Adaptador SQLite de las preferencias del dispositivo (AD-52) y de la pestaña de fuentes de
+//! cada perfil (AD-101, AD-108).
 
 use crate::SqliteStore;
-use application::{DisplayMode, SettingsError, SettingsStore};
+use application::{DisplayMode, SettingsError, SettingsStore, SourcePrefs, SourceTab};
+use domain::{Language, ProfileId};
 use rusqlite::OptionalExtension;
 use rusqlite::types::ValueRef;
+use serde_json::{Value, json};
 
 const DISPLAY_MODE: &str = "display_mode";
 const CACHE_GB: &str = "torrent_cache_gb";
@@ -75,6 +78,65 @@ impl SettingsStore for SqliteStore {
     fn set_languages(&self, on: bool) -> Result<(), SettingsError> {
         self.save_setting(LANGUAGES, if on { "1" } else { "0" })
     }
+
+    fn source_prefs(&self, profile: ProfileId) -> Result<Option<SourcePrefs>, SettingsError> {
+        let saved: Option<String> = self
+            .conn()
+            .map_err(error)?
+            .query_row(
+                "SELECT source_prefs FROM profiles WHERE id = ?1",
+                [profile.0],
+                |row| row.get(0),
+            )
+            .map_err(error)?;
+        // Un texto dañado cuenta como sin elegir.
+        Ok(saved
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+            .filter(Value::is_object)
+            .map(|saved| SourcePrefs { tab: tab(&saved) }))
+    }
+
+    fn set_source_prefs(
+        &self,
+        profile: ProfileId,
+        prefs: SourcePrefs,
+    ) -> Result<(), SettingsError> {
+        let value = match prefs.tab {
+            None => json!({}),
+            Some(SourceTab::All) => json!({ "tab": ALL }),
+            Some(SourceTab::Language(language)) => json!({ "tab": language.code() }),
+        };
+        let saved = self
+            .conn()
+            .map_err(error)?
+            .execute(
+                "UPDATE profiles SET source_prefs = ?1 WHERE id = ?2",
+                (value.to_string(), profile.0),
+            )
+            .map_err(error)?;
+        if saved == 0 {
+            return Err(error("el perfil no existe"));
+        }
+        Ok(())
+    }
+}
+
+/// Lo que guarda `tab` con todas las fuentes.
+const ALL: &str = "all";
+
+/// La pestaña guardada o, en lo que guardó la versión publicada, el primer idioma de su filtro.
+/// Lo que no se conoce no elige ninguna.
+fn tab(saved: &Value) -> Option<SourceTab> {
+    match saved["tab"].as_str() {
+        Some(ALL) => Some(SourceTab::All),
+        Some(code) => Language::from_code(code).map(SourceTab::Language),
+        None => saved["only"]
+            .as_array()?
+            .iter()
+            .filter_map(|code| Language::of_track(code.as_str(), None))
+            .find(|language| language.name().is_some())
+            .map(SourceTab::Language),
+    }
 }
 
 impl SqliteStore {
@@ -133,6 +195,80 @@ mod tests {
             assert_eq!(settings.cache_gb(), Ok(Some(8)));
             assert_eq!(settings.image_mb(), Ok(Some(256)));
         });
+    }
+
+    #[test]
+    fn the_source_tab_is_of_each_profile_and_survives_reopening() {
+        with_temp_db("settings-source-tab", |path| {
+            let store = Arc::new(SqliteStore::open(path).unwrap());
+            let profiles = ManageProfiles::new(store.clone());
+            let ana = profiles.create("Ana").unwrap().id;
+            let luis = profiles.create("Luis").unwrap().id;
+            assert_eq!(store.source_prefs(ana), Ok(None));
+            let french = SourceTab::Language(Language::Other(*b"fra"));
+            for tab in [None, Some(SourceTab::All), Some(french)] {
+                store.set_source_prefs(ana, SourcePrefs { tab }).unwrap();
+                assert_eq!(store.source_prefs(ana), Ok(Some(SourcePrefs { tab })));
+            }
+            assert_eq!(store.source_prefs(luis), Ok(None), "cada perfil, el suyo");
+            drop(profiles);
+            drop(store);
+
+            let store = SqliteStore::open(path).unwrap();
+            assert_eq!(
+                store.source_prefs(ana),
+                Ok(Some(SourcePrefs { tab: Some(french) }))
+            );
+            let gone = ProfileId(99);
+            assert!(store.source_prefs(gone).is_err());
+            assert!(
+                store
+                    .set_source_prefs(gone, SourcePrefs::default())
+                    .is_err()
+            );
+        });
+    }
+
+    #[test]
+    fn the_published_format_is_read_and_a_damaged_value_counts_as_unset() {
+        let store = Arc::new(SqliteStore::open(std::path::Path::new(":memory:")).unwrap());
+        let ana = ManageProfiles::new(store.clone()).create("Ana").unwrap().id;
+        let read = |saved: &str| {
+            store
+                .conn()
+                .unwrap()
+                .execute("UPDATE profiles SET source_prefs = ?1", [saved])
+                .unwrap();
+            store.source_prefs(ana).unwrap()
+        };
+        let tab = |language| {
+            Some(SourcePrefs {
+                tab: Some(SourceTab::Language(language)),
+            })
+        };
+        let none = Some(SourcePrefs::default());
+        for (saved, expected) in [
+            (
+                r#"{"preferred":"ja","only":["es-mx","en"],"fewest_seeds_first":true}"#,
+                tab(Language::SpanishLatam),
+            ),
+            (r#"{"only":["xx",4,"fr"]}"#, tab(Language::Other(*b"fra"))),
+            (r#"{"only":["es"]}"#, tab(Language::Spanish)),
+            (r#"{"preferred":"ja","only":[]}"#, none),
+            (r#"{"only":"en"}"#, none),
+            (r#"{"tab":"xx"}"#, none),
+            (
+                r#"{"tab":"all"}"#,
+                Some(SourcePrefs {
+                    tab: Some(SourceTab::All),
+                }),
+            ),
+            ("{", None),
+            ("3", None),
+            ("", None),
+        ] {
+            assert_eq!(read(saved), expected, "{saved}");
+        }
     }
 
     #[test]
@@ -204,6 +340,7 @@ mod tests {
                      ALTER TABLE addons DROP COLUMN types;
                      ALTER TABLE profiles DROP COLUMN language;
                      ALTER TABLE profiles DROP COLUMN subtitles;
+                     ALTER TABLE profiles DROP COLUMN source_prefs;
                      DROP TABLE source_languages;
                      PRAGMA user_version = 2;",
                 )
@@ -212,7 +349,7 @@ mod tests {
             drop(store);
 
             let store = Arc::new(SqliteStore::open(path).unwrap());
-            assert_eq!(schema_version(&store.conn().unwrap()), 13);
+            assert_eq!(schema_version(&store.conn().unwrap()), 14);
             assert_eq!(
                 ManageProfiles::new(store.clone()).list().unwrap(),
                 expected_profiles

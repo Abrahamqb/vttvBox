@@ -92,21 +92,20 @@ fn read_profile(row: &Row<'_>) -> rusqlite::Result<Profile> {
                 .get::<_, Option<String>>(2)?
                 .and_then(|code| match code.as_str() {
                     ORIGINAL => Some(AudioPreference::Original),
-                    code => offered(code, &Language::AUDIO_CHOICES).map(AudioPreference::Language),
+                    code => Language::from_code(code)
+                        .filter(|language| language.is_audio_choice())
+                        .map(AudioPreference::Language),
                 }),
             subtitles: row
                 .get::<_, Option<String>>(3)?
-                .and_then(|code| offered(&code, &Language::SUBTITLE_CHOICES)),
+                .and_then(|code| Language::from_code(&code))
+                .filter(|language| Language::SUBTITLE_CHOICES.contains(language)),
         },
     })
 }
 
 /// Lo que guarda `language` con el audio en el idioma original.
 const ORIGINAL: &str = "original";
-
-fn offered(code: &str, choices: &[Language]) -> Option<Language> {
-    Language::from_code(code).filter(|language| choices.contains(language))
-}
 
 fn storage(error: impl std::fmt::Display) -> ProfileError {
     ProfileError::Storage(error.to_string())

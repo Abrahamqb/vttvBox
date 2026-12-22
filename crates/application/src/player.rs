@@ -102,8 +102,9 @@ pub enum PreferredAudio {
     Unknown,
 }
 
-/// La pista de `tracks` que mejor sirve a `language` (CA-64.6). Se llama una sola vez por medio,
-/// al empezar: después manda lo que elija la persona.
+/// La pista de `tracks` que mejor sirve a `language` (CA-64.6). El reproductor la elige al abrir
+/// el medio y la pantalla la usa una sola vez, al empezar, para avisar si falta: después manda lo
+/// que elija la persona.
 pub fn preferred_audio(tracks: &[Track], language: Language) -> PreferredAudio {
     let found = |track: &Track| Language::of_track(track.lang.as_deref(), track.title.as_deref());
     let distance = |track: &Track| language.distance(found(track).as_slice());
@@ -180,7 +181,8 @@ pub trait Player: Send + Sync {
     fn load(&self, url: &str) -> Result<(), PlayerError>;
     /// Como `load`, pero leyendo de `source` dentro del proceso, sin red ni puertos (AD-34).
     fn load_source(&self, source: Box<dyn MediaSource>) -> Result<(), PlayerError>;
-    /// Idioma de audio que se prefiere en las cargas siguientes; `None` es sin preferencia.
+    /// Idioma de audio con el que empieza cada medio que se cargue después, si lo trae (CA-66.9);
+    /// `None` deja la pista que marque el medio. No cambia el que ya suena.
     fn prefer_audio(&self, _language: Option<Language>) {}
     /// Añade un subtítulo al medio en reproducción, sin seleccionarlo. Si el medio aún no
     /// terminó de cargar, se añade al terminar. El reproductor no accede a la red por él.

@@ -218,7 +218,7 @@ mod tests {
     fn new_database_has_the_current_version_and_no_profiles() {
         with_temp_db("profile-schema", |path| {
             let store = Arc::new(SqliteStore::open(path).unwrap());
-            assert_eq!(schema_version(&store.conn().unwrap()), 13);
+            assert_eq!(schema_version(&store.conn().unwrap()), 14);
             assert!(ManageProfiles::new(store).list().unwrap().is_empty());
         });
     }
@@ -238,7 +238,7 @@ mod tests {
 
             for _ in 0..2 {
                 let store = SqliteStore::open(path).unwrap();
-                assert_eq!(schema_version(&store.conn().unwrap()), 13);
+                assert_eq!(schema_version(&store.conn().unwrap()), 14);
                 assert_eq!(
                     store.list().unwrap(),
                     [
@@ -257,15 +257,15 @@ mod tests {
             store
                 .conn()
                 .unwrap()
-                .pragma_update(None, "user_version", 14)
+                .pragma_update(None, "user_version", 15)
                 .unwrap();
             drop(store);
 
             assert!(matches!(
                 SqliteStore::open(path),
-                Err(AddonError::NewerDatabase(14))
+                Err(AddonError::NewerDatabase(15))
             ));
-            assert_eq!(schema_version(&Connection::open(path).unwrap()), 14);
+            assert_eq!(schema_version(&Connection::open(path).unwrap()), 15);
         });
     }
 
@@ -337,7 +337,7 @@ mod tests {
             assert_eq!(manage.choose(ana.id).unwrap().preferences, chosen);
             assert_eq!(manage.rename(ana.id, "Zoé").unwrap().preferences, chosen);
             // Lo que no se conoce, o no se ofrece en ese ajuste, es sin preferencia.
-            for (audio, subtitles) in [("xx", "xx"), ("es", "ja")] {
+            for (audio, subtitles) in [("xx", "xx"), ("sv", "ja"), ("other", "es")] {
                 store
                     .conn()
                     .unwrap()

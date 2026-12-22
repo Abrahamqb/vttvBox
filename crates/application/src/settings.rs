@@ -1,5 +1,6 @@
-//! Preferencias del dispositivo (HU-10).
+//! Preferencias del dispositivo (HU-10) y lo que cada perfil guarda de «Elegir fuente» (HU-66).
 
+use domain::{Language, Preferences, Profile, ProfileId};
 use std::sync::Arc;
 
 /// Modo de pantalla: barra lateral (escritorio) o barra superior (televisión).
@@ -8,6 +9,29 @@ pub enum DisplayMode {
     #[default]
     Desktop,
     Television,
+}
+
+/// Pestaña de idioma de «Elegir fuente».
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourceTab {
+    /// Todas las fuentes, sin priorizar ningún idioma.
+    All,
+    Language(Language),
+}
+
+/// Lo que guarda un perfil de «Elegir fuente». Su audio y sus subtítulos van en `Preferences`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SourcePrefs {
+    /// La pestaña elegida; `None` sigue el audio del perfil.
+    pub tab: Option<SourceTab>,
+}
+
+impl SourcePrefs {
+    /// La pestaña que toca, con `audio` el idioma del perfil (ya resuelto si es el original).
+    pub fn shown(self, audio: Option<Language>) -> SourceTab {
+        self.tab
+            .unwrap_or_else(|| audio.map_or(SourceTab::All, SourceTab::Language))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -32,6 +56,10 @@ pub trait SettingsStore: Send + Sync {
     /// Todo lo del idioma de audio y subtítulos; `None` si no se ha elegido (HU-61).
     fn languages(&self) -> Result<Option<bool>, SettingsError>;
     fn set_languages(&self, on: bool) -> Result<(), SettingsError>;
+    /// `None` si el perfil no ha guardado nada aquí.
+    fn source_prefs(&self, profile: ProfileId) -> Result<Option<SourcePrefs>, SettingsError>;
+    fn set_source_prefs(&self, profile: ProfileId, prefs: SourcePrefs)
+    -> Result<(), SettingsError>;
 }
 
 #[derive(Clone)]
@@ -84,6 +112,26 @@ impl ManageSettings {
     pub fn set_languages(&self, on: bool) -> Result<(), SettingsError> {
         self.0.set_languages(on)
     }
+
+    pub fn source_prefs(&self, profile: ProfileId) -> Result<Option<SourcePrefs>, SettingsError> {
+        self.0.source_prefs(profile)
+    }
+
+    pub fn set_source_prefs(
+        &self,
+        profile: ProfileId,
+        prefs: SourcePrefs,
+    ) -> Result<(), SettingsError> {
+        self.0.set_source_prefs(profile, prefs)
+    }
+
+    /// Si a `profile` hay que preguntarle su idioma (CA-66.7): no tiene audio ni subtítulos y no
+    /// ha guardado nada de las fuentes. Quien conteste «Sin preferencia» queda anotado con
+    /// `set_source_prefs`.
+    pub fn never_chose(&self, profile: &Profile) -> Result<bool, SettingsError> {
+        Ok(profile.preferences == Preferences::default()
+            && self.0.source_prefs(profile.id)?.is_none())
+    }
 }
 
 #[cfg(test)]
@@ -98,6 +146,7 @@ mod tests {
         image_mb: Mutex<Option<u32>>,
         check: Mutex<Option<bool>>,
         languages: Mutex<Option<bool>>,
+        sources: Mutex<Vec<(ProfileId, SourcePrefs)>>,
         fail: bool,
     }
 
@@ -156,6 +205,25 @@ mod tests {
 
         fn set_languages(&self, on: bool) -> Result<(), SettingsError> {
             *self.languages.lock().unwrap() = Some(on);
+            Ok(())
+        }
+
+        fn source_prefs(&self, profile: ProfileId) -> Result<Option<SourcePrefs>, SettingsError> {
+            Ok(self
+                .sources
+                .lock()
+                .unwrap()
+                .iter()
+                .rfind(|(id, _)| *id == profile)
+                .map(|&(_, prefs)| prefs))
+        }
+
+        fn set_source_prefs(
+            &self,
+            profile: ProfileId,
+            prefs: SourcePrefs,
+        ) -> Result<(), SettingsError> {
+            self.sources.lock().unwrap().push((profile, prefs));
             Ok(())
         }
     }
@@ -281,6 +349,50 @@ mod tests {
         assert_eq!(settings.display_mode(), Ok(DisplayMode::Television));
         settings.set_display_mode(DisplayMode::Desktop).unwrap();
         assert_eq!(settings.display_mode(), Ok(DisplayMode::Desktop));
+    }
+
+    #[test]
+    fn only_a_profile_that_chose_nothing_is_asked_for_its_language() {
+        use domain::AudioPreference;
+        let settings = ManageSettings::new(Arc::new(MemoryStore::default()));
+        let profile = |id, preferences| Profile {
+            id: ProfileId(id),
+            name: "Ana".into(),
+            preferences,
+        };
+        let fresh = profile(1, Preferences::default());
+        assert_eq!(settings.never_chose(&fresh), Ok(true));
+        for preferences in [
+            Preferences {
+                audio: Some(AudioPreference::Original),
+                subtitles: None,
+            },
+            Preferences {
+                audio: None,
+                subtitles: Some(Language::English),
+            },
+        ] {
+            assert_eq!(settings.never_chose(&profile(1, preferences)), Ok(false));
+        }
+        // «Sin preferencia» también es contestar.
+        settings
+            .set_source_prefs(fresh.id, SourcePrefs::default())
+            .unwrap();
+        assert_eq!(settings.never_chose(&fresh), Ok(false));
+        let other = profile(2, Preferences::default());
+        assert_eq!(settings.never_chose(&other), Ok(true));
+    }
+
+    #[test]
+    fn without_a_chosen_tab_the_audio_of_the_profile_rules() {
+        let french = Language::Other(*b"fra");
+        let follows = SourcePrefs::default();
+        assert_eq!(follows.shown(None), SourceTab::All);
+        assert_eq!(follows.shown(Some(french)), SourceTab::Language(french));
+        let all = SourcePrefs {
+            tab: Some(SourceTab::All),
+        };
+        assert_eq!(all.shown(Some(french)), SourceTab::All);
     }
 
     #[test]

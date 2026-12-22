@@ -10,7 +10,7 @@ use crate::widgets::button::{RING_ROOM, button, icon_button};
 use crate::widgets::icon::{self, glyph};
 use crate::widgets::selectable::chip;
 use crate::widgets::side_panel::SidePanel;
-use application::{Connection, Order, StreamsReport};
+use application::{Connection, Order, StreamsReport, audio_languages};
 use domain::{Language, Stream, StreamSource};
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, Div, Element, ElementId, FontWeight,
@@ -329,20 +329,18 @@ impl Panel<'_> {
     /// El idioma primero o más semillas; de alto fijo, para que la lista no se mueva.
     fn order_chips(&self, language: Language, cx: &mut Context<MovieView>) -> Div {
         let by_seeds = self.order.language.is_none();
-        let first = match language {
-            _ if self.original => "Idioma original primero",
-            Language::SpanishSpain => "Castellano primero",
-            Language::English => "Inglés primero",
-            Language::Japanese => "Japonés primero",
-            _ => "Latino primero",
+        let first = if self.original {
+            "Idioma original primero".to_owned()
+        } else {
+            format!("{} primero", language.name().unwrap_or("Mi idioma"))
         };
         let chips = [
             (BY_LANGUAGE, first, false),
-            (BY_SEEDS, "Más semillas", true),
+            (BY_SEEDS, "Más semillas".to_owned(), true),
         ]
         .map(|(key, label, seeds)| {
             input::clickable(
-                chip(key, label.into(), seeds == by_seeds).debug_selector(move || key.to_owned()),
+                chip(key, label, seeds == by_seeds).debug_selector(move || key.to_owned()),
                 Spot::new(key).in_dialog(DIALOG),
                 cx,
                 move |view, _, _, cx| view.order_by_seeds(seeds, cx),
@@ -862,12 +860,9 @@ fn accessible_name(
     .join(", ")
 }
 
-/// Idiomas de audio de una fuente: los comprobados, que entran por `Order::known` (HU-65), o
-/// los que declara su texto.
+/// Idiomas de audio de una fuente, con lo comprobado que entra por `Order::known` (HU-65).
 fn audio(order: &Order<'_>, stream: &Stream) -> Vec<Language> {
-    (order.known)(stream)
-        .filter(|found| !found.is_empty())
-        .unwrap_or_else(|| stream.languages())
+    audio_languages(stream, (order.known)(stream))
 }
 
 /// Lo que dice la fila de una comprobación sin idioma que mostrar (CA-65.3).

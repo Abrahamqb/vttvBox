@@ -773,6 +773,48 @@ Usar fuente, Agregar, Quitar, Eliminar, Biblioteca, Audio y subtítulos, video, 
 
 **Estado** Activa.
 
+## AD-99: Idioma preferente y filtro de las fuentes
+
+**Fecha** 2026-12-22
+
+**Contexto.** El usuario pidió ordenar las fuentes por idioma y semillas, con el idioma preferente siempre primero, y filtros que valgan para todos los títulos y sesiones. Los addons solo declaran el idioma dentro del texto.
+
+**Decisión.**
+- **Lectura.** `domain` lee banderas, códigos («ENG», «LAT»), códigos con región («es-MX», «pt-BR») y nombres. Un nombre de idioma solo cuenta detrás del año, la resolución o el episodio, porque también sale en títulos. El idioma de unos subtítulos no cuenta como audio.
+- **Palabras del usuario.** «mx», «lat», «es-mx» y «Cinecalidad» indican español latino. «Multiaudio» y «multidub» valen para cualquier idioma, sin mostrarse como uno. «YTS.MX» se excluye: es la firma de un grupo que publica sobre todo en inglés.
+- **Orden.** Las que declaran el idioma preferente, las «multi audio» (corregido el 2026-12-22: el usuario vio fuentes en francés por delante de las suyas), la otra variante del español, y el resto; dentro de cada grupo, el orden de AD-76. De menos a más semillas, las de 0 van primero.
+- **Dónde se guarda.** En los ajustes del dispositivo. Sustituido por AD-101: ahora es de cada perfil.
+
+**Consecuencias.** Una fuente que no declara idioma queda detrás de las preferentes y desaparece al filtrar. Quien ya usaba la aplicación verá la pregunta una vez. Para que sigan cabiendo seis fuentes a 1280 × 720, el texto completo del pie pasa de unas seis líneas a unas cuatro y media; el resto, con la rueda. Amplía AD-76.
+
+**Por confirmar con el usuario.** «Cinecalidad» es el nombre de un sitio de terceros. Aquí solo es una palabra que se reconoce en el texto de un addon ya instalado: no se muestra, no se enlaza ni se consulta. Conviene revisarlo con la consulta legal de `AGENTS.md`, sección 6.
+
+**Estado** Activa.
+
+## AD-100: La pista de audio se elige antes de leer el medio
+
+**Fecha** 2026-12-22
+
+**Contexto.** El usuario pidió que el vídeo empiece en el doblaje del idioma preferente. Cambiar la pista cuando el medio ya cargó hizo que una fuente sin saltos empezara en el segundo 7,9.
+
+**Decisión.** El puerto `Player` recibe el idioma antes de cargar. El adaptador usa el aviso `on_preloaded` de libmpv, que llega con el medio abierto y las pistas aún sin elegir, y decide por el código y el título de cada una.
+
+**Consecuencias.** Vale para direcciones y torrents. Si libmpv no acepta el aviso, se registra y suena la pista del medio. Una pista sin código ni título no se reconoce. `infra-player` pasa a depender de `domain`.
+
+**Estado** Activa.
+
+## AD-101: Las preferencias de fuentes son de cada perfil
+
+**Fecha** 2026-12-22
+
+**Contexto.** AD-99 las guardaba por dispositivo. El usuario pidió que sean de cada perfil, por ejemplo para tener uno de anime en japonés.
+
+**Decisión.** Idioma preferente, orden y filtro van en una columna de la tabla de perfiles, así que se borran con él. Se pregunta la primera vez que entra cada perfil. La migración 10 copia a los perfiles existentes lo que se hubiera elegido por dispositivo.
+
+**Consecuencias.** Sustituye a AD-99 en dónde se guarda y cuándo se pregunta. Una versión anterior de la aplicación no abre una base ya migrada. El modo de pantalla sigue siendo del dispositivo.
+
+**Estado** Activa.
+
 ## AD-104: Ondas y foto del título mientras carga el vídeo
 
 **Fecha** 2026-12-22
