@@ -212,8 +212,9 @@ Cubre: RF-05.2. Mockup: 04.
 9. CA-18.9: Volver detiene la reproducción y regresa a la ficha; desde un episodio, a la lista de episodios de la misma temporada (CA-06.6).
 10. CA-18.10: El engranaje del mockup no se muestra hasta definir su contenido.
 11. CA-18.11: Mientras el reproductor espera datos (al empezar, al saltar o a mitad), lo dice con «Cargando…» y el porcentaje o los segundos transcurridos, y los controles no se ocultan.
+12. CA-18.12: Un clic en el tercio central del vídeo pausa o reanuda. Un doble clic en el tercio izquierdo retrocede 10 segundos y en el derecho avanza 10, y cada clic seguido salta otra vez. Un solo clic a un lado no hace nada.
 
-**Estado.** Implementada (2026-12-21), revisión cruzada aplicada, cerrada; pendiente del hito M2 con confirmación de oído y mando físico. Reutiliza CA-03.2 a CA-03.4. CA-18.11 se añadió el 2026-12-21 (AD-72).
+**Estado.** Implementada (2026-12-21), revisión cruzada aplicada, cerrada; pendiente del hito M2 con confirmación de oído y mando físico. Reutiliza CA-03.2 a CA-03.4. CA-18.11 se añadió el 2026-12-21 (AD-72) y CA-18.12 el 2026-12-22 ([AD-95](decisiones.md#ad-95-clics-sobre-el-vídeo)).
 
 ## HU-19: Menú de audio y subtítulos
 

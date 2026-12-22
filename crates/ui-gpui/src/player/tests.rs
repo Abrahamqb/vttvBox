@@ -695,6 +695,43 @@ fn the_active_track_has_a_check_mark(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("check").is_some());
 }
 
+/// CA-18.12: el centro pausa con un clic y cada lado salta con dos.
+#[gpui::test]
+fn clicking_the_video_pauses_and_double_clicking_a_side_jumps(cx: &mut TestAppContext) {
+    let (_, player, cx) = open(cx);
+    with_tracks(&player);
+    cx.executor().advance_clock(REFRESH_INFO);
+    cx.simulate_resize(size(px(1280.), px(720.)));
+    let click = |x: f32, count: usize, cx: &mut VisualTestContext| {
+        let (position, button) = (point(px(x), px(300.)), MouseButton::Left);
+        for click_count in 1..=count {
+            cx.simulate_event(MouseDownEvent {
+                position,
+                button,
+                click_count,
+                ..Default::default()
+            });
+            cx.simulate_event(MouseUpEvent {
+                position,
+                button,
+                click_count,
+                ..Default::default()
+            });
+        }
+        std::mem::take(&mut *player.calls.lock().unwrap())
+    };
+    assert_eq!(click(640., 1, cx), [Call::Pause(true)]);
+    assert_eq!(click(640., 1, cx), [Call::Pause(false)]);
+    assert_eq!(click(100., 1, cx), []);
+    assert_eq!(click(1180., 1, cx), []);
+    assert_eq!(click(100., 2, cx), [Call::Jump(-10.)]);
+    assert_eq!(click(1180., 3, cx), [Call::Jump(10.), Call::Jump(10.)]);
+    // Con el panel de pistas abierto, el vídeo no responde.
+    cx.simulate_keystrokes("t");
+    assert_eq!(click(640., 1, cx), []);
+    assert_eq!(click(100., 2, cx), []);
+}
+
 /// La pausa queda en el centro de la ventana, con las ayudas debajo de su icono o sin verse, en
 /// una sola fila y en los dos tamaños de letra.
 #[gpui::test]

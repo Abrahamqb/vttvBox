@@ -152,3 +152,4 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-92](features/interfaz-adaptativa/decisiones.md#ad-92-menú-de-configuración-sin-cajas-y-secciones-con-cabecera) Menú de Configuración sin cajas y secciones con cabecera
 - [AD-93](features/interfaz-adaptativa/decisiones.md#ad-93-bloques-de-carga-con-la-forma-del-contenido) Bloques de carga con la forma del contenido
 - [AD-94](features/interfaz-adaptativa/decisiones.md#ad-94-ayudas-según-teclado-xbox-o-playstation) Ayudas según teclado, Xbox o PlayStation
+- [AD-95](features/interfaz-adaptativa/decisiones.md#ad-95-clics-sobre-el-vídeo) Clics sobre el vídeo

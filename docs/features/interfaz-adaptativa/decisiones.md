@@ -723,3 +723,15 @@ Usar fuente, Agregar, Quitar, Eliminar, Biblioteca, Audio y subtítulos, video, 
 **Consecuencias.** Amplía AD-41, que dejaba pendiente el mapa por dispositivo, y corrige la consecuencia de AD-86: Y y Menú ya se anuncian. Un mando de PlayStation que pase por Steam o DS4Windows se presenta como Xbox y mostrará los símbolos de Xbox. El mapa de Sony sale del orden conocido de sus botones, sin verificar aquí con un mando.
 
 **Estado** Activa.
+
+## AD-95: Clics sobre el vídeo
+
+**Fecha** 2026-12-22
+
+**Contexto.** El usuario pidió pausar con un clic en el centro y saltar con doble clic a cada lado, como acostumbra mucha gente en otros reproductores.
+
+**Decisión.** El vídeo se divide en tres tercios. El central pausa con un clic y los lados saltan 10 segundos con doble clic. Un solo clic a un lado no hace nada: si también pausara, habría que esperar para saber si llega el segundo, o el salto pausaría y reanudaría.
+
+**Consecuencias.** El doble clic no cambia a pantalla completa, que sigue en su botón y en F.
+
+**Estado** Activa.

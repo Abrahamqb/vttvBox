@@ -6,9 +6,9 @@ use crate::theme;
 use application::{PlaybackInfo, PlaybackState, Player};
 use futures::{StreamExt, channel::mpsc};
 use gpui::{
-    Bounds, Context, DispatchPhase, EventEmitter, FocusHandle, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, ObjectFit, Pixels, RenderImage, ScrollEvent, SharedString, Task,
-    Window, canvas, deferred, div, img, prelude::*, px,
+    Bounds, ClickEvent, Context, DispatchPhase, EventEmitter, FocusHandle, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, Pixels, RenderImage, ScrollEvent,
+    SharedString, Task, Window, canvas, deferred, div, img, prelude::*, px,
 };
 use image::{Frame, RgbaImage};
 use smallvec::smallvec;
@@ -557,6 +557,23 @@ impl PlayerView {
             .map(|drag| drag.value)
     }
 
+    /// Clic en el tercio central: pausa. Doble clic a un lado: salta 10 s, y cada clic seguido
+    /// salta otra vez. Uno solo a un lado no hace nada, así la pausa no espera un segundo clic.
+    fn video_click(&mut self, event: &ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let third = window.viewport_size().width / 3.;
+        let x = event.position().x;
+        let command = if x < third {
+            Command::Seek(-10.)
+        } else if x > third * 2. {
+            Command::Seek(10.)
+        } else {
+            return self.perform(Command::Pause, window, cx);
+        };
+        if event.click_count() > 1 {
+            self.perform(command, window, cx);
+        }
+    }
+
     fn pointer_move(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
         self.activity(cx);
         if let Some(drag) = &self.drag {
@@ -674,6 +691,13 @@ impl Render for PlayerView {
                     .size_full()
                     .object_fit(ObjectFit::Contain)
             }))
+            .child(
+                div()
+                    .id("player-video")
+                    .absolute()
+                    .inset_0()
+                    .on_click(cx.listener(Self::video_click)),
+            )
             .child(pointer);
 
         if self.visible {
