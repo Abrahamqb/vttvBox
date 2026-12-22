@@ -55,5 +55,5 @@ pub use streams::{
 };
 pub use torrents::{
     CACHE_CHOICES_GB, LanguageMemory, TORRENT_WARNING, TorrentEngine, TorrentError, Torrents,
-    TrackInfo, track_languages,
+    TrackInfo, code_languages, track_codes,
 };

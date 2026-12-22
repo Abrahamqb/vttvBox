@@ -37,23 +37,58 @@ pub struct TrackInfo {
     pub title: Option<String>,
 }
 
-/// Puerto de lo ya comprobado (HU-59): idiomas por torrent y archivo, sin títulos ni direcciones.
+/// Largo máximo de un código de idioma que se guarda (BCP 47).
+const MAX_CODE: usize = 35;
+
+/// Puerto de lo ya comprobado (HU-59): códigos de idioma por torrent y archivo, sin títulos ni
+/// direcciones.
 pub trait LanguageMemory: Send + Sync {
     /// En el orden de `files`; `None` si ese archivo no se ha comprobado.
-    fn languages(&self, files: &[TorrentFile])
-    -> Result<Vec<Option<Vec<Language>>>, SettingsError>;
-    fn remember(&self, file: &TorrentFile, languages: &[Language]) -> Result<(), SettingsError>;
+    fn codes(&self, files: &[TorrentFile]) -> Result<Vec<Option<Vec<String>>>, SettingsError>;
+    /// `codes` ya vienen validados: letras, cifras, `-` y `_`.
+    fn remember(&self, file: &TorrentFile, codes: &[String]) -> Result<(), SettingsError>;
 }
 
-/// Idiomas de audio que declaran las pistas, sin repetir y sin comentarios. Vacío si ninguna
-/// dice el suyo.
-pub fn track_languages(tracks: &[TrackInfo]) -> Vec<Language> {
-    let mut found = Vec::new();
+/// Lo que se guarda de unas pistas: el código tal como lo declara cada una, sin repetir y sin
+/// comentarios, para no tener que volver a comprobar cuando se ofrezcan más idiomas. El título
+/// solo cuenta si precisa la variante, y entonces va el código de esa variante.
+pub fn track_codes(tracks: &[TrackInfo]) -> Vec<String> {
+    let mut codes: Vec<String> = Vec::new();
     for track in tracks {
-        if track.title.as_deref().is_some_and(is_commentary) {
+        let title = track.title.as_deref();
+        if title.is_some_and(is_commentary) {
             continue;
         }
-        if let Some(language) = Language::of_track(track.lang.as_deref(), track.title.as_deref())
+        let lang = track.lang.as_deref().map(str::trim);
+        let found = Language::of_track(lang, title);
+        let code = match found {
+            Some(variant) if found != Language::of_track(lang, None) => Some(variant.code()),
+            _ => lang,
+        };
+        if let Some(code) = code.filter(|code| is_code(code))
+            && !codes.iter().any(|other| other == code)
+        {
+            codes.push(code.to_owned());
+        }
+    }
+    codes
+}
+
+/// Los archivos los escribe cualquiera: nada que no parezca un código se guarda.
+fn is_code(code: &str) -> bool {
+    !code.is_empty()
+        && code.len() <= MAX_CODE
+        && code
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// Los idiomas de unos códigos, sin repetir: lo que no se conoce es «otro», y «und» y
+/// parecidos no dicen ninguno.
+pub fn code_languages(codes: &[String]) -> Vec<Language> {
+    let mut found = Vec::new();
+    for code in codes {
+        if let Some(language) = Language::of_track(Some(code), None)
             && !found.contains(&language)
         {
             found.push(language);
@@ -117,7 +152,11 @@ impl Torrents {
         files: &[TorrentFile],
     ) -> Result<Vec<Option<Vec<Language>>>, SettingsError> {
         match &self.memory {
-            Some(memory) => memory.languages(files),
+            Some(memory) => Ok(memory
+                .codes(files)?
+                .into_iter()
+                .map(|codes| codes.map(|codes| code_languages(&codes)))
+                .collect()),
             None => Ok(vec![None; files.len()]),
         }
     }
@@ -128,9 +167,9 @@ impl Torrents {
         file: &TorrentFile,
         tracks: &[TrackInfo],
     ) -> Result<(), SettingsError> {
-        self.memory.as_ref().map_or(Ok(()), |memory| {
-            memory.remember(file, &track_languages(tracks))
-        })
+        self.memory
+            .as_ref()
+            .map_or(Ok(()), |memory| memory.remember(file, &track_codes(tracks)))
     }
 
     /// Si se comprueba sola al abrir las fuentes (CA-59.8). Sin poder leerlo, no.
@@ -156,7 +195,7 @@ impl Torrents {
         let tracks = self.audio_tracks(file, cancelled)?;
         // Si no se puede guardar, el resultado sigue valiendo ahora.
         let _ = self.remember_languages(file, &tracks);
-        Ok(track_languages(&tracks))
+        Ok(code_languages(&track_codes(&tracks)))
     }
 
     /// Guarda el espacio elegido en las preferencias del dispositivo y aplica el guardado.
@@ -285,22 +324,36 @@ mod tests {
     }
 
     #[test]
-    fn track_languages_skip_commentary_repeats_and_silent_tracks() {
-        let track = |lang: &str, title: &str| TrackInfo {
-            lang: Some(lang.into()),
+    fn the_declared_codes_are_kept_without_commentary_repeats_or_garbage() {
+        let track = |lang: Option<&str>, title: &str| TrackInfo {
+            lang: lang.map(Into::into),
             title: Some(title.into()),
         };
+        let codes = track_codes(&[
+            track(Some("spa"), "Latino"),
+            track(Some("es-419"), "5.1"),
+            track(Some(" jpn "), ""),
+            track(Some("fre"), ""),
+            track(Some("spa"), "Castellano"),
+            track(None, "Audio LATAM"),
+            track(Some("eng"), "Director's commentary"),
+            track(Some("und"), ""),
+            track(Some("eng"), "Original"),
+            track(Some("eng"), "Latino"),
+            track(Some("a,b"), ""),
+            track(Some(&"a".repeat(36)), ""),
+            track(None, "Surround"),
+        ]);
+        assert_eq!(codes, ["es-419", "jpn", "fre", "es-ES", "und", "eng"]);
         assert_eq!(
-            track_languages(&[
-                track("spa", "Latino"),
-                track("es-419", "5.1"),
-                track("eng", "Director's commentary"),
-                track("und", ""),
-                track("eng", "Original"),
-            ]),
-            [Language::SpanishLatam, Language::English]
+            code_languages(&codes),
+            [
+                Language::SpanishLatam,
+                Language::Other,
+                Language::SpanishSpain,
+                Language::English
+            ]
         );
-        assert!(track_languages(&[track("und", "")]).is_empty());
     }
 
     #[test]

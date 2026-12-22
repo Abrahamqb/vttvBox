@@ -32,6 +32,10 @@ pub(crate) const ROTATE_CW: &[u8] = lucide!(
 pub(crate) const VOLUME: &[u8] = lucide!(
     r#"<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298zM16 9a5 5 0 0 1 0 6m3.364 3.364a9 9 0 0 0 0-12.728"/>"#
 );
+/// Altavoz con lupa: comprobar el idioma, que no parezca una descarga (CA-59.2).
+pub(crate) const VOLUME_SEARCH: &[u8] = lucide!(
+    r#"<path d="M10 4.702a.705.705 0 0 0-1.203-.498L5.413 7.587A1.4 1.4 0 0 1 4.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h1.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 10 19.298z"/><circle cx="17" cy="11" r="4"/><path d="m20 14 2.5 2.5"/>"#
+);
 pub(crate) const VOLUME_OFF: &[u8] = lucide!(
     r#"<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298zM22 9l-6 6m0-6l6 6"/>"#
 );

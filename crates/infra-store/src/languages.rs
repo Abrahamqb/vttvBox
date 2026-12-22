@@ -2,7 +2,7 @@
 
 use crate::SqliteStore;
 use application::{LanguageMemory, SettingsError};
-use domain::{Language, TorrentFile};
+use domain::TorrentFile;
 use rusqlite::OptionalExtension;
 
 fn error(e: impl std::fmt::Display) -> SettingsError {
@@ -10,10 +10,7 @@ fn error(e: impl std::fmt::Display) -> SettingsError {
 }
 
 impl LanguageMemory for SqliteStore {
-    fn languages(
-        &self,
-        files: &[TorrentFile],
-    ) -> Result<Vec<Option<Vec<Language>>>, SettingsError> {
+    fn codes(&self, files: &[TorrentFile]) -> Result<Vec<Option<Vec<String>>>, SettingsError> {
         let conn = self.conn().map_err(error)?;
         let mut query = conn
             .prepare(
@@ -28,14 +25,18 @@ impl LanguageMemory for SqliteStore {
                     .query_row((&file.info_hash, file.file_index), |row| row.get(0))
                     .optional()
                     .map_err(error)?;
-                // Un código que no se conoce se ignora.
-                Ok(codes.map(|codes| codes.split(',').filter_map(Language::from_code).collect()))
+                Ok(codes.map(|codes| {
+                    codes
+                        .split(',')
+                        .filter(|code| !code.is_empty())
+                        .map(str::to_owned)
+                        .collect()
+                }))
             })
             .collect()
     }
 
-    fn remember(&self, file: &TorrentFile, languages: &[Language]) -> Result<(), SettingsError> {
-        let codes: Vec<_> = languages.iter().map(|language| language.code()).collect();
+    fn remember(&self, file: &TorrentFile, codes: &[String]) -> Result<(), SettingsError> {
         self.conn()
             .map_err(error)?
             .execute(
@@ -65,28 +66,16 @@ mod tests {
     fn what_was_checked_is_remembered_by_torrent_and_file() {
         let store = SqliteStore::open(Path::new(":memory:")).unwrap();
         let files = [file(None), file(Some(0)), file(Some(1))];
-        assert_eq!(store.languages(&files).unwrap(), [None, None, None]);
-        store.remember(&files[0], &[Language::English]).unwrap();
+        let codes = |codes: &[&str]| codes.iter().map(|c| (*c).to_owned()).collect::<Vec<_>>();
+        assert_eq!(store.codes(&files).unwrap(), [None, None, None]);
+        store.remember(&files[0], &codes(&["eng"])).unwrap();
         store.remember(&files[1], &[]).unwrap();
         store
-            .remember(&files[0], &[Language::SpanishLatam, Language::English])
+            .remember(&files[0], &codes(&["es-419", "jpn"]))
             .unwrap();
         assert_eq!(
-            store.languages(&files).unwrap(),
-            [
-                Some(vec![Language::SpanishLatam, Language::English]),
-                Some(vec![]),
-                None
-            ]
-        );
-        store
-            .conn()
-            .unwrap()
-            .execute("UPDATE source_languages SET languages = 'xx,en'", [])
-            .unwrap();
-        assert_eq!(
-            store.languages(&files[..1]).unwrap(),
-            [Some(vec![Language::English])]
+            store.codes(&files).unwrap(),
+            [Some(codes(&["es-419", "jpn"])), Some(vec![]), None]
         );
     }
 }

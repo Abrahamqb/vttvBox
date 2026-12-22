@@ -104,6 +104,13 @@ fn movie_page_with(
     cx: &mut TestAppContext,
     engine: TestEngine,
 ) -> (Entity<MoviePage>, &mut VisualTestContext, Arc<FakePlayer>) {
+    movie_page_on(cx, Torrents::new(Arc::new(engine)))
+}
+
+fn movie_page_on(
+    cx: &mut TestAppContext,
+    torrents: Torrents,
+) -> (Entity<MoviePage>, &mut VisualTestContext, Arc<FakePlayer>) {
     let player = Arc::new(FakePlayer::default());
     cx.update(|cx| {
         cx.bind_keys(input::actions::bindings());
@@ -118,7 +125,7 @@ fn movie_page_with(
             synopsis: String::new(),
             poster: None,
         });
-        let torrents = cx.new(|_| TorrentPanel::new(Ok(Torrents::new(Arc::new(engine)))));
+        let torrents = cx.new(|_| TorrentPanel::new(Ok(torrents)));
         let movie = cx.new(|cx| {
             MovieView::new(
                 watch,
@@ -671,6 +678,9 @@ fn a_long_synopsis_is_cut_and_read_more_shows_it_whole(cx: &mut TestAppContext) 
 
 #[path = "movie_view_lookup_tests.rs"]
 mod lookup;
+
+#[path = "movie_view_check_tests.rs"]
+mod check;
 
 /// Proveedor de una ficha sin recomendaciones propias, como Cinemeta.
 struct Sheet(usize);

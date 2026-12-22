@@ -33,6 +33,8 @@ pub(crate) enum PlayerAction {
     Replay,
     /// Volver a «Elegir fuente» porque esta no trae el idioma (CA-58.7).
     ChooseSource,
+    /// Ya se conocen las pistas de audio del medio (CA-59.6).
+    Heard,
 }
 
 impl EventEmitter<PlayerAction> for PlayerView {}
@@ -58,7 +60,7 @@ pub(crate) struct PlayerView {
     title: SharedString,
     player: Arc<dyn Player>,
     frame: Option<Arc<RenderImage>>,
-    pub(super) info: PlaybackInfo,
+    pub(crate) info: PlaybackInfo,
     progress: Option<PlaybackProgress>,
     waiting_for_source: bool,
     /// Cuándo empezó la carga en curso, para contar lo que lleva.
@@ -72,6 +74,8 @@ pub(crate) struct PlayerView {
     audio_settled: bool,
     /// La fuente no trae el idioma del perfil: el panel de pistas ofrece cambiar (CA-58.7).
     pub(super) lacks_language: bool,
+    /// Ya se avisó de las pistas de este medio.
+    heard: bool,
     focus: FocusHandle,
     /// Botón «Pistas»: recibe el foco al cerrar el panel que abrió.
     pub(super) tracks_focus: FocusHandle,
@@ -138,6 +142,7 @@ impl PlayerView {
             language: None,
             audio_settled: false,
             lacks_language: false,
+            heard: false,
             focus,
             tracks_focus: cx.focus_handle(),
             tracks_from_button: false,
@@ -241,6 +246,14 @@ impl PlayerView {
             }
         }
         self.settle_audio(cx);
+        let playing = matches!(
+            self.info.state,
+            PlaybackState::Playing | PlaybackState::Paused
+        );
+        if !self.heard && playing && !self.info.audio_tracks.is_empty() {
+            self.heard = true;
+            cx.emit(PlayerAction::Heard);
+        }
     }
 
     pub(crate) fn prefer_language(&mut self, language: Option<Language>) {
@@ -291,6 +304,7 @@ impl PlayerView {
         self.notices.clear();
         self.audio_settled = false;
         self.lacks_language = false;
+        self.heard = false;
         self.since = cx.background_executor().now();
         self.tracks.reset();
         self.drag = None;

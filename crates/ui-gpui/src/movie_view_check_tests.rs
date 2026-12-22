@@ -1,0 +1,468 @@
+//! Comprobación del idioma de las fuentes (HU-59), con un motor falso que responde cuando la
+//! prueba quiere y la memoria de SQLite.
+
+use super::*;
+use application::{ManageSettings, TrackInfo};
+use infra_store::SqliteStore;
+use std::collections::HashMap;
+use std::sync::Mutex;
+use std::sync::atomic::AtomicBool;
+use std::time::Duration;
+
+#[derive(Default)]
+struct Checker {
+    on: AtomicBool,
+    /// Hashes por los que se ha preguntado, en orden.
+    asked: Mutex<Vec<String>>,
+    cancelled: AtomicUsize,
+    finished: AtomicUsize,
+    /// Sin respuesta para un hash, se espera hasta que se dé o se cancele.
+    answers: Mutex<HashMap<String, Result<Vec<TrackInfo>, TorrentError>>>,
+    /// No atiende a la cancelación: su resultado llega tarde.
+    deaf: AtomicBool,
+}
+
+impl TorrentEngine for Checker {
+    fn is_on(&self) -> bool {
+        self.on.load(Ordering::SeqCst)
+    }
+    fn turn_on(&self) -> Result<(), TorrentError> {
+        self.on.store(true, Ordering::SeqCst);
+        Ok(())
+    }
+    fn turn_off(&self) {
+        self.on.store(false, Ordering::SeqCst);
+    }
+    fn open(&self, _: &TorrentFile) -> Result<Box<dyn MediaSource>, TorrentError> {
+        Ok(Box::new(TestMedia))
+    }
+    fn audio_tracks(
+        &self,
+        file: &TorrentFile,
+        cancelled: &AtomicBool,
+    ) -> Result<Vec<TrackInfo>, TorrentError> {
+        self.asked.lock().unwrap().push(file.info_hash.clone());
+        let result = loop {
+            if cancelled.load(Ordering::SeqCst) && !self.deaf.load(Ordering::SeqCst) {
+                self.cancelled.fetch_add(1, Ordering::SeqCst);
+                break Err(TorrentError::Open("comprobación cancelada".into()));
+            }
+            if let Some(answer) = self.answers.lock().unwrap().get(&file.info_hash) {
+                break answer.clone();
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        };
+        self.finished.fetch_add(1, Ordering::SeqCst);
+        result
+    }
+}
+
+struct Checks<'a> {
+    movie: Entity<MovieView>,
+    cx: &'a mut VisualTestContext,
+    player: Arc<FakePlayer>,
+    engine: Arc<Checker>,
+    store: Arc<SqliteStore>,
+}
+
+/// Página con el motor encendido o no, sin abrir aún las fuentes.
+fn setup(cx: &mut TestAppContext, engine_on: bool) -> Checks<'_> {
+    // Las comprobaciones van en hilos propios.
+    cx.executor().allow_parking();
+    let engine = Arc::new(Checker::default());
+    let store = Arc::new(SqliteStore::open(std::path::Path::new(":memory:")).unwrap());
+    let torrents = Torrents::new(engine.clone())
+        .remembering(ManageSettings::new(store.clone()))
+        .with_memory(store.clone());
+    let (page, cx, player) = movie_page_on(cx, torrents);
+    let movie = page.read_with(cx, |page, _| page.movie.clone());
+    let mut checks = Checks {
+        movie,
+        cx,
+        player,
+        engine,
+        store,
+    };
+    if engine_on {
+        checks.turn_on();
+    }
+    checks
+}
+
+impl Checks<'_> {
+    fn turn_on(&mut self) {
+        let torrents = self
+            .movie
+            .read_with(self.cx, |movie, _| movie.torrents.clone());
+        torrents.update(self.cx, |panel, cx| {
+            panel.ask(cx);
+            panel.accept(cx);
+        });
+        self.cx.run_until_parked();
+    }
+
+    /// Abre las fuentes con un perfil de `language` y llega la respuesta del único addon.
+    fn open(&mut self, language: Option<Language>, streams: Vec<Stream>) {
+        speaks(language, self.cx);
+        click(sources::TRIGGER, self.cx);
+        self.arrive(streams);
+    }
+
+    fn arrive(&mut self, streams: Vec<Stream>) {
+        self.movie.update(self.cx, |movie, cx| {
+            movie.streams = ready(vec![]);
+            movie.unanswered = vec![0];
+            movie.answered(0, Ok(streams), cx);
+        });
+        self.cx.run_until_parked();
+    }
+
+    fn until(&mut self, what: &str, mut done: impl FnMut(&mut Self) -> bool) {
+        for _ in 0..3000 {
+            self.cx.run_until_parked();
+            if done(self) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        panic!("no llegó: {what}");
+    }
+
+    fn asked(&mut self, count: usize) -> Vec<String> {
+        self.until("las comprobaciones", |this| {
+            this.engine.asked.lock().unwrap().len() >= count
+        });
+        // Por si llegara alguna de más.
+        std::thread::sleep(Duration::from_millis(20));
+        let mut asked = self.engine.asked.lock().unwrap().clone();
+        asked.sort();
+        asked
+    }
+
+    fn answer(&mut self, of: char, answer: Result<&[&str], TorrentError>) {
+        let tracks = answer.map(|codes| {
+            codes
+                .iter()
+                .map(|code| TrackInfo {
+                    lang: Some((*code).into()),
+                    title: None,
+                })
+                .collect()
+        });
+        self.engine.answers.lock().unwrap().insert(hash(of), tracks);
+        self.until("el resultado", |this| {
+            this.movie.read_with(this.cx, |movie, _| {
+                movie.checks.states.get(&(hash(of), None)) != Some(&checks::Check::Checking)
+            })
+        });
+    }
+
+    fn painted(&mut self, selector: &'static str) -> bool {
+        self.cx.debug_bounds(selector).is_some()
+    }
+
+    fn played(&mut self) -> bool {
+        !self.player.calls.lock().unwrap().is_empty()
+    }
+}
+
+fn hash(of: char) -> String {
+    of.to_string().repeat(40)
+}
+
+fn source(of: char, description: &str) -> Stream {
+    let mut stream = stream(StreamSource::Torrent(TorrentFile {
+        info_hash: hash(of),
+        file_index: None,
+        trackers: vec![],
+    }));
+    stream.description = description.into();
+    stream
+}
+
+/// Siete sin idioma, de más a menos semillas: a (70) … g (10).
+fn seven() -> Vec<Stream> {
+    "abcdefg"
+        .chars()
+        .zip((1..=7).rev())
+        .map(|(of, n)| source(of, &format!("👤 {}0", n)))
+        .collect()
+}
+
+fn hashes(of: &str) -> Vec<String> {
+    of.chars().map(hash).collect()
+}
+
+const LATINO: Option<Language> = Some(Language::SpanishLatam);
+
+/// CA-59.1: con el motor apagado no se pregunta por ninguna ni hay botones.
+#[gpui::test]
+fn with_the_engine_off_nothing_is_checked(cx: &mut TestAppContext) {
+    let mut t = setup(cx, false);
+    t.open(LATINO, seven());
+    std::thread::sleep(Duration::from_millis(20));
+    t.cx.run_until_parked();
+    assert!(t.engine.asked.lock().unwrap().is_empty());
+    assert!(!t.painted("sources/check/0-0"));
+}
+
+/// CA-59.1: las 5 con más semillas entre las que no dicen su idioma ni se recuerdan, sin las
+/// de 0 y en el orden de semillas, no en el del idioma.
+#[gpui::test]
+fn the_five_best_seeded_unknown_sources_are_checked_once(cx: &mut TestAppContext) {
+    let mut t = setup(cx, true);
+    application::LanguageMemory::remember(
+        &*t.store,
+        &TorrentFile {
+            info_hash: hash('z'),
+            file_index: None,
+            trackers: vec![],
+        },
+        &["jpn".into()],
+    )
+    .unwrap();
+    let mut streams = seven();
+    streams.push(source('y', "👤 900 Latino"));
+    streams.push(source('z', "👤 800"));
+    streams.push(source('x', "👤 0"));
+    t.open(LATINO, streams.clone());
+    assert_eq!(t.asked(5), hashes("abcde"));
+    // La recordada dice su idioma sin preguntar.
+    assert!(t.painted("source-audio-0-8"));
+    assert!(t.painted("source-check-0-0"), "Comprobando…");
+
+    // Otra respuesta no elige más en la misma apertura.
+    t.arrive(streams);
+    assert_eq!(t.asked(5), hashes("abcde"));
+}
+
+/// CA-59.2: pulsar el botón no reproduce, con ratón ni teclado, y la sexta espera turno.
+#[gpui::test]
+fn the_check_button_does_not_play_and_waits_its_turn(cx: &mut TestAppContext) {
+    let mut t = setup(cx, true);
+    t.open(LATINO, seven());
+    t.asked(5);
+    click("sources/check/0-5", t.cx);
+    click("sources/check/0-5", t.cx);
+    assert!(!t.played());
+    assert!(t.painted("source-check-0-5"));
+    assert_eq!(t.asked(5).len(), 5);
+    t.answer('a', Ok(&["eng"]));
+    assert_eq!(t.asked(6), hashes("abcdef"));
+
+    // Con el teclado: derecha desde la fila llega al botón y Enter comprueba sin reproducir.
+    t.cx.update(|window, cx| input::focus_for_test("sources/row/0-6", window, cx));
+    t.cx.simulate_keystrokes("right");
+    focus_is("sources/check/0-6", t.cx);
+    t.cx.simulate_keystrokes("enter");
+    assert!(!t.played());
+    assert!(t.painted("source-check-0-6"));
+}
+
+/// CA-59.3 y 59.6: el idioma, «sin indicar» o el fallo en la fila; lo que se supo se recuerda
+/// y un fallo se puede repetir.
+#[gpui::test]
+fn results_are_shown_and_remembered_and_a_failure_can_be_retried(cx: &mut TestAppContext) {
+    let mut t = setup(cx, true);
+    t.open(LATINO, seven());
+    t.asked(5);
+    let row = t.cx.debug_bounds("source-0-0").unwrap();
+    t.answer('a', Ok(&["es-419"]));
+    t.answer('b', Ok(&[]));
+    t.answer('c', Err(TorrentError::NotFound));
+    assert!(t.painted("source-audio-0-0"));
+    assert!(!t.painted("sources/check/0-0"));
+    assert!(t.painted("source-check-0-1"), "sin indicar");
+    assert!(!t.painted("sources/check/0-1"));
+    assert!(t.painted("source-check-0-2"), "no se pudo");
+    assert_eq!(t.cx.debug_bounds("source-0-0").unwrap().size, row.size);
+
+    // Lo del archivo que falló no se guarda.
+    let files: Vec<_> = "abc"
+        .chars()
+        .map(|of| TorrentFile {
+            info_hash: hash(of),
+            file_index: None,
+            trackers: vec![],
+        })
+        .collect();
+    assert_eq!(
+        application::LanguageMemory::codes(&*t.store, &files).unwrap(),
+        [Some(vec!["es-419".to_owned()]), Some(vec![]), None]
+    );
+
+    t.engine.answers.lock().unwrap().remove(&hash('c'));
+    click("sources/check/0-2", t.cx);
+    t.answer('c', Ok(&["eng"]));
+    assert!(t.painted("source-audio-0-2"));
+
+    // Al volver a abrir, las recordadas no se preguntan.
+    t.cx.simulate_keystrokes("escape");
+    t.engine.asked.lock().unwrap().clear();
+    t.open(LATINO, seven());
+    assert_eq!(t.asked(4), hashes("defg"));
+    assert!(t.painted("source-audio-0-0"));
+}
+
+/// CA-59.7: reproducir la que se está comprobando funciona igual y cancela lo pendiente.
+fn cancels(cx: &mut TestAppContext, how: fn(&mut Checks<'_>)) {
+    let mut t = setup(cx, true);
+    t.open(LATINO, seven());
+    t.asked(5);
+    click("sources/check/0-5", t.cx);
+    how(&mut t);
+    t.until("la cancelación", |t| {
+        t.engine.cancelled.load(Ordering::SeqCst) == 5
+    });
+    // La que esperaba turno no llega al motor y nada queda como fallo.
+    assert_eq!(t.asked(5).len(), 5);
+    assert!(
+        t.movie
+            .read_with(t.cx, |movie, _| movie.checks.states.is_empty())
+    );
+}
+
+#[gpui::test]
+fn playing_cancels_the_pending_checks(cx: &mut TestAppContext) {
+    cancels(cx, |t| {
+        click("sources/row/0-0", t.cx);
+        t.cx.run_until_parked();
+        assert_eq!(*t.player.calls.lock().unwrap(), [Call::Load]);
+    });
+}
+
+#[gpui::test]
+fn closing_the_panel_cancels_the_pending_checks(cx: &mut TestAppContext) {
+    cancels(cx, |t| t.cx.simulate_keystrokes("escape"));
+}
+
+#[gpui::test]
+fn turning_the_engine_off_cancels_the_pending_checks(cx: &mut TestAppContext) {
+    cancels(cx, |t| {
+        let torrents = t.movie.read_with(t.cx, |movie, _| movie.torrents.clone());
+        torrents.update(t.cx, |panel, cx| panel.turn_off(|_| {}, cx));
+        t.cx.run_until_parked();
+    });
+}
+
+/// Un resultado que llega después de cerrar no aparece en la lista siguiente.
+#[gpui::test]
+fn a_late_result_does_not_reach_another_list(cx: &mut TestAppContext) {
+    let mut t = setup(cx, true);
+    t.engine.deaf.store(true, Ordering::SeqCst);
+    t.open(LATINO, seven());
+    t.asked(5);
+    t.cx.simulate_keystrokes("escape");
+    t.open(None, vec![source('q', "")]);
+    for of in "abcde".chars() {
+        t.answer(of, Ok(&["es-419"]));
+    }
+    t.until("los hilos", |t| {
+        t.engine.finished.load(Ordering::SeqCst) == 5
+    });
+    t.cx.run_until_parked();
+    assert!(
+        t.movie
+            .read_with(t.cx, |movie, _| movie.checks.states.is_empty())
+    );
+    assert!(!t.painted("source-audio-0-0"));
+}
+
+/// CA-59.1 y 59.8: sin idioma de perfil o con el interruptor apagado no se comprueba solo,
+/// y el botón sigue valiendo.
+fn only_by_hand(cx: &mut TestAppContext, language: Option<Language>, switch: bool) {
+    let mut t = setup(cx, true);
+    ManageSettings::new(t.store.clone())
+        .set_check_languages(switch)
+        .unwrap();
+    t.open(language, seven());
+    std::thread::sleep(Duration::from_millis(20));
+    t.cx.run_until_parked();
+    assert!(t.engine.asked.lock().unwrap().is_empty());
+    click("sources/check/0-0", t.cx);
+    assert_eq!(t.asked(1), hashes("a"));
+}
+
+#[gpui::test]
+fn without_a_language_checking_is_only_manual(cx: &mut TestAppContext) {
+    only_by_hand(cx, None, true);
+}
+
+#[gpui::test]
+fn with_the_switch_off_checking_is_only_manual(cx: &mut TestAppContext) {
+    only_by_hand(cx, LATINO, false);
+}
+
+#[gpui::test]
+fn turning_the_engine_on_with_the_panel_open_starts_checking(cx: &mut TestAppContext) {
+    let mut t = setup(cx, false);
+    t.open(LATINO, seven());
+    assert!(t.engine.asked.lock().unwrap().is_empty());
+    t.turn_on();
+    assert_eq!(t.asked(5), hashes("abcde"));
+}
+
+/// Si el resultado quita el botón enfocado, el foco va a su fila.
+#[gpui::test]
+fn the_focus_of_a_button_that_goes_away_moves_to_its_row(cx: &mut TestAppContext) {
+    let mut t = setup(cx, true);
+    t.open(LATINO, seven());
+    t.asked(5);
+    t.cx.simulate_keystrokes("right");
+    focus_is("sources/check/0-0", t.cx);
+    t.answer('a', Ok(&["eng"]));
+    focus_is("sources/row/0-0", t.cx);
+}
+
+/// CA-59.5: el idioma comprobado sube la fuente sin mover la fila enfocada.
+#[gpui::test]
+fn a_result_reorders_without_moving_the_focused_row(cx: &mut TestAppContext) {
+    let mut t = setup(cx, true);
+    t.open(LATINO, seven());
+    t.asked(5);
+    t.cx.simulate_keystrokes("down");
+    focus_is("sources/row/0-1", t.cx);
+    let focused = t.cx.debug_bounds("source-0-1").unwrap();
+    t.answer('c', Ok(&["es-419"]));
+    t.cx.run_until_parked();
+    focus_is("sources/row/0-1", t.cx);
+    assert_eq!(t.cx.debug_bounds("source-0-1").unwrap(), focused);
+    above("source-0-2", "source-0-0", t.cx);
+}
+
+/// El clic que iba al botón no reproduce si el resultado llega justo antes.
+#[gpui::test]
+fn a_click_on_a_button_that_just_went_away_does_not_play(cx: &mut TestAppContext) {
+    let mut t = setup(cx, true);
+    t.open(LATINO, seven());
+    t.asked(5);
+    let button = t.cx.debug_bounds("sources/check/0-0").unwrap().center();
+    t.answer('a', Ok(&["es-419"]));
+    t.cx.simulate_click(button, Modifiers::default());
+    assert!(!t.played());
+    t.cx.executor().advance_clock(Duration::from_secs(1));
+    t.cx.simulate_click(button, Modifiers::default());
+    assert!(t.played());
+}
+
+/// CA-59.6: lo que se reproduce también se recuerda, a partir de sus pistas.
+#[gpui::test]
+fn the_tracks_of_a_played_torrent_are_remembered(cx: &mut TestAppContext) {
+    let mut t = setup(cx, true);
+    ManageSettings::new(t.store.clone())
+        .set_check_languages(false)
+        .unwrap();
+    t.open(LATINO, seven());
+    click("sources/row/0-0", t.cx);
+    t.cx.run_until_parked();
+    playing(&t.player, vec![audio_track(1, "jpn", true)], t.cx);
+    let file = TorrentFile {
+        info_hash: hash('a'),
+        file_index: None,
+        trackers: vec![],
+    };
+    assert_eq!(
+        application::LanguageMemory::codes(&*t.store, &[file]).unwrap(),
+        [Some(vec!["jpn".to_owned()])]
+    );
+}
