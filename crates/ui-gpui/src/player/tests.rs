@@ -414,7 +414,14 @@ fn track_panel_lists_marks_switches_and_closes_without_pausing(cx: &mut TestAppC
     player.info.lock().unwrap().subtitle_tracks = vec![sub(10, false), sub(11, true)];
     cx.executor().advance_clock(REFRESH_INFO);
     cx.simulate_keystrokes("t");
+    cx.run_until_parked();
     assert!(cx.debug_bounds("player-tracks-panel").is_some());
+    // Un solo botón de cerrar, y el foco en la pista que suena.
+    assert!(cx.update(|window, cx| input::is_focused("player/audio/1", window, cx)));
+    cx.update(|window, cx| input::focus_for_test("player/tracks/close", window, cx));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("hint-Cerrar").is_none());
+    cx.update(|window, cx| input::focus_for_test("player/audio/1", window, cx));
     let marked = |cx: &mut VisualTestContext| {
         view.read_with(cx, |v, _| {
             let ids = |tracks: &[Track]| {
@@ -429,7 +436,7 @@ fn track_panel_lists_marks_switches_and_closes_without_pausing(cx: &mut TestAppC
     };
     assert_eq!(marked(cx), (vec![1], vec![11]));
     // El foco recorre las filas sin cambiar la pista activa.
-    cx.simulate_keystrokes("down down");
+    cx.simulate_keystrokes("down");
     assert_eq!(marked(cx), (vec![1], vec![11]));
     assert!(player.calls.lock().unwrap().is_empty());
     cx.simulate_keystrokes("enter");
@@ -508,7 +515,7 @@ fn space_picks_a_row_and_the_player_shows_no_help(cx: &mut TestAppContext) {
     let (view, player, cx) = open(cx);
     with_tracks(&player);
     cx.executor().advance_clock(REFRESH_INFO);
-    cx.simulate_keystrokes("t down down space");
+    cx.simulate_keystrokes("t down space");
     assert_eq!(*player.calls.lock().unwrap(), [Call::Audio(2)]);
     cx.simulate_keystrokes("escape");
     assert!(!view.read_with(cx, |v, _| v.tracks.open));
@@ -657,17 +664,18 @@ fn the_volume_bar_appears_without_moving_the_band(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("player-volume").is_none());
 }
 
-/// CA-50.4: un diálogo que abre con el foco en un botón de solo icono muestra su nombre.
+/// CA-50.4: un botón de solo icono con el foco muestra su nombre.
 #[gpui::test]
 fn a_focused_icon_button_shows_its_name(cx: &mut TestAppContext) {
     let (_, player, cx) = open(cx);
     with_tracks(&player);
     cx.executor().advance_clock(REFRESH_INFO);
-    assert!(cx.debug_bounds("hint-Cerrar").is_none());
-    cx.simulate_keystrokes("t");
-    assert!(cx.debug_bounds("hint-Cerrar").is_some());
-    cx.simulate_keystrokes("down");
-    assert!(cx.debug_bounds("hint-Cerrar").is_none());
+    let button = cx.debug_bounds("player-tracks").unwrap();
+    cx.simulate_click(button.center(), Modifiers::default());
+    assert!(cx.debug_bounds("hint-Audio y subtítulos").is_none());
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("hint-Audio y subtítulos").is_some());
 }
 
 /// CA-19.2: la pista en uso se marca además del color.

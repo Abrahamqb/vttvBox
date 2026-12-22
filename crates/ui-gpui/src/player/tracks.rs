@@ -39,17 +39,20 @@ pub(super) fn tracks_panel(
     };
     let audio = &view.info.audio_tracks;
     let scroll = view.tracks.scroll.clone();
+    // El foco empieza en la pista que suena, como en las demás listas para elegir.
+    let current = audio.iter().position(|track| track.selected).unwrap_or(0);
     // Cada fila es hijo de la lista: tras el título «Audio» (0) vienen las de audio.
     let mut audio_rows: Vec<AnyElement> = audio
         .iter()
         .enumerate()
         .map(|(n, track)| {
             let id = track.id;
+            let spot = Spot::new(format!("player/audio/{id}"))
+                .in_dialog(TRACKS)
+                .in_list(&scroll, 1 + n);
             input::clickable(
                 track_button(("audio", id as usize), track),
-                Spot::new(format!("player/audio/{id}"))
-                    .in_dialog(TRACKS)
-                    .in_list(&scroll, 1 + n),
+                if n == current { spot.initial() } else { spot },
                 cx,
                 move |view, _: &ClickEvent, _, cx| view.pick_audio(id, cx),
             )
@@ -106,15 +109,21 @@ pub(super) fn tracks_panel(
         .child(div().h(px(8.)))
         .child(heading("Subtítulos"))
         .children(subtitle_rows);
+    let close_spot = Spot::new("player/tracks/close").in_dialog(TRACKS);
     let close = input::clickable(
         icon_button(
             "player-close-tracks",
             icon::CLOSE,
             "Cerrar",
-            Some("player/tracks/close"),
+            // Sin su nombre al enfocarlo: bajo la X parecía un segundo botón de cerrar.
+            None,
             theme::text(),
         ),
-        Spot::new("player/tracks/close").in_dialog(TRACKS).initial(),
+        if audio.is_empty() {
+            close_spot.initial()
+        } else {
+            close_spot
+        },
         cx,
         |view, _, window, cx| view.perform(Command::Tracks, window, cx),
     );

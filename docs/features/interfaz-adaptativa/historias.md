@@ -230,7 +230,7 @@ Cubre: RF-06.2. Mockup: 05.
 4. CA-19.4: Elegir otra pista de audio cambia el audio y la reproducción continúa desde la misma posición (CA-04.2).
 5. CA-19.5: Elegir un subtítulo lo muestra o lo cambia, y "Desactivados" lo oculta (CA-05.2 a CA-05.4).
 6. CA-19.6: Cada pista muestra el idioma o el título que declara el stream; si no declara ninguno, muestra "Pista N".
-7. CA-19.7: Funciona con teclado, ratón y mando, y al cerrar el foco vuelve al botón de subtítulos.
+7. CA-19.7: Funciona con teclado, ratón y mando, y al cerrar el foco vuelve al botón de subtítulos. Al abrir, el foco está en la pista de audio que suena, y el panel muestra un solo botón de cerrar.
 8. CA-19.8: "Ajustar subtítulos" no aparece hasta aprobar HU-32.
 9. CA-19.9: El panel conserva el tratamiento de cristal translúcido aprobado y alcanza 4.5:1 de contraste en texto; si no, usa mayor opacidad o superficie sólida (CA-14.5).
 
@@ -513,7 +513,7 @@ Cubre: RNF-06.1. Petición del usuario del 2026-12-22: el texto de los controles
 1. CA-50.1: En el reproductor, Volver, pausar, reanudar, silenciar y pantalla completa se muestran solo con icono, y el icono refleja el estado. Los saltos muestran icono y «10». «Audio y subtítulos» es solo icono y «Ver de nuevo» lleva icono y texto.
 2. CA-50.2: En el resto de la aplicación son iconos, sin texto, cerrar un diálogo, borrar la búsqueda, las flechas de las filas, «Agregar a», borrar en el teclado en pantalla y quitar un elemento de una lista. «Volver» de las fichas conserva su texto con icono, y las marcas de selección usan el mismo juego de iconos.
 3. CA-50.3: Las acciones que confirman un borrado conservan su texto.
-4. CA-50.4: Todo control sin texto tiene nombre accesible, y su nombre se ve al pasar el ratón y al enfocarlo con teclado o mando, sin mover nada.
+4. CA-50.4: Todo control sin texto tiene nombre accesible, y su nombre se ve al pasar el ratón y al enfocarlo con teclado o mando, sin mover nada. La X de cerrar de un panel es la excepción: su nombre, justo debajo, parecía otro botón de cerrar (petición del usuario, 2026-12-22); un lector de pantalla lo sigue recibiendo.
 5. CA-50.5: Silenciar y volumen son un solo control: en reposo se ve el icono, y la barra aparece con el ratón encima o al cambiar el volumen, sin mover nada. El icono refleja el silencio, y subir el volumen lo quita. No se muestra un porcentaje.
 6. CA-50.6: Con el mando, Y silencia y Menú (Start) alterna la pantalla completa en el reproductor; fuera de él no hacen nada.
 7. CA-50.7: Los botones de solo icono no tienen caja: el fondo y el borde son transparentes, y al pasar el ratón aparece un fondo suave.
