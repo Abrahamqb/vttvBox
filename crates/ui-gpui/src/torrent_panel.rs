@@ -61,7 +61,7 @@ impl TorrentPanel {
         cx.notify();
     }
 
-    fn accept(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn accept(&mut self, cx: &mut Context<Self>) {
         let Ok(service) = self.service.clone() else {
             return;
         };

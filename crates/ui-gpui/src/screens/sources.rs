@@ -246,28 +246,17 @@ impl Panel<'_> {
         );
         content.push(body);
         if fixed {
-            // Los huecos están siempre, para que nada mueva la lista.
-            content.push(
-                secondary()
-                    .h(rems(1.25))
-                    .flex_shrink_0()
-                    .when(self.searching && rows, |slot| {
-                        slot.child(
-                            div()
-                                .debug_selector(|| "sources-more".into())
-                                .child("Buscando más fuentes…"),
-                        )
-                    })
-                    .children(self.undeclared().map(|language| {
-                        div()
-                            .debug_selector(|| "sources-no-language".into())
-                            .child(format!(
-                                "Ninguna fuente dice que tenga audio en {}.",
-                                spoken(language)
-                            ))
-                    }))
-                    .into_any_element(),
-            );
+            // Sin idioma no hay franja de fichas: el estado va en un hueco propio. Está siempre,
+            // para que nada mueva la lista.
+            if self.language.is_none() {
+                content.push(
+                    secondary()
+                        .h(rems(1.25))
+                        .flex_shrink_0()
+                        .children(self.status())
+                        .into_any_element(),
+                );
+            }
             content.push(self.detail(cx).into_any_element());
         }
         SidePanel {
@@ -277,6 +266,25 @@ impl Panel<'_> {
             close_key: "sources/close",
         }
         .render(content, |view, cx| view.dismiss_sources(cx), cx)
+    }
+
+    /// Que faltan addons o que ninguna fuente trae el idioma; nunca las dos a la vez.
+    fn status(&self) -> Option<Div> {
+        if self.searching && !self.ranked.is_empty() {
+            return Some(
+                div()
+                    .debug_selector(|| "sources-more".into())
+                    .child("Buscando más fuentes…"),
+            );
+        }
+        self.undeclared().map(|language| {
+            div()
+                .debug_selector(|| "sources-no-language".into())
+                .child(format!(
+                    "Ninguna fuente dice que tenga audio en {}.",
+                    spoken(language)
+                ))
+        })
     }
 
     /// El idioma del perfil si, ya con todas las respuestas, ninguna fuente dice traerlo
@@ -319,6 +327,16 @@ impl Panel<'_> {
             .h(rems(2.75))
             .mx(px(-RING_ROOM))
             .children(chips)
+            // A la derecha y en el alto de las fichas: caben dos líneas y nada se mueve.
+            .child(
+                secondary()
+                    .flex_1()
+                    .min_w_0()
+                    .pr(px(RING_ROOM))
+                    .text_xs()
+                    .text_right()
+                    .children(self.status()),
+            )
     }
 
     /// Un solo aviso del motor apagado en la cabecera, con su botón; de alto fijo porque el
@@ -381,7 +399,8 @@ impl Panel<'_> {
             .id("sources-detail")
             .debug_selector(|| "sources-detail".into())
             .flex_shrink_0()
-            .h(rems(6.))
+            // Tres líneas; el resto del texto se alcanza desplazando.
+            .h(rems(3.75))
             .overflow_y_scroll()
             .text_xs()
             .children(text.map(SharedString::from))
@@ -418,6 +437,7 @@ impl Panel<'_> {
         let room = self.touched.then(|| self.scroll.bounds().size.height);
         let list = div()
             .id("sources-list")
+            .debug_selector(|| "sources-list".into())
             .track_scroll(self.scroll)
             .flex_1()
             .min_h_0()

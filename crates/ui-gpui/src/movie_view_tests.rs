@@ -393,6 +393,62 @@ fn six_sources_fit_without_scrolling_at_1280_by_720(cx: &mut TestAppContext) {
     assert!(sixth.bottom() <= detail.top(), "{sixth:?} {detail:?}");
 }
 
+/// Filas enteras con idioma, en el peor caso: pie del mando y aviso de que ninguna fuente lo
+/// dice. `height` es el alto del panel, que en la aplicación ocupa toda la ventana.
+fn rows_with_a_language(
+    cx: &mut TestAppContext,
+    (width, height, rem): (f32, f32, f32),
+    engine_on: bool,
+) -> usize {
+    let engine = TestEngine(Default::default(), engine_on);
+    let (page, cx, _) = movie_page_with(cx, engine);
+    cx.simulate_resize(gpui::size(px(width), px(height)));
+    cx.update(|window, _| window.set_rem_size(px(rem)));
+    speaks(Some(Language::SpanishLatam), cx);
+    if engine_on {
+        let torrents = page.read_with(cx, |page, cx| page.movie.read(cx).torrents.clone());
+        torrents.update(cx, |panel, cx| {
+            panel.ask(cx);
+            panel.accept(cx);
+        });
+        cx.run_until_parked();
+    }
+    cx.simulate_keystrokes("enter");
+    update_sources(&page, ready(vec![torrent_stream(); 9]), cx);
+    // La página de prueba tiene encima su botón: la ventana crece lo que él ocupa.
+    let panel = cx.debug_bounds("sources-panel").unwrap();
+    cx.simulate_resize(gpui::size(px(width), px(2. * height) - panel.size.height));
+    cx.run_until_parked();
+    let panel = cx.debug_bounds("sources-panel").unwrap();
+    assert_eq!(panel.size.height, px(height));
+    assert!(cx.debug_bounds("sources-no-language").is_some());
+    let list = cx.debug_bounds("sources-list").unwrap();
+    (0..9)
+        .filter_map(|n| cx.debug_bounds(format!("source-0-{n}").leak()))
+        .filter(|row| row.top() >= list.top() && row.bottom() <= list.bottom())
+        .count()
+}
+
+/// CA-58.3: tres filas en Televisión a 1600 × 900 y escala de 125 % con el motor apagado.
+#[gpui::test]
+fn three_sources_fit_on_television_with_a_language(cx: &mut TestAppContext) {
+    let rows = rows_with_a_language(cx, (1266., 682., 20.), false);
+    assert!(rows >= 3, "{rows}");
+}
+
+#[gpui::test]
+fn four_sources_fit_on_television_with_the_engine_on(cx: &mut TestAppContext) {
+    let rows = rows_with_a_language(cx, (1266., 682., 20.), true);
+    assert!(rows >= 4, "{rows}");
+}
+
+/// CA-52.3, también con idioma.
+#[gpui::test]
+fn six_sources_fit_on_desktop_with_a_language(cx: &mut TestAppContext) {
+    let rows = rows_with_a_language(cx, (1280., 720., 16.), false);
+    assert!(rows >= 6, "{rows}");
+}
+
 fn torrent_stream() -> Stream {
     stream(StreamSource::Torrent(TorrentFile {
         info_hash: "a".repeat(40),
