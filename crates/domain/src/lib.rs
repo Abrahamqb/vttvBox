@@ -4,6 +4,7 @@
 mod language;
 mod media;
 mod profiles;
+mod stream_language;
 mod stream_text;
 
 pub use language::Language;

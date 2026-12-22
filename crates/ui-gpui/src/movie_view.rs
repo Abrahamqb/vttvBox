@@ -8,7 +8,7 @@ use crate::screens::sources::{self, StreamsState};
 use crate::torrent_panel::{Engine, TorrentPanel, category};
 use crate::widgets::{add_to_panel::AddToPanel, button::primary_button};
 use application::{
-    BrowseCatalog, Connection, ExternalSubtitle, ListStreams, ManageProgress, PlaybackState,
+    BrowseCatalog, Connection, ExternalSubtitle, ListStreams, ManageProgress, Order, PlaybackState,
     Player, ProgressEntry, StreamError, StreamsError, StreamsQuery, Torrents,
 };
 use domain::{Episode, ProfileId, Stream, StreamSource, Subtitle, Title, TitleKind, TorrentFile};
@@ -794,7 +794,7 @@ impl Render for MovieView {
         };
         let anchor = match &self.streams {
             StreamsState::Ready(report) if self.sources_open => self.listing.sync(
-                report.ranked().map(|(id, _)| id).collect(),
+                report.ranked(&Order::default()).map(|(id, _)| id).collect(),
                 sources::lead(report),
                 &self.streams_scroll,
                 window,
@@ -804,7 +804,7 @@ impl Render for MovieView {
         };
         let focused = match &self.streams {
             StreamsState::Ready(report) if self.sources_open => report
-                .ranked()
+                .ranked(&Order::default())
                 .map(|(id, _)| id)
                 .find(|&id| input::is_focused(&sources::row_key(id), window, cx)),
             _ => None,

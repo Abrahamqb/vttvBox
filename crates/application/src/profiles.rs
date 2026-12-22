@@ -1,6 +1,6 @@
 //! Gestión de perfiles locales (HU-23).
 
-use domain::{Profile, ProfileId, ProfileNameError, validate_profile_name};
+use domain::{Language, Profile, ProfileId, ProfileNameError, validate_profile_name};
 use std::sync::Arc;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -18,6 +18,8 @@ pub enum ProfileError {
     DuplicateName,
     #[error("el perfil no existe")]
     NotFound,
+    #[error("ese idioma no se puede elegir en un perfil")]
+    UnsupportedLanguage,
     #[error("no se pudo leer o guardar el perfil: {0}")]
     Storage(String),
 }
@@ -38,6 +40,11 @@ pub trait ProfileStore: Send + Sync {
     fn list(&self) -> Result<Vec<Profile>, ProfileError>;
     fn insert(&self, name: &str) -> Result<Profile, ProfileError>;
     fn rename(&self, id: ProfileId, name: &str) -> Result<Profile, ProfileError>;
+    fn set_language(
+        &self,
+        id: ProfileId,
+        language: Option<Language>,
+    ) -> Result<Profile, ProfileError>;
     /// Elimina el perfil y sus datos asociados.
     fn delete(&self, id: ProfileId) -> Result<(), ProfileError>;
 }
@@ -56,6 +63,18 @@ impl ManageProfiles {
 
     pub fn rename(&self, id: ProfileId, name: &str) -> Result<Profile, ProfileError> {
         self.0.rename(id, validate_profile_name(name)?)
+    }
+
+    /// Solo admite los de `Language::CHOICES`, o `None` para quitar la preferencia.
+    pub fn set_language(
+        &self,
+        id: ProfileId,
+        language: Option<Language>,
+    ) -> Result<Profile, ProfileError> {
+        if language.is_some_and(|language| !Language::CHOICES.contains(&language)) {
+            return Err(ProfileError::UnsupportedLanguage);
+        }
+        self.0.set_language(id, language)
     }
 
     pub fn delete(&self, id: ProfileId) -> Result<(), ProfileError> {
@@ -112,6 +131,7 @@ mod tests {
             let profile = Profile {
                 id: ProfileId(profiles.last_id),
                 name: name.into(),
+                language: None,
             };
             profiles.entries.push(profile.clone());
             Ok(profile)
@@ -125,6 +145,21 @@ mod tests {
                 .find(|p| p.id == id)
                 .ok_or(ProfileError::NotFound)?;
             profile.name = name.into();
+            Ok(profile.clone())
+        }
+
+        fn set_language(
+            &self,
+            id: ProfileId,
+            language: Option<Language>,
+        ) -> Result<Profile, ProfileError> {
+            let mut profiles = self.profiles()?;
+            let profile = profiles
+                .entries
+                .iter_mut()
+                .find(|p| p.id == id)
+                .ok_or(ProfileError::NotFound)?;
+            profile.language = language;
             Ok(profile.clone())
         }
 
@@ -176,6 +211,25 @@ mod tests {
     }
 
     #[test]
+    fn only_the_offered_languages_can_be_chosen() {
+        let manage = ManageProfiles::new(Arc::new(MemoryStore::default()));
+        let id = manage.create("Ana").unwrap().id;
+        for language in Language::CHOICES.map(Some).into_iter().chain([None]) {
+            assert_eq!(
+                manage.set_language(id, language).unwrap().language,
+                language
+            );
+        }
+        for language in [Language::Spanish, Language::Other] {
+            assert_eq!(
+                manage.set_language(id, Some(language)),
+                Err(ProfileError::UnsupportedLanguage)
+            );
+        }
+        assert_eq!(manage.choose(id).unwrap().language, None);
+    }
+
+    #[test]
     fn propagates_storage_errors() {
         let error = ProfileError::Storage("sin acceso".into());
         let manage = ManageProfiles::new(Arc::new(MemoryStore {
@@ -187,6 +241,7 @@ mod tests {
         assert_eq!(manage.rename(id, "Ana"), Err(error.clone()));
         assert_eq!(manage.choose(id), Err(error.clone()));
         assert_eq!(manage.list(), Err(error.clone()));
+        assert_eq!(manage.set_language(id, None), Err(error.clone()));
         assert_eq!(manage.delete(id), Err(error));
     }
 }

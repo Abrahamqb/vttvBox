@@ -410,6 +410,7 @@ mod tests {
                 domain::Profile {
                     id: domain::ProfileId(1),
                     name: "Ana".into(),
+                    language: None,
                 },
                 cx,
             );

@@ -147,6 +147,7 @@ pub fn profile(error: &ProfileError) -> String {
         ),
         ProfileError::DuplicateName => "Ya existe un perfil con ese nombre.".into(),
         ProfileError::NotFound => "El perfil no existe.".into(),
+        ProfileError::UnsupportedLanguage => "Ese idioma no se puede elegir.".into(),
         ProfileError::Storage(_) => {
             tracing::warn!(%error, "fallo al leer o guardar un perfil");
             "No se pudo leer o guardar el perfil. Inténtalo de nuevo.".into()

@@ -1,3 +1,5 @@
+use crate::Language;
+
 /// Identificador local de un perfil.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ProfileId(pub i64);
@@ -7,6 +9,8 @@ pub struct ProfileId(pub i64);
 pub struct Profile {
     pub id: ProfileId,
     pub name: String,
+    /// Idioma de audio preferido (HU-58); `None` es sin preferencia.
+    pub language: Option<Language>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
