@@ -31,3 +31,20 @@
 **Consecuencias.** Comprobar toda la lista se descartó: puede pasar de 150 torrents por título. Los enlaces directos no se comprueban. La etiqueta de un vídeo la escribe quien lo creó y puede faltar o ser falsa; si falta, el idioma queda desconocido.
 
 **Estado** Aprobada por el usuario el 2026-12-22.
+
+## AD-101: Audio y subtítulos por separado en el perfil
+
+**Fecha** 2026-12-22
+
+**Contexto.** El usuario preguntó por qué solo había tres idiomas y cómo ver en inglés con subtítulos en español. Pidió contrastarlo con otro modelo, que propuso mantener dos ajustes, añadir «Idioma original», no perder qué idioma es cada «otro» y limitar los cambios automáticos.
+
+**Decisión.**
+- **Dos ajustes**, no combinaciones con nombre, que se multiplican y dejan casos fuera.
+- **Idioma original**, que resuelve cualquier idioma sin una lista larga. Sale de `original_language` de TMDB. Cinemeta no lo da, así que allí equivale a no tener preferencia.
+- **Idiomas.** El dominio conserva el código de cada idioma en lugar de reducirlo a «otro», para no tener que volver a comprobar fuentes al ofrecer más. La lista completa de idiomas queda fuera hasta que haga falta.
+- **Variantes en OpenSubtitles.** En 9 títulos consultados el 2026-12-22 hay 161 subtítulos `spa` y 4 `spl` (latino); ninguno `spn`. `spa` no dice cuál es, y no se trata como castellano.
+- **La persona manda.** Lo automático termina con su primera elección, y pasados 5 segundos no se cambia una pista por otra mejor.
+
+**Consecuencias.** Cambia CA-41.4 y HU-05 solo para quien eligió subtítulos en su perfil, y CA-41.2: el respaldo se consulta también cuando hay subtítulos pero no en el idioma pedido. Muchas veces los subtítulos saldrán en un español sin precisar aunque se pida latino. La lista de fuentes se sigue ordenando solo por el audio.
+
+**Estado** Activa.

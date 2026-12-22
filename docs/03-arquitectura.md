@@ -158,3 +158,4 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-98](features/interfaz-adaptativa/decisiones.md#ad-98-filtros-en-marfil-y-teclado-en-pantalla-solo-con-mando-en-escritorio) Filtros en marfil y teclado en pantalla solo con mando en Escritorio
 - [AD-99](features/idioma-de-fuentes/decisiones.md#ad-99-idioma-de-audio-por-perfil) Idioma de audio por perfil
 - [AD-100](features/idioma-de-fuentes/decisiones.md#ad-100-comprobar-el-idioma-leyendo-el-principio-del-vídeo) Comprobar el idioma leyendo el principio del vídeo
+- [AD-101](features/idioma-de-fuentes/decisiones.md#ad-101-audio-y-subtítulos-por-separado-en-el-perfil) Audio y subtítulos por separado en el perfil

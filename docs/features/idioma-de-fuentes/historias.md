@@ -38,3 +38,22 @@ Cubre: RF-04, RF-11.
 8. CA-59.8: El aviso para encender el motor explica la comprobación, y Configuración → Privacidad tiene un interruptor para la automática, encendido por defecto. El botón manual funciona con él apagado.
 
 **Estado.** en progreso (2026-12-22). Decisión [AD-100](decisiones.md#ad-100-comprobar-el-idioma-leyendo-el-principio-del-vídeo).
+
+## HU-60: Ver en un idioma con subtítulos en otro
+
+Cubre: RF-19.2 y HU-33 (subtítulos por defecto). Pedida por el usuario el 2026-12-22. Amplía CA-58.1.
+
+**Historia.** Como espectador, quiero elegir en mi perfil el audio y los subtítulos por separado, para ver una película en inglés, o en su idioma original, con subtítulos en español sin activarlos cada vez.
+
+**Criterios de aceptación.**
+
+1. CA-60.1: El perfil tiene dos ajustes. Audio: Idioma original, Latino, Castellano, Inglés, Japonés o Sin preferencia. Subtítulos: Ninguno, Latino, Castellano o Inglés. Los perfiles que ya existían quedan sin subtítulos y con el audio que tuvieran.
+2. CA-60.2: «Idioma original» usa el que da el proveedor de metadatos para ese título, en el orden de las fuentes y en la pista. Si no lo da, no hay preferencia y suena la pista por defecto del vídeo.
+3. CA-60.3: Con subtítulos elegidos, se activan solos al empezar: primero la variante exacta, después español sin precisar y después la otra. Dentro de cada una, antes los completos que los de personas sordas, y antes los del vídeo que los del addon y los de OpenSubtitles. Los forzados y los de comentarios no se eligen.
+4. CA-60.4: Si ni el vídeo ni el addon los traen en ese idioma, se buscan en OpenSubtitles aunque haya otros. Si tampoco están, un aviso lo dice y el vídeo sigue.
+5. CA-60.5: Una pista mejor que llega tarde solo sustituye a la activada en los primeros 5 segundos y si aún no se vio ningún texto. Si no hay ninguna activada, entra la primera que sirva.
+6. CA-60.6: Cambiar o quitar los subtítulos a mano detiene la elección automática hasta el siguiente vídeo.
+7. CA-60.7: Los subtítulos elegidos se muestran aunque el audio acabe sonando en español.
+8. CA-60.8: Con «Ninguno» nada cambia: ningún subtítulo se activa solo (CA-41.4).
+
+**Estado.** aprobada, sin empezar (2026-12-22). Decisión [AD-101](decisiones.md#ad-101-audio-y-subtítulos-por-separado-en-el-perfil).
