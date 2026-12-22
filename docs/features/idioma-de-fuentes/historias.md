@@ -18,7 +18,7 @@ Cubre: RF-19.2 (solo el idioma de audio), RF-04.
 6. CA-58.6: Al reproducir, suena la pista en el idioma del perfil si el vídeo la trae; entre varias en español se usa también el nombre de la pista. La persona puede cambiarla como siempre, y su elección no se deshace.
 7. CA-58.7: Si el vídeo declara el idioma de todas sus pistas y ninguna es el del perfil, un aviso lo dice sin detener el vídeo, y el panel «Audio y subtítulos» ofrece elegir otra fuente. Con pistas sin idioma declarado no se avisa.
 
-**Estado.** en progreso (2026-12-22). Decisión [AD-99](decisiones.md#ad-99-idioma-de-audio-por-perfil).
+**Estado.** implementada (2026-12-22), revisada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-99](decisiones.md#ad-99-idioma-de-audio-por-perfil).
 
 ## HU-59: Comprobar el idioma real de una fuente
 
@@ -37,7 +37,7 @@ Cubre: RF-04, RF-11.
 7. CA-59.7: Reproducir, cerrar el panel o apagar el motor cancela las comprobaciones pendientes. Reproducir una fuente que se está comprobando funciona igual que cualquier otra.
 8. CA-59.8: El aviso para encender el motor explica la comprobación, y Configuración → Privacidad tiene un interruptor para la automática, encendido por defecto. El botón manual funciona con él apagado.
 
-**Estado.** en progreso (2026-12-22). Decisión [AD-100](decisiones.md#ad-100-comprobar-el-idioma-leyendo-el-principio-del-vídeo).
+**Estado.** implementada (2026-12-22), revisada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-100](decisiones.md#ad-100-comprobar-el-idioma-leyendo-el-principio-del-vídeo).
 
 ## HU-60: Ver en un idioma con subtítulos en otro
 
