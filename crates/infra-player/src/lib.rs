@@ -34,6 +34,8 @@ const POLL: Duration = Duration::from_millis(200);
 const START_TIMEOUT: Duration = Duration::from_secs(10);
 /// Pistas que se leen de mpv: un medio no puede llenar la interfaz con miles.
 const MAX_TRACKS: usize = 64;
+/// Cuántas entradas de `track-list` se miran: el número lo dicta un archivo externo.
+const MAX_TRACK_ENTRIES: usize = 512;
 
 #[cfg(windows)]
 const LIBRARY_FILE: &str = "libmpv-2.dll";
@@ -590,7 +592,7 @@ fn read_tracks(get: impl Fn(&str) -> Option<String>) -> (Vec<Track>, Vec<Track>)
         .and_then(|c| c.parse::<usize>().ok())
         .unwrap_or(0);
     let (mut audio, mut subtitles) = (Vec::new(), Vec::new());
-    for n in 0..count.min(MAX_TRACKS) {
+    for n in 0..count.min(MAX_TRACK_ENTRIES) {
         let field = |name: &str| get(&format!("track-list/{n}/{name}"));
         let text = |name: &str| {
             field(name)
@@ -607,10 +609,14 @@ fn read_tracks(get: impl Fn(&str) -> Option<String>) -> (Vec<Track>, Vec<Track>)
             selected: field("selected").as_deref() == Some("yes"),
             external: field("external").as_deref() == Some("yes"),
         };
-        match field("type").as_deref() {
-            Some("audio") => audio.push(track),
-            Some("sub") => subtitles.push(track),
-            _ => {}
+        // Cada lista tiene su tope: muchos audios no dejan al medio sin sus subtítulos.
+        let list = match field("type").as_deref() {
+            Some("audio") => &mut audio,
+            Some("sub") => &mut subtitles,
+            _ => continue,
+        };
+        if list.len() < MAX_TRACKS {
+            list.push(track);
         }
     }
     (audio, subtitles)
@@ -715,6 +721,24 @@ mod tests {
             _ => None,
         };
         assert_eq!(read_tracks(many).0.len(), MAX_TRACKS);
+    }
+
+    /// Regresión: con 64 audios delante, el medio parecía no traer subtítulos (HU-41).
+    #[test]
+    fn many_audio_tracks_do_not_hide_the_subtitles() {
+        let media = |name: &str| {
+            let (n, field) = match name.strip_prefix("track-list/")?.split_once('/') {
+                Some((n, field)) => (n.parse::<usize>().ok()?, field),
+                None => return Some("101".to_owned()),
+            };
+            match field {
+                "type" => Some(if n < 100 { "audio" } else { "sub" }.to_owned()),
+                "id" => Some((n + 1).to_string()),
+                _ => None,
+            }
+        };
+        let (audio, subtitles) = read_tracks(media);
+        assert_eq!((audio.len(), subtitles.len()), (MAX_TRACKS, 1));
     }
 
     /// Regresión: la imagen se congelaba con la app creyendo que reproducía.
