@@ -11,9 +11,9 @@ use crate::widgets::row::scroll_row;
 use application::BrowseCatalog;
 use domain::{Title, TitleDetails, TitleKind};
 use gpui::{
-    AnyElement, ClickEvent, Context, Div, FontWeight, Image, IndentAdjustment, LineFragment,
-    ObjectFit, Pixels, Rgba, ScrollHandle, SharedString, Stateful, Window, div, img, prelude::*,
-    px, relative, rems,
+    AnyElement, AsyncApp, ClickEvent, Context, Div, FontWeight, Image, IndentAdjustment,
+    LineFragment, ObjectFit, Pixels, Rgba, ScrollHandle, SharedString, Stateful, WeakEntity,
+    Window, div, img, prelude::*, px, relative, rems,
 };
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -63,6 +63,10 @@ pub(crate) struct Detail {
     page: ScrollHandle,
     /// La sinopsis larga se está mostrando entera.
     expanded: Rc<Cell<bool>>,
+    /// Cargas pedidas: lo que llegue de una anterior se descarta.
+    pub(crate) generation: u64,
+    /// Los relacionados los calcula la aplicación, no los da el proveedor (AD-82).
+    pub(crate) suggested: bool,
 }
 
 impl Detail {
@@ -75,7 +79,67 @@ impl Detail {
             more: ScrollHandle::new(),
             page: ScrollHandle::new(),
             expanded: Rc::default(),
+            generation: 0,
+            suggested: false,
         }
+    }
+
+    pub(crate) fn suggested(&self) -> bool {
+        self.suggested
+    }
+
+    pub(crate) fn more_heading(&self) -> &'static str {
+        if self.suggested {
+            "También te puede gustar"
+        } else {
+            "Más como esta"
+        }
+    }
+
+    /// Pone los relacionados que llegaron después, si aún son de la carga a la vista.
+    pub(crate) fn suggest(&mut self, generation: u64, titles: Vec<Title>) -> bool {
+        let current = self.generation == generation;
+        if let Some(details) = self.details.as_mut().filter(|_| current) {
+            details.recommendations = titles;
+        }
+        current
+    }
+
+    /// Calcula los relacionados tras pintar la ficha. Un fallo no se avisa.
+    fn load_related<V: 'static>(
+        catalog: BrowseCatalog,
+        details: TitleDetails,
+        generation: u64,
+        cx: &mut Context<V>,
+        me: fn(&mut V) -> &mut Detail,
+    ) {
+        cx.spawn(async move |this, cx| {
+            let service = catalog.clone();
+            let result = cx
+                .background_executor()
+                .spawn(async move { service.related(&details) })
+                .await;
+            let titles = match result {
+                Ok(titles) => titles,
+                Err(error) => {
+                    tracing::warn!(%error, "no se pudieron calcular los relacionados");
+                    return;
+                }
+            };
+            let urls: Vec<String> = titles
+                .iter()
+                .take(MAX_MORE)
+                .filter_map(|title| title.poster.clone())
+                .collect();
+            let shown = this.update(cx, |view, cx| {
+                cx.notify();
+                me(view).suggest(generation, titles)
+            });
+            if shown.unwrap_or(false) {
+                load_images(&this, cx, catalog, urls, me).await;
+            }
+        })
+        .detach();
     }
 
     pub(crate) fn details(&self) -> Option<&TitleDetails> {
@@ -122,6 +186,9 @@ impl Detail {
         me: fn(&mut V) -> &mut Detail,
         done: Loaded<V>,
     ) {
+        self.generation += 1;
+        let generation = self.generation;
+        self.suggested = catalog.suggests_related();
         cx.spawn(async move |this, cx| {
             let service = catalog.clone();
             let result = cx
@@ -164,8 +231,14 @@ impl Detail {
                 .collect();
             let backdrop = details.backdrop.clone();
             this.update(cx, |view, cx| {
+                if me(view).generation != generation {
+                    return;
+                }
                 if details.backdrop.is_none() {
                     me(view).tint = Some(theme::bg());
+                }
+                if catalog.suggests_related() {
+                    Self::load_related(catalog.clone(), details.clone(), generation, cx, me);
                 }
                 me(view).details = Some(details);
                 done(view, Ok(()), cx);
@@ -445,13 +518,42 @@ impl Detail {
                 .into_any_element()
             });
         Some(
-            section("movie-more", headed.then_some("Más como esta")).child(
+            section("movie-more", headed.then_some(self.more_heading())).child(
                 // El relleno de la tarjeta queda fuera: el póster se alinea con el título.
                 div()
                     .ml(rems(-0.25))
                     .child(scroll_row("movie-more-row", &self.more, cards)),
             ),
         )
+    }
+}
+
+/// Descarga una a una las imágenes pequeñas de la ficha; la que falle se queda sin pintar.
+async fn load_images<V: 'static>(
+    this: &WeakEntity<V>,
+    cx: &mut AsyncApp,
+    catalog: BrowseCatalog,
+    urls: Vec<String>,
+    me: fn(&mut V) -> &mut Detail,
+) {
+    for url in urls {
+        let (service, wanted) = (catalog.clone(), url.clone());
+        let Ok(bytes) = cx
+            .background_executor()
+            .spawn(async move { service.poster(&wanted) })
+            .await
+        else {
+            tracing::warn!("no se pudo cargar una imagen de la ficha");
+            continue;
+        };
+        let image = Arc::new(crate::widgets::picture(bytes));
+        let shown = this.update(cx, |view, cx| {
+            me(view).images.insert(url, image);
+            cx.notify();
+        });
+        if shown.is_err() {
+            return;
+        }
     }
 }
 

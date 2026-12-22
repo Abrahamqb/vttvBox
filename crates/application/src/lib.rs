@@ -5,6 +5,7 @@ mod addons;
 mod browse;
 mod collections;
 mod details;
+mod extras;
 mod library;
 mod link;
 mod metadata;
@@ -25,6 +26,7 @@ pub use collections::{
     Collection, CollectionError, CollectionId, CollectionStore, ManageCollections,
 };
 pub use details::{MetadataError, MetadataProvider};
+pub use extras::{MAX_RELATED, RelatedProvider, fold_name};
 pub use library::{LibraryError, LibraryList, LibraryStore, ManageLibrary, SavedTitle};
 pub use link::{
     ConnectionMonitor, LinkProbe, MIN_SAMPLE_BYTES, SAMPLE_BYTES, SLOW_AT_OR_BELOW_MBPS,

@@ -17,11 +17,15 @@ pub struct Catalog {
 #[derive(Clone)]
 pub struct BrowseCatalog {
     pub(super) provider: Arc<dyn MetadataProvider>,
+    pub(super) related: Option<Arc<crate::extras::Related>>,
 }
 
 impl BrowseCatalog {
     pub fn new(provider: Arc<dyn MetadataProvider>) -> Self {
-        Self { provider }
+        Self {
+            provider,
+            related: None,
+        }
     }
 
     /// Carga ambas listas. Descarta los títulos sin póster, nombre o sinopsis, porque

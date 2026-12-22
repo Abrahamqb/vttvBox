@@ -2,7 +2,7 @@
 #![allow(clippy::unwrap_used)] // archivo de pruebas: unwrap es la aserción.
 
 use super::*;
-use application::{MetadataSource, SettingsError};
+use application::{MetadataSource, RelatedProvider, SettingsError};
 use serde_json::{Value, json};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -349,4 +349,109 @@ async fn genres_are_shown_in_spanish_and_asked_for_in_english() {
     assert_eq!(details.title.synopsis, "\"Uno\" &lt; 'dos' & tres > &raro;");
     assert_eq!(details.cast[0].name, "Jack O'Connell");
     assert_eq!(details.directors, ["A & B"]);
+}
+
+/// La ficha propia, con dos protagonistas, y sus dos búsquedas por nombre.
+async fn starred(server: &MockServer, ana: &[Value], beto: &[Value]) {
+    let mut own = card("tt0000100", "Propia", Some(100));
+    own["cast"] = json!(["Ana Actriz", "Beto Actor"]);
+    serve(server, "/meta/movie/tt0000100.json", json!({"meta": own})).await;
+    for (route, metas) in [("Ana%20Actriz", ana), ("Beto%20Actor", beto)] {
+        serve(
+            server,
+            &format!("/catalog/movie/top/search={route}.json"),
+            json!({"metas": metas}),
+        )
+        .await;
+    }
+}
+
+/// Lo que devuelve la búsqueda: sin sinopsis, reparto ni identidad de TMDB.
+fn hit(number: u32) -> Value {
+    let imdb = format!("tt{number:07}");
+    json!({"id": imdb, "type": "movie", "name": format!("Título {number}"),
+           "poster": format!("https://images.metahub.space/poster/small/{imdb}/img")})
+}
+
+async fn sheet(server: &MockServer, number: u32, cast: &[&str], times: u64) {
+    let imdb = format!("tt{number:07}");
+    let mut meta = card(&imdb, &format!("Título {number}"), Some(u64::from(number)));
+    meta["cast"] = json!(cast);
+    Mock::given(path(format!("/meta/movie/{imdb}.json")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"meta": meta})))
+        .expect(times)
+        .mount(server)
+        .await;
+}
+
+async fn related_of(server: &MockServer) -> Result<Vec<u64>, Error> {
+    let index = Arc::new(Index::default());
+    index.remember(TitleKind::Movie, 100, "tt0000100").unwrap();
+    call(server, index, |c| {
+        let details = c.details(TitleKind::Movie, 100).unwrap();
+        let related = c.related(&details)?;
+        Ok(related.iter().map(|t| t.id).collect())
+    })
+    .await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn related_titles_star_the_cast_first_and_then_share_the_genre() {
+    let server = server().await;
+    let mut about = hit(101);
+    about["name"] = json!("Ana Actriz: su vida");
+    let mut bare = hit(8);
+    bare["poster"] = json!(null);
+    let mut ana = vec![hit(100), about];
+    ana.extend((1..=6).map(hit));
+    starred(&server, &ana, &[hit(1), bare, hit(7)]).await;
+    sheet(&server, 1, &["Ana Actriz"], 1).await;
+    sheet(&server, 2, &["ANA ACTRÍZ"], 1).await;
+    sheet(&server, 3, &["Otra persona"], 1).await;
+    // La ficha 4 no existe: ese candidato falla y los demás siguen.
+    sheet(&server, 7, &["Beto Actor"], 1).await;
+    for never in [5, 6, 8, 101] {
+        sheet(&server, never, &[], 0).await;
+    }
+    let mut unknown = card("tt0000021", "Sin identidad", None);
+    unknown["cast"] = json!([]);
+    let mut silent = card("tt0000022", "Sin sinopsis", Some(22));
+    silent["description"] = json!("  ");
+    serve(
+        &server,
+        "/catalog/movie/top/genre=Drama.json",
+        json!({"metas": [card("tt0000100", "Propia", Some(100)), card("tt0000001", "Uno", Some(1)),
+                         card("tt0000020", "Del género", Some(20)), unknown, silent]}),
+    )
+    .await;
+
+    assert_eq!(related_of(&server).await.unwrap(), [1, 7, 2, 20]);
+    // Manifiesto, ficha propia, 2 búsquedas, 5 fichas y 1 género.
+    assert_eq!(server.received_requests().await.unwrap().len(), 10);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn related_titles_read_at_most_four_sheets_per_star() {
+    let server = server().await;
+    let ana: Vec<_> = (1..=20).map(hit).collect();
+    let beto: Vec<_> = (30..=50).map(hit).collect();
+    starred(&server, &ana, &beto).await;
+    for number in (1..=4).chain(30..=33) {
+        sheet(&server, number, &["Ana Actriz", "Beto Actor"], 1).await;
+    }
+
+    let related = related_of(&server).await.unwrap();
+
+    assert_eq!(related, [1, 30, 2, 31, 3, 32, 4, 33]);
+    assert_eq!(server.received_requests().await.unwrap().len(), 13);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn related_titles_fail_quietly_only_when_nothing_could_be_read() {
+    let server = server().await;
+    let mut own = card("tt0000100", "Propia", Some(100));
+    own["cast"] = json!(["Ana Actriz"]);
+    serve(&server, "/meta/movie/tt0000100.json", json!({"meta": own})).await;
+    // Sin búsqueda ni género disponibles.
+    assert!(related_of(&server).await.is_err());
 }

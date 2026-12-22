@@ -151,7 +151,11 @@ impl ProviderSetup {
             MetadataSource::Cinemeta => {
                 let client = CinemetaClient::new(self.db.clone())
                     .map_err(|e| crate::messages::metadata_config(&e))?;
-                Ok(self.bundle(source, Arc::new(client)))
+                let client = Arc::new(client);
+                let mut services = self.bundle(source, client.clone());
+                // Solo aquí: con TMDB la ficha trae sus propias recomendaciones (AD-82).
+                services.catalog = services.catalog.with_related(client);
+                Ok(services)
             }
             MetadataSource::Tmdb => {
                 let client = match key {
@@ -202,5 +206,19 @@ impl Services {
         if let Ok(store) = &mut self.store {
             store.streams = provider.map(|p| p.streams);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_cinemeta_sheets_get_suggestions_computed_outside_the_provider() {
+        let store = Arc::new(SqliteStore::open(std::path::Path::new(":memory:")).unwrap());
+        let setup = ProviderSetup::new(store.clone(), store);
+        let build = |source, key| setup.build(source, key, false).unwrap().catalog;
+        assert!(build(MetadataSource::Cinemeta, None).suggests_related());
+        assert!(!build(MetadataSource::Tmdb, Some("clave-falsa")).suggests_related());
     }
 }

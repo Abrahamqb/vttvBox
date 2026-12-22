@@ -18,6 +18,7 @@ use std::{
     sync::{Arc, OnceLock},
 };
 
+mod related;
 #[cfg(test)]
 mod tests;
 
@@ -357,13 +358,21 @@ impl CinemetaClient {
             Some(id) => Some(id),
             None => self.meta(kind, &card.id)?.card.moviedb_id,
         };
+        self.identity(kind, &card.id, tmdb)
+    }
+
+    /// Como `identify`, cuando ya se sabe qué identificador de TMDB declara Cinemeta.
+    fn identity(&self, kind: TitleKind, imdb: &str, tmdb: Option<u64>) -> Result<u64, Error> {
+        if let Some(id) = self.ids.id_for(kind, imdb).map_err(storage)? {
+            return Ok(id);
+        }
         if let Some(id) = tmdb.filter(|id| is_tmdb_id(*id))
-            && self.ids.remember(kind, id, &card.id).map_err(storage)?
+            && self.ids.remember(kind, id, imdb).map_err(storage)?
         {
             return Ok(id);
         }
-        let id = synthetic_id(&card.id);
-        self.ids.remember(kind, id, &card.id).map_err(storage)?;
+        let id = synthetic_id(imdb);
+        self.ids.remember(kind, id, imdb).map_err(storage)?;
         Ok(id)
     }
 

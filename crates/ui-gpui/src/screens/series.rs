@@ -546,7 +546,11 @@ impl SeriesView {
         let tabs = [
             (Tab::Episodes, "Episodios", true),
             (Tab::Cast, "Reparto", self.detail.has_cast()),
-            (Tab::More, "Más como esta", self.detail.has_more()),
+            (
+                Tab::More,
+                self.detail.more_heading(),
+                self.detail.has_more(),
+            ),
         ];
         if !tabs[1].2 && !tabs[2].2 {
             return Vec::new();
@@ -763,6 +767,8 @@ impl Render for SeriesView {
             .flex_wrap()
             .items_center()
             .gap_4()
+            // La pestaña de los relacionados llega tarde y no puede empujar los episodios.
+            .when(self.detail.suggested(), |bar| bar.min_h(rems(2.75)))
             .children(self.tabs(cx))
             .children(on_episodes.then(|| {
                 div()
@@ -1349,6 +1355,31 @@ mod tests {
         assert!(cx.update(|_, cx| input::is_painted_for_test("series/tab/1", cx)));
         assert!(cx.debug_bounds("movie-cast").is_some());
         assert!(cx.debug_bounds("movie-more").is_none());
+    }
+
+    #[gpui::test]
+    fn late_suggestions_add_their_tab_without_moving_the_episodes(cx: &mut TestAppContext) {
+        let (page, cx) = cx.add_window_view(series_page(Ok(vec![season(1)])));
+        cx.run_until_parked();
+        let series = page.read_with(cx, |page, _| page.series.clone());
+        series.update(cx, |view, cx| {
+            view.detail.suggested = true;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let at = cx.update(|_, cx| input::center_for_test("series/episode/0", cx));
+        series.update(cx, |view, cx| {
+            let mut details = view.detail.details().unwrap().clone();
+            details.recommendations = vec![view.series.clone()];
+            view.detail.set_for_test(details);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.update(|_, cx| input::is_painted_for_test("series/tab/1", cx)));
+        assert_eq!(
+            cx.update(|_, cx| input::center_for_test("series/episode/0", cx)),
+            at
+        );
     }
 
     #[test]

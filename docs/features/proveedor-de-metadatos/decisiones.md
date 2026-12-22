@@ -40,3 +40,14 @@ Antes de distribuir queda pendiente revisar las condiciones y atribuciones de Ci
 ### Géneros en español (2026-12-21)
 
 El usuario aprobó traducir los géneros de Cinemeta. Sustituye lo dicho arriba sobre géneros en inglés: las sinopsis y los títulos siguen en inglés, y los géneros se ven en español con los nombres que da TMDB en `es-ES` cuando hay equivalente. La traducción es solo de presentación: a Cinemeta se le pide cada género por su nombre original y los identificadores no cambian.
+
+# AD-82 Relacionados calculados con Cinemeta
+
+Aprobada por el usuario el 2026-12-21. Sustituye, en «Lo que Cinemeta no da» de AD-81, que no haya recomendaciones.
+
+- Con Cinemeta activo, la aplicación las calcula detrás del puerto `RelatedProvider`. TMDB no lo usa: su adaptador no lo implementa y la ficha no cambia.
+- Por cada protagonista que declara Cinemeta (hasta 3) se busca su nombre en el catálogo del mismo tipo. La búsqueda no trae reparto ni sinopsis, así que se descartan sin pedir nada el propio título, los repetidos, los que no tienen portada y los que llevan el nombre de la persona en el título, y solo se lee la ficha de los 4 primeros que quedan de cada uno. Esa ficha ya hacía falta para la sinopsis y la identidad, y de ella sale el filtro por reparto.
+- Lo que falte hasta 12 sale de la primera página del género principal, usando solo las tarjetas que ya traen identidad y sinopsis: una petición.
+- Como mucho son 16 peticiones por título. El resultado se guarda en memoria durante la sesión; un fallo total no se guarda.
+- A Cinemeta se le envían nombres de actores que él mismo declaró y el género; no sale nada de la persona.
+- El encabezado con Cinemeta es «También te puede gustar».

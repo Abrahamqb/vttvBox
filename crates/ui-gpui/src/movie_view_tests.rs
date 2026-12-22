@@ -579,3 +579,105 @@ fn a_long_synopsis_is_cut_and_read_more_shows_it_whole(cx: &mut TestAppContext) 
 
 #[path = "movie_view_lookup_tests.rs"]
 mod lookup;
+
+/// Proveedor de una ficha sin recomendaciones propias, como Cinemeta.
+struct Sheet(usize);
+
+impl application::MetadataProvider for Sheet {
+    fn list(&self, _: domain::TitleKind) -> Result<Vec<Title>, application::MetadataError> {
+        Ok(vec![])
+    }
+    fn poster(&self, _: &str) -> Result<Vec<u8>, application::MetadataError> {
+        Err(application::MetadataError::Unavailable("prueba".into()))
+    }
+    fn imdb_id(
+        &self,
+        _: domain::TitleKind,
+        _: u64,
+    ) -> Result<Option<String>, application::MetadataError> {
+        Ok(None)
+    }
+    fn details(
+        &self,
+        _: domain::TitleKind,
+        _: u64,
+    ) -> Result<domain::TitleDetails, application::MetadataError> {
+        Ok(sample_details(self.0, 0))
+    }
+    fn episodes(&self, _: u64, _: u16) -> Result<Vec<Episode>, application::MetadataError> {
+        Ok(vec![])
+    }
+}
+
+/// Dos relacionados con tarjeta completa.
+struct TwoRelated;
+
+impl application::RelatedProvider for TwoRelated {
+    fn related(&self, _: &domain::TitleDetails) -> Result<Vec<Title>, application::MetadataError> {
+        let mut titles = sample_details(0, 2).recommendations;
+        for title in &mut titles {
+            title.poster = Some("portada".into());
+        }
+        Ok(titles)
+    }
+}
+
+fn suggesting(cast: usize) -> BrowseCatalog {
+    BrowseCatalog::new(Arc::new(Sheet(cast))).with_related(Arc::new(TwoRelated))
+}
+
+#[gpui::test]
+fn related_titles_arrive_after_the_sheet_without_moving_focus_or_content(cx: &mut TestAppContext) {
+    let (page, cx, _) = movie_page(cx);
+    let movie = page.read_with(cx, |page, _| page.movie.clone());
+    movie.update(cx, |movie, cx| movie.load_details(suggesting(3), cx));
+    cx.run_until_parked();
+    assert!(painted_section("movie-more", cx));
+    assert_eq!(
+        movie.read_with(cx, |movie, _| movie.detail.more_heading()),
+        "También te puede gustar"
+    );
+    focus_is(sources::TRIGGER, cx);
+
+    // La persona está en «Volver» cuando llega la lista: ni el foco ni lo pintado se mueven.
+    cx.simulate_keystrokes("up");
+    cx.run_until_parked();
+    movie.update(cx, |movie, cx| {
+        movie.set_details_for_test(sample_details(3, 0));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let cast = cx.debug_bounds("movie-cast");
+    assert!(!painted_section("movie-more", cx));
+    movie.update(cx, |movie, cx| {
+        let titles = sample_details(0, 2).recommendations;
+        // La de una carga anterior no entra.
+        assert!(
+            !movie
+                .detail
+                .suggest(movie.detail.generation - 1, titles.clone())
+        );
+        assert!(movie.detail.details().unwrap().recommendations.is_empty());
+        assert!(movie.detail.suggest(movie.detail.generation, titles));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(painted_section("movie-more", cx));
+    assert_eq!(cx.debug_bounds("movie-cast"), cast);
+    focus_is("movie/back", cx);
+}
+
+#[gpui::test]
+fn a_sheet_without_suggestions_keeps_its_heading_and_has_no_empty_row(cx: &mut TestAppContext) {
+    let (page, cx, _) = movie_page(cx);
+    let movie = page.read_with(cx, |page, _| page.movie.clone());
+    let catalog = BrowseCatalog::new(Arc::new(Sheet(1)));
+    movie.update(cx, |movie, cx| movie.load_details(catalog, cx));
+    cx.run_until_parked();
+    assert!(painted_section("movie-cast", cx));
+    assert!(!painted_section("movie-more", cx));
+    assert_eq!(
+        movie.read_with(cx, |movie, _| movie.detail.more_heading()),
+        "Más como esta"
+    );
+}

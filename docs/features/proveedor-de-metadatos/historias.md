@@ -11,3 +11,13 @@ Como espectador quiero explorar sin configurar una clave y poder usar mi propia 
 - CA-46.7 Configuración → Catálogo solo ofrece lo que aplica: «Usar Cinemeta» con TMDB en uso y «Quitar clave guardada» con una clave en el almacén del sistema (la de TMDB_API_KEY no cuenta). El botón y la nota de la clave dicen qué pasa en cada estado.
 - CA-46.8 Con Cinemeta los géneros de los filtros y de las fichas se ven en español; las peticiones siguen usando el nombre original y un género desconocido se muestra tal cual.
 - CA-46.9 Las entidades HTML básicas de los textos de Cinemeta se ven como su carácter, decodificadas una sola vez.
+
+# HU-47 También te puede gustar
+
+Como espectador con Cinemeta quiero ver otros títulos relacionados en la ficha, sin configurar una clave.
+
+- CA-47.1 Con Cinemeta, la ficha de una película o de una serie muestra «También te puede gustar» con hasta 12 títulos del mismo tipo: primero los que salen al buscar a sus protagonistas y los tienen en su reparto, y después los del género principal.
+- CA-47.2 La lista no contiene el propio título, ni repetidos, ni títulos sin portada o sinopsis, ni resultados que llevan el nombre del protagonista en el título (documentales sobre la persona).
+- CA-47.3 La ficha se pinta igual de pronto que antes; la fila llega después sin mover el foco ni desplazar lo que ya estaba. Si la persona cambia de ficha, la respuesta tardía no aparece en la otra.
+- CA-47.4 Si la búsqueda falla, tarda o no da nada, no hay aviso ni sección vacía.
+- CA-47.5 Con TMDB la ficha conserva «Más como esta» con las recomendaciones de TMDB.
