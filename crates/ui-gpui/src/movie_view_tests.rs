@@ -901,7 +901,10 @@ fn addons(first: Vec<Stream>, second: Vec<Stream>) -> StreamsState {
 #[track_caller]
 fn above(first: &'static str, second: &'static str, cx: &mut VisualTestContext) {
     let top = |selector, cx: &mut VisualTestContext| cx.debug_bounds(selector).unwrap().top();
-    assert!(top(first, cx) < top(second, cx), "{first} va antes que {second}");
+    assert!(
+        top(first, cx) < top(second, cx),
+        "{first} va antes que {second}"
+    );
 }
 
 #[gpui::test]
@@ -1009,4 +1012,88 @@ fn the_fullest_row_keeps_its_language_at_960_wide(cx: &mut TestAppContext) {
     let audio = cx.debug_bounds("source-audio-0-0").unwrap();
     assert_eq!(row.size.height, px(56.));
     assert!(audio.right() <= row.right(), "{audio:?} {row:?}");
+}
+
+fn audio_track(id: u32, lang: &str, selected: bool) -> application::Track {
+    application::Track {
+        id,
+        lang: Some(lang.into()),
+        title: None,
+        selected,
+        external: false,
+    }
+}
+
+/// El reproductor ya lee las pistas del medio que se le dio.
+fn playing(player: &FakePlayer, tracks: Vec<application::Track>, cx: &mut VisualTestContext) {
+    {
+        let mut info = player.info.lock().unwrap();
+        info.state = PlaybackState::Playing;
+        info.audio_tracks = tracks;
+    }
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(600));
+    cx.run_until_parked();
+}
+
+fn play_first(page: &Entity<MoviePage>, language: Option<Language>, cx: &mut VisualTestContext) {
+    speaks(language, cx);
+    click(sources::TRIGGER, cx);
+    update_sources(page, ready(vec![http()]), cx);
+    cx.simulate_keystrokes("enter");
+}
+
+#[gpui::test]
+fn the_profile_audio_is_chosen_once_and_the_person_keeps_the_last_word(cx: &mut TestAppContext) {
+    let (page, cx, player) = movie_page(cx);
+    play_first(&page, Some(Language::SpanishLatam), cx);
+    // Se prefirió antes de cargar.
+    assert_eq!(
+        *player.preferred.lock().unwrap(),
+        [(Some(Language::SpanishLatam), 0)]
+    );
+    let tracks = |spanish: bool| {
+        vec![
+            audio_track(1, "eng", !spanish),
+            audio_track(2, "es-419", spanish),
+        ]
+    };
+    playing(&player, tracks(false), cx);
+    assert_eq!(*player.calls.lock().unwrap(), [Call::Load, Call::Audio(2)]);
+    // Vuelve a sonar otra pista: ya no se toca.
+    playing(&player, tracks(false), cx);
+    assert_eq!(*player.calls.lock().unwrap(), [Call::Load, Call::Audio(2)]);
+}
+
+#[gpui::test]
+fn a_source_without_the_language_says_so_without_stopping(cx: &mut TestAppContext) {
+    let (page, cx, player) = movie_page(cx);
+    play_first(&page, Some(Language::English), cx);
+    playing(&player, vec![audio_track(1, "spa", true)], cx);
+    assert!(cx.debug_bounds("player-notice").is_some());
+    assert_eq!(*player.calls.lock().unwrap(), [Call::Load]);
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(7));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("player-notice").is_none());
+}
+
+#[gpui::test]
+fn a_profile_without_a_language_clears_the_shared_player_preference(cx: &mut TestAppContext) {
+    let (page, cx, player) = movie_page(cx);
+    play_first(&page, Some(Language::SpanishSpain), cx);
+    let back = cx.debug_bounds("player-back").unwrap().center();
+    cx.simulate_click(back, Modifiers::default());
+    cx.simulate_keystrokes("escape");
+    play_first(&page, None, cx);
+    let preferred: Vec<_> = player
+        .preferred
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|&(language, _)| language)
+        .collect();
+    assert_eq!(preferred, [Some(Language::SpanishSpain), None]);
+    playing(&player, vec![audio_track(1, "eng", true)], cx);
+    assert!(cx.debug_bounds("player-notice").is_none());
 }

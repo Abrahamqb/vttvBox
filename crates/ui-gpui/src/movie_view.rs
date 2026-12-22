@@ -436,6 +436,8 @@ impl MovieView {
         };
         let player = player.clone();
         self.message = None;
+        // Siempre, también sin preferencia: el reproductor se comparte entre perfiles.
+        player.prefer_audio(self.language);
         match &stream.source {
             StreamSource::Url(url) => match player.load(url) {
                 Ok(()) => {
@@ -491,6 +493,7 @@ impl MovieView {
         input::open_screen(window, cx);
         let view = cx.new(|cx| {
             let mut view = PlayerView::new(self.watch.heading(), player.clone(), window, cx);
+            view.prefer_language(self.language);
             if let Some(progress) = self.progress.clone() {
                 let episode = match &self.watch {
                     Watch::Episode(_, episode) => Some((episode.season, episode.number)),
