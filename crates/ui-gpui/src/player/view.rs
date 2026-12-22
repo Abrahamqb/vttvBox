@@ -4,7 +4,9 @@ use super::tracks::{self, Tracks};
 use crate::input::{self, actions::*};
 use crate::screens::sources;
 use crate::theme;
-use application::{PlaybackInfo, PlaybackState, Player, PreferredAudio, preferred_audio};
+use application::{
+    PlaybackInfo, PlaybackState, Player, PreferredAudio, preferred_audio, preferred_subtitle,
+};
 use domain::Language;
 use futures::{StreamExt, channel::mpsc};
 use gpui::{
@@ -22,6 +24,10 @@ use std::{
 const HIDE_AFTER: Duration = Duration::from_secs(4);
 const NOTICE_TIME: Duration = Duration::from_secs(6);
 const DAMAGED_SOURCE: &str = "A esta fuente le faltan algunas partes. Puede haber saltos.";
+/// Hasta cuándo un subtítulo mejor que llega tarde sustituye al activado (CA-60.5).
+const UPGRADE_WINDOW: Duration = Duration::from_secs(5);
+/// Margen para que el reproductor liste lo último que se le añadió antes de decir que no hay.
+const TRACKS_SETTLE: Duration = Duration::from_secs(1);
 /// Cuánto se enseña la barra de volumen tras cambiarlo sin el ratón.
 const VOLUME_FLASH: Duration = Duration::from_millis(1500);
 const REFRESH_INFO: Duration = Duration::from_millis(200);
@@ -57,6 +63,21 @@ impl Drag {
     }
 }
 
+/// La elección automática de subtítulos del medio en curso (HU-60).
+#[derive(Default)]
+struct AutoSubtitles {
+    /// Desde cuándo se reproduce.
+    since: Option<Instant>,
+    /// La pista que activó.
+    chosen: Option<u32>,
+    /// La persona ya eligió, también «Desactivados»: no se toca más (CA-60.6).
+    manual: bool,
+    /// Cuándo se acabaron las vías para encontrar más.
+    searched: Option<Instant>,
+    /// Ya se dijo que no hay.
+    warned: bool,
+}
+
 pub(crate) struct PlayerView {
     title: SharedString,
     player: Arc<dyn Player>,
@@ -71,6 +92,9 @@ pub(crate) struct PlayerView {
     notices: Vec<(SharedString, Task<()>)>,
     /// Idioma del audio del perfil (HU-58).
     language: Option<Language>,
+    /// Idioma de los subtítulos del perfil (HU-60); `None` es ninguno.
+    subtitles: Option<Language>,
+    auto_subtitles: AutoSubtitles,
     /// El audio de este medio ya se decidió, por el perfil o por la persona.
     audio_settled: bool,
     /// La fuente no trae el idioma del perfil: el panel de pistas ofrece cambiar (CA-58.7).
@@ -141,6 +165,8 @@ impl PlayerView {
             message: None,
             notices: Vec::new(),
             language: None,
+            subtitles: None,
+            auto_subtitles: AutoSubtitles::default(),
             audio_settled: false,
             lacks_language: false,
             heard: false,
@@ -247,6 +273,7 @@ impl PlayerView {
             }
         }
         self.settle_audio(cx);
+        self.settle_subtitles(cx);
         let playing = matches!(
             self.info.state,
             PlaybackState::Playing | PlaybackState::Paused
@@ -259,6 +286,64 @@ impl PlayerView {
 
     pub(crate) fn prefer_language(&mut self, language: Option<Language>) {
         self.language = language;
+    }
+
+    pub(crate) fn prefer_subtitles(&mut self, language: Option<Language>) {
+        self.subtitles = language;
+    }
+
+    /// Ya no van a llegar más subtítulos de este medio (CA-60.4).
+    pub(crate) fn subtitles_searched(&mut self, cx: &mut Context<Self>) {
+        self.auto_subtitles.searched = Some(cx.background_executor().now());
+    }
+
+    /// Activa el subtítulo del perfil en cuanto hay uno (CA-60.5). Uno mejor que llega tarde solo
+    /// lo sustituye al principio y si aún no se vio texto; lo que elija la persona manda.
+    fn settle_subtitles(&mut self, cx: &mut Context<Self>) {
+        let playing = matches!(
+            self.info.state,
+            PlaybackState::Playing | PlaybackState::Paused
+        );
+        let Some(language) = self.subtitles.filter(|_| playing) else {
+            return;
+        };
+        let now = cx.background_executor().now();
+        let auto = &mut self.auto_subtitles;
+        if self.info.position_secs.is_some() && self.info.buffering.is_none() {
+            auto.since.get_or_insert(now);
+        }
+        if auto.manual {
+            return;
+        }
+        let past = |at: Option<Instant>, wait| at.is_some_and(|at| now - at >= wait);
+        match preferred_subtitle(&self.info.subtitle_tracks, language) {
+            Some(id) => {
+                let early = !self.info.subtitle_shown && !past(auto.since, UPGRADE_WINDOW);
+                if auto.chosen != Some(id) && (auto.chosen.is_none() || early) {
+                    auto.chosen = Some(id);
+                    // Sin `pick_subtitle`, que es la elección de la persona.
+                    self.player.select_subtitle(Some(id));
+                    tracks::mark_selected(&mut self.info.subtitle_tracks, Some(id));
+                    cx.notify();
+                }
+            }
+            None => {
+                if auto.chosen.is_none()
+                    && !auto.warned
+                    && past(auto.searched, TRACKS_SETTLE)
+                    && past(auto.since, TRACKS_SETTLE)
+                {
+                    auto.warned = true;
+                    self.notify(
+                        format!(
+                            "No hay subtítulos en {} para esta fuente.",
+                            sources::spoken(language)
+                        ),
+                        cx,
+                    );
+                }
+            }
+        }
     }
 
     /// Una sola vez por medio, cuando ya se ven sus pistas, pone el audio del perfil o dice que
@@ -300,6 +385,7 @@ impl PlayerView {
         self.message = None;
         self.notices.clear();
         self.audio_settled = false;
+        self.auto_subtitles = AutoSubtitles::default();
         self.lacks_language = false;
         self.heard = false;
         self.since = cx.background_executor().now();
@@ -544,6 +630,7 @@ impl PlayerView {
     }
 
     pub(super) fn pick_subtitle(&mut self, id: Option<u32>, cx: &mut Context<Self>) {
+        self.auto_subtitles.manual = true;
         self.player.select_subtitle(id);
         tracks::mark_selected(&mut self.info.subtitle_tracks, id);
         cx.notify();

@@ -7,7 +7,7 @@ mod profiles;
 mod stream_language;
 mod stream_text;
 
-pub use language::{Language, is_commentary};
+pub use language::{Language, is_commentary, is_forced, is_sdh};
 pub use media::{is_known_non_media, is_video_file};
 pub use profiles::{
     AudioPreference, NAME_MAX_CHARS, Preferences, Profile, ProfileId, ProfileNameError,

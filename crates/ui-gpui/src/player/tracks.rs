@@ -216,6 +216,8 @@ mod tests {
             title: title.map(Into::into),
             selected: false,
             external,
+            forced: false,
+            hearing_impaired: false,
         }
     }
 

@@ -228,6 +228,7 @@ impl MpvPlayer {
             info.state = PlaybackState::Loading;
             info.audio_tracks.clear();
             info.subtitle_tracks.clear();
+            info.subtitle_shown = false;
             info.buffering = None;
         }
         self.shared.send(|s| s.commands.push_back(command));
@@ -616,6 +617,9 @@ fn refresh_info(core: &Core, shared: &Shared) {
         clock_secs: number("audio-pts"),
     });
     let (audio_tracks, subtitle_tracks) = read_tracks(|name| core.property(name));
+    // Los subtítulos de imagen no dan texto.
+    let text = core.property("sub-text");
+    let shown = text.is_some_and(|text| !text.trim().is_empty());
     let waiting = buffering(|name| core.property(name));
     let mut info = lock(&shared.info);
     info.buffering = waiting;
@@ -626,6 +630,7 @@ fn refresh_info(core: &Core, shared: &Shared) {
     info.audio = audio;
     info.audio_tracks = audio_tracks;
     info.subtitle_tracks = subtitle_tracks;
+    info.subtitle_shown |= shown;
 }
 
 /// Si mpv espera datos, el porcentaje de búfer que lleva para seguir. Tras un salto mpv busca
@@ -663,6 +668,8 @@ fn read_tracks(get: impl Fn(&str) -> Option<String>) -> (Vec<Track>, Vec<Track>)
             title: text("title"),
             selected: field("selected").as_deref() == Some("yes"),
             external: field("external").as_deref() == Some("yes"),
+            forced: field("forced").as_deref() == Some("yes"),
+            hearing_impaired: field("hearing-impaired").as_deref() == Some("yes"),
         };
         // Cada lista tiene su tope: muchos audios no dejan al medio sin sus subtítulos.
         let list = match field("type").as_deref() {
@@ -724,6 +731,7 @@ mod tests {
             "track-list/4/id" => "2",
             "track-list/4/title" => "  ",
             "track-list/4/external" => "yes",
+            "track-list/3/forced" | "track-list/4/hearing-impaired" => "yes",
             "track-list/5/type" => "sub",
             "track-list/5/id" => "no-es-un-numero",
             _ => return None,
@@ -744,6 +752,8 @@ mod tests {
             title: title.map(Into::into),
             selected,
             external,
+            forced: false,
+            hearing_impaired: false,
         }
     }
 
@@ -760,8 +770,14 @@ mod tests {
         assert_eq!(
             subtitles,
             [
-                track(1, Some("spa"), None, false, false),
-                track(2, None, None, false, true),
+                Track {
+                    forced: true,
+                    ..track(1, Some("spa"), None, false, false)
+                },
+                Track {
+                    hearing_impaired: true,
+                    ..track(2, None, None, false, true)
+                },
             ]
         );
     }

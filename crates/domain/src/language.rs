@@ -254,6 +254,22 @@ pub fn is_commentary(title: &str) -> bool {
     )
 }
 
+/// Si el nombre de una pista de subtítulos dice que son forzados: solo lo que no está en el
+/// idioma del audio, como carteles.
+pub fn is_forced(title: &str) -> bool {
+    has_word(
+        title,
+        &[
+            "forced", "forzado", "forzados", "forzada", "forzadas", "signs", "carteles",
+        ],
+    )
+}
+
+/// Si el nombre de una pista de subtítulos dice que son para personas sordas (SDH o CC).
+pub fn is_sdh(title: &str) -> bool {
+    has_word(title, &["sdh", "cc", "sordos", "hearing"])
+}
+
 /// Palabras enteras, sin distinguir mayúsculas: «Platinum» no es «latin».
 fn has_word(text: &str, words: &[&str]) -> bool {
     self::words(text).any(|word| words.contains(&word.as_str()))
@@ -356,6 +372,19 @@ mod tests {
             assert!(super::is_commentary(title), "{title}");
         }
         assert!(!super::is_commentary("Castellano 5.1"));
+    }
+
+    #[test]
+    fn forced_and_sdh_subtitles_are_told_by_the_name() {
+        for title in ["Forced", "Español (forzados)", "Signs & Songs", "Carteles"] {
+            assert!(super::is_forced(title), "{title}");
+        }
+        for title in ["SDH", "English [CC]", "Para sordos", "Hearing-impaired"] {
+            assert!(super::is_sdh(title), "{title}");
+        }
+        for title in ["Español", "Completos", "Accents"] {
+            assert!(!super::is_forced(title) && !super::is_sdh(title), "{title}");
+        }
     }
 
     proptest::proptest! {

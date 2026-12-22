@@ -1,7 +1,7 @@
 //! Streams de una película (HU-03) o de un episodio (HU-06): puerto de los addons y caso de uso.
 
 use crate::{AddonError, AddonStore, ConnectionMonitor, MetadataError, MetadataProvider};
-use domain::{Addon, Episode, Language, Stream, StreamSource, Subtitle, Title, TitleKind};
+use domain::{Addon, Episode, Language, Stream, StreamSource, Subtitle, Title, TitleKind, is_sdh};
 use std::cmp::Reverse;
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -85,10 +85,31 @@ pub trait SubtitleFinder: Send + Sync {
     ) -> Result<Vec<FoundSubtitle>, StreamError>;
 }
 
-/// Idiomas del respaldo, por orden, y cómo se muestran (AD-74).
-const FALLBACK_LANGS: [(&str, &str); 2] = [("spa", "es"), ("eng", "en")];
+/// Idiomas del respaldo, en el orden en que se ofrecen sin preferencia (AD-74).
+const FALLBACK_LANGS: [Language; 4] = [
+    Language::Spanish,
+    Language::SpanishLatam,
+    Language::SpanishSpain,
+    Language::English,
+];
+
+/// El idioma de un subtítulo del respaldo; `None` si no es de los que se ofrecen.
+fn fallback_language(code: &str, file_name: &str) -> Option<Language> {
+    match code.to_ascii_lowercase().as_str() {
+        // «spa» no dice qué español es; a veces lo dice el nombre de su versión.
+        // shortcut: una palabra del título como «Spain» también contaría; separar el título
+        // si llega a ocurrir.
+        "spa" => Language::of_track(Some(code), Some(file_name)),
+        "spl" => Some(Language::SpanishLatam),
+        "spn" => Some(Language::SpanishSpain),
+        "eng" => Some(Language::English),
+        _ => None,
+    }
+}
 /// Subtítulos del respaldo por idioma: el servicio puede tener decenas y se descargan todos.
 const FALLBACK_PER_LANG: usize = 3;
+/// Cómo dice el nombre de un archivo que sus subtítulos son forzados.
+const FORCED: [&str; 3] = ["forced", "forzado", "forzados"];
 /// Marcas de copias grabadas en cine: sus tiempos no suelen servir para otras versiones.
 const CINEMA_COPY: [&str; 7] = [
     "cam", "camrip", "hdcam", "ts", "hdts", "telesync", "telecine",
@@ -102,36 +123,56 @@ fn words(text: &str) -> HashSet<String> {
 }
 
 /// Los de nombre más parecido a `release`, el texto de la fuente elegida, van primero. Los de
-/// una copia de cine van al final, salvo que la fuente también lo sea.
-fn pick_fallback(found: Vec<FoundSubtitle>, release: &str) -> Vec<Subtitle> {
+/// una copia de cine van al final, salvo que la fuente también lo sea, y los de personas sordas
+/// detrás de los completos. Con `wanted`, primero los de su idioma y sin forzados.
+fn pick_fallback(
+    found: Vec<FoundSubtitle>,
+    release: &str,
+    wanted: Option<Language>,
+) -> Vec<Subtitle> {
     let release = words(release);
     let is_cinema = |words: &HashSet<String>| CINEMA_COPY.iter().any(|mark| words.contains(*mark));
     let cinema_release = is_cinema(&release);
     let mut found: Vec<_> = found
         .into_iter()
-        .map(
+        .filter_map(
             |FoundSubtitle {
                  file_name,
                  subtitle,
              }| {
+                let language = fallback_language(&subtitle.lang, &file_name)?;
                 let name = words(&file_name);
+                // Elegirlos solo sería activar unos forzados, que no se pueden reconocer después.
+                if wanted.is_some() && FORCED.iter().any(|mark| name.contains(*mark)) {
+                    return None;
+                }
                 let common = name.intersection(&release).count();
                 let other_copy = is_cinema(&name) && !cinema_release;
-                ((other_copy, Reverse(common), name.len() - common), subtitle)
+                let rank = (
+                    other_copy,
+                    is_sdh(&file_name),
+                    Reverse(common),
+                    name.len() - common,
+                );
+                Some((rank, language, subtitle.url))
             },
         )
         .collect();
-    found.sort_by_key(|(rank, _)| *rank);
-    FALLBACK_LANGS
+    found.sort_by_key(|(rank, ..)| *rank);
+    let mut languages = FALLBACK_LANGS;
+    if let Some(wanted) = wanted {
+        languages.sort_by_key(|&language| wanted.distance(&[language]));
+    }
+    languages
         .iter()
-        .flat_map(|(code, shown)| {
+        .flat_map(|&shown| {
             found
                 .iter()
-                .filter(move |(_, subtitle)| subtitle.lang.eq_ignore_ascii_case(code))
+                .filter(move |(_, language, _)| *language == shown)
                 .take(FALLBACK_PER_LANG)
-                .map(move |(_, subtitle)| Subtitle {
-                    url: subtitle.url.clone(),
-                    lang: (*shown).to_owned(),
+                .map(move |(.., url)| Subtitle {
+                    url: url.clone(),
+                    lang: shown.code().to_owned(),
                 })
         })
         .collect()
@@ -355,6 +396,7 @@ impl ListStreams {
         title: &Title,
         episode: Option<&Episode>,
         release: &str,
+        wanted: Option<Language>,
         connection: Connection,
     ) -> Result<Vec<Subtitle>, StreamsError> {
         let Some(finder) = &self.subtitles else {
@@ -372,7 +414,7 @@ impl ListStreams {
             },
         };
         let found = finder.find(&target, connection.addon_wait())?;
-        Ok(pick_fallback(found, release))
+        Ok(pick_fallback(found, release, wanted))
     }
 
     /// Mide la conexión con `poster` (AD-25). Se llama al arrancar, con el primer póster
@@ -710,7 +752,7 @@ mod tests {
             ]
         };
         let urls = |release| -> Vec<String> {
-            let picked = pick_fallback(all(), release);
+            let picked = pick_fallback(all(), release, None);
             assert!(picked.iter().all(|s| s.lang == "es"));
             picked.into_iter().map(|s| s.url).collect()
         };
@@ -720,6 +762,44 @@ mod tests {
         );
         assert_eq!(urls("Peli 2010 1080p TS x264")[0], "ts");
         assert!(!urls("").contains(&"cam".to_owned()));
+    }
+
+    #[test]
+    fn fallback_variants_are_told_apart_and_the_wanted_one_goes_first() {
+        use Language::{English, SpanishLatam, SpanishSpain};
+        let all = || {
+            vec![
+                found("en", "eng", "Peli.srt"),
+                found("es", "spa", "Peli.srt"),
+                found("lat", "spa", "Peli.Latino.srt"),
+                found("spl", "SPL", "Peli.srt"),
+                found("cast", "spa", "Peli.Castellano.srt"),
+                found("spn", "spn", "Peli.Extra.srt"),
+                found("sdh", "spa", "Peli.SDH.srt"),
+                found("forced", "spa", "Peli.Forced.srt"),
+                found("fr", "fre", "Peli.srt"),
+            ]
+        };
+        let picked = |wanted| -> Vec<(String, String)> {
+            pick_fallback(all(), "Peli", wanted)
+                .into_iter()
+                .map(|s| (s.url, s.lang))
+                .collect()
+        };
+        let urls = |wanted| -> Vec<String> { picked(wanted).into_iter().map(|s| s.0).collect() };
+        let tagged = picked(Some(SpanishLatam));
+        for (url, lang) in [("spl", "es-419"), ("lat", "es-419"), ("spn", "es-ES")] {
+            assert!(tagged.contains(&(url.into(), lang.into())), "{tagged:?}");
+        }
+        assert_eq!(
+            urls(Some(SpanishLatam)),
+            ["spl", "lat", "es", "sdh", "cast", "spn", "en"]
+        );
+        assert_eq!(urls(Some(SpanishSpain))[..2], ["cast", "spn"]);
+        assert_eq!(urls(Some(English))[0], "en");
+        // Sin preferencia se ofrece también lo forzado, como siempre; lo de personas sordas, al
+        // final de su idioma.
+        assert_eq!(urls(None)[..3], ["es", "forced", "sdh"]);
     }
 
     #[test]
@@ -736,12 +816,12 @@ mod tests {
             aired: true,
         };
         let found = service
-            .fallback_subtitles(&movie(), None, "", Connection::Stable)
+            .fallback_subtitles(&movie(), None, "", None, Connection::Stable)
             .unwrap();
         let urls: Vec<_> = found.iter().map(|s| s.url.as_str()).collect();
         assert_eq!(urls, ["2", "3", "4", "1"]);
         service
-            .fallback_subtitles(&movie(), Some(&episode), "", Connection::Slow)
+            .fallback_subtitles(&movie(), Some(&episode), "", None, Connection::Slow)
             .unwrap();
         let imdb_id = || "tt1".to_owned();
         assert_eq!(
@@ -768,14 +848,14 @@ mod tests {
         let none = Ok(vec![]);
         let (plain, _) = service(Some("tt1"), &[], FakeProvider::default());
         assert_eq!(
-            plain.fallback_subtitles(&movie(), None, "", Connection::Stable),
+            plain.fallback_subtitles(&movie(), None, "", None, Connection::Stable),
             none
         );
         let finder = Arc::new(FakeFinder::default());
         let (unknown, _) = service(None, &[], FakeProvider::default());
         let unknown = unknown.with_fallback_subtitles(finder.clone());
         assert_eq!(
-            unknown.fallback_subtitles(&movie(), None, "", Connection::Stable),
+            unknown.fallback_subtitles(&movie(), None, "", None, Connection::Stable),
             none
         );
         assert!(finder.0.lock().unwrap().is_empty());

@@ -3,6 +3,7 @@
 
 use application::{
     ExternalSubtitle, PlaybackInfo, PlaybackState, Player, PreferredAudio, Track, preferred_audio,
+    preferred_subtitle,
 };
 use domain::Language;
 use infra_player::MpvPlayer;
@@ -328,5 +329,55 @@ fn starts_in_the_language_of_the_profile() {
 
     // Sin preferencia vuelve la pista por defecto: `alang` no pasa al perfil siguiente.
     assert_eq!(selected(&start(None)), 1);
+    player.stop();
+}
+
+/// HU-60 contra la libmpv real. Requiere `VTTVBOX_TEST_SUB_FILE`, un MKV de 8 s con audio y tres
+/// subtítulos de texto, por este orden: `eng` para sordos, `spa` forzado y `spa` completo. Con
+/// `sub.srt` (`1`, `00:00:00,000 --> 00:00:08,000`, una línea de texto):
+/// `ffmpeg -f lavfi -i testsrc=d=8 -f lavfi -i sine=d=8 -i sub.srt -map 0 -map 1 -map 2 -map 2
+/// -map 2 -c:a aac -c:s srt -metadata:s:s:0 language=eng -metadata:s:s:1 language=spa
+/// -metadata:s:s:2 language=spa -disposition:s:0 hearing_impaired -disposition:s:1 forced -disposition:s:2 0
+/// subtitulos.mkv`
+#[test]
+#[ignore = "necesita libmpv y VTTVBOX_TEST_SUB_FILE"]
+fn reads_forced_subtitles_and_shown_text() {
+    let path = std::env::var("VTTVBOX_TEST_SUB_FILE").unwrap();
+    let player = MpvPlayer::open_default().unwrap();
+    let file = std::fs::File::open(path).unwrap();
+    player.load_source(Box::new(FileSource(file))).unwrap();
+    for (lang, title) in [(Some("es"), None), (Some("es-419"), Some("OpenSubtitles"))] {
+        player.add_subtitle(ExternalSubtitle {
+            text: "1\n00:00:00,000 --> 00:00:08,000\nDe fuera\n".into(),
+            lang: lang.map(Into::into),
+            title: title.map(Into::into),
+        });
+    }
+    let info = wait_for(&player, "pistas de subtítulos", |i| {
+        i.state == PlaybackState::Playing && i.subtitle_tracks.len() == 5
+    });
+    eprintln!("{:#?}", info.subtitle_tracks);
+    assert!(!info.subtitle_shown, "ninguno elegido todavía");
+    let forced: Vec<_> = info.subtitle_tracks.iter().map(|t| t.forced).collect();
+    assert_eq!(forced, [false, true, false, false, false]);
+    assert!(info.subtitle_tracks[0].hearing_impaired);
+    let chosen = preferred_subtitle(&info.subtitle_tracks, Language::Spanish).unwrap();
+    assert_eq!(
+        chosen, 3,
+        "el completo del medio, no el forzado ni los de fuera"
+    );
+    assert_eq!(
+        preferred_subtitle(&info.subtitle_tracks, Language::SpanishLatam),
+        Some(5),
+        "la variante exacta"
+    );
+    player.select_subtitle(Some(chosen));
+    wait_for(&player, "texto del subtítulo", |i| i.subtitle_shown);
+    // El medio siguiente empieza sin texto visto.
+    let file = std::fs::File::open(std::env::var("VTTVBOX_TEST_SUB_FILE").unwrap()).unwrap();
+    player.load_source(Box::new(FileSource(file))).unwrap();
+    wait_for(&player, "otra carga", |i| i.state == PlaybackState::Playing);
+    std::thread::sleep(Duration::from_millis(600));
+    assert!(!player.info().subtitle_shown);
     player.stop();
 }
