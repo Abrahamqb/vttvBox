@@ -162,7 +162,8 @@ pub(crate) fn fading_list(scroll: &ScrollHandle, list: Stateful<Div>) -> Div {
                 .bottom_0()
                 .left_0()
                 .w_full()
-                .h(rems(3.))
+                // Corto a propósito: la fila enfocada queda en este borde y debe leerse.
+                .h(rems(1.5))
                 .bg(linear_gradient(
                     0.,
                     linear_color_stop(surface, 0.),

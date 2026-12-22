@@ -121,26 +121,44 @@ pub(crate) fn named(
     let name = name.into();
     el.role(Role::Button)
         .aria_label(name.clone())
-        .tooltip(tooltip(name.clone()))
+        .tooltip(tooltip_of(name.clone(), spot))
         .children(spot.map(|key| focus_hint(key, name, false)))
 }
 
 /// El nombre al pasar el ratón.
 pub(crate) fn tooltip(name: SharedString) -> impl Fn(&mut Window, &mut App) -> AnyView {
-    move |_, cx| cx.new(|_| Hint(name.clone())).into()
+    tooltip_of(name, None)
 }
 
-struct Hint(SharedString);
+/// `owner` es la clave del `Spot` del control, para saber si un diálogo lo tapa.
+fn tooltip_of(
+    name: SharedString,
+    owner: Option<&str>,
+) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static + use<> {
+    let owner = owner.map(|key| SharedString::from(key.to_owned()));
+    move |_, cx| {
+        cx.new(|_| Hint {
+            name: name.clone(),
+            owner: owner.clone(),
+        })
+        .into()
+    }
+}
+
+struct Hint {
+    name: SharedString,
+    owner: Option<SharedString>,
+}
 
 impl Render for Hint {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // GPUI no cancela con el clic el aviso que aún esperaba: si ese clic abrió un diálogo
         // encima de su botón, saldría sobre él (CA-56.6).
-        if input::behind_dialog(window.mouse_position(), cx) {
+        if input::behind_dialog(self.owner.as_ref(), window.mouse_position(), cx) {
             return div();
         }
-        let selector = self.0.clone();
-        hint(self.0.clone()).debug_selector(move || format!("tooltip-{selector}"))
+        let selector = self.name.clone();
+        hint(self.name.clone()).debug_selector(move || format!("tooltip-{selector}"))
     }
 }
 
@@ -311,8 +329,11 @@ mod tests {
                 let close = icon_button("c", icon::CLOSE, "Cerrar", None, theme::text());
                 let close =
                     input::clickable(close, Spot::new("c").in_dialog("d"), cx, |_, _, _, _| {});
-                let overlay = div().absolute().size_full().flex().justify_end();
-                input::dialog("d", overlay.child(close), cx)
+                // Justo encima del botón que abrió el diálogo, como una fila del panel.
+                let row = div().id("u").size(rems(2.75));
+                let row = input::clickable(row, Spot::new("u").in_dialog("d"), cx, |_, _, _, _| {});
+                let overlay = div().absolute().size_full().flex().justify_between();
+                input::dialog("d", overlay.child(row).child(close), cx)
             });
             input::root(div().size_full().child(button).children(dialog), cx)
         }

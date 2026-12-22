@@ -491,6 +491,8 @@ impl SeriesView {
                     .flex_shrink_0()
                     .px_3()
                     .py_2()
+                    // Con fondo, como en los otros paneles: así se nota dónde se corta la lista.
+                    .when(!chosen, |row| row.bg(theme::surface_2()))
                     .children(count.map(|count| {
                         div()
                             .ml_auto()

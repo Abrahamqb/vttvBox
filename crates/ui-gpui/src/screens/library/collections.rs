@@ -265,7 +265,8 @@ impl Library {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .child(back.flex_none())
+                    // Su relleno se descuenta para que la flecha empiece en el borde de la columna.
+                    .child(back.flex_none().ml(rems(-0.5)))
                     .child(
                         div()
                             .debug_selector(|| "collection-name".into())

@@ -856,12 +856,16 @@ pub fn close_dialog(name: &'static str, cx: &mut App) {
     }
 }
 
-/// Si un diálogo tapa lo que haya en `at`: hay uno abierto y ninguno de sus controles está ahí.
-pub fn behind_dialog(at: gpui::Point<Pixels>, cx: &mut App) -> bool {
+/// Si un diálogo tapa el control `owner` (la clave de su `Spot`); sin ella, o si ya no se
+/// pinta, lo que haya en `at`: tapado si ningún control del diálogo está ahí.
+pub fn behind_dialog(owner: Option<&SharedString>, at: gpui::Point<Pixels>, cx: &mut App) -> bool {
     let nav = cx.default_global::<Nav>();
     let Some(dialog) = nav.active_dialog() else {
         return false;
     };
+    if let Some(item) = owner.and_then(|key| nav.items.iter().find(|i| &i.spot.key == key)) {
+        return item.spot.dialog != Some(dialog);
+    }
     let (x, y) = (f32::from(at.x), f32::from(at.y));
     !nav.items.iter().any(|item| {
         let r = item.rect;
