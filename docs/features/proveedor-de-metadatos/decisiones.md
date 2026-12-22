@@ -11,6 +11,7 @@ Se revisan AD-07, AD-16, AD-18, AD-19, AD-32, AD-54, AD-57 y AD-59. Las referenc
 - Si Cinemeta declara `moviedb_id`, ese es el identificador, el mismo que usa TMDB.
 - La búsqueda de Cinemeta no lo declara (comprobado el 2026-12-21: 0 de 20 resultados), así que se consulta la ficha de cada resultado nuevo, todas a la vez, y se recuerda.
 - Si ni la ficha lo declara, la identidad sale del número de IMDb en un rango que TMDB no usa (a partir de 2^62). Los dos espacios no se pueden confundir. El título funciona igual con Cinemeta sin consultar TMDB. Con TMDB elegido, ese título se busca en TMDB por su IMDb (`find`).
+- Límite: con TMDB elegido, un título con identidad derivada de IMDb sale en las listas de TMDB con su número de TMDB, así que allí no muestra la marca de favorito y se puede guardar dos veces. Con los datos reales observados Cinemeta siempre declaró `moviedb_id` en la ficha.
 - La primera identidad que recibe un título se conserva. La relación con IMDb vive en la tabla `metadata_ids` (migración 9), que no toca las filas existentes.
 - Lo guardado con TMDB antes de existir el índice (la situación de quien usa hoy `TMDB_API_KEY`) se reconoce al abrirlo: se busca su nombre en Cinemeta, que entiende títulos en español, y solo vale la ficha que declara ese mismo identificador. Su portada de TMDB se sustituye en pantalla por la de MetaHub, sin reescribir la base.
 
