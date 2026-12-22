@@ -5,9 +5,9 @@ use crate::compose::{OpenStore, Services};
 use crate::input;
 use crate::screens::catalog::{CatalogView, SwitchProfile};
 use crate::screens::library::{ActiveLibrary, Languages, LibrarySession};
-use crate::screens::profiles::{Chosen, ProfilesView, RetryStore};
-use application::ManageLibrary;
-use domain::Profile;
+use crate::screens::profiles::{Chosen, LanguagesChosen, ProfilesView, RetryStore};
+use application::{ManageLibrary, SourcePrefs};
+use domain::{Profile, ProfileId};
 use gpui::{Context, Entity, Window, div, prelude::*};
 
 pub struct AppRoot {
@@ -27,7 +27,11 @@ impl AppRoot {
     ) -> Self {
         let profiles = cx.new(|cx| ProfilesView::new(services.profiles(), cx));
         cx.subscribe(&profiles, |this, _, Chosen(profile): &Chosen, cx| {
-            this.enter(profile.clone(), cx);
+            this.choose(profile.clone(), cx);
+        })
+        .detach();
+        cx.subscribe(&profiles, |this, _, &LanguagesChosen(profile), _| {
+            this.languages_chosen(profile);
         })
         .detach();
         cx.subscribe(&profiles, move |_, _, _: &RetryStore, cx| {
@@ -62,6 +66,38 @@ impl AppRoot {
     #[cfg(test)]
     pub(crate) fn catalog_for_test(&self) -> Option<&Entity<CatalogView>> {
         self.catalog.as_ref()
+    }
+
+    /// Antes de entrar por primera vez, a quien no eligió idioma se le pregunta (CA-66.7).
+    fn choose(&mut self, profile: Profile, cx: &mut Context<Self>) {
+        let ask = Languages::on(cx)
+            && self.services.store.as_ref().is_ok_and(|store| {
+                (store.settings.never_chose(&profile))
+                    .inspect_err(|error| tracing::warn!(%error, "no se pudo leer la preferencia"))
+                    .unwrap_or(false)
+            });
+        if ask {
+            self.profiles.update(cx, |view, cx| view.ask(profile, cx));
+        } else {
+            self.enter(profile, cx);
+        }
+    }
+
+    /// Anota que ya eligió, sin tocar la pestaña que tuviera.
+    fn languages_chosen(&self, profile: ProfileId) {
+        let Ok(store) = &self.services.store else {
+            return;
+        };
+        let settings = &store.settings;
+        let saved = settings
+            .source_prefs(profile)
+            .and_then(|saved| match saved {
+                Some(_) => Ok(()),
+                None => settings.set_source_prefs(profile, SourcePrefs::default()),
+            });
+        if let Err(error) = saved {
+            tracing::warn!(%error, "no se pudo anotar que ya eligió idioma");
+        }
     }
 
     fn enter(&mut self, profile: Profile, cx: &mut Context<Self>) {
@@ -189,9 +225,9 @@ impl Render for AppRoot {
 mod tests {
     use super::*;
     use crate::compose::StoreServices;
-    use crate::screens::profiles::service;
     use application::{
-        ManageAddons, ManageSettings, MediaSource, TorrentEngine, TorrentError, Torrents,
+        ManageAddons, ManageProfiles, ManageSettings, MediaSource, TorrentEngine, TorrentError,
+        Torrents,
     };
     use domain::TorrentFile;
     use gpui::{InputEvent, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, TestAppContext};
@@ -474,12 +510,28 @@ mod tests {
         }
     }
 
+    /// Perfiles que ya contestaron la pregunta del idioma, salvo los de `new_store`.
     fn store(names: &[&str]) -> StoreServices {
+        let store = new_store(names);
+        for profile in store.profiles.list().unwrap() {
+            store
+                .settings
+                .set_source_prefs(profile.id, SourcePrefs::default())
+                .unwrap();
+        }
+        store
+    }
+
+    fn new_store(names: &[&str]) -> StoreServices {
         let database = Arc::new(SqliteStore::open(Path::new(":memory:")).unwrap());
+        let profiles = ManageProfiles::new(database.clone());
+        for name in names {
+            profiles.create(name).unwrap();
+        }
         StoreServices {
             setup: None,
             addons: ManageAddons::new(Arc::new(StremioAddons), database.clone()),
-            profiles: service(names),
+            profiles,
             progress: application::ManageProgress::new(database.clone()),
             collections: application::ManageCollections::new(database.clone()),
             languages: database.clone(),
@@ -558,6 +610,7 @@ mod tests {
         cx.simulate_keystrokes("a n a enter");
         cx.run_until_parked();
 
+        // El formulario ya preguntó el idioma: no hay otra pantalla (CA-66.7).
         assert_eq!(catalog_of(&app, cx).as_deref(), Some("ana"));
         cx.update(|_, cx| assert!(input::is_painted_for_test("shell/home", cx)));
         click("shell/avatar", cx);
@@ -628,6 +681,76 @@ mod tests {
         assert_eq!(catalog_of(&app, cx), None);
         click("profiles/retry", cx);
         cx.update(|window, cx| assert!(input::is_focused("profiles/tile/1", window, cx)));
+        cx.simulate_keystrokes("enter");
+        assert_eq!(catalog_of(&app, cx).as_deref(), Some("Ana"));
+    }
+
+    /// CA-66.7: se pregunta la primera vez, Atrás no guarda y «Continuar» guarda también
+    /// «Sin preferencia».
+    #[gpui::test]
+    fn a_profile_that_never_chose_is_asked_once(cx: &mut TestAppContext) {
+        let services = Services {
+            store: Ok(new_store(&["Ana", "Luis"])),
+            ..services(&[])
+        };
+        let settings = services.store.as_ref().unwrap().settings.clone();
+        // Luis ya tenía su idioma.
+        let profiles = &services.store.as_ref().unwrap().profiles;
+        let luis = profiles.list().unwrap()[1].id;
+        let chosen = domain::Preferences {
+            audio: Some(domain::AudioPreference::Original),
+            subtitles: None,
+        };
+        profiles.set_preferences(luis, chosen).unwrap();
+        let (app, cx) = open(services, cx);
+        cx.run_until_parked();
+        let asked =
+            |cx: &mut gpui::VisualTestContext| cx.debug_bounds("profiles-question").is_some();
+        let focused = |key: &str, cx: &mut gpui::VisualTestContext| {
+            cx.update(|window, cx| assert!(input::is_focused(key, window, cx), "{key}"));
+        };
+
+        cx.simulate_keystrokes("enter");
+        assert!(asked(cx));
+        focused("profiles/audio/latino", cx);
+        cx.simulate_keystrokes("escape");
+        assert!(!asked(cx));
+        focused("profiles/tile/1", cx);
+        assert_eq!(catalog_of(&app, cx), None);
+        assert_eq!(settings.source_prefs(ProfileId(1)).unwrap(), None);
+
+        cx.simulate_keystrokes("enter");
+        click("profiles/continue", cx);
+        assert_eq!(catalog_of(&app, cx).as_deref(), Some("Ana"));
+        assert_eq!(
+            settings.source_prefs(ProfileId(1)).unwrap(),
+            Some(SourcePrefs::default())
+        );
+        click("shell/avatar", cx);
+        cx.simulate_keystrokes("enter");
+        assert_eq!(catalog_of(&app, cx).as_deref(), Some("Ana"));
+
+        click("shell/avatar", cx);
+        cx.simulate_keystrokes("right enter");
+        assert_eq!(catalog_of(&app, cx).as_deref(), Some("Luis"));
+    }
+
+    /// CA-66.12: con lo del idioma apagado no se pregunta.
+    #[gpui::test]
+    fn with_languages_off_nobody_is_asked(cx: &mut TestAppContext) {
+        let services = Services {
+            store: Ok(new_store(&["Ana"])),
+            ..services(&[])
+        };
+        services
+            .store
+            .as_ref()
+            .unwrap()
+            .settings
+            .set_languages(false)
+            .unwrap();
+        let (app, cx) = open(services, cx);
+        cx.run_until_parked();
         cx.simulate_keystrokes("enter");
         assert_eq!(catalog_of(&app, cx).as_deref(), Some("Ana"));
     }

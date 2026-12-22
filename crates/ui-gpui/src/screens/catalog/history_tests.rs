@@ -100,6 +100,11 @@ fn services() -> (
     let profiles = ManageProfiles::new(store.clone());
     let profile = profiles.create("Ana").unwrap();
     let other = profiles.create("Luis").unwrap().id;
+    // Ya contestaron la pregunta del idioma.
+    let settings = ManageSettings::new(store.clone());
+    for id in [profile.id, other] {
+        settings.set_source_prefs(id, Default::default()).unwrap();
+    }
     store
         .save(&Addon {
             name: "Addon de prueba".into(),
@@ -130,7 +135,7 @@ fn services() -> (
             profiles,
             progress: progress.clone(),
             languages: store.clone(),
-            settings: ManageSettings::new(store),
+            settings,
             streams: Ok(streams),
         }),
         player: Ok(player.clone()),
