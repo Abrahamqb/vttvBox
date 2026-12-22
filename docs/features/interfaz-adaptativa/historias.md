@@ -509,11 +509,11 @@ Cubre: RNF-06.1. Petición del usuario del 2026-12-22: el texto de los controles
 
 **Criterios de aceptación.**
 
-1. CA-50.1: En el reproductor, Volver, pausar, reanudar, silenciar y pantalla completa se muestran solo con icono, y el icono refleja el estado. Los saltos muestran icono y «10». «Ver de nuevo» y «Audio y subtítulos» llevan icono y texto.
+1. CA-50.1: En el reproductor, Volver, pausar, reanudar, silenciar y pantalla completa se muestran solo con icono, y el icono refleja el estado. Los saltos muestran icono y «10». «Audio y subtítulos» es solo icono y «Ver de nuevo» lleva icono y texto.
 2. CA-50.2: En el resto de la aplicación son iconos, sin texto, cerrar un diálogo, borrar la búsqueda, las flechas de las filas, «Agregar a», borrar en el teclado en pantalla y quitar un elemento de una lista. «Volver» de las fichas conserva su texto con icono, y las marcas de selección usan el mismo juego de iconos.
 3. CA-50.3: Las acciones que confirman un borrado conservan su texto.
 4. CA-50.4: Todo control sin texto tiene nombre accesible, y su nombre se ve al pasar el ratón y al enfocarlo con teclado o mando, sin mover nada.
-5. CA-50.5: Con el sonido silenciado, la barra de volumen se ve atenuada y no se muestra un porcentaje.
+5. CA-50.5: Silenciar y volumen son un solo control: en reposo se ve el icono, y la barra aparece con el ratón encima o al cambiar el volumen, sin mover nada. El icono refleja el silencio, y subir el volumen lo quita. No se muestra un porcentaje.
 6. CA-50.6: Con el mando, Y silencia y Menú (Start) alterna la pantalla completa en el reproductor; fuera de él no hacen nada.
 7. CA-50.7: Los botones de solo icono no tienen caja: el fondo y el borde son transparentes, y al pasar el ratón aparece un fondo suave.
 8. CA-50.8: El foco se marca con una línea fina de 1,5 px, con contraste mínimo de 3:1, solo mientras se usa el teclado o el mando. Al mover el ratón o hacer clic se oculta sin perder el foco, y vuelve con la siguiente tecla o botón.

@@ -615,6 +615,7 @@ Usar fuente, Agregar, Quitar, Eliminar, Biblioteca, Audio y subtítulos, video, 
 - Los iconos son de Lucide (ISC), el juego de la barra lateral, incrustados en `widgets/icon.rs`. No hay dependencia nueva. El trazo es fino (1,5 sobre 24, en lugar del 2 de Lucide) e igual en todos, por petición del usuario, para acompañar las líneas finas de la interfaz.
 - «← Volver» de AD-79 pasa a ser el icono y la palabra en las fichas, y solo el icono en el reproductor.
 - En el reproductor, el mando llega a silenciar y a pantalla completa con botones propios (Y y Menú), no haciendo enfocable la banda: las flechas ya saltan y cambian el volumen (CA-13.2, CA-18.8).
+- Ampliación del usuario (2026-12-22): silenciar y volumen se unen en un control cuya barra solo aparece al usarlo, y «Audio y subtítulos» pasa a ser solo icono. Deja sin efecto CA-44.3.
 
 **Consecuencias.** Los atajos Y y Menú no se anuncian en pantalla. En mandos leídos por WinMM, sin disposición estándar, dependen del orden de botones del fabricante.
 
