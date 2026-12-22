@@ -670,7 +670,7 @@ mod tests {
             Duration::ZERO,
             std::future::pending(),
         );
-        assert!(matches!(result, Err(TorrentError::Open(_))));
+        assert_eq!(result.err(), Some(TorrentError::NotFound));
         assert_eq!(deleted.try_recv().unwrap(), "b");
         assert!(lock(&users.counts).is_empty());
     }
@@ -743,7 +743,10 @@ mod tests {
             ("c.mp4", 300),
         ]);
         assert_eq!(choose(&list, None), Ok(1));
-        assert!(choose(&files(&[("leeme.txt", 5)]), None).is_err());
+        assert_eq!(
+            choose(&files(&[("leeme.txt", 5)]), None),
+            Err(TorrentError::NoVideo)
+        );
         assert!(choose(&[], None).is_err());
     }
 
