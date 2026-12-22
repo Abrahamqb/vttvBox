@@ -32,6 +32,7 @@ pub struct TextField {
     focus: FocusHandle,
     spot: &'static str,
     placeholder: SharedString,
+    masked: bool,
     content: String,
     selection: Range<usize>,
     reversed: bool,
@@ -56,6 +57,7 @@ impl TextField {
             focus: cx.focus_handle(),
             spot,
             placeholder: placeholder.into(),
+            masked: false,
             content: String::new(),
             selection: 0..0,
             reversed: false,
@@ -67,6 +69,21 @@ impl TextField {
             invalid: false,
             initial: false,
             dialog: None,
+        }
+    }
+
+    pub fn secret(spot: &'static str, placeholder: &'static str, cx: &mut Context<Self>) -> Self {
+        Self {
+            masked: true,
+            ..Self::new(spot, placeholder, cx)
+        }
+    }
+
+    fn display_text(&self) -> String {
+        if self.masked {
+            "*".repeat(self.content.len())
+        } else {
+            self.content.clone()
         }
     }
 
@@ -149,6 +166,9 @@ impl TextField {
     }
 
     fn replace(&mut self, text: &str, cx: &mut Context<Self>) {
+        if self.masked && !text.is_ascii() {
+            return;
+        }
         let at = self.selection.start;
         self.content.replace_range(self.selection.clone(), text);
         // Una edición ordinaria cierra la composición: su rango ya no es del texto.
@@ -188,7 +208,7 @@ impl TextField {
                 self.reversed = false;
                 cx.notify();
             }
-            (true, "c" | "x") if !empty => {
+            (true, "c" | "x") if !empty && !self.masked => {
                 cx.write_to_clipboard(ClipboardItem::new_string(self.selected().to_owned()));
                 if key.key == "x" {
                     self.replace("", cx);
@@ -207,9 +227,13 @@ impl TextField {
     /// La última línea pintada, si todavía corresponde al texto: vacía o de otro texto (el
     /// marcador de posición, un fotograma atrasado) daría índices que no existen.
     fn line(&self) -> Option<&ShapedLine> {
-        self.layout
-            .as_ref()
-            .filter(|line| line.text.as_ref() == self.content)
+        self.layout.as_ref().filter(|line| {
+            if self.masked {
+                line.text.len() == self.content.len()
+            } else {
+                line.text.as_ref() == self.content
+            }
+        })
     }
 
     fn index_at(&self, position: Point<Pixels>) -> usize {
@@ -253,7 +277,7 @@ impl EntityInputHandler for TextField {
     ) -> Option<String> {
         let range = self.utf8_range(&range);
         actual.replace(self.utf16_range(&range));
-        Some(self.content[range].to_owned())
+        Some(self.display_text()[range].to_owned())
     }
 
     fn selected_text_range(
@@ -307,6 +331,9 @@ impl EntityInputHandler for TextField {
             .unwrap_or(self.selection.clone());
         let text = one_line(text);
         let text = text.as_str();
+        if self.masked && !text.is_ascii() {
+            return;
+        }
         let start = range.start;
         self.content.replace_range(range, text);
         self.marked = (!text.is_empty()).then(|| start..start + text.len());
@@ -396,7 +423,7 @@ impl Element for TextElement {
         let style = window.text_style();
         let (text, color) = match field.content.is_empty() {
             true => (field.placeholder.clone(), theme::text_disabled().into()),
-            false => (SharedString::from(field.content.clone()), style.color),
+            false => (SharedString::from(field.display_text()), style.color),
         };
         let run = TextRun {
             len: text.len(),
@@ -613,6 +640,20 @@ mod tests {
         assert_eq!(state(&field, cx).1, 0..9);
         cx.simulate_keystrokes("backspace");
         assert_eq!(state(&field, cx), (String::new(), 0..0));
+    }
+
+    #[gpui::test]
+    fn secret_is_masked_and_cannot_be_copied_or_cut(cx: &mut TestAppContext) {
+        let (field, cx) = page(cx);
+        field.update(cx, |field, _| field.masked = true);
+        cx.simulate_input("abc123");
+        assert_eq!(
+            field.read_with(cx, |field, _| field.display_text()),
+            "******"
+        );
+        cx.simulate_keystrokes("ctrl-a ctrl-c ctrl-x");
+        assert_eq!(state(&field, cx).0, "abc123");
+        cx.update(|_, cx| assert!(cx.read_from_clipboard().is_none()));
     }
 
     #[gpui::test]

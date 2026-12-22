@@ -8,10 +8,10 @@ Cada requisito cita su fuente. Lo que no vino de una declaración directa del us
 
 ## Funcionales
 
-### RF-01: Metadatos de títulos desde TMDB
+### RF-01: Metadatos de títulos desde el proveedor elegido
 
-El sistema debe obtener de TMDB el nombre, año, sinopsis y póster de películas y series.
-Fuente: declaración del usuario (usar TMDB para los metadatos).
+El sistema debe obtener de Cinemeta por defecto o de TMDB con clave propia el nombre, año, sinopsis y póster de películas y series.
+Fuente: declaración del usuario (AD-81 revisa la elección de TMDB).
 
 ### RF-02: Listas de películas y series
 
@@ -65,7 +65,7 @@ Fuente: declaración del usuario (avisar al usuario de que los addons externos n
 
 ### RF-10: Atribución de TMDB
 
-El sistema debe mostrar en la interfaz la atribución a TMDB que exigen sus términos de uso. [inferido: se deriva de los términos externos de TMDB, no de una declaración del usuario]
+Al usar TMDB el sistema debe mostrar en la interfaz la atribución a TMDB que exigen sus términos de uso. [inferido: se deriva de los términos externos de TMDB, no de una declaración del usuario]
 Fuente: elección de TMDB como proveedor.
 
 ### Interfaz adaptativa (RF-13 a RF-23)
@@ -94,7 +94,7 @@ Fuente: declaración del usuario del 2026-12-20 (teclado, ratón y mando igual d
 
 Estado: derivado (pantalla 08).
 
-El sistema debe permitir buscar películas y series por texto en TMDB y mostrar los resultados con póster, tipo y año. [inferido: la pantalla de búsqueda está aprobada; sus datos se toman de TMDB por RF-01]
+El sistema debe permitir buscar películas y series por texto en el proveedor activo y mostrar los resultados con póster, tipo y año. [inferido: la pantalla de búsqueda está aprobada; sus datos se toman del proveedor activo por RF-01]
 Fuente: declaración del usuario del 2026-12-20 (pantalla de búsqueda aprobada).
 
 ### RF-16: Mi lista del perfil
@@ -122,7 +122,7 @@ Fuente: declaración del usuario del 2026-12-20 (biblioteca y colecciones aproba
 
 Estado: derivado (pantallas 11 y 12).
 
-El sistema debe agrupar los ajustes disponibles en secciones de Configuración como General, Perfiles y Addons. General contiene el selector de modo y Addons mantiene el aviso previo de RF-12. El control del motor de torrents (RF-11) está solo en Privacidad (C-3 de AD-39, aprobada el 2026-12-21); el consentimiento se pide desde cualquier pantalla que intente encenderlo. «Acerca de» sigue como propuesta. La atribución a TMDB se muestra de forma discreta al final del contenido de Inicio (RF-10). [inferido: organización de secciones]
+El sistema debe agrupar los ajustes disponibles en secciones de Configuración como General, Perfiles y Addons. Configuración permite elegir el proveedor y gestionar la credencial personal de TMDB (HU-46). General contiene el selector de modo y Addons mantiene el aviso previo de RF-12. El control del motor de torrents (RF-11) está solo en Privacidad (C-3 de AD-39, aprobada el 2026-12-21); el consentimiento se pide desde cualquier pantalla que intente encenderlo. «Acerca de» sigue como propuesta. La atribución a TMDB se muestra de forma discreta al final del contenido de Inicio (RF-10). [inferido: organización de secciones]
 Fuente: declaración del usuario del 2026-12-20 (configuración y addons aprobados); ubicación de atribución resuelta en C-2.
 
 ### RF-20: Tráiler
@@ -207,7 +207,7 @@ Fuente: declaración del usuario (compatible con cualquier sistema operativo, ha
 
 Característica ISO/IEC 25010: adecuación funcional (corrección). Es una restricción legal sin característica directa en la norma; se clasifica por el comportamiento observable de una instalación nueva (aprobado por el usuario el 2026-12-18).
 
-Una instalación nueva debe tener 0 addons instalados, 0 direcciones de addons preconfiguradas en el código y en la configuración por defecto, y el motor de torrents apagado: sin conexiones a redes de torrents ni datos de torrents en disco. Única excepción, aprobada por el usuario el 2026-12-21 (AD-74): la dirección del servicio interno de subtítulos de respaldo, encendido por defecto, que no es un addon instalado ni entrega video.
+Una instalación nueva debe tener 0 addons instalados, 0 direcciones de addons preconfiguradas en el código y en la configuración por defecto, y el motor de torrents apagado: sin conexiones a redes de torrents ni datos de torrents en disco. Excepciones aprobadas el 2026-12-21. AD-81 permite Cinemeta solo para catálogo y metadatos sin instalar ni importar addons. AD-74 permite la dirección del servicio interno de subtítulos de respaldo, encendido por defecto, que no es un addon instalado ni entrega video.
 Fuente: declaración del usuario (agregador neutral, contenido solo por extensiones externas) y regla legal de `AGENTS.md`.
 
 ### RNF-03: Mantenibilidad verificable
@@ -304,6 +304,10 @@ Característica ISO/IEC 25010: eficiencia de desempeño (utilización de recurso
 
 Estado: propuesta. La aplicación no envía a un addon peticiones de un recurso o tipo que su manifiesto no declara.
 Fuente: RF-26.
+
+### RNF-16 Protección de la credencial (seguridad)
+
+La aplicación solo persiste la clave de TMDB en el almacén seguro del sistema, la enmascara y la excluye de registros, errores y SQLite.
 
 ## Sin requisito todavía
 

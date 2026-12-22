@@ -9,3 +9,23 @@ pub mod poster_card;
 pub mod row;
 pub mod selectable;
 pub mod text_field;
+
+/// Imagen descargada, con el formato que dicen sus bytes: MetaHub sirve JPEG y WebP.
+pub fn picture(bytes: Vec<u8>) -> gpui::Image {
+    let format = match image::guess_format(&bytes) {
+        Ok(image::ImageFormat::WebP) => gpui::ImageFormat::Webp,
+        Ok(image::ImageFormat::Png) => gpui::ImageFormat::Png,
+        _ => gpui::ImageFormat::Jpeg,
+    };
+    gpui::Image::from_bytes(format, bytes)
+}
+
+#[cfg(test)]
+mod picture_tests {
+    #[test]
+    fn the_format_comes_from_the_bytes() {
+        let webp = b"RIFF\0\0\0\0WEBPVP8 ".to_vec();
+        assert_eq!(super::picture(webp).format(), gpui::ImageFormat::Webp);
+        assert_eq!(super::picture(Vec::new()).format(), gpui::ImageFormat::Jpeg);
+    }
+}

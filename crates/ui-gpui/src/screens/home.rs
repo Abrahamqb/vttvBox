@@ -12,8 +12,8 @@ use crate::widgets::row::scroll_row;
 use domain::{Title, TitleDetails, TitleKind};
 use gpui::accesskit::Role;
 use gpui::{
-    AnyElement, ClickEvent, Context, Div, FontWeight, Image, ImageFormat, ObjectFit, ScrollHandle,
-    SharedString, Window, div, img, prelude::*, px, rems,
+    AnyElement, ClickEvent, Context, Div, FontWeight, Image, ObjectFit, ScrollHandle, SharedString,
+    Window, div, img, prelude::*, px, rems,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -132,16 +132,18 @@ impl CatalogView {
                 );
             }
         }
-        body = body.child(credit().pl(left).pr_6().pb_4()).child(
-            div()
-                .absolute()
-                .top_0()
-                .left_0()
-                .w_full()
-                .px_6()
-                .pt_4()
-                .child(header),
-        );
+        body = body
+            .child(credit(self.metadata.read(cx).source).pl(left).pr_6().pb_4())
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .w_full()
+                    .px_6()
+                    .pt_4()
+                    .child(header),
+            );
         let page = div().id("home").size_full().overflow_y_scroll();
         div()
             .size_full()
@@ -238,7 +240,7 @@ impl CatalogView {
                             return;
                         }
                         view.tints.insert(url.clone(), tint);
-                        let image = Image::from_bytes(ImageFormat::Jpeg, bytes);
+                        let image = crate::widgets::picture(bytes);
                         view.posters.insert(url, Arc::new(image));
                         cx.notify();
                     })

@@ -4,6 +4,8 @@
 //! reducen con `without_url()` porque la URL puede llevar la clave v3.
 
 mod browse;
+mod cinemeta;
+pub use cinemeta::CinemetaClient;
 mod details;
 mod http;
 mod images;
@@ -51,6 +53,19 @@ pub struct TmdbClient {
 }
 
 impl TmdbClient {
+    pub fn validate(&self) -> Result<(), MetadataError> {
+        #[derive(serde::Deserialize)]
+        struct Validation {
+            success: bool,
+        }
+        let response: Validation = self.api_get("authentication", &[])?;
+        if response.success {
+            Ok(())
+        } else {
+            Err(MetadataError::Unauthorized)
+        }
+    }
+
     /// Lee la clave de `TMDB_API_KEY` (AD-18).
     pub fn from_env() -> Result<Self, ConfigError> {
         let key = std::env::var(KEY_VAR).unwrap_or_default();
@@ -72,6 +87,8 @@ impl TmdbClient {
             Auth::Query(key.to_owned())
         };
         let http = Client::builder()
+            // TMDB no redirige; solo las portadas de MetaHub guardadas con Cinemeta.
+            .redirect(images::closed_redirects())
             .timeout(TIMEOUT)
             .build()
             .map_err(|e| ConfigError::Client(e.without_url().to_string()))?;

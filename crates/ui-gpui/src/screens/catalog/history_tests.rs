@@ -124,6 +124,7 @@ fn services() -> (
         discover: Err("sin catálogo".into()),
         search: Err("sin búsqueda".into()),
         store: Ok(StoreServices {
+            setup: None,
             collections: application::ManageCollections::new(store.clone()),
             addons: ManageAddons::new(Arc::new(infra_addons::StremioAddons), store.clone()),
             profiles,

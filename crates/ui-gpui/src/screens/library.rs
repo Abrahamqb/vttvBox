@@ -13,8 +13,8 @@ use application::{
 pub(super) use collections::DIALOG as COLLECTION_DIALOG;
 use domain::{ProfileId, Title};
 use gpui::{
-    App, Context, Div, FontWeight, Global, Image, ImageFormat, ObjectFit, ScrollHandle, Window,
-    accesskit::Role, div, img, prelude::*, rems,
+    App, Context, Div, FontWeight, Global, Image, ObjectFit, ScrollHandle, Window, accesskit::Role,
+    div, img, prelude::*, rems,
 };
 use std::{collections::HashMap, sync::Arc};
 
@@ -435,7 +435,7 @@ impl Library {
                             .await;
                         if let Ok(bytes) = result {
                             this.update(cx, |view, cx| {
-                                let image = Arc::new(Image::from_bytes(ImageFormat::Jpeg, bytes));
+                                let image = Arc::new(crate::widgets::picture(bytes));
                                 view.library.posters.insert(url, Some(image));
                                 cx.notify();
                             })

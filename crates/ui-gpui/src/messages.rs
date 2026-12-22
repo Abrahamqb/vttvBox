@@ -11,7 +11,21 @@ pub const PLAY: &str = "No se pudo reproducir esta fuente. Prueba con otra.";
 pub const START_TORRENTS: &str = "No se pudo activar el motor de torrents. Inténtalo de nuevo.";
 pub const STORE: &str =
     "No se pudieron abrir tus datos. Cierra otras ventanas de vttvBox e inténtalo de nuevo.";
-const TMDB: &str = "Define la variable de entorno TMDB_API_KEY (o ponla en un archivo .env) y vuelve a abrir la aplicación.";
+const TMDB: &str = "Revisa tu clave de TMDB en Configuración → Catálogo o elige Cinemeta.";
+pub const NO_KEY: &str = "Pega tu clave de TMDB para activarlo.";
+pub const VAULT: &str =
+    "No se pudo acceder al almacén de claves de tu sistema. Tu clave no se guardó en otro sitio.";
+
+/// Respuesta a la comprobación de una clave recién escrita.
+pub fn key_check(error: &MetadataError) -> &'static str {
+    match error {
+        MetadataError::Unauthorized => "TMDB no aceptó esa clave. Revísala e inténtalo de nuevo.",
+        error => metadata(
+            error,
+            "No se pudo comprobar la clave. Inténtalo de nuevo en unos minutos.",
+        ),
+    }
+}
 
 pub fn metadata(error: &MetadataError, unavailable: &'static str) -> &'static str {
     match error {

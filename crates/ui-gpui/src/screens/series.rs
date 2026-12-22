@@ -20,8 +20,8 @@ use crate::widgets::selectable::selectable;
 use application::{BrowseCatalog, ListStreams, ManageProgress, Player, ProgressEntry};
 use domain::{Episode, ProfileId, Season, Title};
 use gpui::{
-    App, ClickEvent, Context, Entity, EventEmitter, FontWeight, Image, ImageFormat, ObjectFit,
-    Pixels, ScrollHandle, SharedString, Window, div, img, prelude::*, px, rems,
+    App, ClickEvent, Context, Entity, EventEmitter, FontWeight, Image, ObjectFit, Pixels,
+    ScrollHandle, SharedString, Window, div, img, prelude::*, px, rems,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -303,8 +303,7 @@ impl SeriesView {
                 else {
                     continue;
                 };
-                // TMDB sirve las imágenes en JPEG.
-                let image = Arc::new(Image::from_bytes(ImageFormat::Jpeg, bytes));
+                let image = Arc::new(crate::widgets::picture(bytes));
                 this.update(cx, |view, cx| {
                     view.thumbnails.insert(url, image);
                     cx.notify();
@@ -650,6 +649,14 @@ impl SeriesView {
             .rounded_md()
             .overflow_hidden()
             .bg(theme::surface_2())
+            // Sin miniatura (Cinemeta no la da), la tarjeta dice su número en vez de quedar vacía.
+            .when(episode.thumbnail.is_none(), |card| {
+                card.flex()
+                    .items_center()
+                    .justify_center()
+                    .text_2xl()
+                    .child(SharedString::from(episode.number.to_string()))
+            })
             .children(image.map(|image| {
                 img(image.clone())
                     .size_full()

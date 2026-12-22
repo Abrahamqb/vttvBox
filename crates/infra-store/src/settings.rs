@@ -68,7 +68,7 @@ impl SettingsStore for SqliteStore {
 }
 
 impl SqliteStore {
-    fn save_setting(&self, key: &str, value: &str) -> Result<(), SettingsError> {
+    pub(super) fn save_setting(&self, key: &str, value: &str) -> Result<(), SettingsError> {
         self.conn()
             .map_err(error)?
             .execute(
@@ -168,7 +168,7 @@ mod tests {
                 .execute_batch(
                     "DROP TABLE collection_titles; DROP TABLE collections;
                      DROP TABLE playback_progress; DROP TABLE library_entries;
-                     DROP TABLE settings;
+                     DROP TABLE settings; DROP TABLE metadata_ids;
                      ALTER TABLE addons DROP COLUMN version;
                      ALTER TABLE addons DROP COLUMN resources;
                      ALTER TABLE addons DROP COLUMN types;
@@ -179,7 +179,7 @@ mod tests {
             drop(store);
 
             let store = Arc::new(SqliteStore::open(path).unwrap());
-            assert_eq!(schema_version(&store.conn().unwrap()), 8);
+            assert_eq!(schema_version(&store.conn().unwrap()), 9);
             assert_eq!(
                 ManageProfiles::new(store.clone()).list().unwrap(),
                 expected_profiles

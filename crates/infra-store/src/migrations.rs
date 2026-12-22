@@ -67,6 +67,14 @@ const MIGRATIONS: &[&str] = &[
     "ALTER TABLE addons ADD COLUMN version TEXT;
     ALTER TABLE addons ADD COLUMN resources TEXT NOT NULL DEFAULT '[]';
     ALTER TABLE addons ADD COLUMN types TEXT NOT NULL DEFAULT '[]';",
+    // Identidad de cada título frente a su número de IMDb (AD-81).
+    "CREATE TABLE metadata_ids (
+        kind TEXT NOT NULL,
+        title_id TEXT NOT NULL,
+        imdb_id TEXT NOT NULL,
+        PRIMARY KEY(kind, title_id),
+        UNIQUE(kind, imdb_id)
+    );",
 ];
 
 pub(super) fn migrate(conn: &mut Connection) -> Result<(), AddonError> {
@@ -111,7 +119,7 @@ mod tests {
             "SELECT * FROM collections ORDER BY id",
             "SELECT * FROM collection_titles ORDER BY id",
         ];
-        for version in [3, 4, 5, 7] {
+        for version in [3, 4, 5, 7, 8] {
             with_temp_db("progress-upgrade", |path| {
                 std::fs::create_dir_all(path.parent().unwrap()).unwrap();
                 let legacy = Connection::open(path).unwrap();
@@ -120,7 +128,7 @@ mod tests {
                     legacy.execute_batch(sql).unwrap();
                 }
                 legacy.execute_batch(
-                    "INSERT INTO addons VALUES ('https://example.com/z', 'Z'),
+                    "INSERT INTO addons (manifest_url, name) VALUES ('https://example.com/z', 'Z'),
                                                ('https://example.com/a', 'A');
                      INSERT INTO profiles VALUES (3, 'Ana'), (9, 'Luis');
                      INSERT INTO settings VALUES ('display_mode', 'television'), ('test_key', 'otro valor');",
@@ -140,7 +148,7 @@ mod tests {
                          (9, 'series', '41', 'Serie', NULL, 0, 2, 20.5, NULL, 456);",
                     ).unwrap();
                 }
-                if version == 7 {
+                if version >= 7 {
                     legacy.execute_batch(
                         "UPDATE playback_progress SET watched = 1 WHERE profile_id = 3;
                          INSERT INTO collections VALUES (4, 3, 'Para ver');
@@ -151,13 +159,13 @@ mod tests {
                     .pragma_update(None, "user_version", version as i32)
                     .unwrap();
                 assert_eq!(schema_version(&legacy), version as i32);
-                let queries = &queries[..version];
+                let queries = &queries[..version.min(queries.len())];
                 let before: Vec<_> = queries.iter().map(|sql| rows(&legacy, sql)).collect();
                 drop(legacy);
 
                 let store = SqliteStore::open(path).unwrap();
                 let conn = store.conn().unwrap();
-                assert_eq!(schema_version(&conn), 8);
+                assert_eq!(schema_version(&conn), 9);
                 let after: Vec<_> = queries.iter().map(|sql| rows(&conn, sql)).collect();
                 assert_eq!(after, before);
                 if version < 5 {

@@ -22,7 +22,7 @@ Solo las que declaró el usuario:
 - La interfaz usa GPUI, de forma nativa y como interfaz principal (decisión del usuario del 2026-12-18, que reemplaza a WinUI).
 - Los addons y subtítulos se cargan con el motor de Stremio escrito en Rust, para tener toda la compatibilidad. `stremio-core` va embebido. Todo corre en el mismo proceso, sin puertos en uso, para poder compilar también para móviles: el motor de torrents viene integrado y apagado por defecto, y se activa solo con el consentimiento del usuario (declaración del usuario, 2026-12-20, AD-34).
 - La reproducción debe ser flexible y cubrir la mayoría de los formatos de video. HLS, MKV y MP4 son ejemplos y no una lista cerrada.
-- Los metadatos de películas y series salen de TMDB.
+- Los metadatos de películas y series salen de Cinemeta por defecto o TMDB con clave propia (AD-81).
 - El contenido llega solo mediante extensiones (addons) externas, que no vienen incluidas. Los proveedores de contenido adicionales se agregarán más adelante. La aplicación avisa al usuario de que los addons externos no están asociados al proyecto, pueden ser peligrosos y se usan bajo su propia responsabilidad. El proyecto se concibe como agregador neutral e intermediario tecnológico pasivo, amparado en el uso sustancial no infractor.
 - La licencia de las dependencias no limita la elección (declaración del usuario, 2026-12-20, AD-35).
 - No hay cuentas de usuario. Solo existen perfiles locales, sin inicio de sesión.
@@ -47,7 +47,7 @@ Consecuencias: no hay compromiso por iteración. El avance se mide por tiempo de
 
 - **Título:** película o serie del catálogo.
 - **Catálogo:** lista de títulos que el usuario explora en la interfaz.
-- **Metadatos:** datos descriptivos de un título (nombre, año, sinopsis, póster) obtenidos de TMDB.
+- **Metadatos:** datos descriptivos de un título (nombre, año, sinopsis, póster) obtenidos del proveedor elegido.
 - **Addon:** extensión externa que expone catálogos, streams o subtítulos mediante el protocolo de Stremio. No forma parte del proyecto.
 - **Stream:** fuente reproducible de un título, entregada por un addon.
 - **Pista de audio:** una de las pistas de sonido de un stream (idioma o mezcla). [inferido: se interpretó "pista" como pista de audio]

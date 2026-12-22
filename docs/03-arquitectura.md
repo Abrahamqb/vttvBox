@@ -43,7 +43,7 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - **`application`:** casos de uso y puertos (`MetadataProvider`, `Player`, almacenamiento, acceso a addons y motor de torrents). No conoce ninguna implementación concreta.
 - **`infra-addons`:** adaptador de `stremio-core`; implementa `Env` para cada plataforma.
 - **`infra-streaming`:** motor de torrents con `librqbit` dentro del proceso (AD-34): lo enciende y apaga, abre el archivo de un torrent y lo entrega como fuente de lectura con salto. Sin servidor HTTP ni puertos de escucha.
-- **`infra-meta`:** adaptador de TMDB.
+- **`infra-meta`:** adaptadores de Cinemeta y TMDB.
 - **`infra-player`:** puerto del reproductor con backend libmpv. Único lugar, junto con las integraciones nativas de la interfaz, donde se permite `unsafe`.
 - **`infra-store`:** persistencia local de perfiles, addons, preferencias del dispositivo y listas por perfil.
 - **`ui-gpui`:** interfaz y raíz de composición. No contiene lógica de negocio.
@@ -56,6 +56,8 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - Las reglas completas de código y de CI están en `AGENTS.md`.
 
 ## Decisiones
+
+- [AD-81](features/proveedor-de-metadatos/decisiones.md) Cinemeta por defecto y TMDB opcional con credencial personal.
 
 Índice de decisiones, la más reciente al final. Aplican a toda la aplicación, no solo a este corte. Las reemplazadas se conservan con su historia.
 

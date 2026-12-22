@@ -12,7 +12,7 @@ Objetivo del proyecto:
 - Reproducción flexible de la mayoría de los formatos de video, con HLS, MKV y MP4 como ejemplos de referencia.
 - Carga de addons y de subtítulos con el motor de Stremio en Rust: `stremio-core` embebido, y un motor de torrents integrado en el mismo proceso, apagado por defecto, que se activa con el consentimiento del usuario (AD-34).
 - Interfaz en GPUI como interfaz principal, para llegar a todos los dispositivos que sea posible.
-- Metadatos de películas y series desde TMDB.
+- Metadatos de películas y series desde Cinemeta o TMDB (AD-81).
 - Perfiles locales sin inicio de sesión.
 - Proveedores de contenido adicionales, que se agregan más adelante como addons de terceros instalados por el usuario.
 
@@ -45,7 +45,7 @@ Alcance propuesto, sin aprobar para implementar (2026-12-21, `docs/features/addo
 - **Addons preinstalados o listas de addons.** La aplicación se distribuye sin ninguno. Es una regla legal de neutralidad registrada en `AGENTS.md`.
 - **Alojar, cachear en servidores propios o hacer proxy de streams de terceros.** Mantiene la posición de intermediario pasivo.
 - **Cuentas de usuario con inicio de sesión y servidor propio.** Solo hay perfiles locales (decidido por el usuario, 2026-12-18).
-- **IMDb como proveedor de metadatos.** El usuario eligió TMDB.
+- **IMDb como proveedor de metadatos.** Se usa su identificador para las fuentes.
 - **Funcionamiento verificado en sistemas distintos de Windows en la primera prueba.** El objetivo multiplataforma es a largo plazo (2026-12-18). GPUI no tiene soporte de Android confirmado, por lo que el objetivo móvil queda en riesgo (AD-10).
 - **Incluir, distribuir o preconfigurar addons, o integraciones propias con sitios de contenido.** La aplicación es compatible con ellos, pero el usuario los instala bajo su propia responsabilidad (decisión AD-09, 2026-12-18).
 - **Servidor de streaming en la primera prueba.** Es un módulo opcional y la primera prueba usa streams que no lo necesitan. Se verifica en un corte posterior (RF-11).
@@ -75,7 +75,6 @@ Ninguna que bloquee los siguientes pasos. El usuario declaró irrelevantes por a
 
 - Si hay un paso de revisión de pull requests entre las dos personas y quién aprueba.
 - El idioma en que se publicarán los documentos y la interfaz.
-- Si la clave de la API de TMDB la pone el equipo o cada usuario (se vuelve relevante antes de distribuir la aplicación).
 - Qué licencia tendrá el propio proyecto. Ya no condiciona las dependencias (AD-35).
 - Cuándo se hace la revisión legal con un abogado de propiedad intelectual. Al ofrecer el módulo de torrents (AD-12) se recomienda antes de publicar el repositorio.
 

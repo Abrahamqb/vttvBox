@@ -1,6 +1,6 @@
 use super::TmdbClient;
 use application::{LinkProbe, MetadataError, SAMPLE_BYTES, SpeedSample};
-use reqwest::header::RANGE;
+use reqwest::{Url, blocking::Client, header::RANGE, redirect::Policy};
 use std::io::Read;
 use std::time::{Duration, Instant};
 
@@ -10,6 +10,48 @@ pub(super) const BACKDROP_SIZE: &str = "w1280";
 pub(super) const PORTRAIT_SIZE: &str = "w185";
 pub(super) const STILL_SIZE: &str = "w300";
 
+/// Listas cerradas de Cinemeta (AD-81). Las miniaturas de `episodes.metahub.space` no están:
+/// redirigen a las imágenes de TMDB.
+const API_HOSTS: [&str; 3] = [
+    "v3-cinemeta.strem.io",
+    "cinemeta-catalogs.strem.io",
+    "cinemeta-live.strem.io",
+];
+const IMAGE_HOSTS: [&str; 2] = ["images.metahub.space", "live.metahub.space"];
+const MAX_REDIRECTS: usize = 3;
+
+fn listed(url: &Url, hosts: &[&str]) -> bool {
+    url.scheme() == "https"
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.port().is_none()
+        && url.host_str().is_some_and(|host| hosts.contains(&host))
+}
+
+pub(super) fn is_metahub_image(url: &str) -> bool {
+    Url::parse(url).is_ok_and(|url| {
+        listed(&url, &IMAGE_HOSTS) && url.query().is_none() && url.fragment().is_none()
+    })
+}
+
+/// Un salto solo se sigue si no sale de la lista en la que empezó la petición.
+fn follows(chain: &[Url], next: &Url) -> bool {
+    chain.len() <= MAX_REDIRECTS
+        && [&API_HOSTS[..], &IMAGE_HOSTS[..]]
+            .iter()
+            .any(|hosts| chain.iter().chain([next]).all(|url| listed(url, hosts)))
+}
+
+pub(super) fn closed_redirects() -> Policy {
+    Policy::custom(|attempt| {
+        if follows(attempt.previous(), attempt.url()) {
+            attempt.follow()
+        } else {
+            attempt.stop()
+        }
+    })
+}
+
 impl TmdbClient {
     pub(super) fn sized_image_url(&self, path: Option<String>, size: &str) -> Option<String> {
         path.filter(|path| is_image_path(path))
@@ -17,6 +59,10 @@ impl TmdbClient {
     }
 
     pub(super) fn poster_bytes(&self, poster: &str) -> Result<Vec<u8>, MetadataError> {
+        // Una portada guardada con Cinemeta sigue viéndose al pasar a TMDB (AD-81).
+        if is_metahub_image(poster) {
+            return crate::http::get_with_retries(|| self.http.get(poster)).map_err(Into::into);
+        }
         // Solo se descargan imágenes del servidor de TMDB, y sin enviarle la clave.
         // Los pósters usan `image_base`; las imágenes de la ficha, sus tamaños (AD-70).
         let sizes = [BACKDROP_SIZE, PORTRAIT_SIZE, STILL_SIZE]
@@ -29,8 +75,7 @@ impl TmdbClient {
                 MetadataError::InvalidResponse("dirección de póster no reconocida".into())
             })?;
         let url = format!("{}{path}", &poster[..poster.len() - path.len()]);
-        self.get_with_retries(|| self.http.get(&url))
-            .map_err(Into::into)
+        crate::http::get_with_retries(|| self.http.get(&url)).map_err(Into::into)
     }
 }
 
@@ -51,53 +96,53 @@ impl LinkProbe for TmdbClient {
             .ok_or_else(|| {
                 MetadataError::InvalidResponse("dirección de póster no reconocida".into())
             })?;
-        let url = format!("{}/original{path}", self.image_root);
-        let started = Instant::now();
-        let mut best = self.download_sample(&url)?;
-        for _ in 1..SAMPLE_ROUNDS {
-            if started.elapsed() > SAMPLE_BUDGET {
-                break;
-            }
-            let Ok(sample) = self.download_sample(&url) else {
-                break;
-            };
-            if sample.mbps() > best.mbps() {
-                best = sample;
-            }
-        }
-        Ok(best)
+        fastest_sample(&self.http, &format!("{}/original{path}", self.image_root))
     }
 }
 
-impl TmdbClient {
-    /// Se pide solo el primer `SAMPLE_BYTES`: leída entera, la respuesta deja la conexión
-    /// abierta para la siguiente. Si la lectura se corta, se devuelve lo leído hasta ahí (una
-    /// caída es parte de la medida).
-    fn download_sample(&self, url: &str) -> Result<SpeedSample, MetadataError> {
-        let response = self
-            .http
-            .get(url)
-            .header(RANGE, format!("bytes=0-{}", SAMPLE_BYTES - 1))
-            .send()
-            .map_err(|e| MetadataError::Unavailable(e.without_url().to_string()))?;
-        if !response.status().is_success() {
-            return Err(MetadataError::Unavailable(format!(
-                "estado HTTP {}",
-                response.status().as_u16()
-            )));
+pub(super) fn fastest_sample(http: &Client, url: &str) -> Result<SpeedSample, MetadataError> {
+    let started = Instant::now();
+    let mut best = download_sample(http, url)?;
+    for _ in 1..SAMPLE_ROUNDS {
+        if started.elapsed() > SAMPLE_BUDGET {
+            break;
         }
-        let started = Instant::now();
-        let mut body = response.take(SAMPLE_BYTES);
-        let mut chunk = [0u8; 16 * 1024];
-        let mut bytes = 0u64;
-        while let Ok(n @ 1..) = body.read(&mut chunk) {
-            bytes += n as u64;
+        let Ok(sample) = download_sample(http, url) else {
+            break;
+        };
+        if sample.mbps() > best.mbps() {
+            best = sample;
         }
-        Ok(SpeedSample {
-            bytes,
-            elapsed: started.elapsed(),
-        })
     }
+    Ok(best)
+}
+
+/// Se pide solo el primer `SAMPLE_BYTES`: leída entera, la respuesta deja la conexión
+/// abierta para la siguiente. Si la lectura se corta, se devuelve lo leído hasta ahí (una
+/// caída es parte de la medida).
+fn download_sample(http: &Client, url: &str) -> Result<SpeedSample, MetadataError> {
+    let response = http
+        .get(url)
+        .header(RANGE, format!("bytes=0-{}", SAMPLE_BYTES - 1))
+        .send()
+        .map_err(|e| MetadataError::Unavailable(e.without_url().to_string()))?;
+    if !response.status().is_success() {
+        return Err(MetadataError::Unavailable(format!(
+            "estado HTTP {}",
+            response.status().as_u16()
+        )));
+    }
+    let started = Instant::now();
+    let mut body = response.take(SAMPLE_BYTES);
+    let mut chunk = [0u8; 16 * 1024];
+    let mut bytes = 0u64;
+    while let Ok(n @ 1..) = body.read(&mut chunk) {
+        bytes += n as u64;
+    }
+    Ok(SpeedSample {
+        bytes,
+        elapsed: started.elapsed(),
+    })
 }
 
 /// Ruta de imagen de TMDB, como `/abc123.jpg`.
@@ -124,6 +169,40 @@ mod tests {
         assert!(!is_image_path("/.."));
         assert!(!is_image_path("/../x.jpg/"));
         assert!(!is_image_path("/a?b=c"));
+    }
+
+    #[test]
+    fn redirects_stay_inside_the_closed_list_they_started_in() {
+        let url = |text: &str| Url::parse(text).unwrap();
+        let api = [url("https://v3-cinemeta.strem.io/catalog/movie/top.json")];
+        let image = [url("https://images.metahub.space/poster/small/tt1/img")];
+        assert!(follows(
+            &api,
+            &url("https://cinemeta-catalogs.strem.io/top.json")
+        ));
+        assert!(follows(
+            &api,
+            &url("https://cinemeta-live.strem.io/meta.json")
+        ));
+        assert!(follows(
+            &image,
+            &url("https://live.metahub.space/poster/small/tt1/img")
+        ));
+        for bad in [
+            "http://cinemeta-catalogs.strem.io/top.json",
+            "https://images.metahub.space/x",
+            "https://user@cinemeta-live.strem.io/x",
+            "https://cinemeta-live.strem.io:8443/x",
+            "https://cinemeta-live.strem.io.example.com/x",
+        ] {
+            assert!(!follows(&api, &url(bad)), "{bad}");
+        }
+        assert!(!follows(
+            &image,
+            &url("https://image.tmdb.org/t/p/w780/a.jpg")
+        ));
+        let long = vec![api[0].clone(); MAX_REDIRECTS + 1];
+        assert!(!follows(&long, &api[0]));
     }
 
     proptest! {

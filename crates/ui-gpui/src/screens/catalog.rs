@@ -25,8 +25,8 @@ use application::{
 };
 use domain::{Profile, Title, TitleKind};
 use gpui::{
-    Context, Div, Entity, EventEmitter, FontWeight, Image, ImageFormat, ScrollHandle, Window, div,
-    prelude::*, px, rems,
+    Context, Div, Entity, EventEmitter, FontWeight, Image, ScrollHandle, Window, div, prelude::*,
+    px, rems,
 };
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
@@ -59,6 +59,7 @@ pub struct CatalogView {
     series: Browse,
     discover: Result<DiscoverCatalog, String>,
     addons: Entity<AddonsPanel>,
+    pub(crate) metadata: Entity<settings::metadata::MetadataPanel>,
     home_scroll: ScrollHandle,
     /// Fichas de los títulos de Inicio; se piden después de medir la conexión (`art_ready`).
     art: home::Art,
@@ -104,6 +105,8 @@ impl CatalogView {
             player,
             torrents,
         } = services;
+        let setup = store.as_ref().ok().and_then(|s| s.setup.clone());
+        let metadata = cx.new(|cx| settings::metadata::MetadataPanel::new(setup, cx));
         let (addons, streams, settings, progress) = match store {
             Ok(store) => (
                 Ok(store.addons),
@@ -155,6 +158,7 @@ impl CatalogView {
             series: Browse::new(),
             discover,
             addons,
+            metadata,
             home_scroll: ScrollHandle::new(),
             art: home::Art::new(),
             art_ready: false,
@@ -176,7 +180,7 @@ impl CatalogView {
         view
     }
 
-    /// Pide a TMDB las listas de Inicio; también es el Reintentar del estado sin conexión.
+    /// Pide las listas de Inicio; también es el Reintentar del estado sin conexión.
     fn start_load(&mut self, cx: &mut Context<Self>) {
         let Some(service) = self.service.clone() else {
             return;
@@ -214,6 +218,27 @@ impl CatalogView {
             tracing::warn!(%error, "no se pudo guardar el modo de pantalla");
         }
         cx.notify();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn featured_names(&self) -> Vec<String> {
+        self.featured
+            .iter()
+            .map(|title| title.name.clone())
+            .collect()
+    }
+
+    pub(crate) fn place(&self) -> (Destination, Section) {
+        (self.destination, self.section)
+    }
+
+    pub(crate) fn restore(
+        &mut self,
+        (to, section): (Destination, Section),
+        cx: &mut Context<Self>,
+    ) {
+        self.section = section;
+        self.go(to, cx);
     }
 
     /// Elegir un destino de la barra cierra la ficha abierta (CA-09.3). El foco se queda en el
@@ -422,8 +447,7 @@ impl CatalogView {
                     .await;
                 match result {
                     Ok(bytes) => {
-                        // TMDB sirve los pósters en JPEG.
-                        let image = Arc::new(Image::from_bytes(ImageFormat::Jpeg, bytes));
+                        let image = Arc::new(crate::widgets::picture(bytes));
                         this.update(cx, |view, cx| {
                             view.posters.insert(url, image);
                             cx.notify();
@@ -523,7 +547,7 @@ impl Render for CatalogView {
                 settings::general::general(self.mode, cx, |this, mode, _, cx| {
                     this.set_mode(mode, cx)
                 }),
-                &self.addons,
+                (&self.addons, &self.metadata),
                 &self.torrents,
                 cx,
                 |this, section, _, cx| {
@@ -623,7 +647,7 @@ impl Render for CatalogView {
                     .p_4()
                     .child(header)
                     .child(div().flex_1().min_h_0().flex().gap_4().children(screen))
-                    .child(credit()),
+                    .child(credit(self.metadata.read(cx).source)),
             )
         };
         // Aviso de consentimiento de torrents (AD-34): superpuesto, desde cualquier pantalla.
@@ -631,8 +655,15 @@ impl Render for CatalogView {
     }
 }
 
-/// Crédito de TMDB (CA-01.4, C-2): discreto, al final del contenido.
-fn credit() -> Div {
+/// Crédito del proveedor elegido (CA-01.4, C-2): discreto, al final del contenido.
+fn credit(source: application::MetadataSource) -> Div {
+    if source == application::MetadataSource::Cinemeta {
+        return div()
+            .debug_selector(|| "cinemeta-credit".into())
+            .text_xs()
+            .text_color(theme::text_secondary())
+            .child("Metadatos de Cinemeta · Imágenes de MetaHub");
+    }
     div()
         .debug_selector(|| "tmdb-credit".into())
         .text_xs()
@@ -971,6 +1002,7 @@ mod tests {
             let database =
                 Arc::new(infra_store::SqliteStore::open(std::path::Path::new(":memory:")).unwrap());
             let store = crate::compose::StoreServices {
+                setup: None,
                 addons: application::ManageAddons::new(
                     Arc::new(infra_addons::StremioAddons),
                     database.clone(),
@@ -1136,6 +1168,9 @@ mod tests {
         focused("settings/privacy", cx);
         assert_eq!(section(&catalog, cx), Section::Privacy);
         cx.simulate_keystrokes("down enter");
+        assert_eq!(section(&catalog, cx), Section::Metadata);
+        cx.update(|_, cx| assert!(input::is_painted_for_test("settings/tmdb", cx)));
+        cx.simulate_keystrokes("down enter");
         assert_eq!(section(&catalog, cx), Section::About);
     }
 
@@ -1278,7 +1313,7 @@ mod tests {
             let at = cx.update(|_, cx| input::center_for_test(key, cx));
             assert!(hero.contains(&at), "{key} fuera de la portada");
         }
-        let credit = cx.debug_bounds("tmdb-credit").expect("crédito");
+        let credit = cx.debug_bounds("cinemeta-credit").expect("crédito");
         assert!(credit.origin.y > hero.bottom(), "el crédito va al final");
 
         // La foto y la ficha se piden una sola vez por título, aunque se repinte.
@@ -1310,7 +1345,7 @@ mod tests {
         // Otros bytes que la portada: GPUI identifica cada imagen por su contenido.
         let mut bytes = white_jpeg();
         bytes.push(0);
-        let old = Arc::new(Image::from_bytes(ImageFormat::Jpeg, bytes));
+        let old = Arc::new(crate::widgets::picture(bytes));
         let decoded = |cx: &mut gpui::VisualTestContext| {
             cx.update(|window, cx| old.clone().get_render_image(window, cx))
         };

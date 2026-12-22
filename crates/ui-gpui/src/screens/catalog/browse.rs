@@ -13,8 +13,8 @@ use crate::widgets::selectable::selectable;
 use application::{CatalogEntry, CatalogPage, Genre, MetadataError};
 use domain::TitleKind;
 use gpui::{
-    AnyElement, ClickEvent, Context, FontWeight, Image, ImageFormat, ScrollHandle, Size, Window,
-    canvas, div, point, prelude::*, px, rems,
+    AnyElement, ClickEvent, Context, FontWeight, ScrollHandle, Size, Window, canvas, div, point,
+    prelude::*, px, rems,
 };
 use std::collections::HashSet;
 use std::num::NonZeroU16;
@@ -291,9 +291,8 @@ impl CatalogView {
             this.update(cx, |view, cx| {
                 view.inflight -= 1;
                 match result {
-                    // TMDB sirve los pósters en JPEG.
                     Ok(bytes) => {
-                        let image = Arc::new(Image::from_bytes(ImageFormat::Jpeg, bytes));
+                        let image = Arc::new(crate::widgets::picture(bytes));
                         view.posters.insert(url.clone(), image);
                         view.poster_order.push_back(url);
                         view.evict_posters(cx);
@@ -904,7 +903,7 @@ mod tests {
         catalog.update(cx, |view, cx| {
             for n in 0..=MAX_POSTERS + 5 {
                 let url = format!("p{n}");
-                let image = Arc::new(Image::from_bytes(ImageFormat::Jpeg, Vec::new()));
+                let image = Arc::new(crate::widgets::picture(Vec::new()));
                 view.requested.insert(url.clone());
                 view.posters.insert(url.clone(), image);
                 view.poster_order.push_back(url);

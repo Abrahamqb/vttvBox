@@ -65,6 +65,49 @@ impl AppRoot {
     }
 
     fn enter(&mut self, profile: Profile, cx: &mut Context<Self>) {
+        let Some(setup) = self
+            .services
+            .store
+            .as_ref()
+            .ok()
+            .and_then(|s| s.setup.clone())
+        else {
+            self.show_catalog(profile, cx);
+            return;
+        };
+        let source = setup.source();
+        if source == application::MetadataSource::Cinemeta {
+            self.services.install(setup.build(source, None, false));
+            self.show_catalog(profile, cx);
+            return;
+        }
+        let credentials = cx.read_credentials(crate::compose::CREDENTIAL);
+        cx.spawn(async move |this, cx| {
+            let (key, vault_failed) = match credentials.await {
+                Ok(saved) => (
+                    saved.and_then(|(_, bytes)| String::from_utf8(bytes).ok()),
+                    false,
+                ),
+                Err(_) => (None, true),
+            };
+            this.update(cx, |this, cx| {
+                // Sin almacén todavía puede valer la clave del entorno.
+                let provider =
+                    setup.build(source, key.as_deref(), false).map_err(
+                        |error| match vault_failed {
+                            true => crate::messages::VAULT,
+                            false => error,
+                        },
+                    );
+                this.services.install(provider);
+                this.show_catalog(profile, cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn show_catalog(&mut self, profile: Profile, cx: &mut Context<Self>) {
         input::reset(cx);
         cx.set_global(ActiveLibrary(Some(LibrarySession {
             profile: profile.id,
@@ -77,7 +120,21 @@ impl AppRoot {
                 .map_err(Clone::clone),
             catalog: self.services.catalog.as_ref().ok().cloned(),
         })));
-        let catalog = cx.new(|cx| CatalogView::new(self.services.clone(), profile, cx));
+        let catalog = cx.new(|cx| CatalogView::new(self.services.clone(), profile.clone(), cx));
+        cx.subscribe(
+            &catalog.read(cx).metadata.clone(),
+            move |this, _, provider: &crate::compose::ProviderServices, cx| {
+                // La vista nueva no conserva respuestas del proveedor anterior, pero sí el
+                // lugar en el que está la persona.
+                let place = this.catalog.as_ref().map(|view| view.read(cx).place());
+                this.services.install(Ok(provider.clone()));
+                this.show_catalog(profile.clone(), cx);
+                if let (Some(place), Some(view)) = (place, &this.catalog) {
+                    view.update(cx, |view, cx| view.restore(place, cx));
+                }
+            },
+        )
+        .detach();
         cx.subscribe(&catalog, |this, _, _: &SwitchProfile, cx| this.leave(cx))
             .detach();
         self.catalog = Some(catalog);
@@ -265,6 +322,100 @@ mod tests {
         }
     }
 
+    #[gpui::test]
+    fn changing_provider_keeps_the_place_and_drops_late_answers(cx: &mut TestAppContext) {
+        use crate::compose::ProviderSetup;
+        use crate::settings::Section;
+        use crate::shell::Destination;
+        use application::{
+            BrowseCatalog, CatalogPage, CatalogProvider, Genre, LinkProbe, MetadataError,
+            MetadataProvider, MetadataSource, SearchError, SearchFilter, SearchProvider,
+            SpeedSample,
+        };
+        use domain::{Episode, Title, TitleDetails, TitleKind};
+
+        struct Named(&'static str);
+        impl MetadataProvider for Named {
+            fn list(&self, kind: TitleKind) -> Result<Vec<Title>, MetadataError> {
+                Ok(vec![Title {
+                    id: 1,
+                    kind,
+                    name: self.0.into(),
+                    year: Some(2026),
+                    synopsis: "Sinopsis".into(),
+                    poster: Some("poster".into()),
+                }])
+            }
+            fn poster(&self, _: &str) -> Result<Vec<u8>, MetadataError> {
+                Ok(Vec::new())
+            }
+            fn imdb_id(&self, _: TitleKind, _: u64) -> Result<Option<String>, MetadataError> {
+                Ok(None)
+            }
+            fn details(&self, _: TitleKind, _: u64) -> Result<TitleDetails, MetadataError> {
+                Err(MetadataError::Unavailable(String::new()))
+            }
+            fn episodes(&self, _: u64, _: u16) -> Result<Vec<Episode>, MetadataError> {
+                Ok(Vec::new())
+            }
+        }
+        impl CatalogProvider for Named {
+            fn genres(&self, _: TitleKind) -> Result<Vec<Genre>, MetadataError> {
+                Ok(Vec::new())
+            }
+            fn discover(
+                &self,
+                _: TitleKind,
+                _: Option<u32>,
+                _: std::num::NonZeroU16,
+            ) -> Result<CatalogPage, MetadataError> {
+                Ok(CatalogPage {
+                    entries: Vec::new(),
+                    next_page: None,
+                })
+            }
+        }
+        impl SearchProvider for Named {
+            fn search(&self, _: &str, _: SearchFilter) -> Result<Vec<Title>, SearchError> {
+                Ok(Vec::new())
+            }
+        }
+        impl LinkProbe for Named {
+            fn sample(&self, _: &str) -> Result<SpeedSample, MetadataError> {
+                Err(MetadataError::Unavailable(String::new()))
+            }
+        }
+
+        let database = Arc::new(SqliteStore::open(Path::new(":memory:")).unwrap());
+        let next = ProviderSetup::new(database.clone(), database)
+            .bundle(MetadataSource::Tmdb, Arc::new(Named("Nuevo")));
+        let mut services = services(&["Ana"]);
+        services.catalog = Ok(BrowseCatalog::new(Arc::new(Named("Anterior"))));
+        let (app, cx) = open(services, cx);
+        // Sin drenar el executor: las respuestas del proveedor anterior siguen pendientes.
+        app.update(cx, |app, cx| {
+            app.enter(
+                domain::Profile {
+                    id: domain::ProfileId(1),
+                    name: "Ana".into(),
+                },
+                cx,
+            );
+            let view = app.catalog.clone().unwrap();
+            view.update(cx, |view, cx| {
+                view.restore((Destination::Settings, Section::Metadata), cx);
+                view.metadata.update(cx, |_, cx| cx.emit(next.clone()));
+            });
+        });
+        cx.run_until_parked();
+        let view = app.read_with(cx, |app, _| app.catalog.clone().unwrap());
+        view.read_with(cx, |view, _| {
+            assert!(view.place() == (Destination::Settings, Section::Metadata));
+            assert!(!view.featured_names().is_empty());
+            assert!(view.featured_names().iter().all(|name| name == "Nuevo"));
+        });
+    }
+
     /// Motor que solo recuerda si está encendido.
     #[derive(Default)]
     struct Engine(AtomicBool);
@@ -299,6 +450,7 @@ mod tests {
     fn store(names: &[&str]) -> StoreServices {
         let database = Arc::new(SqliteStore::open(Path::new(":memory:")).unwrap());
         StoreServices {
+            setup: None,
             addons: ManageAddons::new(Arc::new(StremioAddons), database.clone()),
             profiles: service(names),
             progress: application::ManageProgress::new(database.clone()),

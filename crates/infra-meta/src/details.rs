@@ -15,10 +15,31 @@ impl TmdbClient {
         kind: TitleKind,
         id: u64,
     ) -> Result<TitleDetails, MetadataError> {
+        let tmdb = self.tmdb_id(kind, id)?;
+        let mut details = match kind {
+            TitleKind::Movie => self.load_details::<MovieItem>(kind, tmdb),
+            TitleKind::Series => self.load_details::<ShowItem>(kind, tmdb),
+        }?;
+        // Se conserva la identidad con la que la persona guardó el título (AD-81).
+        details.title.id = id;
+        Ok(details)
+    }
+
+    /// Un título guardado con Cinemeta sin identificador de TMDB se busca por su IMDb. Solo
+    /// ocurre con TMDB elegido.
+    fn tmdb_id(&self, kind: TitleKind, id: u64) -> Result<u64, MetadataError> {
+        let Some(imdb) = synthetic_imdb(id) else {
+            return Ok(id);
+        };
+        let found: Found =
+            self.api_get(&format!("find/{imdb}"), &[("external_source", "imdb_id")])?;
         match kind {
-            TitleKind::Movie => self.load_details::<MovieItem>(kind, id),
-            TitleKind::Series => self.load_details::<ShowItem>(kind, id),
+            TitleKind::Movie => found.movie_results,
+            TitleKind::Series => found.tv_results,
         }
+        .first()
+        .map(|found| found.id)
+        .ok_or_else(|| MetadataError::InvalidResponse("TMDB no conoce este título".into()))
     }
 
     fn load_details<T: DeserializeOwned + Into<Item>>(
@@ -87,6 +108,9 @@ impl TmdbClient {
         kind: TitleKind,
         tmdb_id: u64,
     ) -> Result<Option<String>, MetadataError> {
+        if let Some(imdb) = synthetic_imdb(tmdb_id) {
+            return Ok(Some(imdb));
+        }
         let ids: ExternalIds =
             self.api_get(&format!("{}/{tmdb_id}/external_ids", kind_path(kind)), &[])?;
         match ids.imdb_id.map(|id| id.trim().to_owned()) {
@@ -105,6 +129,7 @@ impl TmdbClient {
         series_id: u64,
         season: u16,
     ) -> Result<Vec<Episode>, MetadataError> {
+        let series_id = self.tmdb_id(TitleKind::Series, series_id)?;
         let details: SeasonDetails =
             self.api_get(&format!("tv/{series_id}/season/{season}"), &[])?;
         Ok(details
@@ -121,6 +146,43 @@ impl TmdbClient {
             })
             .collect())
     }
+}
+
+/// Marca los títulos sin identificador de TMDB: su identidad sale del número de IMDb, en un
+/// rango que TMDB no usa (AD-81).
+const SYNTHETIC: u64 = 1 << 62;
+
+/// `None` si `id` es de TMDB.
+pub(super) fn synthetic_imdb(id: u64) -> Option<String> {
+    let rest = id.checked_sub(SYNTHETIC)?;
+    let (digits, number) = (rest >> 40, rest & ((1 << 40) - 1));
+    if !(7..=10).contains(&digits) {
+        return None;
+    }
+    // Las cifras se guardan para conservar los ceros iniciales.
+    let imdb = format!("tt{number:0width$}", width = digits as usize);
+    (imdb.len() as u64 == digits + 2).then_some(imdb)
+}
+
+/// Identidad de `imdb`, que ya pasó `is_imdb_id`.
+pub(super) fn synthetic_id(imdb: &str) -> u64 {
+    let digits = imdb.trim_start_matches("tt");
+    SYNTHETIC | (digits.len() as u64) << 40 | digits.parse().unwrap_or(0)
+}
+
+pub(super) fn is_tmdb_id(id: u64) -> bool {
+    (1..SYNTHETIC).contains(&id)
+}
+
+#[derive(Deserialize)]
+struct Found {
+    movie_results: Vec<FoundItem>,
+    tv_results: Vec<FoundItem>,
+}
+
+#[derive(Deserialize)]
+struct FoundItem {
+    id: u64,
 }
 
 #[derive(Deserialize)]
@@ -221,7 +283,7 @@ fn nonblank(value: Option<String>) -> Option<String> {
 
 /// Identificador de IMDb de título, como `tt0111161`. Va dentro de una ruta de addon,
 /// así que se valida antes de usarlo.
-fn is_imdb_id(id: &str) -> bool {
+pub(super) fn is_imdb_id(id: &str) -> bool {
     id.strip_prefix("tt")
         .is_some_and(|n| (7..=10).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit()))
 }
@@ -282,6 +344,23 @@ mod tests {
     }
 
     proptest! {
+        #[test]
+        fn imdb_identities_round_trip_outside_the_tmdb_range(imdb in "tt[0-9]{7,10}") {
+            let id = synthetic_id(&imdb);
+            prop_assert!(!is_tmdb_id(id));
+            prop_assert_eq!(synthetic_imdb(id), Some(imdb));
+        }
+
+        #[test]
+        fn a_tmdb_identity_is_never_read_as_imdb(id in 0..SYNTHETIC) {
+            prop_assert_eq!(synthetic_imdb(id), None);
+        }
+
+        #[test]
+        fn any_identity_is_read_without_panicking(id in any::<u64>()) {
+            let _ = synthetic_imdb(id);
+        }
+
         #[test]
         fn imdb_id_never_panics(s in ".*") {
             let _ = is_imdb_id(&s);

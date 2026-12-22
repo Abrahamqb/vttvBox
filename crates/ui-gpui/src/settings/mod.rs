@@ -4,6 +4,7 @@
 
 pub mod addons;
 pub mod general;
+pub mod metadata;
 
 use crate::input::{self, Spot};
 use crate::theme;
@@ -28,15 +29,17 @@ pub enum Section {
     Profiles,
     Addons,
     Privacy,
+    Metadata,
     About,
 }
 
 impl Section {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::General,
         Self::Profiles,
         Self::Addons,
         Self::Privacy,
+        Self::Metadata,
         Self::About,
     ];
 
@@ -46,6 +49,7 @@ impl Section {
             Self::Profiles => "Perfiles",
             Self::Addons => "Addons",
             Self::Privacy => "Privacidad",
+            Self::Metadata => "Catálogo",
             Self::About => "Acerca de",
         }
     }
@@ -56,6 +60,7 @@ impl Section {
             Self::Profiles => "profiles",
             Self::Addons => "addons",
             Self::Privacy => "privacy",
+            Self::Metadata => "metadata",
             Self::About => "about",
         }
     }
@@ -82,7 +87,7 @@ fn legal(title: &'static str) -> Div {
 pub fn screen<V: 'static>(
     section: Section,
     general: Div,
-    addons: &Entity<AddonsPanel>,
+    (addons, metadata): (&Entity<AddonsPanel>, &Entity<metadata::MetadataPanel>),
     torrents: &Entity<TorrentPanel>,
     cx: &mut Context<V>,
     select: impl Fn(&mut V, Section, &mut Window, &mut Context<V>) + Clone + 'static,
@@ -129,6 +134,7 @@ pub fn screen<V: 'static>(
             ))
             .child(torrents.update(cx, |panel, cx| panel.control(cx)))
             .child(note("Si una fuente no trae subtítulos, vttvBox los busca en OpenSubtitles. El servicio recibe tu dirección IP y el título o episodio.")),
+        Section::Metadata => div().size_full().child(metadata.clone()),
         Section::About => div()
             .flex()
             .flex_col()
@@ -143,9 +149,18 @@ pub fn screen<V: 'static>(
                             .font_weight(FontWeight::BOLD)
                             .child("Metadatos e imágenes"),
                     )
-                    .child(div().text_sm().child("TMDB (The Movie Database)."))
-                    // Sin logotipo: no se pudo leer la licencia de los recursos aprobados (AD-39).
-                    .child(div().text_sm().child(TMDB_NOTICE)),
+                    .when(
+                        metadata.read(cx).source == application::MetadataSource::Cinemeta,
+                        |view| view.child(note("Catálogo y fichas de Cinemeta. Imágenes de MetaHub.")),
+                    )
+                    .when(
+                        metadata.read(cx).source == application::MetadataSource::Tmdb,
+                        |view| {
+                            view.child(div().text_sm().child("TMDB (The Movie Database)."))
+                                // Sin logotipo: no se pudo leer la licencia de los recursos aprobados (AD-39).
+                                .child(div().text_sm().child(TMDB_NOTICE))
+                        },
+                    ),
             )
             .child(legal("Términos de uso"))
             .child(legal("Retiro de contenido"))

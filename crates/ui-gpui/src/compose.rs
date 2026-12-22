@@ -1,12 +1,15 @@
 //! Raíz de composición: elige los adaptadores concretos de cada puerto.
 
 use application::{
+    AddonStore, CatalogProvider, LinkProbe, MetadataProvider, MetadataSource, MetadataStore,
+};
+use application::{
     BrowseCatalog, ConnectionMonitor, DiscoverCatalog, ListStreams, ManageAddons, ManageProfiles,
     ManageSettings, Player, SearchProvider, Torrents,
 };
 use application::{ManageCollections, ManageLibrary, ManageProgress};
 use infra_addons::{FallbackSubtitles, StremioAddons};
-use infra_meta::TmdbClient;
+use infra_meta::{CinemetaClient, ConfigError, TmdbClient};
 use infra_player::MpvPlayer;
 use infra_store::SqliteStore;
 use infra_streaming::RqbitEngine;
@@ -27,19 +30,6 @@ pub struct Services {
 
 /// Raíz de composición: elige los adaptadores concretos de cada puerto.
 pub fn compose() -> (Services, Result<ManageLibrary, String>, OpenStore) {
-    let metadata = TmdbClient::from_env().map(Arc::new).map_err(|error| {
-        tracing::error!(%error, "TMDB sin configurar");
-        crate::messages::metadata_config(&error).into()
-    });
-    let catalog = metadata
-        .clone()
-        .map(|metadata| BrowseCatalog::new(metadata));
-    let discover = metadata
-        .clone()
-        .map(|metadata| DiscoverCatalog::new(metadata));
-    let search = metadata
-        .clone()
-        .map(|metadata| metadata as Arc<dyn SearchProvider>);
     let open_store: OpenStore = Arc::new(move || {
         let path = infra_store::default_database_path()
             .ok_or_else(|| crate::messages::STORE.to_owned())?;
@@ -54,11 +44,8 @@ pub fn compose() -> (Services, Result<ManageLibrary, String>, OpenStore) {
             progress: ManageProgress::new(store.clone()),
             collections: ManageCollections::new(store.clone()),
             settings: ManageSettings::new(store.clone()),
-            streams: metadata.clone().map(|metadata| {
-                let monitor = Arc::new(ConnectionMonitor::new(metadata.clone()));
-                ListStreams::new(metadata, store, Arc::new(StremioAddons), monitor)
-                    .with_fallback_subtitles(Arc::new(FallbackSubtitles::default()))
-            }),
+            setup: Some(ProviderSetup::new(store.clone(), store)),
+            streams: Err(crate::messages::TITLES.into()),
         };
         Ok((services, library))
     });
@@ -84,9 +71,9 @@ pub fn compose() -> (Services, Result<ManageLibrary, String>, OpenStore) {
         Err(_) => torrents,
     });
     let services = Services {
-        catalog,
-        discover,
-        search,
+        catalog: Err(crate::messages::TITLES.into()),
+        discover: Err(crate::messages::TITLES.into()),
+        search: Err(crate::messages::TITLES.into()),
         store,
         player,
         torrents,
@@ -96,6 +83,7 @@ pub fn compose() -> (Services, Result<ManageLibrary, String>, OpenStore) {
 
 #[derive(Clone)]
 pub struct StoreServices {
+    pub setup: Option<ProviderSetup>,
     pub addons: ManageAddons,
     pub profiles: ManageProfiles,
     pub progress: ManageProgress,
@@ -112,5 +100,107 @@ impl Services {
             .as_ref()
             .map(|store| store.profiles.clone())
             .map_err(Clone::clone)
+    }
+}
+
+pub const CREDENTIAL: &str = "vttvBox/metadata/tmdb";
+
+#[derive(Clone)]
+pub struct ProviderSetup {
+    db: Arc<dyn MetadataStore>,
+    addons: Arc<dyn AddonStore>,
+    /// Las pruebas lo apuntan a un servidor falso.
+    pub(crate) tmdb_api: String,
+}
+
+#[derive(Clone)]
+pub struct ProviderServices {
+    pub source: MetadataSource,
+    catalog: BrowseCatalog,
+    discover: DiscoverCatalog,
+    search: Arc<dyn SearchProvider>,
+    streams: ListStreams,
+}
+
+impl ProviderSetup {
+    pub fn new(db: Arc<dyn MetadataStore>, addons: Arc<dyn AddonStore>) -> Self {
+        Self {
+            db,
+            addons,
+            tmdb_api: infra_meta::API_BASE.into(),
+        }
+    }
+
+    pub fn source(&self) -> MetadataSource {
+        self.db.source().unwrap_or_default()
+    }
+
+    pub fn save(&self, source: MetadataSource) -> Result<(), &'static str> {
+        self.db
+            .select(source)
+            .map_err(|_| "No se pudo guardar tu elección en este dispositivo.")
+    }
+
+    pub fn build(
+        &self,
+        source: MetadataSource,
+        key: Option<&str>,
+        validate: bool,
+    ) -> Result<ProviderServices, &'static str> {
+        match source {
+            MetadataSource::Cinemeta => {
+                let client = CinemetaClient::new(self.db.clone())
+                    .map_err(|e| crate::messages::metadata_config(&e))?;
+                Ok(self.bundle(source, Arc::new(client)))
+            }
+            MetadataSource::Tmdb => {
+                let client = match key {
+                    Some(key) => TmdbClient::new(&self.tmdb_api, infra_meta::IMAGE_BASE, key),
+                    None => TmdbClient::from_env(),
+                }
+                .map_err(|e| match e {
+                    ConfigError::MissingKey if validate => crate::messages::NO_KEY,
+                    e => crate::messages::metadata_config(&e),
+                })?;
+                if validate {
+                    client
+                        .validate()
+                        .map_err(|e| crate::messages::key_check(&e))?;
+                }
+                Ok(self.bundle(source, Arc::new(client)))
+            }
+        }
+    }
+
+    pub(crate) fn bundle<T>(&self, source: MetadataSource, client: Arc<T>) -> ProviderServices
+    where
+        T: MetadataProvider + CatalogProvider + SearchProvider + LinkProbe + 'static,
+    {
+        let monitor = Arc::new(ConnectionMonitor::new(client.clone()));
+        ProviderServices {
+            source,
+            catalog: BrowseCatalog::new(client.clone()),
+            discover: DiscoverCatalog::new(client.clone()),
+            search: client.clone(),
+            streams: ListStreams::new(
+                client,
+                self.addons.clone(),
+                Arc::new(StremioAddons),
+                monitor,
+            )
+            .with_fallback_subtitles(Arc::new(FallbackSubtitles::default())),
+        }
+    }
+}
+
+impl Services {
+    pub fn install(&mut self, provider: Result<ProviderServices, &'static str>) {
+        let provider = provider.map_err(str::to_owned);
+        self.catalog = provider.clone().map(|p| p.catalog);
+        self.discover = provider.clone().map(|p| p.discover);
+        self.search = provider.clone().map(|p| p.search);
+        if let Ok(store) = &mut self.store {
+            store.streams = provider.map(|p| p.streams);
+        }
     }
 }

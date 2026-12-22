@@ -7,6 +7,7 @@ mod collections;
 mod details;
 mod library;
 mod link;
+mod metadata;
 mod player;
 mod profiles;
 mod progress;
@@ -29,6 +30,7 @@ pub use link::{
     ConnectionMonitor, LinkProbe, MIN_SAMPLE_BYTES, SAMPLE_BYTES, SLOW_AT_OR_BELOW_MBPS,
     SpeedSample,
 };
+pub use metadata::{MetadataSource, MetadataStore};
 pub use player::{
     AudioInfo, ExternalSubtitle, MediaSource, PlaybackInfo, PlaybackState, Player, PlayerError,
     Track, VideoFrame,

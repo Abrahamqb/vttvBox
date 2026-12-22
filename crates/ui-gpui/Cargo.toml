@@ -11,6 +11,8 @@ path = "src/main.rs"
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
 proptest.workspace = true
+tokio.workspace = true
+wiremock.workspace = true
 
 [dependencies]
 application.workspace = true

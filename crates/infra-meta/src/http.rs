@@ -52,7 +52,7 @@ impl TmdbClient {
         if let Auth::Query(key) = &self.auth {
             url.query_pairs_mut().append_pair("api_key", key);
         }
-        let body = self.get_with_retries(|| match &self.auth {
+        let body = get_with_retries(|| match &self.auth {
             Auth::Bearer(token) => self.http.get(url.clone()).bearer_auth(token),
             Auth::Query(_) => self.http.get(url.clone()),
         })?;
@@ -65,23 +65,21 @@ impl TmdbClient {
             )))
         })
     }
-
-    pub(super) fn get_with_retries(
-        &self,
-        request: impl Fn() -> RequestBuilder,
-    ) -> Result<Vec<u8>, RequestError> {
-        let mut attempt = 1;
-        let mut backoff = FIRST_BACKOFF;
-        loop {
-            match send(request()) {
-                Err((_, true)) if attempt < ATTEMPTS => {
-                    tracing::warn!(attempt, "fallo transitorio en TMDB; se reintenta");
-                    std::thread::sleep(backoff);
-                    attempt += 1;
-                    backoff *= 2;
-                }
-                result => return result.map_err(|(error, _)| error),
+}
+pub(super) fn get_with_retries(
+    request: impl Fn() -> RequestBuilder,
+) -> Result<Vec<u8>, RequestError> {
+    let mut attempt = 1;
+    let mut backoff = FIRST_BACKOFF;
+    loop {
+        match send(request()) {
+            Err((_, true)) if attempt < ATTEMPTS => {
+                tracing::warn!(attempt, "fallo transitorio de metadatos; se reintenta");
+                std::thread::sleep(backoff);
+                attempt += 1;
+                backoff *= 2;
             }
+            result => return result.map_err(|(error, _)| error),
         }
     }
 }

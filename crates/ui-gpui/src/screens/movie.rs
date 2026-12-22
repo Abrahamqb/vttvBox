@@ -11,9 +11,9 @@ use crate::widgets::row::scroll_row;
 use application::BrowseCatalog;
 use domain::{Title, TitleDetails, TitleKind};
 use gpui::{
-    AnyElement, ClickEvent, Context, Div, FontWeight, Image, ImageFormat, IndentAdjustment,
-    LineFragment, ObjectFit, Pixels, Rgba, ScrollHandle, SharedString, Stateful, Window, div, img,
-    prelude::*, px, relative, rems,
+    AnyElement, ClickEvent, Context, Div, FontWeight, Image, IndentAdjustment, LineFragment,
+    ObjectFit, Pixels, Rgba, ScrollHandle, SharedString, Stateful, Window, div, img, prelude::*,
+    px, relative, rems,
 };
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -194,8 +194,7 @@ impl Detail {
                     }
                     continue;
                 };
-                // TMDB sirve las imágenes en JPEG.
-                let image = Arc::new(Image::from_bytes(ImageFormat::Jpeg, bytes));
+                let image = Arc::new(crate::widgets::picture(bytes));
                 this.update(cx, |view, cx| {
                     let detail = me(view);
                     match tint {
