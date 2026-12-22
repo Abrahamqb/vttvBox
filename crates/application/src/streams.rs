@@ -1,0 +1,1005 @@
+//! Streams de una película (HU-03) o de un episodio (HU-06): puerto de los addons y caso de uso.
+
+use crate::{AddonError, AddonStore, ConnectionMonitor, MetadataError, MetadataProvider};
+use domain::{Addon, Episode, Stream, StreamSource, Subtitle, Title, TitleKind};
+use std::cmp::Reverse;
+use std::collections::HashSet;
+use std::sync::Arc;
+use std::time::Duration;
+
+/// Calidad de la conexión, de la que depende cuánto se espera a un addon (RNF-04.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Connection {
+    /// Más de 15 Mbps y sin caídas.
+    #[default]
+    Stable,
+    /// 15 Mbps o menos, o con caídas.
+    Slow,
+}
+
+impl Connection {
+    /// Espera máxima a un addon, reintentos incluidos. Con conexión lenta se toma el
+    /// punto medio del rango de RNF-04.1 (de 30 a 60 s).
+    pub const fn addon_wait(self) -> Duration {
+        match self {
+            Self::Stable => Duration::from_secs(10),
+            Self::Slow => Duration::from_secs(45),
+        }
+    }
+}
+
+/// Error al pedir streams a un addon, sin detalles del adaptador concreto.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum StreamError {
+    #[error("no respondió a tiempo")]
+    TimedOut,
+    #[error("no se pudo contactar: {0}")]
+    Unavailable(String),
+    #[error("respuesta inválida: {0}")]
+    InvalidResponse(String),
+}
+
+/// Qué se le pide a un addon (AD-23, AD-32), con el id de IMDb que entienden los addons.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StreamTarget {
+    Movie {
+        imdb_id: String,
+    },
+    /// Episodio `episode` de la temporada `season` de la serie `imdb_id`.
+    Episode {
+        imdb_id: String,
+        season: u16,
+        episode: u16,
+    },
+}
+
+/// Puerto del protocolo de addons para el recurso `stream` (AD-23).
+pub trait StreamProvider: Send + Sync {
+    /// Streams reproducibles de `target` en `addon`. Espera como máximo `wait`.
+    fn streams(
+        &self,
+        addon: &Addon,
+        target: &StreamTarget,
+        wait: Duration,
+    ) -> Result<Vec<Stream>, StreamError>;
+
+    /// Descarga el archivo de un subtítulo que ofrece un addon (AD-28), como texto en UTF-8.
+    /// Espera como máximo `wait`.
+    fn subtitle(&self, subtitle: &Subtitle, wait: Duration) -> Result<String, StreamError>;
+}
+
+/// Subtítulo del servicio de respaldo, con el nombre de su archivo (puede venir vacío).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FoundSubtitle {
+    pub file_name: String,
+    pub subtitle: Subtitle,
+}
+
+/// Puerto del servicio de subtítulos de respaldo (HU-41, AD-74).
+pub trait SubtitleFinder: Send + Sync {
+    /// Subtítulos que conoce para `target`. Espera como máximo `wait`.
+    fn find(
+        &self,
+        target: &StreamTarget,
+        wait: Duration,
+    ) -> Result<Vec<FoundSubtitle>, StreamError>;
+}
+
+/// Idiomas del respaldo, por orden, y cómo se muestran (AD-74).
+const FALLBACK_LANGS: [(&str, &str); 2] = [("spa", "es"), ("eng", "en")];
+/// Subtítulos del respaldo por idioma: el servicio puede tener decenas y se descargan todos.
+const FALLBACK_PER_LANG: usize = 3;
+/// Marcas de copias grabadas en cine: sus tiempos no suelen servir para otras versiones.
+const CINEMA_COPY: [&str; 7] = [
+    "cam", "camrip", "hdcam", "ts", "hdts", "telesync", "telecine",
+];
+
+fn words(text: &str) -> HashSet<String> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_lowercase)
+        .collect()
+}
+
+/// Los de nombre más parecido a `release`, el texto de la fuente elegida, van primero. Los de
+/// una copia de cine van al final, salvo que la fuente también lo sea.
+fn pick_fallback(found: Vec<FoundSubtitle>, release: &str) -> Vec<Subtitle> {
+    let release = words(release);
+    let is_cinema = |words: &HashSet<String>| CINEMA_COPY.iter().any(|mark| words.contains(*mark));
+    let cinema_release = is_cinema(&release);
+    let mut found: Vec<_> = found
+        .into_iter()
+        .map(
+            |FoundSubtitle {
+                 file_name,
+                 subtitle,
+             }| {
+                let name = words(&file_name);
+                let common = name.intersection(&release).count();
+                let other_copy = is_cinema(&name) && !cinema_release;
+                ((other_copy, Reverse(common), name.len() - common), subtitle)
+            },
+        )
+        .collect();
+    found.sort_by_key(|(rank, _)| *rank);
+    FALLBACK_LANGS
+        .iter()
+        .flat_map(|(code, shown)| {
+            found
+                .iter()
+                .filter(move |(_, subtitle)| subtitle.lang.eq_ignore_ascii_case(code))
+                .take(FALLBACK_PER_LANG)
+                .map(move |(_, subtitle)| Subtitle {
+                    url: subtitle.url.clone(),
+                    lang: (*shown).to_owned(),
+                })
+        })
+        .collect()
+}
+
+/// Error de `ListStreams`: lo que impide consultar a los addons. El fallo de un addon
+/// concreto va en `StreamsReport`, no aquí.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum StreamsError {
+    #[error("el título no tiene identificador de IMDb, así que los addons no lo reconocen")]
+    NoImdbId,
+    #[error("no se pudo obtener el identificador de la película: {0}")]
+    Metadata(#[from] MetadataError),
+    #[error(transparent)]
+    Addons(#[from] AddonError),
+    #[error("el servicio de subtítulos falló: {0}")]
+    Subtitles(#[from] StreamError),
+}
+
+/// Resultado de un addon.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AddonStreams {
+    pub addon: String,
+    pub result: Result<Vec<Stream>, StreamError>,
+}
+
+/// Resultado de consultar a todos los addons instalados.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StreamsReport {
+    /// Los addons consultados.
+    pub addons: Vec<AddonStreams>,
+    /// Addons instalados, se hayan consultado o no.
+    pub installed: usize,
+    /// Conexión con la que se decidió cuánto esperar a cada addon (AD-25).
+    pub connection: Connection,
+    /// Velocidad medida, en Mbps; `None` si no hubo medida.
+    pub mbps: Option<f64>,
+}
+
+impl StreamsReport {
+    /// Todos los streams, mezclados (AD-76): primero los directos, que empiezan al momento y
+    /// conservan su orden; después los torrents de más a menos semillas y, a igualdad, por
+    /// resolución; los que no declaran semillas detrás, y los de 0 al final.
+    pub fn streams(&self) -> impl Iterator<Item = &Stream> {
+        self.ranked().map(|(_, stream)| stream)
+    }
+
+    /// Lo mismo que `streams`, con la posición del addon y la del stream dentro de su
+    /// respuesta: no cambian al responder otros, así que identifican la fila (AD-80).
+    pub fn ranked(&self) -> impl Iterator<Item = ((usize, usize), &Stream)> {
+        let mut all: Vec<_> = self
+            .addons
+            .iter()
+            .enumerate()
+            .filter_map(|(addon, a)| a.result.as_ref().ok().map(|streams| (addon, streams)))
+            .flat_map(|(addon, streams)| {
+                streams
+                    .iter()
+                    .enumerate()
+                    .map(move |(i, stream)| ((addon, i), stream))
+            })
+            .collect();
+        all.sort_by_cached_key(|(_, stream)| rank(stream));
+        all.into_iter()
+    }
+
+    /// Addons que fallaron y por qué.
+    pub fn failures(&self) -> impl Iterator<Item = (&str, &StreamError)> {
+        self.addons
+            .iter()
+            .filter_map(|a| a.result.as_ref().err().map(|e| (a.addon.as_str(), e)))
+    }
+}
+
+/// Lugar de un stream en la lista; el orden es estable.
+fn rank(stream: &Stream) -> (u8, Reverse<u32>, Reverse<u16>) {
+    if matches!(stream.source, StreamSource::Url(_)) {
+        return (0, Reverse(0), Reverse(0));
+    }
+    let (group, seeders) = match stream.seeders() {
+        Some(0) => (3, 0),
+        Some(seeders) => (1, seeders),
+        None => (2, 0),
+    };
+    (group, Reverse(seeders), Reverse(stream.resolution()))
+}
+
+/// Si el manifiesto declara que sirve streams de `kind` (HU-37). Un addon instalado antes de
+/// guardar esos datos no los tiene y se sigue consultando.
+fn offers_streams(addon: &Addon, kind: TitleKind) -> bool {
+    let kind = match kind {
+        TitleKind::Movie => "movie",
+        TitleKind::Series => "series",
+    };
+    let has = |list: &[String], wanted: &str| list.is_empty() || list.iter().any(|x| x == wanted);
+    has(&addon.resources, "stream") && has(&addon.types, kind)
+}
+
+/// Lo necesario para preguntar a los addons de uno en uno (AD-80).
+pub struct StreamsQuery {
+    addons: Vec<Addon>,
+    /// `None` solo si no hay ningún addon al que preguntar.
+    target: Option<StreamTarget>,
+    installed: usize,
+    connection: Connection,
+    mbps: Option<f64>,
+}
+
+impl StreamsQuery {
+    /// Cuántos addons hay que preguntar.
+    pub fn len(&self) -> usize {
+        self.addons.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.addons.is_empty()
+    }
+
+    /// El informe antes de ninguna respuesta: un hueco sin streams por addon, en el orden de
+    /// instalación.
+    pub fn report(&self) -> StreamsReport {
+        StreamsReport {
+            addons: self
+                .addons
+                .iter()
+                .map(|addon| AddonStreams {
+                    addon: addon.name.clone(),
+                    result: Ok(vec![]),
+                })
+                .collect(),
+            installed: self.installed,
+            connection: self.connection,
+            mbps: self.mbps,
+        }
+    }
+}
+
+/// Caso de uso de HU-03 y HU-06: pedir a cada addon instalado los streams de una película
+/// o de un episodio.
+#[derive(Clone)]
+pub struct ListStreams {
+    metadata: Arc<dyn MetadataProvider>,
+    addons: Arc<dyn AddonStore>,
+    provider: Arc<dyn StreamProvider>,
+    monitor: Arc<ConnectionMonitor>,
+    subtitles: Option<Arc<dyn SubtitleFinder>>,
+}
+
+impl ListStreams {
+    pub fn new(
+        metadata: Arc<dyn MetadataProvider>,
+        addons: Arc<dyn AddonStore>,
+        provider: Arc<dyn StreamProvider>,
+        monitor: Arc<ConnectionMonitor>,
+    ) -> Self {
+        Self {
+            metadata,
+            addons,
+            provider,
+            monitor,
+            subtitles: None,
+        }
+    }
+
+    /// Añade el servicio de subtítulos de respaldo (AD-74).
+    #[must_use]
+    pub fn with_fallback_subtitles(mut self, finder: Arc<dyn SubtitleFinder>) -> Self {
+        self.subtitles = Some(finder);
+        self
+    }
+
+    /// Subtítulos del servicio de respaldo para `title`, o para `episode` si es una serie
+    /// (HU-41), con los más parecidos a la fuente `release` primero. Vacío si no hay servicio o el título no tiene id de IMDb.
+    pub fn fallback_subtitles(
+        &self,
+        title: &Title,
+        episode: Option<&Episode>,
+        release: &str,
+        connection: Connection,
+    ) -> Result<Vec<Subtitle>, StreamsError> {
+        let Some(finder) = &self.subtitles else {
+            return Ok(vec![]);
+        };
+        let Some(imdb_id) = self.metadata.imdb_id(title.kind, title.id)? else {
+            return Ok(vec![]);
+        };
+        let target = match episode {
+            None => StreamTarget::Movie { imdb_id },
+            Some(episode) => StreamTarget::Episode {
+                imdb_id,
+                season: episode.season,
+                episode: episode.number,
+            },
+        };
+        let found = finder.find(&target, connection.addon_wait())?;
+        Ok(pick_fallback(found, release))
+    }
+
+    /// Mide la conexión con `poster` (AD-25). Se llama al arrancar, con el primer póster
+    /// de la lista; `for_movie` vuelve a medir al abrir cada película.
+    pub fn measure_connection(&self, poster: Option<&str>) -> (Connection, Option<f64>) {
+        self.monitor.refresh(poster)
+    }
+
+    /// Descarga un subtítulo de un addon, con la espera de `connection` (AD-28).
+    pub fn subtitle(
+        &self,
+        subtitle: &Subtitle,
+        connection: Connection,
+    ) -> Result<String, StreamError> {
+        self.provider.subtitle(subtitle, connection.addon_wait())
+    }
+
+    /// Mide la conexión y consulta después a todos los addons a la vez, para que uno lento
+    /// no sume su espera a la de los demás, sin dejar que el fallo de uno oculte los
+    /// streams de otro. Si un addon agota su espera, la siguiente consulta espera más.
+    pub fn for_movie(&self, movie: &Title) -> Result<StreamsReport, StreamsError> {
+        self.query(movie, None)
+    }
+
+    /// Lo mismo que `for_movie`, para el episodio `episode` de `series` (HU-06, AD-32).
+    pub fn for_episode(
+        &self,
+        series: &Title,
+        episode: &Episode,
+    ) -> Result<StreamsReport, StreamsError> {
+        self.query(series, Some(episode))
+    }
+
+    /// Mide la conexión, elige a quién preguntar y busca el id de IMDb. `episode` es `None`
+    /// para una película. Junto a `ask` y `record`, permite mostrar cada respuesta según
+    /// llega (AD-80).
+    pub fn prepare(
+        &self,
+        title: &Title,
+        episode: Option<&Episode>,
+    ) -> Result<StreamsQuery, StreamsError> {
+        let (connection, mbps) = self.monitor.refresh(title.poster.as_deref());
+        let mut addons = self.addons.list()?;
+        let installed = addons.len();
+        addons.retain(|addon| offers_streams(addon, title.kind));
+        let target = if addons.is_empty() {
+            None
+        } else {
+            let imdb_id = self
+                .metadata
+                .imdb_id(title.kind, title.id)?
+                .ok_or(StreamsError::NoImdbId)?;
+            Some(match episode {
+                None => StreamTarget::Movie { imdb_id },
+                Some(episode) => StreamTarget::Episode {
+                    imdb_id,
+                    season: episode.season,
+                    episode: episode.number,
+                },
+            })
+        };
+        Ok(StreamsQuery {
+            addons,
+            target,
+            installed,
+            connection,
+            mbps,
+        })
+    }
+
+    /// Pregunta al addon número `addon` de `query`. Bloquea como mucho la espera de la conexión.
+    pub fn ask(&self, query: &StreamsQuery, addon: usize) -> Result<Vec<Stream>, StreamError> {
+        let (Some(addon), Some(target)) = (query.addons.get(addon), &query.target) else {
+            return Ok(vec![]);
+        };
+        let wait = query.connection.addon_wait();
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            self.provider.streams(addon, target, wait)
+        }))
+        .unwrap_or_else(|_| Err(StreamError::Unavailable("falló la consulta".into())))
+    }
+
+    /// Anota el informe completo: si alguno agotó su espera, la siguiente espera más.
+    pub fn record(&self, report: &StreamsReport) {
+        self.monitor.record(report);
+    }
+
+    fn query(
+        &self,
+        title: &Title,
+        episode: Option<&Episode>,
+    ) -> Result<StreamsReport, StreamsError> {
+        let query = self.prepare(title, episode)?;
+        let mut report = query.report();
+        if query.is_empty() {
+            return Ok(report);
+        }
+        std::thread::scope(|scope| {
+            let jobs: Vec<_> = (0..query.len())
+                .map(|i| {
+                    let query = &query;
+                    scope.spawn(move || self.ask(query, i))
+                })
+                .collect();
+            for (slot, job) in report.addons.iter_mut().zip(jobs) {
+                slot.result = job
+                    .join()
+                    .unwrap_or_else(|_| Err(StreamError::Unavailable("falló la consulta".into())));
+            }
+        });
+        self.record(&report);
+        Ok(report)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{LinkProbe, SAMPLE_BYTES, SpeedSample};
+    use domain::TitleDetails;
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+
+    struct FakeMetadata(Option<String>);
+
+    impl MetadataProvider for FakeMetadata {
+        fn list(&self, _: TitleKind) -> Result<Vec<Title>, MetadataError> {
+            Ok(vec![])
+        }
+        fn poster(&self, _: &str) -> Result<Vec<u8>, MetadataError> {
+            Ok(vec![])
+        }
+        fn imdb_id(&self, kind: TitleKind, _: u64) -> Result<Option<String>, MetadataError> {
+            // Película y serie tienen ids distintos, para comprobar que se pide el del tipo.
+            Ok(self.0.clone().map(|id| match kind {
+                TitleKind::Movie => id,
+                TitleKind::Series => format!("{id}9"),
+            }))
+        }
+        fn details(&self, _: TitleKind, _: u64) -> Result<TitleDetails, MetadataError> {
+            Err(MetadataError::Unauthorized)
+        }
+        fn episodes(&self, _: u64, _: u16) -> Result<Vec<Episode>, MetadataError> {
+            Ok(vec![])
+        }
+    }
+
+    struct FakeStore(Vec<Addon>);
+
+    impl AddonStore for FakeStore {
+        fn list(&self) -> Result<Vec<Addon>, AddonError> {
+            Ok(self.0.clone())
+        }
+        fn save(&self, _: &Addon) -> Result<(), AddonError> {
+            Ok(())
+        }
+        fn remove(&self, _: &str) -> Result<(), AddonError> {
+            Ok(())
+        }
+    }
+
+    /// Respuesta por nombre de addon, con una demora opcional; anota lo que se le pidió.
+    #[derive(Default)]
+    struct FakeProvider {
+        replies: HashMap<String, (Duration, Result<Vec<Stream>, StreamError>)>,
+        asked: Mutex<Vec<(String, StreamTarget, Duration)>>,
+        /// Si está, nadie responde hasta que se haya preguntado a todos.
+        meeting: Option<(Mutex<usize>, std::sync::Condvar)>,
+    }
+
+    impl StreamProvider for FakeProvider {
+        fn streams(
+            &self,
+            addon: &Addon,
+            target: &StreamTarget,
+            wait: Duration,
+        ) -> Result<Vec<Stream>, StreamError> {
+            self.asked
+                .lock()
+                .unwrap()
+                .push((addon.name.clone(), target.clone(), wait));
+            let (delay, reply) = self.replies[&addon.name].clone();
+            std::thread::sleep(delay);
+            if let Some((met, all)) = &self.meeting {
+                let mut arrived = met.lock().unwrap();
+                *arrived += 1;
+                all.notify_all();
+                // Plazo solo para no colgar la prueba si se preguntara de uno en uno.
+                let (_arrived, timeout) = all
+                    .wait_timeout_while(arrived, Duration::from_secs(30), |n| {
+                        *n < self.replies.len()
+                    })
+                    .unwrap();
+                if timeout.timed_out() {
+                    return Err(StreamError::TimedOut);
+                }
+            }
+            reply
+        }
+
+        fn subtitle(&self, subtitle: &Subtitle, wait: Duration) -> Result<String, StreamError> {
+            Ok(format!("{}|{}", subtitle.url, wait.as_secs()))
+        }
+    }
+
+    fn addon(name: &str) -> Addon {
+        Addon {
+            manifest_url: format!("http://127.0.0.1:1/{name}/manifest.json"),
+            name: name.into(),
+            version: None,
+            resources: Vec::new(),
+            types: Vec::new(),
+        }
+    }
+
+    fn stream(addon: &str, url: &str) -> Stream {
+        Stream {
+            addon: addon.into(),
+            name: "HLS".into(),
+            description: String::new(),
+            size_bytes: None,
+            source: domain::StreamSource::Url(url.into()),
+            subtitles: vec![],
+        }
+    }
+
+    /// Mide siempre lo mismo: `SAMPLE_BYTES` en `ms` milisegundos.
+    struct FixedProbe {
+        ms: u64,
+        calls: Mutex<u32>,
+    }
+
+    impl LinkProbe for FixedProbe {
+        fn sample(&self, _: &str) -> Result<SpeedSample, MetadataError> {
+            *self.calls.lock().unwrap() += 1;
+            Ok(SpeedSample {
+                bytes: SAMPLE_BYTES,
+                elapsed: Duration::from_millis(self.ms),
+            })
+        }
+    }
+
+    /// 1 MiB en 100 ms son 84 Mbps; en 1 s, 8 Mbps.
+    const FAST: u64 = 100;
+    const SLOW: u64 = 1000;
+
+    fn movie() -> Title {
+        Title {
+            id: 7,
+            kind: TitleKind::Movie,
+            name: "Película".into(),
+            year: None,
+            synopsis: "s".into(),
+            poster: Some("poster".into()),
+        }
+    }
+
+    fn service(
+        imdb: Option<&str>,
+        addons: &[&str],
+        provider: FakeProvider,
+    ) -> (ListStreams, Arc<FakeProvider>) {
+        let (service, provider, _) = service_with_speed(imdb, addons, provider, FAST);
+        (service, provider)
+    }
+
+    fn service_with_speed(
+        imdb: Option<&str>,
+        addons: &[&str],
+        provider: FakeProvider,
+        ms: u64,
+    ) -> (ListStreams, Arc<FakeProvider>, Arc<FixedProbe>) {
+        let provider = Arc::new(provider);
+        let probe = Arc::new(FixedProbe {
+            ms,
+            calls: Mutex::new(0),
+        });
+        let service = ListStreams::new(
+            Arc::new(FakeMetadata(imdb.map(Into::into))),
+            Arc::new(FakeStore(addons.iter().map(|n| addon(n)).collect())),
+            provider.clone(),
+            Arc::new(ConnectionMonitor::new(probe.clone())),
+        );
+        (service, provider, probe)
+    }
+
+    fn replies(names: &[&str], reply: Result<Vec<Stream>, StreamError>) -> FakeProvider {
+        let mut provider = FakeProvider::default();
+        for name in names {
+            provider
+                .replies
+                .insert((*name).into(), (Duration::ZERO, reply.clone()));
+        }
+        provider
+    }
+
+    #[derive(Default)]
+    struct FakeFinder(Mutex<Vec<(StreamTarget, Duration)>>);
+
+    impl SubtitleFinder for FakeFinder {
+        fn find(
+            &self,
+            target: &StreamTarget,
+            wait: Duration,
+        ) -> Result<Vec<FoundSubtitle>, StreamError> {
+            self.0.lock().unwrap().push((target.clone(), wait));
+            Ok(["ara", "eng", "spa", "spa", "SPA", "spa"]
+                .iter()
+                .enumerate()
+                .map(|(i, lang)| found(&i.to_string(), lang, ""))
+                .collect())
+        }
+    }
+
+    fn found(url: &str, lang: &str, file_name: &str) -> FoundSubtitle {
+        FoundSubtitle {
+            file_name: file_name.into(),
+            subtitle: Subtitle {
+                url: url.into(),
+                lang: lang.into(),
+            },
+        }
+    }
+
+    #[test]
+    fn fallback_subtitles_closest_to_the_release_go_first_and_cinema_copies_last() {
+        let all = || {
+            vec![
+                found("cam", "spa", "Peli 2010.CAM.XviD-A.srt"),
+                found("ts", "spa", "Peli.2010.1080p.TS.x264.srt"),
+                found("web", "spa", "Peli.2010.WEB.srt"),
+                found("bluray", "spa", "peli.2010.1080p.bluray.x264-B.srt"),
+                found("corto", "spa", "Peli.srt"),
+            ]
+        };
+        let urls = |release| -> Vec<String> {
+            let picked = pick_fallback(all(), release);
+            assert!(picked.iter().all(|s| s.lang == "es"));
+            picked.into_iter().map(|s| s.url).collect()
+        };
+        assert_eq!(
+            urls("Peli.2010.1080p.BluRay.x264-B.mkv"),
+            ["bluray", "web", "corto"]
+        );
+        assert_eq!(urls("Peli 2010 1080p TS x264")[0], "ts");
+        assert!(!urls("").contains(&"cam".to_owned()));
+    }
+
+    #[test]
+    fn fallback_subtitles_are_spanish_first_and_limited_by_language() {
+        let finder = Arc::new(FakeFinder::default());
+        let (service, _) = service(Some("tt1"), &[], FakeProvider::default());
+        let service = service.with_fallback_subtitles(finder.clone());
+        let episode = Episode {
+            season: 2,
+            number: 3,
+            name: String::new(),
+            runtime_minutes: None,
+            thumbnail: None,
+            aired: true,
+        };
+        let found = service
+            .fallback_subtitles(&movie(), None, "", Connection::Stable)
+            .unwrap();
+        let urls: Vec<_> = found.iter().map(|s| s.url.as_str()).collect();
+        assert_eq!(urls, ["2", "3", "4", "1"]);
+        service
+            .fallback_subtitles(&movie(), Some(&episode), "", Connection::Slow)
+            .unwrap();
+        let imdb_id = || "tt1".to_owned();
+        assert_eq!(
+            *finder.0.lock().unwrap(),
+            [
+                (
+                    StreamTarget::Movie { imdb_id: imdb_id() },
+                    Duration::from_secs(10)
+                ),
+                (
+                    StreamTarget::Episode {
+                        imdb_id: imdb_id(),
+                        season: 2,
+                        episode: 3
+                    },
+                    Duration::from_secs(45)
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn without_a_service_or_an_imdb_id_there_are_no_fallback_subtitles() {
+        let none = Ok(vec![]);
+        let (plain, _) = service(Some("tt1"), &[], FakeProvider::default());
+        assert_eq!(
+            plain.fallback_subtitles(&movie(), None, "", Connection::Stable),
+            none
+        );
+        let finder = Arc::new(FakeFinder::default());
+        let (unknown, _) = service(None, &[], FakeProvider::default());
+        let unknown = unknown.with_fallback_subtitles(finder.clone());
+        assert_eq!(
+            unknown.fallback_subtitles(&movie(), None, "", Connection::Stable),
+            none
+        );
+        assert!(finder.0.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn asks_every_addon_with_the_imdb_id_and_the_wait_of_a_slow_connection() {
+        let ok = Ok(vec![stream("A", "http://127.0.0.1:1/x")]);
+        let (service, provider, _) = service_with_speed(
+            Some("tt0000001"),
+            &["A", "B"],
+            replies(&["A", "B"], ok),
+            SLOW,
+        );
+        let report = service.for_movie(&movie()).unwrap();
+        assert_eq!(report.connection, Connection::Slow);
+        assert!(report.mbps.unwrap() < 15.0);
+        assert_eq!(report.streams().count(), 2);
+        let mut asked = provider.asked.lock().unwrap().clone();
+        asked.sort_by(|a, b| a.0.cmp(&b.0));
+        let movie = StreamTarget::Movie {
+            imdb_id: "tt0000001".into(),
+        };
+        assert_eq!(
+            asked,
+            [
+                ("A".into(), movie.clone(), Duration::from_secs(45)),
+                ("B".into(), movie, Duration::from_secs(45)),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_episode_is_asked_with_the_series_imdb_id_season_and_number() {
+        let (service, provider) = service(Some("tt1"), &["A"], replies(&["A"], Ok(vec![])));
+        let series = Title {
+            kind: TitleKind::Series,
+            ..movie()
+        };
+        let episode = Episode {
+            season: 2,
+            number: 5,
+            name: "E".into(),
+            runtime_minutes: None,
+            thumbnail: None,
+            aired: true,
+        };
+        service.for_episode(&series, &episode).unwrap();
+        assert_eq!(
+            provider.asked.lock().unwrap()[0].1,
+            StreamTarget::Episode {
+                imdb_id: "tt19".into(),
+                season: 2,
+                episode: 5
+            }
+        );
+    }
+
+    #[test]
+    fn a_fast_connection_waits_10_seconds_for_each_addon() {
+        let (service, provider) = service(Some("tt1"), &["A"], replies(&["A"], Ok(vec![])));
+        let report = service.for_movie(&movie()).unwrap();
+        assert_eq!(report.connection, Connection::Stable);
+        assert!(report.mbps.unwrap() > 15.0);
+        assert_eq!(provider.asked.lock().unwrap()[0].2, Duration::from_secs(10));
+    }
+
+    #[test]
+    fn the_connection_is_measured_again_for_every_movie() {
+        let (service, _, probe) =
+            service_with_speed(Some("tt1"), &[], FakeProvider::default(), FAST);
+        service.for_movie(&movie()).unwrap();
+        service.for_movie(&movie()).unwrap();
+        assert_eq!(*probe.calls.lock().unwrap(), 2);
+    }
+
+    #[test]
+    fn after_an_addon_times_out_the_next_query_waits_longer() {
+        let (service, provider) = service(
+            Some("tt1"),
+            &["A"],
+            replies(&["A"], Err(StreamError::TimedOut)),
+        );
+        assert_eq!(
+            service.for_movie(&movie()).unwrap().connection,
+            Connection::Stable
+        );
+        assert_eq!(
+            service.for_movie(&movie()).unwrap().connection,
+            Connection::Slow
+        );
+        let waits: Vec<_> = provider.asked.lock().unwrap().iter().map(|a| a.2).collect();
+        assert_eq!(waits, [Duration::from_secs(10), Duration::from_secs(45)]);
+    }
+
+    #[test]
+    fn one_failing_addon_does_not_hide_the_streams_of_another() {
+        let mut provider = FakeProvider::default();
+        provider
+            .replies
+            .insert("lento".into(), (Duration::ZERO, Err(StreamError::TimedOut)));
+        provider.replies.insert(
+            "bueno".into(),
+            (
+                Duration::ZERO,
+                Ok(vec![stream("bueno", "http://127.0.0.1:1/x")]),
+            ),
+        );
+        let (service, _) = service(Some("tt1"), &["lento", "bueno"], provider);
+        let report = service.for_movie(&movie()).unwrap();
+        assert_eq!(report.streams().count(), 1);
+        let failures: Vec<_> = report.failures().collect();
+        assert_eq!(failures, [("lento", &StreamError::TimedOut)]);
+    }
+
+    #[test]
+    fn addons_are_asked_in_parallel() {
+        // Cada addon responde solo cuando los tres ya fueron preguntados.
+        let mut provider = FakeProvider {
+            meeting: Some(Default::default()),
+            ..FakeProvider::default()
+        };
+        for name in ["A", "B", "C"] {
+            provider
+                .replies
+                .insert(name.into(), (Duration::ZERO, Ok(vec![])));
+        }
+        let (service, _) = service(Some("tt1"), &["A", "B", "C"], provider);
+        let report = service.for_movie(&movie()).unwrap();
+        assert_eq!(report.failures().count(), 0);
+    }
+
+    fn torrent(name: &str) -> Stream {
+        Stream {
+            name: name.into(),
+            source: StreamSource::Torrent(domain::TorrentFile {
+                info_hash: "a".repeat(40),
+                file_index: None,
+                trackers: vec![],
+            }),
+            ..stream("x", "")
+        }
+    }
+
+    #[test]
+    fn the_sources_of_every_addon_are_mixed_by_seeders() {
+        let named = |name: &str, url: &str| Stream {
+            name: name.into(),
+            ..stream("x", url)
+        };
+        let addon = |name: &str, streams| AddonStreams {
+            addon: name.into(),
+            result: Ok(streams),
+        };
+        let report = StreamsReport {
+            installed: 2,
+            connection: Connection::Stable,
+            mbps: None,
+            addons: vec![
+                addon(
+                    "A",
+                    vec![
+                        torrent("sin dato 720p"),
+                        torrent("👤 0 2160p"),
+                        torrent("👤 5 720p"),
+                        named("directa 480p", "http://127.0.0.1:1/1"),
+                    ],
+                ),
+                addon(
+                    "B",
+                    vec![
+                        torrent("👤 90"),
+                        torrent("👤 5 1080p"),
+                        torrent("sin dato 1080p"),
+                        torrent("👤 5 720p b"),
+                        named("directa 1080p", "http://127.0.0.1:1/2"),
+                    ],
+                ),
+            ],
+        };
+        let order: Vec<_> = report.streams().map(|s| s.name.as_str()).collect();
+        assert_eq!(
+            order,
+            [
+                "directa 480p",
+                "directa 1080p",
+                "👤 90",
+                "👤 5 1080p",
+                "👤 5 720p",
+                "👤 5 720p b",
+                "sin dato 1080p",
+                "sin dato 720p",
+                "👤 0 2160p",
+            ]
+        );
+    }
+
+    #[test]
+    fn only_addons_that_declare_streams_of_that_kind_are_asked() {
+        let with = |resources: &[&str], types: &[&str]| Addon {
+            resources: resources.iter().map(|s| (*s).to_owned()).collect(),
+            types: types.iter().map(|s| (*s).to_owned()).collect(),
+            ..addon("x")
+        };
+        let films = with(&["catalog", "stream"], &["movie"]);
+        assert!(offers_streams(&films, TitleKind::Movie));
+        assert!(!offers_streams(&films, TitleKind::Series));
+        assert!(!offers_streams(
+            &with(&["catalog", "subtitles"], &["movie"]),
+            TitleKind::Movie
+        ));
+        // Instalado antes de guardar recursos y tipos.
+        assert!(offers_streams(&with(&[], &[]), TitleKind::Series));
+    }
+
+    #[test]
+    fn an_addon_without_streams_is_not_asked_but_still_counts_as_installed() {
+        let provider = Arc::new(FakeProvider::default());
+        let catalogue = Addon {
+            resources: vec!["catalog".into()],
+            ..addon("catalogo")
+        };
+        let service = ListStreams::new(
+            Arc::new(FakeMetadata(None)),
+            Arc::new(FakeStore(vec![catalogue])),
+            provider.clone(),
+            Arc::new(ConnectionMonitor::new(Arc::new(FixedProbe {
+                ms: FAST,
+                calls: Mutex::new(0),
+            }))),
+        );
+        // Ni siquiera hace falta el id de IMDb.
+        let report = service.for_movie(&movie()).unwrap();
+        assert_eq!((report.installed, report.addons.len()), (1, 0));
+        assert!(provider.asked.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn no_addons_gives_an_empty_report() {
+        let (service, _) = service(None, &[], FakeProvider::default());
+        let report = service.for_movie(&movie()).unwrap();
+        assert!(report.addons.is_empty());
+    }
+
+    #[test]
+    fn a_movie_without_imdb_id_is_not_sent_to_addons() {
+        let (service, provider) = service(None, &["A"], FakeProvider::default());
+        assert_eq!(service.for_movie(&movie()), Err(StreamsError::NoImdbId));
+        assert!(provider.asked.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_subtitle_is_downloaded_with_the_wait_of_the_connection() {
+        let (service, _) = service(Some("tt1"), &[], FakeProvider::default());
+        let subtitle = Subtitle {
+            url: "http://127.0.0.1:1/a.srt".into(),
+            lang: "spa".into(),
+        };
+        assert_eq!(
+            service.subtitle(&subtitle, Connection::Slow).unwrap(),
+            "http://127.0.0.1:1/a.srt|45"
+        );
+    }
+
+    #[test]
+    fn waits_follow_rnf_04_1() {
+        assert_eq!(Connection::Stable.addon_wait(), Duration::from_secs(10));
+        // AD-25 fija 45 s, el punto medio de 30 a 60 s.
+        let slow = Connection::Slow.addon_wait();
+        assert_eq!(slow, Duration::from_secs(45));
+        assert!((Duration::from_secs(30)..=Duration::from_secs(60)).contains(&slow));
+    }
+}

@@ -1,0 +1,858 @@
+//! Fuentes de una película (HU-03) o de un episodio (HU-06, AD-33).
+
+use crate::input::{self, Spot};
+use crate::player::progress::PlaybackProgress;
+use crate::player::view::{PlayerAction, PlayerView};
+use crate::screens::movie::{Controls, Detail, Show, back_link};
+use crate::screens::sources::{self, StreamsState};
+use crate::torrent_panel::{Engine, TorrentPanel, category};
+use crate::widgets::{add_to_panel::AddToPanel, button::primary_button};
+use application::{
+    BrowseCatalog, Connection, ExternalSubtitle, ListStreams, ManageProgress, PlaybackState,
+    Player, ProgressEntry, StreamError, StreamsError, StreamsQuery, Torrents,
+};
+use domain::{Episode, ProfileId, Stream, StreamSource, Subtitle, Title, TitleKind, TorrentFile};
+use gpui::{
+    ClickEvent, Context, Entity, EventEmitter, Pixels, Rgba, ScrollHandle, Task, Window, div,
+    prelude::*,
+};
+use std::sync::Arc;
+use std::time::Duration;
+
+/// Cada cuánto se mira si el medio ya cargó, para saber si trae subtítulos (HU-41).
+const TRACKS_POLL: Duration = Duration::from_millis(500);
+/// Origen que se muestra en los subtítulos de respaldo.
+const FALLBACK_ORIGIN: &str = "OpenSubtitles";
+/// Cada cuánto se mira si la fuente mandó datos dañados (HU-42).
+const DAMAGE_POLL: Duration = Duration::from_secs(1);
+
+/// El usuario quiere volver a la vista anterior.
+pub struct Back;
+
+/// Lo que se va a ver: una película, o un episodio de una serie (AD-33).
+#[derive(Clone)]
+pub enum Watch {
+    Movie(Title),
+    Episode(Title, Episode),
+}
+
+impl Watch {
+    pub(crate) fn from_progress(entry: &ProgressEntry) -> Option<Self> {
+        let title = Title {
+            id: entry.title.id,
+            kind: entry.title.kind,
+            name: entry.title.name.clone(),
+            poster: entry.title.poster.clone(),
+            year: None,
+            synopsis: String::new(),
+        };
+        Some(match title.kind {
+            TitleKind::Movie => Self::Movie(title),
+            TitleKind::Series => Self::Episode(
+                title,
+                Episode {
+                    season: entry.season?,
+                    number: entry.episode?,
+                    name: String::new(),
+                    runtime_minutes: None,
+                    thumbnail: None,
+                    // Ya se estaba viendo.
+                    aired: true,
+                },
+            ),
+        })
+    }
+
+    fn heading(&self) -> String {
+        match self {
+            Self::Movie(movie) => title_heading(movie),
+            Self::Episode(series, episode) => {
+                let mut heading = format!(
+                    "{} · T{}E{}",
+                    title_heading(series),
+                    episode.season,
+                    episode.number
+                );
+                if !episode.name.is_empty() {
+                    heading.push_str(" · ");
+                    heading.push_str(&episode.name);
+                }
+                heading
+            }
+        }
+    }
+
+    /// "esta película" o "este episodio", para los mensajes.
+    const fn this(&self) -> &'static str {
+        match self {
+            Self::Movie(_) => "esta película",
+            Self::Episode(..) => "este episodio",
+        }
+    }
+
+    const fn title(&self) -> &Title {
+        match self {
+            Self::Movie(title) | Self::Episode(title, _) => title,
+        }
+    }
+}
+
+fn title_heading(title: &Title) -> String {
+    match title.year {
+        Some(year) => format!("{} ({year})", title.name),
+        None => title.name.clone(),
+    }
+}
+
+impl EventEmitter<Back> for MovieView {}
+
+pub(crate) struct OpenAddons;
+impl EventEmitter<OpenAddons> for MovieView {}
+
+pub(crate) struct PlaybackChanged;
+
+/// Se eligió un título de «Más como esta»: la pantalla que aloja la ficha abre la suya.
+pub(crate) struct OpenTitle(pub Title);
+
+impl EventEmitter<OpenTitle> for MovieView {}
+
+impl EventEmitter<PlaybackChanged> for MovieView {}
+
+pub struct MovieView {
+    watch: Watch,
+    service: Result<ListStreams, String>,
+    streams: StreamsState,
+    /// La consulta en curso: su preparación y una tarea por addon. Soltarlas la cancela.
+    lookup: Vec<Task<()>>,
+    query: Option<Arc<StreamsQuery>>,
+    /// Addons de `query` que aún no han respondido.
+    unanswered: Vec<usize>,
+    pub(crate) listing: sources::Listing,
+    /// En las pruebas, cuánto tarda cada addon según el reloj simulado.
+    #[cfg(test)]
+    delays: Vec<Duration>,
+    sources_open: bool,
+    add_to: AddToPanel,
+    detail: Detail,
+    streams_scroll: ScrollHandle,
+    player: Result<Arc<dyn Player>, String>,
+    playing: Option<Entity<PlayerView>>,
+    progress: Option<(ManageProgress, ProfileId)>,
+    resume: Option<f64>,
+    /// Se abrió desde Mi biblioteca: cerrar las fuentes o el reproductor vuelve a ella.
+    from_library: bool,
+    message: Option<String>,
+    /// Cuenta las reproducciones, para descartar un subtítulo que llega cuando ya se eligió otro stream.
+    play_id: u64,
+    /// Motor de torrents, que se muestra en la cabecera de la ventana.
+    torrents: Entity<TorrentPanel>,
+    /// Stream de torrent elegido con el motor apagado: se reproduce si el usuario lo activa
+    /// (CA-08.3).
+    waiting: Option<Stream>,
+}
+
+impl MovieView {
+    pub fn new(
+        watch: Watch,
+        service: Result<ListStreams, String>,
+        player: Result<Arc<dyn Player>, String>,
+        torrents: Entity<TorrentPanel>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        cx.observe_in(&torrents, window, |view, panel, window, cx| {
+            view.engine_changed(&panel, window, cx);
+        })
+        .detach();
+        Self {
+            watch,
+            service,
+            streams: StreamsState::Loading,
+            lookup: Vec::new(),
+            query: None,
+            unanswered: Vec::new(),
+            listing: sources::Listing::default(),
+            #[cfg(test)]
+            delays: Vec::new(),
+            sources_open: false,
+            add_to: AddToPanel::default(),
+            detail: Detail::new(),
+            streams_scroll: ScrollHandle::new(),
+            player,
+            playing: None,
+            progress: None,
+            resume: None,
+            from_library: false,
+            message: None,
+            play_id: 0,
+            torrents,
+            waiting: None,
+        }
+    }
+
+    pub(crate) fn track_progress(
+        &mut self,
+        progress: Option<(ManageProgress, ProfileId)>,
+        resume: Option<f64>,
+    ) {
+        self.progress = progress;
+        self.resume = resume;
+    }
+
+    pub(crate) fn open_from_library(&mut self, cx: &mut Context<Self>) {
+        self.from_library = true;
+        self.open_sources(cx);
+    }
+
+    /// Pide a TMDB la ficha completa de la película (HU-16). Un episodio no tiene ficha propia.
+    pub(crate) fn load_details(&mut self, catalog: BrowseCatalog, cx: &mut Context<Self>) {
+        if let Watch::Movie(title) = &self.watch {
+            let key = (title.kind, title.id);
+            self.detail
+                .load(catalog, key, cx, |view| &mut view.detail, |_, _, _| {});
+        }
+    }
+
+    pub(crate) fn scroll_y(&self) -> Pixels {
+        self.detail.scroll_y()
+    }
+
+    pub(crate) fn tint(&self) -> Option<Rgba> {
+        self.detail.tint()
+    }
+
+    pub(crate) fn borrow_backdrop(&mut self, series: &Detail) {
+        self.detail.borrow_backdrop(series);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_details_for_test(&mut self, details: domain::TitleDetails) {
+        self.detail.set_for_test(details);
+    }
+
+    pub(crate) fn open_sources(&mut self, cx: &mut Context<Self>) {
+        input::open_dialog(sources::DIALOG, cx);
+        self.sources_open = true;
+        self.streams_scroll = ScrollHandle::new();
+        self.lookup.clear();
+        self.query = None;
+        self.unanswered.clear();
+        self.listing = sources::Listing::default();
+        self.streams = match self.service.clone() {
+            Ok(service) => {
+                let wanted = self.watch.clone();
+                self.lookup.push(cx.spawn(async move |this, cx| {
+                    // Antes de preguntar se mide la conexión, que decide cuánto esperar (AD-25).
+                    let query = cx
+                        .background_executor()
+                        .spawn(async move {
+                            match &wanted {
+                                Watch::Movie(movie) => service.prepare(movie, None),
+                                Watch::Episode(series, episode) => {
+                                    service.prepare(series, Some(episode))
+                                }
+                            }
+                        })
+                        .await;
+                    this.update(cx, |view, cx| view.prepared(query, cx)).ok();
+                }));
+                StreamsState::Loading
+            }
+            Err(message) => StreamsState::Failed {
+                message,
+                retryable: false,
+            },
+        };
+        cx.notify();
+    }
+
+    fn prepared(&mut self, query: Result<StreamsQuery, StreamsError>, cx: &mut Context<Self>) {
+        match query {
+            Ok(query) => {
+                self.streams = StreamsState::Ready(query.report());
+                self.unanswered = (0..query.len()).collect();
+                self.query = Some(Arc::new(query));
+                self.ask_unanswered(cx);
+            }
+            Err(error) => {
+                tracing::warn!(%error, "no se pudieron pedir los streams");
+                self.streams = StreamsState::Failed {
+                    message: crate::messages::streams(&error).into(),
+                    retryable: !matches!(
+                        &error,
+                        StreamsError::NoImdbId
+                            | StreamsError::Metadata(application::MetadataError::Unauthorized)
+                    ),
+                };
+            }
+        }
+        cx.notify();
+    }
+
+    /// Pregunta a la vez a los addons que faltan; cada respuesta se muestra al llegar (AD-80).
+    fn ask_unanswered(&mut self, cx: &mut Context<Self>) {
+        let (Ok(service), Some(query)) = (&self.service, &self.query) else {
+            return;
+        };
+        for &addon in &self.unanswered {
+            let (service, query) = (service.clone(), query.clone());
+            #[cfg(test)]
+            let delay = self.delays.get(addon).copied().unwrap_or_default();
+            self.lookup.push(cx.spawn(async move |this, cx| {
+                #[cfg(test)]
+                cx.background_executor().timer(delay).await;
+                let result = cx
+                    .background_executor()
+                    .spawn(async move { service.ask(&query, addon) })
+                    .await;
+                this.update(cx, |view, cx| view.answered(addon, result, cx))
+                    .ok();
+            }));
+        }
+    }
+
+    fn answered(
+        &mut self,
+        addon: usize,
+        result: Result<Vec<Stream>, StreamError>,
+        cx: &mut Context<Self>,
+    ) {
+        let StreamsState::Ready(report) = &mut self.streams else {
+            return;
+        };
+        let (Some(at), Some(slot)) = (
+            self.unanswered.iter().position(|&a| a == addon),
+            report.addons.get_mut(addon),
+        ) else {
+            return;
+        };
+        self.unanswered.remove(at);
+        // Sin direcciones: los errores del adaptador no las llevan.
+        if let Err(error) = &result {
+            tracing::warn!(addon = slot.addon, %error, "un addon no dio fuentes");
+        }
+        slot.result = result;
+        if self.unanswered.is_empty()
+            && let Ok(service) = &self.service
+        {
+            service.record(report);
+        }
+        cx.notify();
+    }
+
+    /// Vuelve a preguntar a los addons; el foco pasa a la primera fuente que llegue.
+    pub(crate) fn retry_sources(&mut self, cx: &mut Context<Self>) {
+        self.open_sources(cx);
+        input::focus_initial(cx);
+    }
+
+    fn close_sources(&mut self, cx: &mut Context<Self>) {
+        input::close_dialog(sources::DIALOG, cx);
+        self.sources_open = false;
+        self.lookup.clear();
+        self.waiting = None;
+        self.message = None;
+        cx.notify();
+    }
+
+    pub(crate) fn go_to_addons(&mut self, cx: &mut Context<Self>) {
+        self.close_sources(cx);
+        cx.emit(OpenAddons);
+    }
+
+    pub(crate) fn dismiss_sources(&mut self, cx: &mut Context<Self>) {
+        self.close_sources(cx);
+        if self.from_library || matches!(self.watch, Watch::Episode(..)) {
+            cx.emit(Back);
+        }
+    }
+
+    /// Si el usuario activó el motor tras elegir un torrent, se reproduce; si lo rechazó, la
+    /// lista sigue igual (CA-08.3).
+    fn engine_changed(
+        &mut self,
+        panel: &Entity<TorrentPanel>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match panel.read(cx).engine() {
+            Engine::On => {
+                if let Some(stream) = self.waiting.take() {
+                    self.play(&stream, window, cx);
+                }
+            }
+            Engine::Asking | Engine::Starting | Engine::Stopping => {}
+            Engine::Off => {
+                self.waiting = None;
+            }
+            Engine::Failed(why) => {
+                if self.waiting.take().is_some() {
+                    self.message = Some(why.clone());
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn play(&mut self, stream: &Stream, window: &mut Window, cx: &mut Context<Self>) {
+        self.waiting = None;
+        let player = match &self.player {
+            Ok(player) => player,
+            Err(why) => {
+                self.message = Some(why.clone());
+                cx.notify();
+                return;
+            }
+        };
+        let player = player.clone();
+        self.message = None;
+        match &stream.source {
+            StreamSource::Url(url) => match player.load(url) {
+                Ok(()) => {
+                    self.started(stream, &player, window, cx);
+                    self.fetch_subtitles(stream, cx);
+                }
+                Err(error) => {
+                    let message = crate::messages::player(&error).to_owned();
+                    if self.playing.is_some() {
+                        self.playback_message(Some(message), cx);
+                    } else {
+                        self.message = Some(message);
+                    }
+                }
+            },
+            StreamSource::Torrent(file) => {
+                let panel = self.torrents.read(cx);
+                match (panel.engine(), panel.torrents()) {
+                    (Engine::On, Some(torrents)) => {
+                        let playback = self.started(stream, &player, window, cx);
+                        playback.update(cx, PlayerView::wait_for_source);
+                        self.open_torrent(torrents, file.clone(), stream.clone(), player, cx);
+                    }
+                    (Engine::Stopping, _) => {
+                        self.message = Some("El motor de torrents se está desactivando. Inténtalo de nuevo en unos instantes.".into());
+                    }
+                    (_, None) => {
+                        self.message = Some("El motor de torrents no está disponible.".into());
+                    }
+                    (_, Some(_)) => {
+                        self.waiting = Some(stream.clone());
+                        self.torrents.update(cx, |panel, cx| panel.ask(cx));
+                    }
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    fn started(
+        &mut self,
+        stream: &Stream,
+        player: &Arc<dyn Player>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<PlayerView> {
+        self.play_id += 1;
+        if let Some(view) = &self.playing {
+            view.update(cx, |view, cx| view.restart(window, cx));
+            return view.clone();
+        }
+        self.close_sources(cx);
+        input::open_screen(window, cx);
+        let view = cx.new(|cx| {
+            let mut view = PlayerView::new(self.watch.heading(), player.clone(), window, cx);
+            if let Some(progress) = self.progress.clone() {
+                let episode = match &self.watch {
+                    Watch::Episode(_, episode) => Some((episode.season, episode.number)),
+                    Watch::Movie(_) => None,
+                };
+                view.track_progress(
+                    PlaybackProgress::new(
+                        progress,
+                        self.watch.title().into(),
+                        episode,
+                        self.resume.take(),
+                        cx.background_executor().now(),
+                    ),
+                    cx,
+                );
+            }
+            view
+        });
+        let stream = stream.clone();
+        cx.subscribe_in(
+            &view,
+            window,
+            move |movie, view, action, window, cx| match action {
+                PlayerAction::Back => movie.leave_player(window, cx),
+                PlayerAction::Replay => {
+                    view.update(cx, |view, _| view.finish_progress());
+                    movie.play(&stream, window, cx);
+                }
+            },
+        )
+        .detach();
+        self.playing = Some(view.clone());
+        cx.emit(PlaybackChanged);
+        view
+    }
+
+    pub(crate) fn playback(&self) -> Option<&Entity<PlayerView>> {
+        self.playing.as_ref()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_playback_for_test(&mut self, view: Entity<PlayerView>) {
+        self.playing = Some(view);
+    }
+
+    fn playback_message(&self, message: Option<String>, cx: &mut Context<Self>) {
+        if let Some(view) = &self.playing {
+            view.update(cx, |view, cx| view.set_message(message, cx));
+        }
+    }
+
+    /// Abre el archivo del torrent fuera del hilo de la interfaz (puede tardar hasta conocer
+    /// el torrent) y se lo da al reproductor, que lo lee dentro del proceso (AD-34).
+    fn open_torrent(
+        &self,
+        torrents: Torrents,
+        file: TorrentFile,
+        stream: Stream,
+        player: Arc<dyn Player>,
+        cx: &mut Context<Self>,
+    ) {
+        let play_id = self.play_id;
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { torrents.open(&file) })
+                .await;
+            let unused = this
+                .update(cx, |view, cx| {
+                    let Some(playback) = view.playing.as_ref().filter(|_| play_id == view.play_id)
+                    else {
+                        return result.ok();
+                    };
+                    let result = match result {
+                        Ok(source) => {
+                            view.watch_damage(source.damage_probe(), cx);
+                            player
+                                .load_source(source)
+                                .map_err(|error| crate::messages::player(&error).to_owned())
+                        }
+                        Err(error) => {
+                            // El texto del motor puede traer nombres o direcciones: solo la categoría.
+                            tracing::warn!(
+                                category = category(&error),
+                                "no se pudo abrir un torrent"
+                            );
+                            Err(crate::messages::torrent(&error).into())
+                        }
+                    };
+                    // Cargar un medio vacía la cola de subtítulos.
+                    if result.is_ok() {
+                        view.fetch_subtitles(&stream, cx);
+                    }
+                    playback.update(cx, |player, cx| player.source_ready(result, cx));
+                    None
+                })
+                .ok()
+                .flatten();
+            // Un torrent que ya no se quiere ver se suelta fuera del hilo de la interfaz:
+            // al soltarlo, el motor lo quita y borra sus datos.
+            if let Some(source) = unused {
+                cx.background_executor()
+                    .spawn(async move { drop(source) })
+                    .await;
+            }
+        })
+        .detach();
+    }
+
+    /// Avisa una vez por reproducción si la fuente manda datos dañados (HU-42, AD-75).
+    fn watch_damage(&self, damaged: Box<dyn Fn() -> bool + Send + Sync>, cx: &mut Context<Self>) {
+        let play_id = self.play_id;
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(DAMAGE_POLL).await;
+                let done = this.update(cx, |view, cx| {
+                    let Some(playback) = view.playing.as_ref().filter(|_| play_id == view.play_id)
+                    else {
+                        return true;
+                    };
+                    let damaged = damaged();
+                    if damaged {
+                        playback.update(cx, PlayerView::warn_damaged_source);
+                    }
+                    damaged
+                });
+                if done.unwrap_or(true) {
+                    return;
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// Descarga los subtítulos que ofrece el addon para este stream y los añade al
+    /// reproductor según llegan (AD-28). El video no espera por ellos.
+    fn fetch_subtitles(&self, stream: &Stream, cx: &mut Context<Self>) {
+        let (Ok(service), StreamsState::Ready(report)) = (&self.service, &self.streams) else {
+            return;
+        };
+        let (play_id, connection) = (self.play_id, report.connection);
+        if stream.subtitles.is_empty() {
+            self.fetch_fallback_subtitles(service.clone(), stream, connection, cx);
+        }
+        for subtitle in stream.subtitles.clone() {
+            let service = service.clone();
+            cx.spawn(async move |this, cx| {
+                let wanted = subtitle.clone();
+                let result = cx
+                    .background_executor()
+                    .spawn(async move { service.subtitle(&wanted, connection) })
+                    .await;
+                this.update(cx, |view, cx| {
+                    view.subtitle_ready(play_id, &subtitle, result, cx);
+                })
+                .ok();
+            })
+            .detach();
+        }
+    }
+
+    /// Si el addon no dio subtítulos y el medio, ya cargado, tampoco los trae, los pide al
+    /// servicio de respaldo (HU-41, AD-74). Un fallo solo se registra: el usuario no los pidió.
+    fn fetch_fallback_subtitles(
+        &self,
+        service: ListStreams,
+        stream: &Stream,
+        connection: Connection,
+        cx: &mut Context<Self>,
+    ) {
+        let Ok(player) = self.player.clone() else {
+            return;
+        };
+        let play_id = self.play_id;
+        let release = format!("{} {}", stream.name, stream.description);
+        let (title, episode) = match &self.watch {
+            Watch::Movie(title) => (title.clone(), None),
+            Watch::Episode(title, episode) => (title.clone(), Some(episode.clone())),
+        };
+        cx.spawn(async move |this, cx| {
+            let current = |view: &Self| view.play_id == play_id && view.playing.is_some();
+            let mut loaded = false;
+            loop {
+                cx.background_executor().timer(TRACKS_POLL).await;
+                if !this.read_with(cx, |view, _| current(view)).unwrap_or(false) {
+                    return;
+                }
+                let info = player.info();
+                match info.state {
+                    PlaybackState::Ended | PlaybackState::Failed(_) => return,
+                    // El reproductor avisa de la carga un instante antes de leer las pistas:
+                    // se decide en la segunda lectura.
+                    PlaybackState::Playing | PlaybackState::Paused
+                        if info.position_secs.is_some() =>
+                    {
+                        if !info.subtitle_tracks.is_empty() {
+                            return;
+                        }
+                        if loaded {
+                            break;
+                        }
+                        loaded = true;
+                    }
+                    _ => {}
+                }
+            }
+            let finder = service.clone();
+            let found = cx
+                .background_executor()
+                .spawn(async move {
+                    finder.fallback_subtitles(&title, episode.as_ref(), &release, connection)
+                })
+                .await;
+            let found = match found {
+                Ok(found) => found,
+                Err(error) => {
+                    tracing::warn!(%error, "no se pudieron pedir subtítulos de respaldo");
+                    return;
+                }
+            };
+            // Se descargan a la vez, pero se añaden en orden: el más parecido va primero.
+            let downloads: Vec<_> = found
+                .into_iter()
+                .map(|subtitle| {
+                    let service = service.clone();
+                    cx.background_executor().spawn(async move {
+                        let text = service.subtitle(&subtitle, connection);
+                        (subtitle.lang, text)
+                    })
+                })
+                .collect();
+            for download in downloads {
+                let (lang, text) = download.await;
+                let added = this.read_with(cx, |view, _| {
+                    if !current(view) {
+                        return false;
+                    }
+                    match text {
+                        Ok(text) => player.add_subtitle(ExternalSubtitle {
+                            text,
+                            lang: Some(lang),
+                            title: Some(FALLBACK_ORIGIN.into()),
+                        }),
+                        Err(error) => {
+                            tracing::warn!(%error, "no se pudo descargar un subtítulo de respaldo");
+                        }
+                    }
+                    true
+                });
+                if !added.unwrap_or(false) {
+                    return;
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn subtitle_ready(
+        &mut self,
+        play_id: u64,
+        subtitle: &Subtitle,
+        result: Result<String, StreamError>,
+        cx: &mut Context<Self>,
+    ) {
+        if play_id != self.play_id || self.playing.is_none() {
+            return;
+        }
+        let Ok(player) = &self.player else { return };
+        match result {
+            Ok(text) => player.add_subtitle(ExternalSubtitle {
+                text,
+                lang: Some(subtitle.lang.clone()).filter(|lang| !lang.is_empty()),
+                title: None,
+            }),
+            Err(error) => {
+                tracing::warn!(%error, "no se pudo descargar un subtítulo del addon");
+                // El video sigue: basta la notificación breve (AD-77).
+                if let Some(view) = &self.playing {
+                    view.update(cx, |view, cx| {
+                        view.notify(
+                            "No se pudo cargar un subtítulo. Elige otro en Audio y subtítulos.",
+                            cx,
+                        );
+                    });
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    fn leave_player(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.stop(window, cx);
+        if self.from_library || matches!(self.watch, Watch::Episode(..)) {
+            cx.emit(Back);
+        } else {
+            input::restore_dialog(sources::DIALOG, sources::TRIGGER, cx);
+            self.sources_open = true;
+            // Elegir canceló lo que faltaba: al volver a la lista se pide otra vez.
+            self.ask_unanswered(cx);
+            cx.notify();
+        }
+    }
+
+    fn stop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(view) = self.playing.take() {
+            view.update(cx, |view, cx| view.stop(window, cx));
+            input::close_screen(cx);
+            cx.emit(PlaybackChanged);
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.sources_open {
+            self.dismiss_sources(cx);
+            return;
+        }
+        self.stop(window, cx);
+        cx.emit(Back);
+    }
+}
+
+impl Render for MovieView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (add_button, add_panel) = match &self.watch {
+            Watch::Movie(title) => {
+                let (button, panel) = self.add_to.render(title, cx, |view| &mut view.add_to);
+                (Some(button), panel)
+            }
+            Watch::Episode(..) => (None, None),
+        };
+        let anchor = match &self.streams {
+            StreamsState::Ready(report) if self.sources_open => self.listing.sync(
+                report.ranked().map(|(id, _)| id).collect(),
+                sources::lead(report),
+                &self.streams_scroll,
+                window,
+                cx,
+            ),
+            _ => None,
+        };
+        let dialog = self.sources_open.then(|| {
+            sources::Panel {
+                title: self.watch.heading(),
+                subject: self.watch.this(),
+                state: &self.streams,
+                scroll: &self.streams_scroll,
+                searching: !self.unanswered.is_empty(),
+                anchor,
+                touched: self.listing.touched(),
+                engine_on: self.torrents.read(cx).engine() == &Engine::On,
+                waiting: self.waiting.is_some(),
+                error: self.message.as_deref(),
+            }
+            .render(cx)
+        });
+        let controls = Controls {
+            back: input::clickable(
+                back_link(),
+                Spot::new("movie/back"),
+                cx,
+                |view, _: &ClickEvent, window, cx| view.back(window, cx),
+            )
+            .into_any_element(),
+            play: input::clickable(
+                primary_button("movie-play", "Reproducir"),
+                Spot::new(sources::TRIGGER).initial(),
+                cx,
+                |view, _, _, cx| view.open_sources(cx),
+            )
+            .into_any_element(),
+            add: add_button.map(IntoElement::into_any_element),
+            body: None,
+            show: Show::All,
+        };
+        let page = self.detail.render(
+            self.watch.title(),
+            controls,
+            window,
+            cx,
+            |_, title, _, cx| cx.emit(OpenTitle(title)),
+            |view| &mut view.detail,
+        );
+        div()
+            .size_full()
+            .relative()
+            .child(page)
+            .children(dialog)
+            .children(add_panel)
+    }
+}
+
+#[cfg(test)]
+#[path = "movie_view_tests.rs"]
+pub(crate) mod tests;

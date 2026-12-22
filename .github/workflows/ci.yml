@@ -2,7 +2,7 @@ name: CI
 
 on:
   pull_request:
-    branches: [main, develop]
+    branches: [main]
     types: [opened, synchronize, reopened, edited, ready_for_review]
 
 concurrency:
@@ -16,7 +16,7 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # Solo develop (o hotfix/*) puede abrir PR hacia main.
+  # Solo develop -> main es una combinacion valida de PR.
   branch-policy:
     name: Branch policy
     if: github.event_name == 'pull_request'
@@ -27,12 +27,8 @@ jobs:
           BASE: ${{ github.base_ref }}
           HEAD: ${{ github.head_ref }}
         run: |
-          if [ "$BASE" = "main" ] && [ "$HEAD" != "develop" ] && [[ "$HEAD" != hotfix/* ]]; then
-            echo "::error::PRs hacia main solo pueden venir de develop o hotfix/*. Rama actual: $HEAD"
-            exit 1
-          fi
-          if [ "$BASE" = "develop" ] && [[ ! "$HEAD" =~ ^(feature|fix|chore|docs|refactor|test)/ ]] && [ "$HEAD" != "main" ]; then
-            echo "::error::Las ramas hacia develop deben llamarse feature/*, fix/*, chore/*, docs/*, refactor/* o test/*. Rama actual: $HEAD"
+          if [ "$BASE" != "main" ] || [ "$HEAD" != "develop" ]; then
+            echo "::error::Solo se aceptan PRs de develop hacia main. Recibido: $HEAD -> $BASE"
             exit 1
           fi
 
@@ -43,9 +39,36 @@ jobs:
     permissions:
       pull-requests: read
     steps:
-      - uses: amannn/action-semantic-pull-request@v5
+      - uses: amannn/action-semantic-pull-request@v6
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Cada commit y PR debe tener una persona responsable: sin coautores ni
+  # atribuciones de herramientas de IA (ver AGENTS.md, reglas de la casa).
+  attribution:
+    name: Sin atribución de IA
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Revisar commits y texto del PR
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          PATTERN='(co-authored-by:.*(claude|anthropic|copilot|openai|chatgpt|gpt|gemini|cursor|codeium|devin|aider))|(generated (with|by).*(claude|copilot|chatgpt|gpt|gemini|cursor|codeium|devin|aider))'
+          if git log --format=%B "$BASE_SHA..$HEAD_SHA" | grep -iE "$PATTERN"; then
+            echo "::error::Hay commits con coautor o atribución de IA. Quita esas líneas: debe haber siempre una persona responsable."
+            exit 1
+          fi
+          if printf '%s\n%s\n' "$PR_TITLE" "$PR_BODY" | grep -iE "$PATTERN"; then
+            echo "::error::El título o la descripción del PR contiene una atribución de IA. Quítala."
+            exit 1
+          fi
 
   secrets-scan:
     name: Secret scan (gitleaks)
@@ -54,10 +77,10 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: gitleaks/gitleaks-action@v2
+      - uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -69,7 +92,7 @@ jobs:
       rust: ${{ steps.d.outputs.rust }}
       deny: ${{ steps.d.outputs.deny }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: d
         run: |
           [ -f Cargo.toml ] && echo "rust=true" >> "$GITHUB_OUTPUT" || echo "rust=false" >> "$GITHUB_OUTPUT"
@@ -81,7 +104,7 @@ jobs:
     if: needs.detect.outputs.rust == 'true'
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -95,7 +118,7 @@ jobs:
     if: needs.detect.outputs.rust == 'true'
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: llvm-tools-preview
@@ -111,14 +134,18 @@ jobs:
     if: needs.detect.outputs.rust == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: rustsec/audit-check@v2
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
       - if: needs.detect.outputs.deny == 'true'
         uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          # Sin licencias (AD-35).
+          command: check advisories bans sources
 
-  # Unico check requerido en los rulesets. Los jobs omitidos cuentan como OK;
+  # Resumen unico de todos los checks (era el check requerido de los rulesets, retirados en AD-14).
+  # Los jobs omitidos cuentan como OK;
   # los fallidos o cancelados bloquean.
   ci-gate:
     name: CI gate
@@ -126,6 +153,7 @@ jobs:
     needs:
       - branch-policy
       - pr-title
+      - attribution
       - secrets-scan
       - detect
       - rust-fmt-clippy

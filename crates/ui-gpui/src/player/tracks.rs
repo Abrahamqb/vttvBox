@@ -1,0 +1,236 @@
+use super::controls::{Command, TRACKS_DIALOG as TRACKS};
+use super::view::PlayerView;
+use crate::input::{self, Spot};
+use crate::theme;
+use crate::widgets::button::button;
+use crate::widgets::selectable::selectable;
+use application::Track;
+use gpui::{
+    AnyElement, ClickEvent, Context, FontWeight, ScrollHandle, SharedString, Window, div,
+    prelude::*, px,
+};
+
+#[derive(Default)]
+pub(super) struct Tracks {
+    pub(super) open: bool,
+    pub(super) scroll: ScrollHandle,
+}
+
+impl Tracks {
+    pub(super) fn reset(&mut self) {
+        self.scroll = ScrollHandle::new();
+    }
+}
+
+/// Pistas de audio y de subtítulos del medio en reproducción (HU-04, HU-05).
+pub(super) fn tracks_panel(
+    view: &PlayerView,
+    window: &Window,
+    cx: &mut Context<PlayerView>,
+) -> AnyElement {
+    let heading = |text: &'static str| div().font_weight(FontWeight::BOLD).child(text);
+    let note = |text: &str| {
+        div()
+            .text_sm()
+            .text_color(theme::text_secondary())
+            .child(SharedString::from(text.to_owned()))
+            .into_any_element()
+    };
+    let audio = &view.info.audio_tracks;
+    let scroll = view.tracks.scroll.clone();
+    // Cada fila es hijo de la lista: tras el título «Audio» (0) vienen las de audio.
+    let mut audio_rows: Vec<AnyElement> = audio
+        .iter()
+        .enumerate()
+        .map(|(n, track)| {
+            let id = track.id;
+            input::clickable(
+                track_button(("audio", id as usize), track),
+                Spot::new(format!("player/audio/{id}"))
+                    .in_dialog(TRACKS)
+                    .in_list(&scroll, 1 + n),
+                cx,
+                move |view, _: &ClickEvent, _, cx| view.pick_audio(id, cx),
+            )
+            .into_any_element()
+        })
+        .collect();
+    if audio.is_empty() {
+        audio_rows.push(note("Sin pistas de audio."));
+    } else if audio.len() == 1 {
+        audio_rows.push(note("No hay otras pistas de audio."));
+    }
+    let subtitles = &view.info.subtitle_tracks;
+    let none_selected = subtitles.iter().all(|t| !t.selected);
+    let mut subtitle_rows: Vec<AnyElement> = Vec::new();
+    if subtitles.is_empty() {
+        subtitle_rows.push(note("Sin subtítulos."));
+    } else {
+        // Tras las filas de audio, el espacio y el título «Subtítulos».
+        let first = audio_rows.len() + 3;
+        subtitle_rows.push(
+            input::clickable(
+                selectable(
+                    "sub-off",
+                    checked("Desactivados".into(), none_selected),
+                    none_selected,
+                ),
+                Spot::new("player/sub/off")
+                    .in_dialog(TRACKS)
+                    .in_list(&scroll, first),
+                cx,
+                |view, _: &ClickEvent, _, cx| view.pick_subtitle(None, cx),
+            )
+            .into_any_element(),
+        );
+        subtitle_rows.extend(subtitles.iter().enumerate().map(|(n, track)| {
+            let id = track.id;
+            input::clickable(
+                track_button(("sub", id as usize), track),
+                Spot::new(format!("player/sub/{id}"))
+                    .in_dialog(TRACKS)
+                    .in_list(&scroll, first + 1 + n),
+                cx,
+                move |view, _: &ClickEvent, _, cx| view.pick_subtitle(Some(id), cx),
+            )
+            .into_any_element()
+        }));
+    }
+    let rows = div()
+        .id("tracks")
+        .track_scroll(&scroll)
+        .min_h_0()
+        .overflow_y_scroll()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .child(heading("Audio"))
+        .children(audio_rows)
+        .child(div().h(px(8.)))
+        .child(heading("Subtítulos"))
+        .children(subtitle_rows);
+    let close = input::clickable(
+        button("player-close-tracks", "Cerrar", theme::surface_2()),
+        Spot::new("player/tracks/close").in_dialog(TRACKS).initial(),
+        cx,
+        |view, _, window, cx| view.perform(Command::Tracks, window, cx),
+    );
+    input::dialog(
+        TRACKS,
+        div()
+            .self_end()
+            .mr_6()
+            .flex_shrink_0()
+            .w(px(320.))
+            .max_h(window.viewport_size().height * 0.6)
+            .debug_selector(|| "player-tracks-panel".to_owned())
+            .rounded(px(12.))
+            .border_1()
+            .border_color(theme::border())
+            .bg(theme::glass_panel())
+            .p_4()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(
+                div()
+                    .flex()
+                    .justify_between()
+                    .items_center()
+                    .child("Audio y subtítulos")
+                    .child(close),
+            )
+            .child(rows),
+        cx,
+    )
+}
+
+fn track_button(id: impl Into<gpui::ElementId>, track: &Track) -> gpui::Stateful<gpui::Div> {
+    selectable(
+        id,
+        checked(track_label(track), track.selected),
+        track.selected,
+    )
+}
+
+/// La pista en uso se marca con texto además del color (CA-19.2).
+fn checked(label: String, selected: bool) -> String {
+    if selected {
+        format!("✓ {label}")
+    } else {
+        label
+    }
+}
+
+/// Texto de una pista: título e idioma si los hay. Los subtítulos de un addon llegan sin título;
+/// los del respaldo llevan su origen (AD-74).
+fn track_label(track: &Track) -> String {
+    let base = match (&track.title, &track.lang) {
+        (Some(title), Some(lang)) => format!("{title} ({lang})"),
+        (Some(name), None) | (None, Some(name)) => name.clone(),
+        (None, None) => format!("Pista {}", track.id),
+    };
+    if track.external && track.title.is_none() {
+        format!("{base} · del addon")
+    } else {
+        base
+    }
+}
+
+/// Marca como elegida la pista `id` (ninguna con `None`) sin esperar al reproductor, para
+/// que la lista responda al clic al instante; el reproductor confirma en su siguiente lectura.
+pub(super) fn mark_selected(tracks: &mut [Track], id: Option<u32>) {
+    for track in tracks {
+        track.selected = Some(track.id) == id;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn track(id: u32, lang: Option<&str>, title: Option<&str>, external: bool) -> Track {
+        Track {
+            id,
+            lang: lang.map(Into::into),
+            title: title.map(Into::into),
+            selected: false,
+            external,
+        }
+    }
+
+    #[test]
+    fn track_labels_use_title_language_and_origin() {
+        assert_eq!(
+            track_label(&track(1, Some("spa"), Some("Español"), false)),
+            "Español (spa)"
+        );
+        assert_eq!(track_label(&track(2, Some("eng"), None, false)), "eng");
+        assert_eq!(track_label(&track(3, None, None, false)), "Pista 3");
+        assert_eq!(
+            track_label(&track(4, Some("fra"), None, true)),
+            "fra · del addon"
+        );
+        assert_eq!(
+            track_label(&track(5, Some("en"), Some("OpenSubtitles"), true)),
+            "OpenSubtitles (en)"
+        );
+    }
+
+    #[test]
+    fn the_active_track_is_marked_with_text() {
+        assert_eq!(checked("eng".into(), true), "✓ eng");
+        assert_eq!(checked("eng".into(), false), "eng");
+    }
+
+    #[test]
+    fn marking_a_track_selects_only_that_one_and_none_clears_all() {
+        let mut tracks = vec![track(1, None, None, false), track(2, None, None, false)];
+        mark_selected(&mut tracks, Some(2));
+        assert_eq!(
+            tracks.iter().map(|t| t.selected).collect::<Vec<_>>(),
+            [false, true]
+        );
+        mark_selected(&mut tracks, None);
+        assert!(tracks.iter().all(|t| !t.selected));
+    }
+}

@@ -1,0 +1,130 @@
+//! Formulario de nombre compartido por la biblioteca y «Agregar a».
+
+use crate::input::{self, Spot, actions::GoBack};
+use crate::theme;
+use crate::widgets::{
+    button::button,
+    text_field::{Submit, TextField},
+};
+use gpui::{AnyElement, Context, Entity, FontWeight, accesskit::Role, div, prelude::*, rems};
+
+pub(crate) struct CollectionName {
+    field: Entity<TextField>,
+    pub error: Option<String>,
+}
+
+impl CollectionName {
+    pub fn new<V: 'static>(
+        dialog: &'static str,
+        name: &str,
+        submit: impl Fn(&mut V, &mut Context<V>) + 'static,
+        cx: &mut Context<V>,
+    ) -> Self {
+        let field = cx.new(|cx| {
+            let mut field = TextField::new("collection-name/field", "Nombre", cx);
+            field.dialog = Some(dialog);
+            field.initial = true;
+            field.set_text(name, cx);
+            field
+        });
+        cx.subscribe(&field, move |view, _, _: &Submit, cx| submit(view, cx))
+            .detach();
+        Self { field, error: None }
+    }
+
+    pub fn name<'a>(&self, cx: &'a gpui::App) -> &'a str {
+        self.field.read(cx).text()
+    }
+
+    pub fn render<V: 'static>(
+        &self,
+        dialog: &'static str,
+        title: &'static str,
+        submit: impl Fn(&mut V, &mut Context<V>) + 'static,
+        cancel: impl Fn(&mut V, &mut Context<V>) + Copy + 'static,
+        cx: &mut Context<V>,
+    ) -> AnyElement {
+        modal(
+            dialog,
+            title.into(),
+            self.field.clone().into_any_element(),
+            "Guardar",
+            self.error.as_deref(),
+            submit,
+            cancel,
+            cx,
+        )
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn modal<V: 'static>(
+    dialog: &'static str,
+    title: String,
+    body: AnyElement,
+    label: &'static str,
+    error: Option<&str>,
+    submit: impl Fn(&mut V, &mut Context<V>) + 'static,
+    cancel: impl Fn(&mut V, &mut Context<V>) + Copy + 'static,
+    cx: &mut Context<V>,
+) -> AnyElement {
+    let cancel_button = input::clickable(
+        button("collection-cancel", "Cancelar", theme::surface_2()).role(Role::Button),
+        Spot::new("collection-dialog/cancel")
+            .in_dialog(dialog)
+            .initial(),
+        cx,
+        move |view, _, _, cx| cancel(view, cx),
+    );
+    let submit_button = input::clickable(
+        button("collection-submit", label, theme::selection_fill()).role(Role::Button),
+        Spot::new("collection-dialog/submit").in_dialog(dialog),
+        cx,
+        move |view, _, _, cx| submit(view, cx),
+    );
+    input::dialog(
+        dialog,
+        div()
+            .absolute()
+            .inset_0()
+            .px_4()
+            .flex()
+            .items_center()
+            .justify_center()
+            .on_action(cx.listener(move |view, _: &GoBack, _, cx| cancel(view, cx)))
+            .child(
+                div()
+                    .w_full()
+                    .max_w(rems(24.))
+                    .rounded_lg()
+                    .p_5()
+                    .bg(theme::glass_panel())
+                    .border_1()
+                    .border_color(theme::border())
+                    .flex()
+                    .flex_col()
+                    .gap_3()
+                    .child(
+                        div()
+                            .text_xl()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(title),
+                    )
+                    .child(body)
+                    .children(error.map(|error| {
+                        div()
+                            .debug_selector(|| format!("collection-name-error:{error}"))
+                            .text_color(theme::error())
+                            .child(error.to_owned())
+                    }))
+                    .child(
+                        div()
+                            .flex()
+                            .gap_2()
+                            .child(cancel_button)
+                            .child(submit_button),
+                    ),
+            ),
+        cx,
+    )
+}

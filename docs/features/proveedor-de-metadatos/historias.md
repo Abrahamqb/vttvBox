@@ -1,0 +1,34 @@
+# HU-46 Elegir proveedor de metadatos
+
+Como espectador quiero explorar sin configurar una clave y poder usar mi propia credencial de TMDB.
+
+- CA-46.1 En un dispositivo nuevo, también con TMDB_API_KEY presente, Inicio, catálogo, búsqueda, fichas e imágenes funcionan con Cinemeta. No se instala ningún addon ni se contacta con TMDB, tampoco al medir la conexión.
+- CA-46.2 El adaptador solo consume el manifiesto, catalog y meta, descarta identidades inconsistentes y tolera campos opcionales ausentes.
+- CA-46.3 La biblioteca, las colecciones y el progreso conservan la identidad del título al reabrir y al cambiar de proveedor, también lo guardado con TMDB antes de la actualización. Las fuentes usan IMDb y, en series, temporada y episodio. Ninguna fila existente se pierde al migrar.
+- CA-46.4 En Configuración se puede elegir proveedor, introducir una clave v3 o token v4 enmascarado, validarlo antes de guardarlo, sustituirlo y borrarlo. Una clave rechazada conserva el estado anterior.
+- CA-46.5 El proveedor elegido persiste. Cambiarlo renueva la sesión de catálogo sin datos anteriores. TMDB muestra su atribución cuando se usa.
+- CA-46.6 Con Cinemeta no se pinta lo que no tiene datos y no se pide ninguna imagen a TMDB.
+- CA-46.7 Configuración → Catálogo solo ofrece lo que aplica: «Usar Cinemeta» con TMDB en uso y «Quitar clave guardada» con una clave en el almacén del sistema (la de TMDB_API_KEY no cuenta). El botón y la nota de la clave dicen qué pasa en cada estado.
+- CA-46.8 Con Cinemeta los géneros de los filtros y de las fichas se ven en español; las peticiones siguen usando el nombre original y un género desconocido se muestra tal cual.
+- CA-46.9 Las entidades HTML básicas de los textos de Cinemeta se ven como su carácter, decodificadas una sola vez.
+
+# HU-47 También te puede gustar
+
+Como espectador con Cinemeta quiero ver otros títulos relacionados en la ficha, sin configurar una clave.
+
+- CA-47.1 Con Cinemeta, la ficha de una película o de una serie muestra «También te puede gustar» con hasta 12 títulos del mismo tipo: primero los que salen al buscar a sus protagonistas y los tienen en su reparto, y después los del género principal.
+- CA-47.2 La lista no contiene el propio título, ni repetidos, ni títulos sin portada o sinopsis, ni resultados que llevan el nombre del protagonista en el título (documentales sobre la persona).
+- CA-47.3 La ficha se pinta igual de pronto que antes; la fila llega después sin mover el foco ni desplazar lo que ya estaba. Si la persona cambia de ficha, la respuesta tardía no aparece en la otra.
+- CA-47.4 Si la búsqueda falla, tarda o no da nada, no hay aviso ni sección vacía.
+- CA-47.5 Con TMDB la ficha conserva «Más como esta» con las recomendaciones de TMDB.
+
+# HU-48 Fotos del reparto
+
+Como espectador con Cinemeta quiero ver quién actúa, con su foto y sabiendo de dónde sale.
+
+- CA-48.1 Con Cinemeta, los protagonistas que declara van primero y en su orden. Tienen foto si su nombre, sin distinguir mayúsculas ni acentos, es el de una sola persona del reparto de ese título en Wikidata.
+- CA-48.2 El reparto se completa hasta 6 con personas de ese reparto que tienen foto. Quien no la tiene conserva la inicial.
+- CA-48.3 Autor, licencia y enlace a la licencia de cada foto mostrada se abren desde «Créditos de las fotos» con ratón, teclado y mando, como texto sin HTML. Una foto sin licencia utilizable no se muestra.
+- CA-48.4 La ficha se pinta igual de pronto que antes; el reparto llega después, antes que los relacionados, sin mover el foco ni desplazar lo que ya estaba. Si la persona cambia de ficha, la respuesta tardía no aparece en la otra.
+- CA-48.5 Si Wikidata o Commons fallan, tardan o no dan nada, no hay aviso y la ficha queda como sin ellos.
+- CA-48.6 Con TMDB no se consulta Wikidata ni Commons.

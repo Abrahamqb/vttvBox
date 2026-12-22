@@ -1,0 +1,15 @@
+[package]
+name = "spike-fullscreen-video"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+gpui = "0.3.0"
+gpui_platform = "0.3.0"
+image = { version = "0.25", default-features = false }
+libloading = "0.9.1"
+smallvec = "1"
+
+# Spike descartable (V2, HU-18): no pertenece a ningun workspace del proyecto.
+[workspace]

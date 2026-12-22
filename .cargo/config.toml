@@ -1,0 +1,4 @@
+# Enlazador LLD que trae la toolchain de Rust: enlaza mucho más rápido que link.exe de
+# MSVC, sobre todo con poca memoria (AD-30).
+[target.x86_64-pc-windows-msvc]
+linker = "rust-lld.exe"

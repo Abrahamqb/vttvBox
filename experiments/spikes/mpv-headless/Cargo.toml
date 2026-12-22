@@ -1,0 +1,10 @@
+[package]
+name = "spike-mpv-headless"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+libloading = "0.9.1"
+
+# Spike descartable: no pertenece a ningun workspace del proyecto.
+[workspace]

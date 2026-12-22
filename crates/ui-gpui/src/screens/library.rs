@@ -1,0 +1,598 @@
+//! Pestañas de Biblioteca y acciones del perfil activo.
+
+mod collections;
+
+use super::{catalog::CatalogView, library_history};
+use crate::input::{self, Spot};
+use crate::theme;
+use crate::widgets::{button::button, continue_row, selectable::selectable};
+use application::{
+    BrowseCatalog, LibraryList, ManageCollections, ManageLibrary, ManageProgress, ProgressEntry,
+    SavedTitle,
+};
+pub(super) use collections::DIALOG as COLLECTION_DIALOG;
+use domain::{ProfileId, Title};
+use gpui::{
+    App, Context, Div, FontWeight, Global, Image, ObjectFit, ScrollHandle, Window, accesskit::Role,
+    div, img, prelude::*, rems,
+};
+use std::{collections::HashMap, sync::Arc};
+
+/// Servicio y perfil de la ventana activa, compartidos por la biblioteca y las fichas.
+pub(crate) struct ActiveLibrary(pub Option<LibrarySession>);
+
+pub(crate) struct LibrarySession {
+    pub profile: ProfileId,
+    pub service: Result<ManageLibrary, String>,
+    pub collections: Result<ManageCollections, String>,
+    pub catalog: Option<BrowseCatalog>,
+}
+
+impl Global for ActiveLibrary {}
+
+impl ActiveLibrary {
+    pub(crate) fn get(cx: &App) -> Result<(ProfileId, ManageLibrary), String> {
+        let session =
+            Self::session(cx).ok_or_else(|| "Elige un perfil para guardar títulos.".to_owned())?;
+        Ok((session.profile, session.service.clone()?))
+    }
+
+    pub(crate) fn collections(cx: &App) -> Result<(ProfileId, ManageCollections), String> {
+        let session =
+            Self::session(cx).ok_or_else(|| "Elige un perfil para guardar títulos.".to_owned())?;
+        Ok((session.profile, session.collections.clone()?))
+    }
+
+    fn session(cx: &App) -> Option<&LibrarySession> {
+        cx.try_global::<Self>()?.0.as_ref()
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SavedList {
+    Favorites,
+    Watchlist,
+}
+
+impl SavedList {
+    pub(crate) const ALL: [Self; 2] = [Self::Favorites, Self::Watchlist];
+
+    pub(crate) fn kind(self) -> LibraryList {
+        match self {
+            Self::Favorites => LibraryList::Favorites,
+            Self::Watchlist => LibraryList::Watchlist,
+        }
+    }
+
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            Self::Favorites => "favorites",
+            Self::Watchlist => "watchlist",
+        }
+    }
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Favorites => "Favoritos",
+            Self::Watchlist => "Pendientes",
+        }
+    }
+
+    fn empty(self) -> &'static str {
+        match self {
+            Self::Favorites => "Aún no tienes favoritos. Agrégalos con el botón + de cada título.",
+            Self::Watchlist => "Aún no tienes pendientes. Agrégalos con el botón + de cada título.",
+        }
+    }
+}
+
+type OpenTitle = fn(&mut CatalogView, Title, &mut Window, &mut Context<CatalogView>);
+
+pub(super) const REMOVE: &str = "library-remove";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tab {
+    Summary,
+    Saved(SavedList),
+    Collections,
+    History,
+}
+
+impl Tab {
+    fn key(self) -> &'static str {
+        match self {
+            Self::Summary => "summary",
+            Self::Saved(list) => list.key(),
+            Self::Collections => "collections",
+            Self::History => "history",
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Summary => "Resumen",
+            Self::Saved(list) => list.label(),
+            Self::Collections => "Colecciones",
+            Self::History => "Historial",
+        }
+    }
+}
+
+pub(super) struct Library {
+    service: Result<ManageProgress, String>,
+    profile: ProfileId,
+    tab: Tab,
+    entries: Result<Vec<ProgressEntry>, String>,
+    saved: Option<Result<Vec<SavedTitle>, String>>,
+    collections: collections::Collections,
+    posters: HashMap<String, Option<Arc<Image>>>,
+    removal: Option<ProgressEntry>,
+    remove_error: Option<String>,
+    scroll: ScrollHandle,
+    /// «Continuar viendo» de Inicio (HU-15): la misma fila, con su propia lista y desplazamiento.
+    home: Vec<ProgressEntry>,
+    home_scroll: ScrollHandle,
+}
+
+impl Library {
+    pub fn new(service: Result<ManageProgress, String>, profile: ProfileId) -> Self {
+        let mut library = Self {
+            service,
+            profile,
+            tab: Tab::Summary,
+            entries: Ok(Vec::new()),
+            saved: None,
+            collections: collections::Collections::default(),
+            posters: HashMap::new(),
+            removal: None,
+            remove_error: None,
+            scroll: ScrollHandle::new(),
+            home: Vec::new(),
+            home_scroll: ScrollHandle::new(),
+        };
+        library.reload_home();
+        library
+    }
+
+    pub fn reload_home(&mut self) {
+        self.home = self
+            .service
+            .as_ref()
+            .ok()
+            .and_then(|service| service.continue_watching(self.profile).ok())
+            .unwrap_or_default();
+    }
+
+    #[cfg(test)]
+    pub fn poster_requested(&self, url: &str) -> bool {
+        self.posters.contains_key(url)
+    }
+
+    /// Entradas de «Continuar viendo» de Inicio.
+    pub fn home_entries(&self) -> &[ProgressEntry] {
+        &self.home
+    }
+
+    /// Fila «Continuar viendo» de Inicio y, si hay una baja pendiente, su confirmación. Sin
+    /// progreso no hay fila ni título (CA-15.6).
+    pub fn home_row(
+        &self,
+        art: continue_row::ArtOf,
+        width: gpui::Rems,
+        window: &gpui::Window,
+        cx: &mut Context<CatalogView>,
+    ) -> (Option<Div>, Option<gpui::AnyElement>) {
+        let row = continue_row::row(
+            &self.home,
+            &self.home_scroll,
+            art,
+            width,
+            window,
+            cx,
+            (CatalogView::resume, Self::request_remove),
+        );
+        (
+            row,
+            self.removal.as_ref().map(|entry| self.confirm(entry, cx)),
+        )
+    }
+
+    pub fn progress(&self) -> Option<(ManageProgress, ProfileId)> {
+        Some((self.service.as_ref().ok()?.clone(), self.profile))
+    }
+
+    pub fn reload(&mut self) {
+        self.reload_home();
+        self.saved = None;
+        self.remove_error = None;
+        self.collections.data = None;
+        if matches!(self.tab, Tab::Saved(_) | Tab::Collections) {
+            return;
+        }
+        self.entries = self
+            .service
+            .as_ref()
+            .map_err(Clone::clone)
+            .and_then(|service| {
+                match self.tab {
+                    Tab::Summary => service.continue_watching(self.profile),
+                    Tab::History => service.history(self.profile),
+                    Tab::Saved(_) | Tab::Collections => Ok(Vec::new()),
+                }
+                .map_err(crate::messages::progress)
+            });
+    }
+
+    pub(super) fn request_remove(
+        view: &mut CatalogView,
+        entry: ProgressEntry,
+        _: &mut Window,
+        cx: &mut Context<CatalogView>,
+    ) {
+        view.library.removal = Some(entry);
+        view.library.remove_error = None;
+        input::open_dialog(REMOVE, cx);
+        cx.notify();
+    }
+
+    fn remove(&mut self, cx: &mut Context<CatalogView>) {
+        let (Some(entry), Ok(service)) = (&self.removal, &self.service) else {
+            return;
+        };
+        match service.remove(
+            self.profile,
+            entry.title.kind,
+            entry.title.id,
+            entry.season,
+            entry.episode,
+        ) {
+            Ok(()) => {
+                self.dismiss(cx);
+                self.reload();
+            }
+            Err(error) => self.remove_error = Some(crate::messages::progress(error)),
+        }
+        cx.notify();
+    }
+
+    pub fn dismiss(&mut self, cx: &mut Context<CatalogView>) {
+        self.removal = None;
+        input::close_dialog(REMOVE, cx);
+        cx.notify();
+    }
+
+    pub fn render(
+        &mut self,
+        window: &gpui::Window,
+        cx: &mut Context<CatalogView>,
+        open: OpenTitle,
+    ) -> Div {
+        let tabs = [Tab::Summary]
+            .into_iter()
+            .chain(SavedList::ALL.map(Tab::Saved))
+            .chain([Tab::Collections, Tab::History])
+            .map(|tab| {
+                input::clickable(
+                    selectable(tab.key(), tab.label().into(), self.tab == tab)
+                        .role(Role::Tab)
+                        .aria_selected(self.tab == tab)
+                        .px_4()
+                        .py_2(),
+                    Spot::new(format!("library/{}", tab.key())),
+                    cx,
+                    move |view, _, _, cx| {
+                        if view.library.tab != tab {
+                            view.library.leave_collections(cx);
+                            view.library.tab = tab;
+                            view.library.scroll = ScrollHandle::new();
+                            view.library.reload();
+                            cx.notify();
+                        }
+                    },
+                )
+            });
+        let tabs: Vec<_> = tabs.collect();
+        if self.tab == Tab::Summary
+            && let Ok(entries) = &self.entries
+        {
+            let urls: Vec<_> = entries
+                .iter()
+                .filter_map(|e| e.title.poster.clone())
+                .collect();
+            self.load_posters(urls, cx);
+        }
+        let body = match (self.tab, &self.entries) {
+            (Tab::Collections, _) => self.render_collections(cx),
+            (Tab::Saved(list), _) => self.saved_list(list, open, cx),
+            (_, Err(error)) => div().text_color(theme::error()).child(error.clone()),
+            (Tab::Summary, Ok(entries)) => continue_row::row(
+                entries,
+                &self.scroll,
+                // Aquí no se piden fichas: el póster, recortado, hace de imagen apaisada.
+                &|entry| {
+                    let url = entry.title.poster.as_ref()?;
+                    self.posters.get(url)?.clone()
+                },
+                rems(18.),
+                window,
+                cx,
+                (CatalogView::resume, Self::request_remove),
+            )
+            .unwrap_or_else(|| {
+                div()
+                    .text_color(theme::text_secondary())
+                    .child("Las reproducciones que dejes a medias aparecerán aquí.")
+            }),
+            (Tab::History, Ok(entries)) => {
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .child(library_history::history(
+                        entries,
+                        &self.scroll,
+                        cx,
+                        CatalogView::resume,
+                        Self::request_remove,
+                    ))
+            }
+        };
+        div()
+            .relative()
+            .size_full()
+            .flex()
+            .flex_col()
+            .gap_4()
+            .child(
+                div()
+                    .text_3xl()
+                    .font_weight(FontWeight::BOLD)
+                    .child("Biblioteca"),
+            )
+            .child(div().flex().flex_wrap().gap_2().children(tabs))
+            .child(body)
+            .children(self.removal.as_ref().map(|entry| self.confirm(entry, cx)))
+            .children(self.collection_dialog(cx))
+    }
+
+    fn saved_list(
+        &mut self,
+        list: SavedList,
+        open: OpenTitle,
+        cx: &mut Context<CatalogView>,
+    ) -> Div {
+        if self.saved.is_none() {
+            let saved = ActiveLibrary::get(cx).and_then(|(profile, service)| {
+                service
+                    .list(profile, list.kind())
+                    .map_err(crate::messages::library)
+            });
+            if let Ok(entries) = &saved {
+                self.load_posters(entries.iter().filter_map(|title| title.poster.clone()), cx);
+            }
+            self.saved = Some(saved);
+        }
+        let Some(entries) = &self.saved else {
+            return div();
+        };
+        let entries = match entries {
+            Ok(entries) if entries.is_empty() => {
+                return div()
+                    .debug_selector(|| "saved-empty".into())
+                    .text_color(theme::text_secondary())
+                    .child(list.empty());
+            }
+            Ok(entries) => entries,
+            Err(error) => return div().text_color(theme::error()).child(error.clone()),
+        };
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .gap_2()
+            .children(
+                self.remove_error
+                    .as_ref()
+                    .map(|error| div().text_color(theme::error()).child(error.clone())),
+            )
+            .child(
+                div()
+                    .id("saved-list")
+                    .track_scroll(&self.scroll)
+                    .overflow_y_scroll()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .children(
+                        entries
+                            .iter()
+                            .enumerate()
+                            .map(|(index, title)| self.saved_row(list, title, index, open, cx)),
+                    ),
+            )
+    }
+
+    fn load_posters(
+        &mut self,
+        urls: impl IntoIterator<Item = String>,
+        cx: &mut Context<CatalogView>,
+    ) {
+        if let Some(catalog) =
+            ActiveLibrary::session(cx).and_then(|session| session.catalog.clone())
+        {
+            for url in urls {
+                self.posters.entry(url.clone()).or_insert_with(|| {
+                    let catalog = catalog.clone();
+                    cx.spawn(async move |this, cx| {
+                        let fetched = url.clone();
+                        let result = cx
+                            .background_executor()
+                            .spawn(async move { catalog.poster(&fetched) })
+                            .await;
+                        if let Ok(bytes) = result {
+                            this.update(cx, |view, cx| {
+                                let image = Arc::new(crate::widgets::picture(bytes));
+                                view.library.posters.insert(url, Some(image));
+                                cx.notify();
+                            })
+                            .ok();
+                        }
+                    })
+                    .detach();
+                    None
+                });
+            }
+        }
+    }
+
+    fn cover(&self, url: Option<&str>) -> Div {
+        let image = url
+            .and_then(|url| self.posters.get(url))
+            .and_then(Option::as_ref);
+        div()
+            .flex_shrink_0()
+            .rounded_md()
+            .overflow_hidden()
+            .bg(theme::surface_2())
+            .children(
+                image.map(|image| img(image.clone()).size_full().object_fit(ObjectFit::Cover)),
+            )
+    }
+
+    fn saved_row(
+        &self,
+        list: SavedList,
+        title: &SavedTitle,
+        index: usize,
+        open: OpenTitle,
+        cx: &mut Context<CatalogView>,
+    ) -> Div {
+        let cover = self.cover(title.poster.as_deref()).w(rems(3.)).h(rems(4.5));
+        let key = format!("library/{}/{:?}/{}", list.key(), title.kind, title.id);
+        let chosen = openable(title);
+        let card = input::clickable(
+            theme::pointer(div().id(("saved-title", index)))
+                .flex()
+                .items_center()
+                .flex_1()
+                .min_w_0()
+                .gap_3()
+                .p_2()
+                .rounded_md()
+                .child(cover)
+                .child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .line_clamp(2)
+                        .child(title.name.clone()),
+                ),
+            Spot::new(key.clone()).in_list(&self.scroll, index),
+            cx,
+            move |view, _, window, cx| open(view, chosen.clone(), window, cx),
+        );
+        let (kind, id) = (title.kind, title.id);
+        let remove = input::clickable(
+            button(("saved-remove", index), "Quitar", theme::surface_2())
+                .role(Role::Button)
+                .aria_label(format!("Quitar {} de {}", title.name, list.label())),
+            Spot::new(format!("{key}/remove")).in_list(&self.scroll, index),
+            cx,
+            move |view, _, _, cx| {
+                let result = ActiveLibrary::get(cx).and_then(|(profile, service)| {
+                    service
+                        .remove(profile, list.kind(), kind, id)
+                        .map_err(crate::messages::library)
+                });
+                match result {
+                    Ok(()) => view.library.reload(),
+                    Err(error) => view.library.remove_error = Some(error),
+                }
+                cx.notify();
+            },
+        );
+        div()
+            .flex()
+            .flex_shrink_0()
+            .items_center()
+            .gap_2()
+            .rounded_md()
+            .pr_3()
+            .bg(theme::surface_color())
+            .border_1()
+            .border_color(theme::border())
+            .child(card)
+            .child(remove)
+    }
+
+    fn confirm(&self, entry: &ProgressEntry, cx: &mut Context<CatalogView>) -> gpui::AnyElement {
+        let cancel = input::clickable(
+            button("library-cancel", "Cancelar", theme::selection_fill()),
+            Spot::new("library/cancel").in_dialog(REMOVE).initial(),
+            cx,
+            |view, _, _, cx| view.library.dismiss(cx),
+        );
+        let remove = input::clickable(
+            button("library-confirm", "Quitar título", theme::surface_2())
+                .text_color(theme::error()),
+            Spot::new("library/confirm").in_dialog(REMOVE),
+            cx,
+            |view, _, _, cx| view.library.remove(cx),
+        );
+        input::dialog(
+            REMOVE,
+            div()
+                .absolute()
+                .inset_0()
+                .px_4()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                    div()
+                        .w_full()
+                        .max_w(rems(28.))
+                        .p_5()
+                        .rounded_lg()
+                        .bg(theme::glass_panel())
+                        .border_1()
+                        .border_color(theme::border())
+                        .flex()
+                        .flex_col()
+                        .gap_3()
+                        .child(
+                            div()
+                                .text_xl()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(format!("¿Quitar «{}»?", continue_row::title(entry))),
+                        )
+                        .child(
+                            div()
+                                .text_color(theme::text_secondary())
+                                .child("Se borrarán el avance y la marca de visto de este perfil."),
+                        )
+                        .children(
+                            self.remove_error
+                                .as_ref()
+                                .map(|error| div().text_color(theme::error()).child(error.clone())),
+                        )
+                        .child(div().flex().gap_2().child(cancel).child(remove)),
+                ),
+            cx,
+        )
+    }
+}
+
+fn openable(title: &SavedTitle) -> Title {
+    Title {
+        kind: title.kind,
+        id: title.id,
+        name: title.name.clone(),
+        poster: title.poster.clone(),
+        synopsis: String::new(),
+        year: None,
+    }
+}

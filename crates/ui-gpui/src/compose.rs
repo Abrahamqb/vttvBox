@@ -1,0 +1,232 @@
+//! Raíz de composición: elige los adaptadores concretos de cada puerto.
+
+use application::{
+    AddonStore, CatalogProvider, LinkProbe, MetadataProvider, MetadataSource, MetadataStore,
+};
+use application::{
+    BrowseCatalog, ConnectionMonitor, DiscoverCatalog, ListStreams, ManageAddons, ManageProfiles,
+    ManageSettings, Player, SearchProvider, Torrents,
+};
+use application::{ManageCollections, ManageLibrary, ManageProgress};
+use infra_addons::{FallbackSubtitles, StremioAddons};
+use infra_meta::{CinemetaClient, ConfigError, TmdbClient, WikimediaClient};
+use infra_player::MpvPlayer;
+use infra_store::SqliteStore;
+use infra_streaming::RqbitEngine;
+use std::sync::Arc;
+
+/// Servicios que arma la raíz de composición y que la interfaz reparte a sus vistas.
+#[derive(Clone)]
+pub struct Services {
+    pub catalog: Result<BrowseCatalog, String>,
+    /// Géneros y páginas de Películas y Series (HU-21).
+    pub discover: Result<DiscoverCatalog, String>,
+    /// Búsqueda de títulos (HU-22).
+    pub search: Result<Arc<dyn SearchProvider>, String>,
+    pub store: Result<StoreServices, String>,
+    pub player: Result<Arc<dyn Player>, String>,
+    pub torrents: Result<Torrents, String>,
+}
+
+/// Raíz de composición: elige los adaptadores concretos de cada puerto.
+pub fn compose() -> (Services, Result<ManageLibrary, String>, OpenStore) {
+    let open_store: OpenStore = Arc::new(move || {
+        let path = infra_store::default_database_path()
+            .ok_or_else(|| crate::messages::STORE.to_owned())?;
+        let store = SqliteStore::open(&path).map(Arc::new).map_err(|error| {
+            tracing::error!(%error, "no se pudo abrir el almacén local");
+            crate::messages::store(&error).to_owned()
+        })?;
+        let library = ManageLibrary::new(store.clone());
+        let services = StoreServices {
+            addons: ManageAddons::new(Arc::new(StremioAddons), store.clone()),
+            profiles: ManageProfiles::new(store.clone()),
+            progress: ManageProgress::new(store.clone()),
+            collections: ManageCollections::new(store.clone()),
+            settings: ManageSettings::new(store.clone()),
+            setup: Some(ProviderSetup::new(store.clone(), store)),
+            streams: Err(crate::messages::TITLES.into()),
+        };
+        Ok((services, library))
+    });
+    // Sin la biblioteca el resto de la aplicación sigue; el error sale al reproducir.
+    let player = MpvPlayer::open_default()
+        .map(|player| Arc::new(player) as Arc<dyn Player>)
+        .map_err(|error| {
+            tracing::warn!(%error, "el reproductor no está disponible");
+            crate::messages::player_start(&error).into()
+        });
+    // Carpeta solo del motor, que se borra al arrancar y al apagarlo (AD-34).
+    let torrents = infra_store::default_database_path()
+        .and_then(|db| db.parent().map(|dir| dir.join("torrents")))
+        .map(|dir| Torrents::new(Arc::new(RqbitEngine::new(dir))))
+        .ok_or_else(|| "El motor de torrents no está disponible.".to_owned());
+    let (store, library) = match open_store() {
+        Ok((store, library)) => (Ok(store), Ok(library)),
+        Err(error) => (Err(error.clone()), Err(error)),
+    };
+    // El espacio para ver torrents se recuerda en el almacén, si abrió (HU-43).
+    let torrents = torrents.map(|torrents| match &store {
+        Ok(store) => torrents.remembering(store.settings.clone()),
+        Err(_) => torrents,
+    });
+    let services = Services {
+        catalog: Err(crate::messages::TITLES.into()),
+        discover: Err(crate::messages::TITLES.into()),
+        search: Err(crate::messages::TITLES.into()),
+        store,
+        player,
+        torrents,
+    };
+    (services, library, open_store)
+}
+
+#[derive(Clone)]
+pub struct StoreServices {
+    pub setup: Option<ProviderSetup>,
+    pub addons: ManageAddons,
+    pub profiles: ManageProfiles,
+    pub progress: ManageProgress,
+    pub collections: ManageCollections,
+    pub settings: ManageSettings,
+    pub streams: Result<ListStreams, String>,
+}
+
+pub type OpenStore = Arc<dyn Fn() -> Result<(StoreServices, ManageLibrary), String> + Send + Sync>;
+
+impl Services {
+    pub fn profiles(&self) -> Result<ManageProfiles, String> {
+        self.store
+            .as_ref()
+            .map(|store| store.profiles.clone())
+            .map_err(Clone::clone)
+    }
+}
+
+pub const CREDENTIAL: &str = "vttvBox/metadata/tmdb";
+
+#[derive(Clone)]
+pub struct ProviderSetup {
+    db: Arc<dyn MetadataStore>,
+    addons: Arc<dyn AddonStore>,
+    /// Las pruebas lo apuntan a un servidor falso.
+    pub(crate) tmdb_api: String,
+}
+
+#[derive(Clone)]
+pub struct ProviderServices {
+    pub source: MetadataSource,
+    catalog: BrowseCatalog,
+    discover: DiscoverCatalog,
+    search: Arc<dyn SearchProvider>,
+    streams: ListStreams,
+}
+
+impl ProviderSetup {
+    pub fn new(db: Arc<dyn MetadataStore>, addons: Arc<dyn AddonStore>) -> Self {
+        Self {
+            db,
+            addons,
+            tmdb_api: infra_meta::API_BASE.into(),
+        }
+    }
+
+    pub fn source(&self) -> MetadataSource {
+        self.db.source().unwrap_or_default()
+    }
+
+    pub fn save(&self, source: MetadataSource) -> Result<(), &'static str> {
+        self.db
+            .select(source)
+            .map_err(|_| "No se pudo guardar tu elección en este dispositivo.")
+    }
+
+    pub fn build(
+        &self,
+        source: MetadataSource,
+        key: Option<&str>,
+        validate: bool,
+    ) -> Result<ProviderServices, &'static str> {
+        match source {
+            MetadataSource::Cinemeta => {
+                let client = CinemetaClient::new(self.db.clone())
+                    .map_err(|e| crate::messages::metadata_config(&e))?;
+                let client = Arc::new(client);
+                let mut services = self.bundle(source, client.clone());
+                // Solo aquí: la ficha de TMDB ya trae fotos y recomendaciones, y con TMDB no se
+                // consulta a Wikimedia (AD-82, AD-83).
+                let photos =
+                    WikimediaClient::new().map_err(|e| crate::messages::metadata_config(&e))?;
+                services.catalog = services
+                    .catalog
+                    .with_related(client)
+                    .with_portraits(Arc::new(photos));
+                Ok(services)
+            }
+            MetadataSource::Tmdb => {
+                let client = match key {
+                    Some(key) => TmdbClient::new(&self.tmdb_api, infra_meta::IMAGE_BASE, key),
+                    None => TmdbClient::from_env(),
+                }
+                .map_err(|e| match e {
+                    ConfigError::MissingKey if validate => crate::messages::NO_KEY,
+                    e => crate::messages::metadata_config(&e),
+                })?;
+                if validate {
+                    client
+                        .validate()
+                        .map_err(|e| crate::messages::key_check(&e))?;
+                }
+                Ok(self.bundle(source, Arc::new(client)))
+            }
+        }
+    }
+
+    pub(crate) fn bundle<T>(&self, source: MetadataSource, client: Arc<T>) -> ProviderServices
+    where
+        T: MetadataProvider + CatalogProvider + SearchProvider + LinkProbe + 'static,
+    {
+        let monitor = Arc::new(ConnectionMonitor::new(client.clone()));
+        ProviderServices {
+            source,
+            catalog: BrowseCatalog::new(client.clone()),
+            discover: DiscoverCatalog::new(client.clone()),
+            search: client.clone(),
+            streams: ListStreams::new(
+                client,
+                self.addons.clone(),
+                Arc::new(StremioAddons),
+                monitor,
+            )
+            .with_fallback_subtitles(Arc::new(FallbackSubtitles::default())),
+        }
+    }
+}
+
+impl Services {
+    pub fn install(&mut self, provider: Result<ProviderServices, &'static str>) {
+        let provider = provider.map_err(str::to_owned);
+        self.catalog = provider.clone().map(|p| p.catalog);
+        self.discover = provider.clone().map(|p| p.discover);
+        self.search = provider.clone().map(|p| p.search);
+        if let Ok(store) = &mut self.store {
+            store.streams = provider.map(|p| p.streams);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_cinemeta_sheets_get_photos_and_suggestions_from_outside_the_provider() {
+        let store = Arc::new(SqliteStore::open(std::path::Path::new(":memory:")).unwrap());
+        let setup = ProviderSetup::new(store.clone(), store);
+        let build = |source, key| setup.build(source, key, false).unwrap().catalog;
+        let cinemeta = build(MetadataSource::Cinemeta, None);
+        assert!(cinemeta.suggests_related() && cinemeta.shows_portraits());
+        let tmdb = build(MetadataSource::Tmdb, Some("clave-falsa"));
+        assert!(!tmdb.suggests_related() && !tmdb.shows_portraits());
+    }
+}

@@ -1,0 +1,281 @@
+//! Fuentes que llegan addon a addon (HU-45), con el reloj simulado de GPUI.
+
+use super::*;
+use application::{
+    AddonError, AddonStore, ConnectionMonitor, LinkProbe, MetadataError, MetadataProvider,
+    SpeedSample, StreamProvider, StreamTarget,
+};
+use domain::{Addon, TitleDetails};
+use gpui::Bounds;
+use std::sync::Mutex;
+
+/// Cada addon se llama como lo que responde: `n` fuentes directas, o ninguna si falla.
+struct Fakes {
+    addons: Vec<Option<usize>>,
+    asked: Mutex<Vec<String>>,
+    subtitles: Mutex<usize>,
+}
+
+impl MetadataProvider for Fakes {
+    fn list(&self, _: TitleKind) -> Result<Vec<Title>, MetadataError> {
+        Ok(vec![])
+    }
+    fn poster(&self, _: &str) -> Result<Vec<u8>, MetadataError> {
+        Ok(vec![])
+    }
+    fn imdb_id(&self, _: TitleKind, _: u64) -> Result<Option<String>, MetadataError> {
+        Ok(Some("tt1".into()))
+    }
+    fn details(&self, _: TitleKind, _: u64) -> Result<TitleDetails, MetadataError> {
+        Err(MetadataError::Unauthorized)
+    }
+    fn episodes(&self, _: u64, _: u16) -> Result<Vec<Episode>, MetadataError> {
+        Ok(vec![])
+    }
+}
+
+impl LinkProbe for Fakes {
+    fn sample(&self, _: &str) -> Result<SpeedSample, MetadataError> {
+        Err(MetadataError::Unauthorized)
+    }
+}
+
+impl AddonStore for Fakes {
+    fn list(&self) -> Result<Vec<Addon>, AddonError> {
+        Ok((0..self.addons.len())
+            .map(|i| Addon {
+                manifest_url: format!("http://127.0.0.1/{i}/manifest.json"),
+                name: i.to_string(),
+                version: None,
+                resources: Vec::new(),
+                types: Vec::new(),
+            })
+            .collect())
+    }
+    fn save(&self, _: &Addon) -> Result<(), AddonError> {
+        Ok(())
+    }
+    fn remove(&self, _: &str) -> Result<(), AddonError> {
+        Ok(())
+    }
+}
+
+impl StreamProvider for Fakes {
+    fn streams(
+        &self,
+        addon: &Addon,
+        _: &StreamTarget,
+        _: Duration,
+    ) -> Result<Vec<Stream>, StreamError> {
+        self.asked.lock().unwrap().push(addon.name.clone());
+        let count = self.addons[addon.name.parse::<usize>().unwrap()];
+        let count = count.ok_or(StreamError::TimedOut)?;
+        let mut stream = http();
+        stream.subtitles.push(Subtitle {
+            url: "http://127.0.0.1/prueba.srt".into(),
+            lang: "spa".into(),
+        });
+        Ok(vec![stream; count])
+    }
+    fn subtitle(&self, _: &Subtitle, _: Duration) -> Result<String, StreamError> {
+        *self.subtitles.lock().unwrap() += 1;
+        Ok(String::new())
+    }
+}
+
+struct Lookup<'a> {
+    page: Entity<MoviePage>,
+    cx: &'a mut VisualTestContext,
+    player: Arc<FakePlayer>,
+    fakes: Arc<Fakes>,
+}
+
+impl Lookup<'_> {
+    fn advance(&mut self, secs: u64) {
+        self.cx.executor().advance_clock(Duration::from_secs(secs));
+        self.cx.run_until_parked();
+    }
+
+    fn row(&mut self, selector: &'static str) -> Option<Bounds<Pixels>> {
+        self.cx.debug_bounds(selector)
+    }
+
+    fn painted(&mut self, selector: &'static str) -> bool {
+        self.cx.debug_bounds(selector).is_some()
+    }
+
+    fn asked(&self) -> Vec<String> {
+        self.fakes.asked.lock().unwrap().clone()
+    }
+
+    fn loads(&self) -> usize {
+        let calls = self.player.calls.lock().unwrap();
+        calls.iter().filter(|call| **call == Call::Load).count()
+    }
+}
+
+/// Abre «Elegir fuente» con un addon por entrada: cuántos segundos tarda y qué responde.
+fn open<'a>(cx: &'a mut TestAppContext, addons: &[(u64, Option<usize>)]) -> Lookup<'a> {
+    let (page, cx, player) = movie_page(cx);
+    let fakes = Arc::new(Fakes {
+        addons: addons.iter().map(|&(_, count)| count).collect(),
+        asked: Mutex::default(),
+        subtitles: Mutex::default(),
+    });
+    let service = ListStreams::new(
+        fakes.clone(),
+        fakes.clone(),
+        fakes.clone(),
+        Arc::new(ConnectionMonitor::new(fakes.clone())),
+    );
+    let movie = page.read_with(cx, |page, _| page.movie.clone());
+    movie.update(cx, |movie, _| {
+        movie.service = Ok(service);
+        movie.delays = addons
+            .iter()
+            .map(|&(secs, _)| Duration::from_secs(secs))
+            .collect();
+    });
+    click(sources::TRIGGER, cx);
+    cx.run_until_parked();
+    Lookup {
+        page,
+        cx,
+        player,
+        fakes,
+    }
+}
+
+#[gpui::test]
+fn each_addon_is_shown_when_it_answers_and_the_untouched_focus_stays_first(
+    cx: &mut TestAppContext,
+) {
+    let mut it = open(cx, &[(5, Some(1)), (1, Some(2)), (20, None)]);
+    assert!(it.painted("sources-loading"));
+    it.advance(1);
+    assert!(it.painted("source-1-0"));
+    assert!(it.painted("sources-more"));
+    focus_is("sources/row/1-0", it.cx);
+    let first = it.row("source-1-0").unwrap();
+
+    it.advance(4);
+    // Las directas van en el orden de los addons: la del primero entra arriba.
+    focus_is("sources/row/0-0", it.cx);
+    assert_eq!(it.row("source-0-0").unwrap().origin, first.origin);
+    assert!(it.painted("sources-more"));
+
+    let last = it.row("source-1-1");
+    it.advance(15);
+    assert!(!it.painted("sources-more"));
+    assert_eq!(it.row("source-1-1"), last, "al irse el indicador");
+    assert!(!it.painted("sources-silent"));
+    assert!(!it.painted("sources-error"));
+}
+
+#[gpui::test]
+fn the_focused_row_does_not_move_when_rows_enter_above_a_long_list(cx: &mut TestAppContext) {
+    let mut it = open(cx, &[(5, Some(3)), (1, Some(30))]);
+    it.advance(1);
+    for _ in 0..12 {
+        it.cx.simulate_keystrokes("down");
+        it.cx.run_until_parked();
+    }
+    focus_is("sources/row/1-12", it.cx);
+    let before = it.row("source-1-12").unwrap();
+    it.advance(4);
+    focus_is("sources/row/1-12", it.cx);
+    assert_eq!(it.row("source-1-12").unwrap(), before);
+    assert!(it.painted("source-0-2"), "las nuevas están encima");
+}
+
+#[gpui::test]
+fn the_focused_row_does_not_move_in_a_short_list_either(cx: &mut TestAppContext) {
+    let mut it = open(cx, &[(5, Some(4)), (1, Some(2))]);
+    it.advance(1);
+    it.cx.simulate_keystrokes("down");
+    it.cx.run_until_parked();
+    focus_is("sources/row/1-1", it.cx);
+    let before = it.row("source-1-1").unwrap();
+    it.advance(4);
+    focus_is("sources/row/1-1", it.cx);
+    assert_eq!(it.row("source-1-1").unwrap(), before);
+    it.cx.simulate_keystrokes("enter");
+    assert_eq!(it.loads(), 1);
+}
+
+#[gpui::test]
+fn the_row_under_the_pointer_stays_and_a_click_on_it_counts(cx: &mut TestAppContext) {
+    let mut it = open(cx, &[(5, Some(3)), (1, Some(3))]);
+    it.advance(1);
+    let before = it.row("source-1-1").unwrap();
+    it.cx
+        .simulate_mouse_move(before.center(), None, Modifiers::default());
+    it.advance(4);
+    assert_eq!(it.row("source-1-1").unwrap(), before);
+    it.cx.simulate_click(before.center(), Modifiers::default());
+    assert_eq!(it.loads(), 1);
+}
+
+#[gpui::test]
+fn a_click_right_after_the_list_moved_does_not_choose_another_source(cx: &mut TestAppContext) {
+    let mut it = open(cx, &[(5, Some(3)), (1, Some(3))]);
+    it.advance(1);
+    it.advance(4);
+    // El puntero no estaba sobre ninguna fila: llega y hace clic justo tras el cambio.
+    let at = it.row("source-0-1").unwrap().center();
+    it.cx.simulate_click(at, Modifiers::default());
+    assert_eq!(it.loads(), 0);
+    it.advance(1);
+    it.cx.simulate_click(at, Modifiers::default());
+    assert_eq!(it.loads(), 1);
+}
+
+#[gpui::test]
+fn choosing_early_cancels_the_rest_and_going_back_asks_again(cx: &mut TestAppContext) {
+    let mut it = open(cx, &[(60, Some(1)), (1, Some(1))]);
+    it.advance(1);
+    it.cx.simulate_keystrokes("enter");
+    assert_eq!(it.loads(), 1);
+    it.advance(120);
+    assert_eq!(it.asked(), ["1"], "al lento ya no se le pregunta");
+    assert_eq!(
+        *it.fakes.subtitles.lock().unwrap(),
+        1,
+        "con un addon pendiente, el subtítulo se pide igual"
+    );
+
+    let back = it.cx.debug_bounds("player-back").unwrap().center();
+    it.cx.simulate_click(back, Modifiers::default());
+    it.cx.run_until_parked();
+    assert!(it.painted("sources-more"));
+    it.advance(60);
+    assert!(it.painted("source-0-0"));
+    assert!(!it.painted("sources-more"));
+}
+
+#[gpui::test]
+fn closing_the_dialog_cancels_and_a_new_search_ignores_the_old_one(cx: &mut TestAppContext) {
+    let mut it = open(cx, &[(1, Some(1)), (10, Some(1))]);
+    it.advance(1);
+    it.cx.simulate_keystrokes("escape");
+    it.advance(30);
+    assert_eq!(it.asked(), ["0"]);
+    it.page.read_with(it.cx, |page, cx| {
+        assert!(page.movie.read(cx).lookup.is_empty());
+    });
+    click(sources::TRIGGER, it.cx);
+    it.advance(1);
+    assert!(it.painted("source-0-0"));
+    assert!(!it.painted("source-1-0"), "nada de la búsqueda anterior");
+}
+
+#[gpui::test]
+fn nothing_is_said_until_every_addon_has_finished(cx: &mut TestAppContext) {
+    let mut it = open(cx, &[(1, None), (10, None)]);
+    it.advance(1);
+    assert!(it.painted("sources-loading"));
+    assert!(!it.painted("sources-silent"));
+    it.advance(9);
+    assert!(it.painted("sources-silent"));
+    assert!(!it.painted("sources-loading"));
+}

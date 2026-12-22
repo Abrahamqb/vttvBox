@@ -1,0 +1,665 @@
+use super::controls::{self, Command, Slider};
+use super::progress::PlaybackProgress;
+use super::tracks::{self, Tracks};
+use crate::input::{self, actions::*};
+use crate::theme;
+use application::{PlaybackInfo, PlaybackState, Player};
+use futures::{StreamExt, channel::mpsc};
+use gpui::{
+    Bounds, Context, DispatchPhase, EventEmitter, FocusHandle, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, ObjectFit, Pixels, RenderImage, ScrollEvent, SharedString, Task,
+    Window, canvas, deferred, div, img, prelude::*, px,
+};
+use image::{Frame, RgbaImage};
+use smallvec::smallvec;
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+const HIDE_AFTER: Duration = Duration::from_secs(4);
+const NOTICE_TIME: Duration = Duration::from_secs(6);
+const DAMAGED_SOURCE: &str = "A esta fuente le faltan algunas partes. Puede haber saltos.";
+const REFRESH_INFO: Duration = Duration::from_millis(200);
+/// Mantener izquierda o derecha repite la acción cada 120 ms: con saltos de 10 s serían 80 s por
+/// segundo. Entre dos saltos de teclado o mando hace falta esta pausa; los botones no la usan.
+const SEEK_COOLDOWN: Duration = Duration::from_millis(500);
+
+pub(crate) enum PlayerAction {
+    Back,
+    Replay,
+}
+
+impl EventEmitter<PlayerAction> for PlayerView {}
+
+struct Drag {
+    slider: Slider,
+    bounds: Bounds<Pixels>,
+    value: f64,
+}
+
+impl Drag {
+    fn new(slider: Slider, bounds: Bounds<Pixels>, x: Pixels) -> Self {
+        let value = f64::from((x - bounds.left()) / bounds.size.width).clamp(0., 1.);
+        Self {
+            slider,
+            bounds,
+            value,
+        }
+    }
+}
+
+pub(crate) struct PlayerView {
+    title: SharedString,
+    player: Arc<dyn Player>,
+    frame: Option<Arc<RenderImage>>,
+    pub(super) info: PlaybackInfo,
+    progress: Option<PlaybackProgress>,
+    waiting_for_source: bool,
+    /// Cuándo empezó la carga en curso, para contar lo que lleva.
+    since: Instant,
+    message: Option<String>,
+    /// Avisos arriba a la derecha que no piden decidir nada; cada uno se quita solo.
+    notices: Vec<(&'static str, Task<()>)>,
+    focus: FocusHandle,
+    /// Botón «Pistas»: recibe el foco al cerrar el panel que abrió.
+    pub(super) tracks_focus: FocusHandle,
+    /// El panel de pistas se abrió desde el botón y no con el atajo o el mando.
+    tracks_from_button: bool,
+    was_fullscreen: bool,
+    visible: bool,
+    last_input: Instant,
+    last_seek: Option<Instant>,
+    hide: Option<Task<()>>,
+    pub(super) tracks: Tracks,
+    drag: Option<Drag>,
+    volume_target: Option<f64>,
+    muted_target: Option<bool>,
+    _frames: Task<()>,
+    _status: Task<()>,
+}
+
+impl PlayerView {
+    pub(crate) fn new(
+        title: String,
+        player: Arc<dyn Player>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        let (tx, mut frames) = mpsc::unbounded();
+        player.on_frame(Box::new(move || {
+            tx.unbounded_send(()).ok();
+        }));
+        let frame_task = cx.spawn_in(window, async move |this, cx| {
+            while frames.next().await.is_some() {
+                // Si se acumulan avisos solo hace falta el último fotograma (AD-11).
+                while frames.try_recv().is_ok() {}
+                if this.update_in(cx, Self::show_frame).is_err() {
+                    break;
+                }
+            }
+        });
+        let status_task = cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(REFRESH_INFO).await;
+                if this.update(cx, Self::refresh_info).is_err() {
+                    break;
+                }
+            }
+        });
+        let mut view = Self {
+            title: title.into(),
+            info: player.info(),
+            progress: None,
+            waiting_for_source: false,
+            since: cx.background_executor().now(),
+            player,
+            frame: None,
+            message: None,
+            notices: Vec::new(),
+            focus,
+            tracks_focus: cx.focus_handle(),
+            tracks_from_button: false,
+            was_fullscreen: window.is_fullscreen(),
+            visible: true,
+            last_input: cx.background_executor().now(),
+            last_seek: None,
+            hide: None,
+            tracks: Tracks::default(),
+            drag: None,
+            volume_target: None,
+            muted_target: None,
+            _frames: frame_task,
+            _status: status_task,
+        };
+        view.activity(cx);
+        view
+    }
+
+    fn show_frame(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(frame) = self.player.take_frame() else {
+            return;
+        };
+        // GPUI espera el mismo orden BGRA que entrega el puerto.
+        let Some(pixels) = RgbaImage::from_raw(frame.width, frame.height, frame.bgra) else {
+            return;
+        };
+        self.drop_frame(window);
+        self.frame = Some(Arc::new(RenderImage::new(smallvec![Frame::new(pixels)])));
+        cx.notify();
+    }
+
+    fn drop_frame(&mut self, window: &mut Window) {
+        if let Some(old) = self.frame.take() {
+            // El atlas de GPUI conserva la textura si no la damos de baja.
+            window.drop_image(old).ok();
+        }
+    }
+
+    /// Lo que se dice bajo el título: una espera, un mensaje, un error o el aviso de la fuente.
+    pub(super) fn status(&self, now: Instant) -> Option<String> {
+        let playing = matches!(
+            self.info.state,
+            PlaybackState::Playing | PlaybackState::Paused
+        );
+        // Sin esto la imagen quieta parece un bloqueo.
+        if let Some(percent) = self.info.buffering.filter(|_| playing) {
+            return Some(format!("Cargando… {percent} %"));
+        }
+        // El contador distingue una carga lenta de una pantalla muerta.
+        let elapsed = |text: &str| match now.saturating_duration_since(self.since).as_secs() {
+            0..3 => text.to_owned(),
+            secs => format!("{text} {secs} s"),
+        };
+        match (&self.message, &self.info.state) {
+            (Some(message), PlaybackState::Loading) => Some(elapsed(message)),
+            (Some(message), _) => Some(message.clone()),
+            (None, PlaybackState::Idle | PlaybackState::Loading) => Some(elapsed("Cargando…")),
+            (None, PlaybackState::Failed(_)) => Some(crate::messages::PLAY.into()),
+            (None, _) => None,
+        }
+    }
+
+    fn refresh_info(&mut self, cx: &mut Context<Self>) {
+        // El contador de la carga avanza aunque el reproductor no diga nada nuevo.
+        if self.visible && self.info.state == PlaybackState::Loading {
+            cx.notify();
+        }
+        if self.waiting_for_source {
+            return;
+        }
+        let mut info = self.player.info();
+        if info.state == PlaybackState::Ended {
+            // El backend libera el medio; la barra conserva la duración del que terminó.
+            info.duration_secs = info.duration_secs.or(self.info.duration_secs);
+            info.position_secs = info
+                .duration_secs
+                .or(info.position_secs)
+                .or(self.info.position_secs);
+        }
+        if let Some(progress) = &mut self.progress {
+            progress.update(&*self.player, &info, cx.background_executor().now());
+        }
+        // Terminar, fallar o quedarse sin datos devuelve la banda: nada de eso puede quedar oculto.
+        let ends = |state: &PlaybackState| {
+            matches!(state, PlaybackState::Ended | PlaybackState::Failed(_))
+        };
+        if (ends(&info.state)
+            && std::mem::discriminant(&info.state) != std::mem::discriminant(&self.info.state))
+            || (info.buffering.is_some() && self.info.buffering.is_none())
+        {
+            self.activity(cx);
+        }
+        if self.info != info {
+            self.info = info;
+            if self.visible {
+                cx.notify();
+            }
+        }
+    }
+
+    pub(crate) fn restart(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.drop_frame(window);
+        self.info = self.player.info();
+        if let Some(progress) = &mut self.progress {
+            progress.restart(cx.background_executor().now());
+        }
+        self.message = None;
+        self.notices.clear();
+        self.since = cx.background_executor().now();
+        self.tracks.reset();
+        self.drag = None;
+        self.activity(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn wait_for_source(&mut self, cx: &mut Context<Self>) {
+        self.waiting_for_source = true;
+        self.since = cx.background_executor().now();
+        self.info.state = PlaybackState::Loading;
+        self.info.position_secs = None;
+        self.info.duration_secs = None;
+        self.set_message(Some("Buscando la fuente…".into()), cx);
+    }
+
+    pub(crate) fn source_ready(&mut self, result: Result<(), String>, cx: &mut Context<Self>) {
+        match result {
+            Ok(()) => {
+                self.waiting_for_source = false;
+                self.since = cx.background_executor().now();
+                self.refresh_info(cx);
+                self.set_message(None, cx);
+            }
+            Err(message) => {
+                self.info.state = PlaybackState::Failed(String::new());
+                self.set_message(Some(message), cx);
+            }
+        }
+    }
+
+    pub(crate) fn stop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.finish_progress();
+        self.progress = None;
+        self.player.stop();
+        self.drop_frame(window);
+        self.close_tracks(window, cx);
+        if window.is_fullscreen() != self.was_fullscreen {
+            window.toggle_fullscreen();
+        }
+    }
+
+    pub(crate) fn track_progress(&mut self, progress: PlaybackProgress, cx: &mut Context<Self>) {
+        self.progress = Some(progress);
+        cx.on_release(|view, _| view.finish_progress()).detach();
+        cx.on_app_quit(|view, _| {
+            view.finish_progress();
+            std::future::ready(())
+        })
+        .detach();
+    }
+
+    pub(crate) fn finish_progress(&mut self) {
+        if let Some(progress) = &mut self.progress {
+            let info = (!self.waiting_for_source).then(|| self.player.info());
+            progress.finish(info.as_ref());
+        }
+    }
+
+    pub(crate) fn set_message(&mut self, message: Option<String>, cx: &mut Context<Self>) {
+        self.message = message;
+        self.activity(cx);
+        cx.notify();
+    }
+
+    /// Aviso arriba a la derecha, que se quita solo (AD-77). No mueve el foco ni pide nada.
+    pub(crate) fn notify(&mut self, text: &'static str, cx: &mut Context<Self>) {
+        let task = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(NOTICE_TIME).await;
+            this.update(cx, |view, cx| {
+                view.notices.retain(|(shown, _)| *shown != text);
+                cx.notify();
+            })
+            .ok();
+        });
+        self.notices.retain(|(shown, _)| *shown != text);
+        self.notices.push((text, task));
+        cx.notify();
+    }
+
+    /// La fuente envió datos dañados (HU-42).
+    pub(crate) fn warn_damaged_source(&mut self, cx: &mut Context<Self>) {
+        self.notify(DAMAGED_SOURCE, cx);
+    }
+
+    fn activity(&mut self, cx: &mut Context<Self>) {
+        self.last_input = cx.background_executor().now();
+        if !self.visible {
+            self.visible = true;
+            cx.notify();
+        }
+        if self.hide.is_none() {
+            self.hide = Some(cx.spawn(async move |this, cx| {
+                let mut wait = HIDE_AFTER;
+                loop {
+                    cx.background_executor().timer(wait).await;
+                    match this.update(cx, Self::hide_if_idle) {
+                        Ok(Some(remaining)) => wait = remaining,
+                        _ => break,
+                    }
+                }
+            }));
+        }
+    }
+
+    fn hide_if_idle(&mut self, cx: &mut Context<Self>) -> Option<Duration> {
+        // Una espera o un error siguen visibles: solo se oculta mientras se reproduce, en pausa o
+        // al terminar.
+        let settled = match self.info.state {
+            PlaybackState::Playing | PlaybackState::Paused => self.info.buffering.is_none(),
+            PlaybackState::Ended => true,
+            _ => false,
+        };
+        if self.tracks.open || self.drag.is_some() || !settled {
+            return Some(HIDE_AFTER);
+        }
+        let remaining = (self.last_input + HIDE_AFTER)
+            .saturating_duration_since(cx.background_executor().now());
+        if !remaining.is_zero() {
+            return Some(remaining);
+        }
+        self.visible = false;
+        self.hide = None;
+        cx.notify();
+        None
+    }
+
+    pub(super) fn perform(
+        &mut self,
+        command: Command,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.activity(cx);
+        // Mientras se elige una pista, las flechas y el botón principal recorren el diálogo.
+        if self.tracks.open {
+            match command {
+                Command::Back | Command::Tracks => self.close_tracks(window, cx),
+                _ => cx.propagate(),
+            }
+            return;
+        }
+        match command {
+            Command::Back => cx.emit(PlayerAction::Back),
+            Command::Pause => self.toggle_pause(cx),
+            Command::Seek(offset) => {
+                if self.can_seek() {
+                    self.player.seek_by(offset);
+                }
+            }
+            Command::Volume(offset) => self.set_volume(self.volume() + offset),
+            Command::Mute => {
+                let muted = !self.muted();
+                self.player.set_muted(muted);
+                self.muted_target = Some(muted);
+            }
+            Command::Fullscreen => window.toggle_fullscreen(),
+            Command::Tracks if self.has_tracks() => {
+                self.tracks_from_button = self.tracks_focus.is_focused(window);
+                self.tracks.open = true;
+                input::open_dialog(controls::TRACKS_DIALOG, cx);
+            }
+            Command::Tracks => {}
+        }
+        cx.notify();
+    }
+
+    fn key_seek(&mut self, offset: f64, window: &mut Window, cx: &mut Context<Self>) {
+        let now = cx.background_executor().now();
+        // Con el diálogo de pistas abierto las flechas lo recorren: no cuentan como salto.
+        if !self.tracks.open {
+            if self
+                .last_seek
+                .is_some_and(|last| now.duration_since(last) < SEEK_COOLDOWN)
+            {
+                self.activity(cx);
+                return;
+            }
+            self.last_seek = Some(now);
+        }
+        self.perform(Command::Seek(offset), window, cx);
+    }
+
+    fn toggle_pause(&mut self, cx: &mut Context<Self>) {
+        match self.info.state {
+            PlaybackState::Ended => cx.emit(PlayerAction::Replay),
+            PlaybackState::Playing | PlaybackState::Paused => {
+                let paused = self.info.state == PlaybackState::Playing;
+                self.player.set_paused(paused);
+                self.info.state = if paused {
+                    PlaybackState::Paused
+                } else {
+                    PlaybackState::Playing
+                };
+            }
+            _ => {}
+        }
+    }
+
+    fn close_tracks(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.tracks.open {
+            self.tracks.open = false;
+            input::close_dialog(controls::TRACKS_DIALOG, cx);
+            // Vuelve a quien lo abrió: el botón si fue él, el reproductor si fue el atajo o el mando.
+            window.focus(
+                if self.tracks_from_button {
+                    &self.tracks_focus
+                } else {
+                    &self.focus
+                },
+                cx,
+            );
+            cx.notify();
+        }
+    }
+
+    pub(super) fn pick_audio(&mut self, id: u32, cx: &mut Context<Self>) {
+        self.player.select_audio(id);
+        tracks::mark_selected(&mut self.info.audio_tracks, Some(id));
+        cx.notify();
+    }
+
+    pub(super) fn pick_subtitle(&mut self, id: Option<u32>, cx: &mut Context<Self>) {
+        self.player.select_subtitle(id);
+        tracks::mark_selected(&mut self.info.subtitle_tracks, id);
+        cx.notify();
+    }
+
+    pub(super) fn has_tracks(&self) -> bool {
+        // Una sola pista de audio y sin subtítulos también abre el panel: dice que no hay más.
+        !self.info.audio_tracks.is_empty() || !self.info.subtitle_tracks.is_empty()
+    }
+
+    pub(super) fn duration(&self) -> Option<f64> {
+        self.info
+            .duration_secs
+            .filter(|secs| secs.is_finite() && *secs > 0.)
+    }
+
+    pub(super) fn can_seek(&self) -> bool {
+        matches!(
+            self.info.state,
+            PlaybackState::Playing | PlaybackState::Paused
+        )
+    }
+
+    pub(super) fn volume(&self) -> f64 {
+        self.volume_target
+            .or(self.info.volume_percent)
+            .unwrap_or(100.)
+    }
+
+    pub(super) fn muted(&self) -> bool {
+        self.muted_target.unwrap_or(self.info.muted)
+    }
+
+    fn set_volume(&mut self, percent: f64) {
+        let target = percent.clamp(0., 100.);
+        self.player.set_volume(target);
+        self.volume_target = Some(target);
+    }
+
+    pub(super) fn start_drag(
+        &mut self,
+        slider: Slider,
+        bounds: Bounds<Pixels>,
+        x: Pixels,
+        cx: &mut Context<Self>,
+    ) {
+        if bounds.size.width > gpui::px(0.) {
+            self.drag = Some(Drag::new(slider, bounds, x));
+            cx.notify();
+        }
+    }
+
+    pub(super) fn preview(&self, slider: Slider) -> Option<f64> {
+        self.drag
+            .as_ref()
+            .filter(|drag| drag.slider == slider)
+            .map(|drag| drag.value)
+    }
+
+    fn pointer_move(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
+        self.activity(cx);
+        if let Some(drag) = &self.drag {
+            // Si el botón se soltó fuera de la ventana, el próximo movimiento descarta el gesto.
+            self.drag = (event.pressed_button == Some(MouseButton::Left))
+                .then(|| Drag::new(drag.slider, drag.bounds, event.position.x));
+            cx.notify();
+        }
+    }
+
+    fn pointer_up(&mut self, event: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+        self.activity(cx);
+        if event.button != MouseButton::Left {
+            return;
+        }
+        if let Some(drag) = self.drag.take() {
+            let drag = Drag::new(drag.slider, drag.bounds, event.position.x);
+            match drag.slider {
+                Slider::Progress => {
+                    if let Some(duration) = self.duration().filter(|_| self.can_seek()) {
+                        self.player.seek_to(duration * drag.value);
+                    }
+                }
+                Slider::Volume => self.set_volume(100. * drag.value),
+            }
+            cx.notify();
+        }
+    }
+}
+
+impl Render for PlayerView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let pointer_move = cx.listener(Self::pointer_move);
+        let pointer_up = cx.listener(Self::pointer_up);
+        let pointer_down = cx.listener(|this, _: &MouseDownEvent, _, cx| this.activity(cx));
+        let wheel = cx.listener(|this, _: &ScrollEvent, _, cx| this.activity(cx));
+        let pointer = canvas(
+            |_, _, _| (),
+            move |_, (), window, _| {
+                // La banda y el diálogo ocluyen el vídeo; aun allí la entrada cuenta como actividad.
+                window.on_mouse_event(move |event, phase, window, cx| {
+                    if phase == DispatchPhase::Capture {
+                        pointer_move(event, window, cx);
+                    }
+                });
+                window.on_mouse_event(move |event, phase, window, cx| {
+                    if phase == DispatchPhase::Capture {
+                        pointer_up(event, window, cx);
+                    }
+                });
+                window.on_mouse_event(move |event, phase, window, cx| {
+                    if phase == DispatchPhase::Capture {
+                        pointer_down(event, window, cx);
+                    }
+                });
+                window.on_mouse_event(move |event, phase, window, cx| {
+                    if phase == DispatchPhase::Capture {
+                        wheel(event, window, cx);
+                    }
+                });
+            },
+        )
+        .absolute()
+        .size_0();
+
+        // Si la banda se oculta con el botón enfocado, el foco vuelve al reproductor.
+        if !self.visible && self.tracks_focus.is_focused(window) {
+            window.focus(&self.focus, cx);
+        }
+        let mut player = div()
+            .size_full()
+            .relative()
+            .bg(theme::video_bg())
+            .text_color(theme::text())
+            .track_focus(&self.focus)
+            .key_context(controls::CONTEXT)
+            .on_key_down(cx.listener(|this, _: &gpui::KeyDownEvent, _, cx| this.activity(cx)))
+            .on_action(cx.listener(|this, _: &Activate, w, cx| {
+                // Con el botón «Pistas» enfocado, Activar lo pulsa en lugar de pausar.
+                let command = if this.tracks_focus.is_focused(w) {
+                    Command::Tracks
+                } else {
+                    Command::Pause
+                };
+                this.perform(command, w, cx)
+            }))
+            .on_action(cx.listener(|this, _: &MoveLeft, w, cx| this.key_seek(-10., w, cx)))
+            .on_action(cx.listener(|this, _: &MoveRight, w, cx| this.key_seek(10., w, cx)))
+            .on_action(
+                cx.listener(|this, _: &MoveUp, w, cx| this.perform(Command::Volume(5.), w, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &MoveDown, w, cx| this.perform(Command::Volume(-5.), w, cx)),
+            )
+            .on_action(cx.listener(|this, _: &GoBack, w, cx| this.perform(Command::Back, w, cx)))
+            .on_action(cx.listener(|this, _: &controls::Fullscreen, w, cx| {
+                this.perform(Command::Fullscreen, w, cx)
+            }))
+            .on_action(
+                cx.listener(|this, _: &controls::Mute, w, cx| this.perform(Command::Mute, w, cx)),
+            )
+            .on_action(cx.listener(|this, _: &controls::ChooseTracks, w, cx| {
+                this.perform(Command::Tracks, w, cx)
+            }))
+            .children(self.frame.as_ref().map(|frame| {
+                img(frame.clone())
+                    .size_full()
+                    .object_fit(ObjectFit::Contain)
+            }))
+            .child(pointer);
+
+        if self.visible {
+            let message = self.status(cx.background_executor().now());
+            player = player
+                .child(deferred(
+                    controls::header(self.title.clone(), message.as_deref(), cx).occlude(),
+                ))
+                .child(controls::band(self, window, cx));
+        }
+        if !self.notices.is_empty() {
+            // Bajo la cabecera, y sin tapar los clics: no hay nada que pulsar.
+            player = player.child(deferred(
+                div()
+                    .absolute()
+                    .top(px(96.))
+                    .right_6()
+                    .w(px(360.))
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .children(self.notices.iter().map(|(text, _)| {
+                        let selector = match *text {
+                            DAMAGED_SOURCE => "player-damaged-source",
+                            _ => "player-notice",
+                        };
+                        div()
+                            .p_4()
+                            .rounded(px(12.))
+                            .border_1()
+                            .border_color(theme::warning())
+                            .bg(theme::glass_panel())
+                            .debug_selector(move || selector.to_owned())
+                            .child(*text)
+                    })),
+            ));
+        }
+        input::root(div().size_full().child(player), cx)
+    }
+}
+
+#[cfg(test)]
+#[path = "tests.rs"]
+pub(crate) mod tests;

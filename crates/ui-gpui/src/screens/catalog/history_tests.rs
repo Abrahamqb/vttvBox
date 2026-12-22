@@ -1,0 +1,560 @@
+use super::*;
+use crate::app::AppRoot;
+use crate::compose::StoreServices;
+use crate::player::{
+    controls,
+    view::tests::{Call, FakePlayer},
+};
+use crate::screens::library::{ActiveLibrary, LibrarySession};
+use application::{
+    AddonStore, ConnectionMonitor, FoundSubtitle, LinkProbe, ManageAddons, ManageProfiles,
+    ManageProgress, MetadataProvider, PlaybackInfo, PlaybackState, SavedTitle, SpeedSample,
+    StreamError, StreamProvider, StreamTarget, SubtitleFinder, Track,
+};
+use domain::{Addon, Episode, Profile, ProfileId, Stream, StreamSource, Subtitle, TitleDetails};
+use gpui::{Modifiers, TestAppContext, VisualTestContext, size};
+use infra_store::SqliteStore;
+use std::{path::Path, time::Duration};
+
+struct Sources;
+
+impl LinkProbe for Sources {
+    fn sample(&self, _: &str) -> Result<SpeedSample, MetadataError> {
+        Err(MetadataError::Unauthorized)
+    }
+}
+
+impl MetadataProvider for Sources {
+    fn list(&self, _: TitleKind) -> Result<Vec<Title>, MetadataError> {
+        Ok(Vec::new())
+    }
+
+    fn poster(&self, _: &str) -> Result<Vec<u8>, MetadataError> {
+        Err(MetadataError::Unauthorized)
+    }
+
+    fn imdb_id(&self, _: TitleKind, _: u64) -> Result<Option<String>, MetadataError> {
+        Ok(Some("tt0000001".into()))
+    }
+
+    fn details(&self, _: TitleKind, _: u64) -> Result<TitleDetails, MetadataError> {
+        Err(MetadataError::Unauthorized)
+    }
+
+    fn episodes(&self, _: u64, _: u16) -> Result<Vec<Episode>, MetadataError> {
+        Ok(Vec::new())
+    }
+}
+
+impl StreamProvider for Sources {
+    fn streams(
+        &self,
+        _: &Addon,
+        _: &StreamTarget,
+        _: Duration,
+    ) -> Result<Vec<Stream>, StreamError> {
+        let plain = Stream {
+            addon: "Addon de prueba".into(),
+            name: "MP4".into(),
+            description: String::new(),
+            source: StreamSource::Url("https://example.invalid/fixture.mp4".into()),
+            size_bytes: None,
+            subtitles: Vec::new(),
+        };
+        let subtitled = Stream {
+            subtitles: vec![spanish()],
+            ..plain.clone()
+        };
+        Ok(vec![plain, subtitled])
+    }
+
+    fn subtitle(&self, _: &Subtitle, _: Duration) -> Result<String, StreamError> {
+        Ok(String::new())
+    }
+}
+
+fn spanish() -> Subtitle {
+    Subtitle {
+        url: "https://example.invalid/1".into(),
+        lang: "spa".into(),
+    }
+}
+
+impl SubtitleFinder for Sources {
+    fn find(&self, _: &StreamTarget, _: Duration) -> Result<Vec<FoundSubtitle>, StreamError> {
+        Ok(vec![FoundSubtitle {
+            file_name: String::new(),
+            subtitle: spanish(),
+        }])
+    }
+}
+
+fn services() -> (
+    Services,
+    Arc<FakePlayer>,
+    ManageProgress,
+    Profile,
+    ProfileId,
+) {
+    let store = Arc::new(SqliteStore::open(Path::new(":memory:")).unwrap());
+    let profiles = ManageProfiles::new(store.clone());
+    let profile = profiles.create("Ana").unwrap();
+    let other = profiles.create("Luis").unwrap().id;
+    store
+        .save(&Addon {
+            name: "Addon de prueba".into(),
+            manifest_url: "https://example.invalid/manifest.json".into(),
+            version: Some("1.0.0".into()),
+            resources: Vec::new(),
+            types: Vec::new(),
+        })
+        .unwrap();
+    let progress = ManageProgress::new(store.clone());
+    let player = Arc::new(FakePlayer::default());
+    let sources = Arc::new(Sources);
+    let streams = ListStreams::new(
+        sources.clone(),
+        store.clone(),
+        sources.clone(),
+        Arc::new(ConnectionMonitor::new(sources)),
+    )
+    .with_fallback_subtitles(Arc::new(Sources));
+    let services = Services {
+        catalog: Err("sin catálogo".into()),
+        discover: Err("sin catálogo".into()),
+        search: Err("sin búsqueda".into()),
+        store: Ok(StoreServices {
+            setup: None,
+            collections: application::ManageCollections::new(store.clone()),
+            addons: ManageAddons::new(Arc::new(infra_addons::StremioAddons), store.clone()),
+            profiles,
+            progress: progress.clone(),
+            settings: ManageSettings::new(store),
+            streams: Ok(streams),
+        }),
+        player: Ok(player.clone()),
+        torrents: Err("sin motor".into()),
+    };
+    (services, player, progress, profile, other)
+}
+
+fn open(
+    cx: &mut TestAppContext,
+) -> (
+    Entity<CatalogView>,
+    Arc<FakePlayer>,
+    ManageProgress,
+    ProfileId,
+    ProfileId,
+    &mut VisualTestContext,
+) {
+    let (services, player, progress, profile, other) = services();
+    cx.update(|cx| {
+        cx.bind_keys(input::actions::bindings());
+        cx.bind_keys(controls::bindings());
+    });
+    let id = profile.id;
+    let (catalog, cx) = cx.add_window_view(|_, cx| CatalogView::new(services, profile, cx));
+    cx.simulate_resize(size(px(1100.), px(760.)));
+    (catalog, player, progress, id, other, cx)
+}
+
+fn click(key: &str, cx: &mut VisualTestContext) {
+    let at = cx.update(|_, cx| input::center_for_test(key, cx));
+    cx.simulate_click(at, Modifiers::default());
+    cx.run_until_parked();
+}
+
+fn visible(key: &str, cx: &mut VisualTestContext) -> bool {
+    cx.update(|_, cx| input::is_painted_for_test(key, cx))
+}
+
+fn sample(player: &FakePlayer, state: PlaybackState, position: f64, duration: f64) {
+    *player.info.lock().unwrap() = PlaybackInfo {
+        state,
+        position_secs: Some(position),
+        duration_secs: Some(duration),
+        ..PlaybackInfo::default()
+    };
+}
+
+fn movie(id: u64) -> Title {
+    Title {
+        id,
+        kind: TitleKind::Movie,
+        name: format!("Película de prueba {id}"),
+        synopsis: String::new(),
+        year: None,
+        poster: None,
+    }
+}
+
+/// HU-41: el respaldo espera a conocer las pistas del medio y solo actúa si no trae ninguna.
+#[gpui::test]
+fn fallback_subtitles_are_added_only_when_the_media_has_none(cx: &mut TestAppContext) {
+    let (catalog, player, _, _, _, cx) = open(cx);
+    let title = movie(1);
+    cx.update(|window, cx| catalog.update(cx, |view, cx| view.open(title, window, cx)));
+    cx.run_until_parked();
+    let added = Call::AddSubtitle(Some("es".into()), Some("OpenSubtitles".into()));
+    let count = |player: &FakePlayer| {
+        let calls = player.calls.lock().unwrap();
+        calls.iter().filter(|call| **call == added).count()
+    };
+    let wait = |cx: &mut VisualTestContext| {
+        cx.executor().advance_clock(Duration::from_secs(2));
+        cx.run_until_parked();
+    };
+    click("movie/play", cx);
+    click("sources/row/0-0", cx);
+    wait(cx);
+    assert_eq!(count(&player), 0, "el medio aún no ha cargado");
+    sample(&player, PlaybackState::Playing, 1., 600.);
+    player.info.lock().unwrap().subtitle_tracks = vec![Track {
+        id: 1,
+        lang: None,
+        title: None,
+        selected: false,
+        external: false,
+    }];
+    wait(cx);
+    player.info.lock().unwrap().subtitle_tracks.clear();
+    wait(cx);
+    assert_eq!(count(&player), 0, "el medio ya traía subtítulos");
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    click("sources/row/0-0", cx);
+    sample(&player, PlaybackState::Playing, 1., 600.);
+    wait(cx);
+    wait(cx);
+    assert_eq!(count(&player), 1);
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    click("sources/row/0-1", cx);
+    sample(&player, PlaybackState::Playing, 1., 600.);
+    wait(cx);
+    wait(cx);
+    assert_eq!(count(&player), 1, "el addon ya traía subtítulos");
+    let from_addon = Call::AddSubtitle(Some("spa".into()), None);
+    assert!(player.calls.lock().unwrap().contains(&from_addon));
+}
+
+#[gpui::test]
+fn exit_saves_latest_position_and_resume_waits_for_a_fresh_source(cx: &mut TestAppContext) {
+    let (catalog, player, progress, profile, other, cx) = open(cx);
+    click("shell/library", cx);
+    assert!(!visible("continue/0", cx));
+    assert!(cx.debug_bounds("continue-row").is_none());
+    let title = movie(1);
+    cx.update(|window, cx| catalog.update(cx, |view, cx| view.open(title, window, cx)));
+    cx.run_until_parked();
+    click("movie/play", cx);
+    click("sources/row/0-0", cx);
+    sample(&player, PlaybackState::Playing, 297., 600.);
+    cx.executor().advance_clock(Duration::from_secs(5));
+    assert_eq!(
+        progress.continue_watching(profile).unwrap()[0].position_secs,
+        297.
+    );
+    sample(&player, PlaybackState::Playing, 303., 600.);
+    cx.simulate_keystrokes("escape escape escape");
+    assert_eq!(
+        progress.continue_watching(profile).unwrap()[0].position_secs,
+        303.
+    );
+    assert!(progress.continue_watching(other).unwrap().is_empty());
+    assert!(visible("continue/0", cx));
+    assert!(cx.debug_bounds("progress-bar").is_some());
+
+    click("continue/0", cx);
+    assert!(visible("sources/row/0-0", cx));
+    click("sources/row/0-0", cx);
+    sample(&player, PlaybackState::Loading, 0., 600.);
+    cx.executor().advance_clock(Duration::from_secs(1));
+    assert!(!player.calls.lock().unwrap().contains(&Call::Seek(303.)));
+    sample(&player, PlaybackState::Paused, 0.2, 600.);
+    cx.executor().advance_clock(Duration::from_millis(200));
+    assert!(player.calls.lock().unwrap().contains(&Call::Seek(303.)));
+    cx.executor().advance_clock(Duration::from_secs(5));
+    assert_eq!(
+        progress.continue_watching(profile).unwrap()[0].position_secs,
+        303.,
+        "el guardado periódico espera a que el salto se refleje"
+    );
+    cx.simulate_keystrokes("escape");
+    assert_eq!(
+        progress.continue_watching(profile).unwrap()[0].position_secs,
+        303.,
+        "salir antes de que el salto se refleje conserva el avance"
+    );
+
+    player.calls.lock().unwrap().clear();
+    click("continue/0", cx);
+    click("sources/row/0-0", cx);
+    sample(&player, PlaybackState::Paused, 0., 600.);
+    cx.executor().advance_clock(Duration::from_secs(1));
+    assert_eq!(
+        player
+            .calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|call| **call == Call::Seek(303.))
+            .count(),
+        1
+    );
+    sample(&player, PlaybackState::Paused, 305., 600.);
+    drop(catalog);
+    cx.update(|window, _| window.remove_window());
+    cx.run_until_parked();
+    assert_eq!(
+        progress.continue_watching(profile).unwrap()[0].position_secs,
+        305.
+    );
+}
+
+/// Regresión: saltar al 95 % y salir cargando lo guardaba como visto.
+#[gpui::test]
+fn a_position_still_waiting_for_data_is_not_saved(cx: &mut TestAppContext) {
+    let (catalog, player, progress, profile, _, cx) = open(cx);
+    let title = movie(1);
+    cx.update(|window, cx| catalog.update(cx, |view, cx| view.open(title, window, cx)));
+    cx.run_until_parked();
+    click("movie/play", cx);
+    click("sources/row/0-0", cx);
+    sample(&player, PlaybackState::Playing, 100., 600.);
+    cx.executor().advance_clock(Duration::from_secs(5));
+    sample(&player, PlaybackState::Playing, 580., 600.);
+    player.info.lock().unwrap().buffering = Some(0);
+    cx.executor().advance_clock(Duration::from_secs(5));
+    let saved = |progress: &ManageProgress| {
+        let entry = &progress.continue_watching(profile).unwrap()[0];
+        (entry.position_secs, entry.watched)
+    };
+    assert_eq!(saved(&progress), (100., false));
+    cx.simulate_keystrokes("escape");
+    assert_eq!(saved(&progress), (100., false), "tampoco al salir");
+}
+
+#[gpui::test]
+fn switching_profile_releases_playback_and_saves_for_the_original_profile(cx: &mut TestAppContext) {
+    let (services, player, progress, profile, other) = services();
+    cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+    let (app, cx) = cx.add_window_view(|_, cx| {
+        AppRoot::new(
+            services,
+            Err("sin biblioteca".into()),
+            Arc::new(|| panic!("almacén abierto")),
+            cx,
+        )
+    });
+    cx.simulate_resize(size(px(1100.), px(760.)));
+    click("profiles/tile/1", cx);
+
+    cx.update(|window, cx| {
+        let catalog = app.read(cx).catalog_for_test().unwrap().clone();
+        catalog.update(cx, |view, cx| view.open(movie(1), window, cx));
+    });
+    cx.run_until_parked();
+    click("movie/play", cx);
+    click("sources/row/0-0", cx);
+    sample(&player, PlaybackState::Playing, 123., 600.);
+    cx.executor().advance_clock(Duration::from_millis(200));
+    assert!(progress.continue_watching(profile.id).unwrap().is_empty());
+
+    // Durante la reproducción no se dibuja el avatar. Se usa la misma acción del catálogo.
+    cx.update(|_, cx| {
+        let catalog = app.read(cx).catalog_for_test().unwrap().clone();
+        catalog.update(cx, CatalogView::switch_profile);
+    });
+    cx.run_until_parked();
+    click("profiles/tile/2", cx);
+    app.read_with(cx, |app, cx| {
+        assert_eq!(
+            app.catalog_for_test().unwrap().read(cx).profile_name(),
+            "Luis"
+        );
+    });
+    assert_eq!(
+        progress
+            .continue_watching(profile.id)
+            .unwrap()
+            .first()
+            .map(|entry| entry.position_secs),
+        Some(123.)
+    );
+    assert!(progress.continue_watching(other).unwrap().is_empty());
+}
+
+#[gpui::test]
+fn history_retains_watched_on_rewatch_and_both_tabs_confirm_removal(cx: &mut TestAppContext) {
+    let (catalog, player, progress, profile, _, cx) = open(cx);
+    click("shell/library", cx);
+    click("library/history", cx);
+    assert!(!visible("history/0", cx));
+    assert!(cx.debug_bounds("history-empty").is_some());
+    let title = movie(2);
+    cx.update(|window, cx| catalog.update(cx, |view, cx| view.open(title, window, cx)));
+    cx.run_until_parked();
+    click("movie/play", cx);
+    click("sources/row/0-0", cx);
+    sample(&player, PlaybackState::Playing, 90., 100.);
+    cx.executor().advance_clock(Duration::from_millis(200));
+    assert!(progress.history(profile).unwrap()[0].watched);
+    cx.simulate_keystrokes("escape escape escape");
+    assert!(visible("history/0", cx));
+    click("library/summary", cx);
+    assert!(!visible("continue/0", cx));
+
+    click("library/history", cx);
+    click("history/0", cx);
+    click("sources/row/0-0", cx);
+    sample(&player, PlaybackState::Playing, 10., 100.);
+    cx.simulate_keystrokes("escape");
+    assert_eq!(progress.history(profile).unwrap()[0].position_secs, 10.);
+    assert!(visible("history/0", cx));
+    click("history/0/remove", cx);
+    click("library/cancel", cx);
+    assert!(visible("history/0", cx));
+    click("history/0/remove", cx);
+    click("library/confirm", cx);
+    assert!(!visible("history/0", cx));
+    assert!(progress.continue_watching(profile).unwrap().is_empty());
+
+    progress
+        .save(
+            profile,
+            &ProgressEntry {
+                title: SavedTitle {
+                    kind: TitleKind::Series,
+                    id: 4,
+                    name: "Serie de prueba".into(),
+                    poster: Some("poster-4".into()),
+                },
+                season: Some(0),
+                episode: Some(2),
+                position_secs: 35.,
+                duration_secs: Some(100.),
+                updated_at_ms: 100,
+                watched: false,
+            },
+        )
+        .unwrap();
+    // Sin AppRoot no hay sesión de biblioteca: se pone la que da los pósteres.
+    cx.update(|_, cx| {
+        cx.set_global(ActiveLibrary(Some(LibrarySession {
+            profile,
+            service: Err("sin listas".into()),
+            collections: Err("sin colecciones".into()),
+            catalog: Some(BrowseCatalog::new(Arc::new(Sources))),
+        })));
+    });
+    click("library/summary", cx);
+    assert!(visible("continue/0", cx));
+    assert!(
+        catalog.read_with(cx, |view, _| view.library.poster_requested("poster-4")),
+        "el Resumen pide el póster de cada tarjeta"
+    );
+    assert!(
+        cx.debug_bounds("remove-0-hidden").is_some(),
+        "sin foco no se ve"
+    );
+    cx.update(|window, cx| input::focus_for_test("continue/0", window, cx));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("remove-0-shown").is_some());
+    cx.simulate_keystrokes("down");
+    cx.update(|window, cx| assert!(input::is_focused("continue/0/remove", window, cx)));
+    assert!(
+        cx.debug_bounds("remove-0-shown").is_some(),
+        "con su foco se ve"
+    );
+    click("continue/0/remove", cx);
+    click("library/confirm", cx);
+    assert!(!visible("continue/0", cx));
+    assert!(progress.continue_watching(profile).unwrap().is_empty());
+}
+
+#[gpui::test]
+fn home_shows_continue_watching_only_with_progress_and_play_opens_the_sources(
+    cx: &mut TestAppContext,
+) {
+    let (catalog, player, _, _, _, cx) = open(cx);
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("continue-row").is_none(),
+        "CA-15.6 sin progreso"
+    );
+    assert!(!visible("home/play", cx), "sin destacado no hay Reproducir");
+
+    let mut featured = movie(7);
+    featured.year = Some(2024);
+    catalog.update(cx, |view, cx| {
+        view.state = State::Ready(Catalog {
+            movies: Vec::new(),
+            series: Vec::new(),
+        });
+        view.featured = vec![featured.clone(), movie(8)];
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("home-hero").is_some());
+    assert!(visible("home/info", cx) && visible("home/dot/1", cx));
+    click("add-to/open", cx);
+    assert!(cx.update(|_, cx| input::has_dialog_for_test("add-to", cx)));
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(!cx.update(|_, cx| input::has_dialog_for_test("add-to", cx)));
+
+    // La caja del título, que es la que recorta, deja sitio a los descendentes (1,215 em).
+    for name in ["gjpqyÇ", "gjpqyÇ gjpqyÇ gjpqyÇ gjpqyÇ gjpqyÇ"] {
+        catalog.update(cx, |view, cx| {
+            view.featured[0].name = name.into();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let height = f32::from(cx.debug_bounds("home-title").unwrap().size.height);
+        let size = 48.;
+        let lines = ((height - size * 0.2) / (size * 1.1)).round();
+        assert!(
+            height >= size * (1.1 * (lines - 1.) + 1.215),
+            "{name}: {height}"
+        );
+    }
+    click("home/dot/1", cx);
+    assert_eq!(catalog.read_with(cx, |view, _| view.featured_at), 1);
+    click("home/dot/0", cx);
+
+    click("home/play", cx);
+    assert!(visible("sources/row/0-0", cx), "CA-15.2: abre las fuentes");
+    click("sources/row/0-0", cx);
+    sample(&player, PlaybackState::Playing, 120., 600.);
+    cx.executor().advance_clock(Duration::from_secs(5));
+    cx.simulate_keystrokes("escape escape escape");
+
+    assert!(
+        cx.debug_bounds("continue-row").is_some(),
+        "con progreso aparece"
+    );
+    click("continue/0", cx);
+    assert!(visible("sources/row/0-0", cx));
+}
+
+#[gpui::test]
+fn offline_home_shows_the_error_and_retry_recovers_without_closing_the_app(
+    cx: &mut TestAppContext,
+) {
+    let (catalog, _, _, _, _, cx) = open(cx);
+    catalog.update(cx, |view, cx| {
+        view.service = Some(BrowseCatalog::new(Arc::new(Sources)));
+        view.loaded(Err(MetadataError::Unavailable("sin conexión".into())), cx);
+    });
+    cx.run_until_parked();
+    assert!(visible("home/retry", cx), "CA-15.8");
+    assert!(visible("shell/library", cx), "la barra sigue funcionando");
+    cx.update(|window, cx| assert!(input::is_focused("home/retry", window, cx)));
+
+    click("home/retry", cx);
+
+    assert!(!visible("home/retry", cx));
+    assert!(catalog.read_with(cx, |view, _| matches!(view.state, State::Ready(_))));
+}

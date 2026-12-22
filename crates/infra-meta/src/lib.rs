@@ -1,0 +1,153 @@
+//! Adaptador de TMDB (AD-07) para el puerto `MetadataProvider`.
+//!
+//! La clave nunca se registra ni aparece en los errores: los errores de red se
+//! reducen con `without_url()` porque la URL puede llevar la clave v3.
+
+mod browse;
+mod cinemeta;
+pub use cinemeta::CinemetaClient;
+mod details;
+mod http;
+mod images;
+mod search;
+mod wikimedia;
+pub use wikimedia::WikimediaClient;
+
+use application::{MetadataError, MetadataProvider};
+use domain::{Episode, Title, TitleDetails, TitleKind};
+use reqwest::blocking::Client;
+use std::time::Duration;
+
+pub const API_BASE: &str = "https://api.themoviedb.org/3";
+pub const IMAGE_BASE: &str = "https://image.tmdb.org/t/p/w342";
+pub const KEY_VAR: &str = "TMDB_API_KEY";
+/// Cambia el servidor de imágenes, para observar la medición de la conexión contra un
+/// servidor local de ancho de banda limitado (AD-25, AD-29). Sin definir, el de TMDB.
+pub const IMAGE_BASE_VAR: &str = "TMDB_IMAGE_BASE";
+const TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Error al configurar el adaptador.
+#[derive(Debug, thiserror::Error)]
+pub enum ConfigError {
+    #[error(
+        "falta la clave de TMDB: define la variable de entorno TMDB_API_KEY (o ponla en un archivo .env) y vuelve a abrir la aplicación"
+    )]
+    MissingKey,
+    #[error("no se pudo crear el cliente HTTP: {0}")]
+    Client(String),
+}
+
+/// Sin `Debug` a propósito: contiene la clave.
+enum Auth {
+    /// Clave v3, enviada como parámetro `api_key`.
+    Query(String),
+    /// Token de lectura v4 (JWT), enviado como `Authorization: Bearer`.
+    Bearer(String),
+}
+
+pub struct TmdbClient {
+    http: Client,
+    api_base: String,
+    image_base: String,
+    /// Base común de las imágenes de TMDB, sin el segmento de tamaño.
+    image_root: String,
+    auth: Auth,
+}
+
+impl TmdbClient {
+    pub fn validate(&self) -> Result<(), MetadataError> {
+        #[derive(serde::Deserialize)]
+        struct Validation {
+            success: bool,
+        }
+        let response: Validation = self.api_get("authentication", &[])?;
+        if response.success {
+            Ok(())
+        } else {
+            Err(MetadataError::Unauthorized)
+        }
+    }
+
+    /// Lee la clave de `TMDB_API_KEY` (AD-18).
+    pub fn from_env() -> Result<Self, ConfigError> {
+        let key = std::env::var(KEY_VAR).unwrap_or_default();
+        let image_base = std::env::var(IMAGE_BASE_VAR)
+            .ok()
+            .filter(|base| !base.trim().is_empty())
+            .unwrap_or_else(|| IMAGE_BASE.to_owned());
+        Self::new(API_BASE, &image_base, &key)
+    }
+
+    pub fn new(api_base: &str, image_base: &str, key: &str) -> Result<Self, ConfigError> {
+        let key = key.trim();
+        if key.is_empty() {
+            return Err(ConfigError::MissingKey);
+        }
+        let auth = if key.starts_with("eyJ") {
+            Auth::Bearer(key.to_owned())
+        } else {
+            Auth::Query(key.to_owned())
+        };
+        let http = Client::builder()
+            // TMDB no redirige; solo las portadas de MetaHub guardadas con Cinemeta.
+            .redirect(images::closed_redirects())
+            .timeout(TIMEOUT)
+            .build()
+            .map_err(|e| ConfigError::Client(e.without_url().to_string()))?;
+        let image_base = image_base.trim_end_matches('/').to_owned();
+        let image_root = image_base
+            .rsplit_once('/')
+            .map_or(image_base.as_str(), |(root, _)| root)
+            .to_owned();
+        Ok(Self {
+            http,
+            api_base: api_base.trim_end_matches('/').to_owned(),
+            image_base,
+            image_root,
+            auth,
+        })
+    }
+}
+
+impl MetadataProvider for TmdbClient {
+    fn list(&self, kind: TitleKind) -> Result<Vec<Title>, MetadataError> {
+        self.popular(kind)
+    }
+
+    fn poster(&self, poster: &str) -> Result<Vec<u8>, MetadataError> {
+        self.poster_bytes(poster)
+    }
+
+    fn imdb_id(&self, kind: TitleKind, tmdb_id: u64) -> Result<Option<String>, MetadataError> {
+        self.imdb_id_for(kind, tmdb_id)
+    }
+
+    fn details(&self, kind: TitleKind, id: u64) -> Result<TitleDetails, MetadataError> {
+        self.title_details(kind, id)
+    }
+
+    fn episodes(&self, series_id: u64, season: u16) -> Result<Vec<Episode>, MetadataError> {
+        self.season_episodes(series_id, season)
+    }
+}
+
+/// Segmento de la API de TMDB para cada tipo de título.
+const fn kind_path(kind: TitleKind) -> &'static str {
+    match kind {
+        TitleKind::Movie => "movie",
+        TitleKind::Series => "tv",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_key_is_rejected() {
+        assert!(matches!(
+            TmdbClient::new(API_BASE, IMAGE_BASE, "  "),
+            Err(ConfigError::MissingKey)
+        ));
+    }
+}

@@ -1,0 +1,547 @@
+//! Ventana de caché de extremo a extremo (AD-78, HU-43): dos sembradores en `127.0.0.1` y el
+//! motor de la aplicación como cliente. Las que escriben varios GiB van con `--ignored`.
+//!
+//! `VTTV_WINDOW_DIR` (carpeta de trabajo), `VTTV_SIZE_MB`, `VTTV_LIMIT_MB` y `VTTV_PIECE_KB`
+//! cambian el escenario.
+
+use super::*;
+use librqbit::spawn_utils::BlockingSpawner;
+use librqbit::{CreateTorrentOptions, ListenerMode, ListenerOptions, create_torrent};
+use std::fs::File;
+use std::io::{Read, Seek, Write};
+use std::net::{Ipv4Addr, SocketAddr};
+use std::time::Instant;
+
+const MIB: u64 = 1 << 20;
+static CLOCK: std::sync::LazyLock<Instant> = std::sync::LazyLock::new(Instant::now);
+
+fn number(name: &str, default: u64) -> u64 {
+    std::env::var(name)
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(default)
+}
+
+fn work_dir(name: &str) -> PathBuf {
+    let base = std::env::var_os("VTTV_WINDOW_DIR")
+        .map_or_else(std::env::temp_dir, PathBuf::from)
+        .join(name);
+    remove_dir(&base);
+    std::fs::create_dir_all(&base).unwrap();
+    base
+}
+
+/// Bytes pseudoaleatorios: ninguna pieza se parece a otra.
+fn write_random(path: &Path, len: u64, seed: u64) {
+    let mut file = File::create(path).unwrap();
+    let mut block = vec![0u8; MIB as usize];
+    let mut x = seed | 1;
+    let mut left = len;
+    while left > 0 {
+        for word in block.as_chunks_mut::<8>().0 {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            *word = x.to_le_bytes();
+        }
+        let n = left.min(MIB);
+        file.write_all(&block[..n as usize]).unwrap();
+        left -= n;
+    }
+}
+
+struct Seeder {
+    runtime: Runtime,
+    session: Arc<Session>,
+    addr: SocketAddr,
+}
+
+impl Seeder {
+    fn new(source: &Path, torrent: &[u8]) -> Self {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let session = runtime
+            .block_on(Session::new_with_opts(
+                source.to_owned(),
+                SessionOptions {
+                    dht: None,
+                    listen: Some(ListenerOptions {
+                        mode: ListenerMode::TcpOnly,
+                        listen_addr: (Ipv4Addr::LOCALHOST, 0).into(),
+                        ..ListenerOptions::default()
+                    }),
+                    disable_local_service_discovery: true,
+                    ..SessionOptions::default()
+                },
+            ))
+            .unwrap();
+        runtime.block_on(async {
+            let added = session
+                .add_torrent(
+                    AddTorrent::from_bytes(torrent.to_vec()),
+                    Some(AddTorrentOptions {
+                        overwrite: true,
+                        output_folder: Some(source.to_string_lossy().into_owned()),
+                        ..AddTorrentOptions::default()
+                    }),
+                )
+                .await
+                .unwrap();
+            added
+                .into_handle()
+                .unwrap()
+                .wait_until_completed()
+                .await
+                .unwrap();
+        });
+        let port = session.listen_addr().unwrap().port();
+        Self {
+            runtime,
+            session,
+            addr: (Ipv4Addr::LOCALHOST, port).into(),
+        }
+    }
+
+    fn stop(self) {
+        self.runtime.block_on(self.session.stop());
+        self.runtime.shutdown_timeout(SHUTDOWN_WAIT);
+    }
+}
+
+/// Lo que ocupan los archivos de la caché, muestreado mientras dura la prueba.
+struct Peak {
+    stop: Arc<AtomicBool>,
+    thread: Option<std::thread::JoinHandle<u64>>,
+}
+
+fn used(dir: &Path) -> u64 {
+    std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| std::fs::metadata(e.path()).ok())
+        .map(|m| m.len())
+        .sum()
+}
+
+impl Peak {
+    fn watch(dir: PathBuf) -> Self {
+        let stop = Arc::new(AtomicBool::new(false));
+        let flag = stop.clone();
+        let thread = std::thread::spawn(move || {
+            let mut peak = 0;
+            while !flag.load(Ordering::Relaxed) {
+                peak = peak.max(used(&dir));
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            peak
+        });
+        Self {
+            stop,
+            thread: Some(thread),
+        }
+    }
+
+    fn finish(mut self) -> u64 {
+        self.stop.store(true, Ordering::Relaxed);
+        self.thread.take().unwrap().join().unwrap()
+    }
+}
+
+/// Lee `len` bytes desde `from` comparándolos con el original y devuelve cuánto tardó el
+/// primer MiB.
+fn check(source: &mut dyn MediaSource, original: &mut File, from: u64, len: u64) -> Duration {
+    let size = source.size().unwrap();
+    let start = Instant::now();
+    let mut first = None;
+    source.seek(from).unwrap();
+    original.seek(io::SeekFrom::Start(from)).unwrap();
+    let mut got = vec![0u8; MIB as usize];
+    let mut want = vec![0u8; MIB as usize];
+    let end = (from + len).min(size);
+    let mut at = from;
+    while at < end {
+        let n = (end - at).min(MIB) as usize;
+        let mut filled = 0;
+        let began = Instant::now();
+        while filled < n {
+            let read = source.read(&mut got[filled..n]).unwrap();
+            assert!(read > 0, "fin antes de tiempo en {at}");
+            filled += read;
+        }
+        if began.elapsed() > Duration::from_secs(1) {
+            eprintln!(
+                "  PAUSA en {at} ({} MiB) de {:?} en t={:?}",
+                at / MIB,
+                began.elapsed(),
+                CLOCK.elapsed()
+            );
+        }
+        original.read_exact(&mut want[..n]).unwrap();
+        assert!(got[..n] == want[..n], "datos distintos cerca de {at}");
+        at += n as u64;
+        first.get_or_insert_with(|| start.elapsed());
+    }
+    first.unwrap_or_default()
+}
+
+/// Una lectura colgada no falla sola: se corta la prueba.
+fn watchdog(limit: Duration) -> mpsc::Sender<()> {
+    let (done, waiting) = mpsc::channel::<()>();
+    std::thread::spawn(move || {
+        if waiting.recv_timeout(limit) == Err(mpsc::RecvTimeoutError::Timeout) {
+            eprintln!("la prueba de la ventana se ha colgado");
+            std::process::exit(2);
+        }
+    });
+    done
+}
+
+use std::sync::mpsc;
+
+#[test]
+#[ignore = "escribe varios GiB; prueba de AD-78"]
+fn a_large_torrent_is_watched_within_the_disk_limit() {
+    let size = number("VTTV_SIZE_MB", 10 * 1024) * MIB;
+    let limit = number("VTTV_LIMIT_MB", 4 * 1024) * MIB;
+    let _ = *CLOCK;
+    let piece = number("VTTV_PIECE_KB", 4 * 1024) * 1024;
+    let _guard = watchdog(Duration::from_secs(number("VTTV_TIMEOUT_S", 900)));
+
+    let work = work_dir("vttvbox-window");
+    let source = work.join("source");
+    std::fs::create_dir_all(&source).unwrap();
+    // El archivo impar de delante deja las piezas del video sin alinear.
+    write_random(&source.join("a-notas.bin"), 1_234_567, 7);
+    let video = source.join("b-video.mkv");
+    write_random(&video, size, 99);
+
+    let seed_runtime = tokio::runtime::Runtime::new().unwrap();
+    let torrent = seed_runtime.block_on(async {
+        create_torrent(
+            &source,
+            CreateTorrentOptions {
+                piece_length: Some(u32::try_from(piece).unwrap()),
+                ..CreateTorrentOptions::default()
+            },
+            &BlockingSpawner::new(4),
+        )
+        .await
+        .unwrap()
+    });
+    let bytes = torrent.as_bytes().unwrap();
+    let first = Seeder::new(&source, &bytes);
+    let second = Seeder::new(&source, &bytes);
+
+    let data = work.join("data");
+    let mut engine = RqbitEngine::new(data.clone());
+    engine.test_peers = vec![first.addr, second.addr];
+    engine.set_cache_limit(limit);
+    engine.turn_on().unwrap();
+    let wanted = TorrentFile {
+        info_hash: torrent.info_hash().as_string(),
+        file_index: None,
+        trackers: Vec::new(),
+    };
+    let peak = Peak::watch(data.clone());
+    let mut original = File::open(&video).unwrap();
+
+    let start = Instant::now();
+    let mut player = engine.open(&wanted).unwrap();
+    assert_eq!(player.size(), Some(size));
+    check(&mut *player, &mut original, 0, 4 * MIB);
+    println!("arranque: {:?}", start.elapsed());
+
+    // Sin leer más, la descarga se para al llenar la ventana.
+    std::thread::sleep(Duration::from_secs(15));
+    println!("en reposo tras arrancar: {} MiB", used(&data) / MIB);
+
+    let tail = size - 4 * MIB;
+    for (name, at) in [
+        ("adelante (dentro de la ventana)", size / 10),
+        ("adelante (fuera de la ventana)", size * 6 / 10),
+        ("atrás (ya borrado)", size * 2 / 10),
+        ("al final", tail),
+        ("de vuelta", size * 2 / 10 + 4 * MIB),
+    ] {
+        let took = check(&mut *player, &mut original, at, 32 * MIB);
+        println!("salto {name}: {took:?}; en disco {} MiB", used(&data) / MIB);
+    }
+
+    let took = check(&mut *player, &mut original, 0, size);
+    println!("de principio a fin: primer MiB en {took:?}");
+    let took = check(&mut *player, &mut original, 0, 16 * MIB);
+    println!("vuelta al principio tras verlo entero: {took:?}");
+    let took = check(&mut *player, &mut original, size / 2, 16 * MIB);
+    println!("atrás a la mitad (ya borrada): {took:?}");
+    let back = size / 2 + 16 * MIB - limit / 16;
+    let took = check(&mut *player, &mut original, back, MIB);
+    println!("atrás dentro del margen: {took:?}");
+
+    // Dos lecturas del mismo torrent, en sitios distintos.
+    eprintln!("abriendo la segunda lectura t={:?}", CLOCK.elapsed());
+    let mut other = engine.open(&wanted).unwrap();
+    eprintln!("segunda lectura abierta t={:?}", CLOCK.elapsed());
+    let mut second_original = File::open(&video).unwrap();
+    let step = (size / 8).min(256 * MIB);
+    for i in 0..8 {
+        check(
+            &mut *player,
+            &mut original,
+            size / 10 + i * step / 8,
+            step / 8,
+        );
+        check(
+            &mut *other,
+            &mut second_original,
+            size * 7 / 10 + i * step / 8,
+            step / 8,
+        );
+    }
+    println!("dos lecturas: bien; en disco {} MiB", used(&data) / MIB);
+    drop(other);
+
+    // Cae un sembrador con piezas a medias y se sigue.
+    first.stop();
+    let took = check(
+        &mut *player,
+        &mut original,
+        size / 3,
+        512 * MIB.min(size / 8),
+    );
+    println!("salto sin un sembrador: {took:?}");
+
+    let peak = peak.finish();
+    println!(
+        "tamaño {} MiB, pieza {} KiB, límite {} MiB, máximo en disco {} MiB ({peak} bytes)",
+        size / MIB,
+        piece / 1024,
+        limit / MIB,
+        peak / MIB,
+    );
+    let tolerance = 8 * piece;
+    assert!(peak <= limit + tolerance, "se pasó del límite: {peak}");
+
+    drop(player);
+    gone(&data);
+    engine.turn_off();
+    assert!(!data.exists());
+    second.stop();
+    remove_dir(&work);
+}
+
+/// Sintel (Blender Foundation, CC BY), permitido por el usuario el 2026-12-20: se baja entero
+/// como referencia y después se ve con una ventana menor que el archivo.
+#[test]
+#[ignore = "usa la red de torrents; prueba de AD-78"]
+fn sintel_is_watched_through_a_window_smaller_than_the_file() {
+    let _guard = watchdog(Duration::from_secs(number("VTTV_TIMEOUT_S", 900)));
+    let limit = number("VTTV_LIMIT_MB", 48) * MIB;
+    let wanted = TorrentFile {
+        info_hash: "08ada5a7a6183aae1e09d831df6748d566095a10".into(),
+        file_index: None,
+        trackers: [
+            "udp://tracker.opentrackr.org:1337/announce",
+            "udp://open.stealth.si:80/announce",
+            "udp://tracker.torrent.eu.org:451/announce",
+            "udp://explodie.org:6969/announce",
+        ]
+        .map(String::from)
+        .to_vec(),
+    };
+    let work = work_dir("vttvbox-sintel");
+    let reference = work.join("reference.mp4");
+
+    let engine = RqbitEngine::new(work.join("reference"));
+    engine.set_cache_limit(1 << 30);
+    engine.turn_on().unwrap();
+    let mut full = engine.open(&wanted).unwrap();
+    let size = full.size().unwrap();
+    let mut file = File::create(&reference).unwrap();
+    let mut buf = vec![0u8; MIB as usize];
+    loop {
+        let n = full.read(&mut buf).unwrap();
+        if n == 0 {
+            break;
+        }
+        file.write_all(&buf[..n]).unwrap();
+    }
+    drop((file, full));
+    engine.turn_off();
+
+    let data = work.join("data");
+    let engine = RqbitEngine::new(data.clone());
+    engine.set_cache_limit(limit);
+    engine.turn_on().unwrap();
+    let peak = Peak::watch(data.clone());
+    let mut original = File::open(&reference).unwrap();
+    let start = Instant::now();
+    let mut player = engine.open(&wanted).unwrap();
+    check(&mut *player, &mut original, 0, MIB);
+    println!("arranque: {:?}", start.elapsed());
+    for (name, at) in [
+        ("adelante", size * 6 / 10),
+        ("atrás", size / 10),
+        ("al final", size - 2 * MIB),
+        ("de vuelta", size / 10 + 2 * MIB),
+    ] {
+        let took = check(&mut *player, &mut original, at, 2 * MIB);
+        println!("salto {name}: {took:?}");
+    }
+    check(&mut *player, &mut original, 0, size);
+    let took = check(&mut *player, &mut original, size / 4, 2 * MIB);
+    println!("atrás a lo ya borrado: {took:?}");
+    let peak = peak.finish();
+    println!(
+        "Sintel {} MiB, límite {} MiB, máximo en disco {} MiB ({peak} bytes)",
+        size / MIB,
+        limit / MIB,
+        peak / MIB,
+    );
+    assert!(peak <= limit + MIB, "se pasó del límite: {peak}");
+    drop(player);
+    engine.turn_off();
+    remove_dir(&work);
+}
+
+/// librqbit suelta el torrent en sus propias tareas: el borrado tarda un momento.
+fn gone(dir: &Path) {
+    let start = Instant::now();
+    while used(dir) > 0 {
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "quitar el torrent no borró la caché"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    eprintln!("caché borrada a los {:?}", start.elapsed());
+}
+
+/// Un torrent de un solo video, sembrado por dos sesiones locales, y el motor que lo ve.
+struct Local {
+    work: PathBuf,
+    video: PathBuf,
+    seeders: Vec<Seeder>,
+    engine: RqbitEngine,
+    wanted: TorrentFile,
+}
+
+impl Local {
+    fn new(name: &str, size: u64, piece: u32, limit: u64) -> Self {
+        let work = work_dir(&format!("vttvbox-{name}-{}", std::process::id()));
+        let source = work.join("source");
+        std::fs::create_dir_all(&source).unwrap();
+        let video = source.join("video.mkv");
+        write_random(&video, size, 5);
+        let torrent = Runtime::new().unwrap().block_on(async {
+            create_torrent(
+                &source,
+                CreateTorrentOptions {
+                    piece_length: Some(piece),
+                    ..CreateTorrentOptions::default()
+                },
+                &BlockingSpawner::new(1),
+            )
+            .await
+            .unwrap()
+        });
+        let bytes = torrent.as_bytes().unwrap();
+        let seeders = vec![Seeder::new(&source, &bytes), Seeder::new(&source, &bytes)];
+        let mut engine = RqbitEngine::new(work.join("data"));
+        engine.test_peers = seeders.iter().map(|s| s.addr).collect();
+        engine.set_cache_limit(limit);
+        engine.turn_on().unwrap();
+        Self {
+            work,
+            video,
+            seeders,
+            engine,
+            wanted: TorrentFile {
+                info_hash: torrent.info_hash().as_string(),
+                file_index: None,
+                trackers: Vec::new(),
+            },
+        }
+    }
+
+    fn finish(self) {
+        self.engine.turn_off();
+        self.seeders.into_iter().for_each(Seeder::stop);
+        remove_dir(&self.work);
+    }
+}
+
+#[test]
+fn an_evicted_piece_is_downloaded_again_and_is_not_taken_for_damaged() {
+    let _guard = watchdog(Duration::from_secs(120));
+    let (size, piece, limit) = (8 * MIB, 64 * 1024, 2 * MIB);
+    let local = Local::new("expulsada", size, piece, limit);
+    let peak = Peak::watch(local.work.join("data"));
+    let mut original = File::open(&local.video).unwrap();
+    let mut player = local.engine.open(&local.wanted).unwrap();
+    let damaged = player.damage_probe();
+    // La segunda vuelta pide otra vez piezas que ya se comprobaron y se expulsaron.
+    check(&mut *player, &mut original, 0, size);
+    check(&mut *player, &mut original, 0, size);
+    assert!(!damaged());
+    let peak = peak.finish();
+    assert!(peak <= limit + 8 * u64::from(piece), "se pasó: {peak}");
+    drop(player);
+    gone(&local.work.join("data"));
+    local.finish();
+}
+
+/// Con la ventana llena el enjambre calla. librqbit cortaba a los 10 s de silencio y tardaba
+/// cada vez más en volver: tras una pausa, un salto se quedaba sin pares.
+#[test]
+fn a_pause_with_the_window_full_does_not_lose_the_peers() {
+    let _guard = watchdog(Duration::from_secs(120));
+    let local = Local::new("pausa", 32 * MIB, 256 * 1024, 8 * MIB);
+    let mut original = File::open(&local.video).unwrap();
+    let mut player = local.engine.open(&local.wanted).unwrap();
+    check(&mut *player, &mut original, 0, MIB);
+    std::thread::sleep(Duration::from_secs(12));
+    let took = check(&mut *player, &mut original, 24 * MIB, MIB);
+    assert!(took < Duration::from_secs(4), "el salto tardó {took:?}");
+    drop(player);
+    local.finish();
+}
+
+#[test]
+fn a_damaged_piece_does_not_leave_the_window_waiting() {
+    let _guard = watchdog(Duration::from_secs(240));
+    let (size, piece) = (48 * MIB, 256 * 1024);
+    let local = Local::new("danada-en-ventana", size, piece, 16 * MIB);
+    let want = std::fs::read(&local.video).unwrap();
+    // En el centro, fuera de los extremos que nunca se saltan.
+    let bad = (24 * MIB) as usize..(24 * MIB) as usize + piece as usize;
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .open(&local.video)
+        .unwrap();
+    file.seek(io::SeekFrom::Start(bad.start as u64)).unwrap();
+    file.write_all(&[0xAA; 1000]).unwrap();
+    drop(file);
+
+    let mut player = local.engine.open(&local.wanted).unwrap();
+    let damaged = player.damage_probe();
+    // Dos veces: la segunda, después de que todo lo anterior haya salido de la ventana.
+    for _ in 0..2 {
+        player.seek(0).unwrap();
+        let mut got = vec![0u8; want.len()];
+        let mut filled = 0;
+        while filled < got.len() {
+            let read = player.read(&mut got[filled..]).unwrap();
+            assert!(read > 0);
+            filled += read;
+        }
+        assert!(got[bad.clone()].iter().all(|&b| b == 0), "se salta");
+        assert!(got[..bad.start] == want[..bad.start]);
+        assert!(got[bad.end..] == want[bad.end..]);
+    }
+    assert!(damaged());
+    drop(player);
+    local.finish();
+}

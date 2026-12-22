@@ -1,0 +1,77 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+# Proyectos desechables con su propio Cargo.toml (AD-11); no son parte del producto.
+exclude = ["experiments", "vendor"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+domain = { path = "crates/domain" }
+application = { path = "crates/application" }
+infra-meta = { path = "crates/infra-meta" }
+infra-addons = { path = "crates/infra-addons" }
+infra-store = { path = "crates/infra-store" }
+infra-player = { path = "crates/infra-player" }
+infra-streaming = { path = "crates/infra-streaming" }
+
+gpui = "0.3.0"
+gpui_platform = "0.3.0"
+# Cliente bloqueante con TLS del sistema (schannel en Windows), ver AD-15.
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "native-tls"] }
+dotenvy = "0.15"
+# Cliente del protocolo de addons (AD-12, AD-22). No está en crates.io: se fija la revisión.
+stremio-core = { git = "https://github.com/Stremio/stremio-core", rev = "5cddc90aa0a4ad28184422963a2aad42b63fe72c" }
+# Tipos que pide el trait `Env` de stremio-core, en las versiones que ya usa.
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+futures = { version = "0.3", default-features = false, features = ["executor"] }
+http = "1"
+url = "2"
+# Carga en ejecución de libmpv (AD-11, AD-24). Ya viene con gpui, misma versión.
+libloading = "0.8"
+# Fotogramas de libmpv como imagen de GPUI (AD-24). Ya viene con gpui, misma versión.
+image = { version = "0.25", default-features = false }
+smallvec = "1"
+unicode-segmentation = "1"
+# Motor de torrents integrado en el proceso, sin puertos de escucha (AD-34).
+librqbit = "9.1"
+# Espacio libre en disco para la ventana de caché de torrents (AD-78).
+fs4 = "1"
+# Tipo de error que exige el trait de almacenamiento de librqbit (AD-69).
+anyhow = "1"
+# SQLite compilado dentro del binario, ver AD-21.
+rusqlite = { version = "0.44", features = ["bundled"] }
+unicase = "2.10.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = "0.3"
+
+proptest = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+wiremock = "0.6"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+
+# AD-37 (temporal): librqbit-utp 0.7.0 de crates.io depende de ringbuf 0.4.8 (RUSTSEC-2026-0293).
+# Se fija el commit 06e1c53 de ikatson/librqbit-utp (PR 3, ringbuf 0.5.2). Se retira cuando se publique una versión compatible.
+[patch.crates-io]
+# AD-78: copia parcheada para acotar el disco (vendor/README.md).
+librqbit = { path = "vendor/librqbit" }
+librqbit-utp = { git = "https://github.com/ikatson/librqbit-utp", rev = "06e1c53c8df6edb2830d6aab64a6d4bed8479908" }
+
+# Compilación de desarrollo más rápida y liviana (AD-30): sin información de depuración en
+# las dependencias y solo tablas de líneas en el código propio, para que los backtraces
+# sigan mostrando archivo y línea.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
