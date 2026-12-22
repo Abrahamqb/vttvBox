@@ -1,7 +1,7 @@
 use super::view::PlayerView;
 use crate::input::actions::Activate;
 use crate::theme;
-use crate::widgets::button::{hint_while, icon_button, icon_text_button, named, square};
+use crate::widgets::button::{hint, hint_while, icon_button, icon_text_button, named, square};
 use crate::widgets::help::{Button, help};
 use crate::widgets::icon::{self, glyph};
 use application::PlaybackState;
@@ -70,6 +70,21 @@ fn icon_control(
         id,
         command,
         cx,
+    )
+}
+
+/// El control con su ayuda debajo, centrada y sin ocupar ancho; el alto lo reserva la fila.
+fn helped(control: impl IntoElement, button: Button, cx: &mut Context<PlayerView>) -> Div {
+    div().relative().flex_none().child(control).child(
+        div()
+            .absolute()
+            .top_full()
+            // Más ancha que el control para que «Espacio» quede centrado.
+            .left(rems(-2.))
+            .right(rems(-2.))
+            .flex()
+            .justify_center()
+            .child(help(button, theme::text(), cx)),
     )
 }
 
@@ -193,6 +208,15 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
         100. * volume,
         if muted { ", silenciado" } else { "" }
     );
+    // Sin el aviso de GPUI, que sale junto al puntero y taparía la barra.
+    let speaker = theme::pointer(square("player-mute", glyph(mute_icon, theme::text())))
+        .role(Role::Button)
+        .aria_label(level)
+        .on_hover(cx.listener(|view, over: &bool, _, cx| {
+            view.mute_hint = *over;
+            cx.notify();
+        }));
+    let speaker = control(speaker, "player-mute", Command::Mute, cx);
     // Su hueco está siempre: nada de la banda se mueve al aparecer.
     let bar = div().w(px(84.)).flex_none().ml_2();
     let bar = if view.volume_shown() {
@@ -214,9 +238,11 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
 
     let body = div()
         .w_full()
+        .relative()
         .bg(theme::video_glass())
         .px_6()
-        .py_3()
+        .pt_3()
+        .pb_1()
         .flex()
         .flex_col()
         .debug_selector(|| "player-band".to_owned())
@@ -238,23 +264,23 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
                 .flex()
                 .flex_wrap()
                 .items_center()
-                .justify_between()
                 .gap_2()
+                // Alto de las ayudas, haya o no.
+                .pb(rems(1.5))
+                // Los dos lados miden igual para que la pausa quede en el centro.
                 .child(
-                    // Icono, ayuda y barra son una sola zona, sin huecos para el puntero.
-                    div()
-                        .id("player-volume-control")
-                        .flex()
-                        .items_center()
-                        .on_hover(cx.listener(|view, over: &bool, _, cx| {
-                            view.point_volume(*over, cx);
-                        }))
-                        .child(
-                            icon_control("player-mute", mute_icon, mute, Command::Mute, cx)
-                                .aria_label(level),
-                        )
-                        .child(help(Button::Mute, theme::text(), cx))
-                        .child(bar),
+                    div().flex_1().flex().child(
+                        // Icono y barra son una sola zona, sin huecos para el puntero.
+                        div()
+                            .id("player-volume-control")
+                            .flex()
+                            .items_center()
+                            .on_hover(cx.listener(|view, over: &bool, _, cx| {
+                                view.point_volume(*over, cx);
+                            }))
+                            .child(helped(speaker, Button::Mute, cx))
+                            .child(bar),
+                    ),
                 )
                 .child(
                     div()
@@ -268,8 +294,7 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
                             -10.,
                             cx,
                         ))
-                        .child(pause)
-                        .child(help(Button::Pause, theme::text(), cx))
+                        .child(helped(pause, Button::Pause, cx))
                         .child(jump(
                             "player-forward-10",
                             icon::ROTATE_CW,
@@ -280,7 +305,9 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
                 )
                 .child(
                     div()
+                        .flex_1()
                         .flex()
+                        .justify_end()
                         .items_center()
                         .gap_2()
                         .when(view.has_tracks(), |row| {
@@ -300,19 +327,34 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
                                 false,
                             ));
                             let shown = crate::input::ring_visible(cx);
-                            row.child(crate::input::focus_ring(button, shown))
-                                .child(help(Button::Tracks, theme::text(), cx))
+                            let button = crate::input::focus_ring(button, shown);
+                            row.child(helped(button, Button::Tracks, cx))
                         })
-                        .child(icon_control(
-                            "player-fullscreen",
-                            fullscreen_icon,
-                            fullscreen,
-                            Command::Fullscreen,
+                        .child(helped(
+                            icon_control(
+                                "player-fullscreen",
+                                fullscreen_icon,
+                                fullscreen,
+                                Command::Fullscreen,
+                                cx,
+                            ),
+                            Button::Fullscreen,
                             cx,
-                        ))
-                        .child(help(Button::Fullscreen, theme::text(), cx)),
+                        )),
                 ),
-        );
+        )
+        // Encima de toda la banda: no tapa ni la barra de volumen ni la de progreso.
+        .when(view.mute_hint, |band| {
+            band.child(
+                div()
+                    .absolute()
+                    .bottom(relative(1.))
+                    .left_6()
+                    .mb_1()
+                    .debug_selector(|| "player-mute-hint".to_owned())
+                    .child(hint(mute.into())),
+            )
+        });
     // El panel de pistas va sobre la banda en el mismo contenedor: sigue su altura si la banda
     // se parte en filas. Cada capa diferida cuelga directamente de un padre sin diferir, para
     // que el foco del diálogo siga dentro del reproductor.

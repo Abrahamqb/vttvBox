@@ -78,12 +78,18 @@ fn look(pad: Option<Family>, button: Button) -> (Look, &'static str) {
 pub(crate) fn help(button: Button, tint: Rgba, cx: &mut App) -> Stateful<Div> {
     let (pad, shown) = input::help_state(cx);
     let (look, name) = look(pad, button);
+    // Sobre el vídeo el borde de una tecla se pierde: allí va con el color del texto.
+    let frame = if tint == theme::text() {
+        tint
+    } else {
+        theme::border()
+    };
     let drawing = match look {
         Look::Key(key) => div()
             .px_1p5()
             .rounded_sm()
             .border_1()
-            .border_color(theme::border())
+            .border_color(frame)
             .child(key),
         Look::Round(mark) => div()
             .size(rems(1.25))

@@ -138,7 +138,7 @@ impl Render for Hint {
     }
 }
 
-fn hint(name: SharedString) -> Div {
+pub(crate) fn hint(name: SharedString) -> Div {
     div()
         .px_2()
         .py_1()

@@ -1,7 +1,7 @@
 use super::*;
 use application::Track;
 use application::{ExternalSubtitle, MediaSource, PlayerError, VideoFrame};
-use gpui::{Modifiers, TestAppContext, VisualTestContext, point, px, size};
+use gpui::{Modifiers, Pixels, TestAppContext, VisualTestContext, point, px, size};
 use std::sync::Mutex;
 
 #[derive(Debug, PartialEq)]
@@ -652,4 +652,62 @@ fn the_active_track_has_a_check_mark(cx: &mut TestAppContext) {
     cx.executor().advance_clock(REFRESH_INFO);
     cx.simulate_keystrokes("t");
     assert!(cx.debug_bounds("check").is_some());
+}
+
+/// La pausa queda en el centro de la ventana, con las ayudas debajo de su icono o sin verse, en
+/// una sola fila y en los dos tamaños de letra.
+#[gpui::test]
+fn pause_stays_centred_and_the_help_takes_no_width(cx: &mut TestAppContext) {
+    let (_, player, cx) = open(cx);
+    with_tracks(&player);
+    cx.executor().advance_clock(REFRESH_INFO);
+    cx.simulate_resize(size(px(1280.), px(720.)));
+    for rem in [16., 20.] {
+        cx.update(|window, _| {
+            window.set_rem_size(px(rem));
+            window.refresh();
+        });
+        let keys = [
+            "player-mute",
+            "player-back-10",
+            "player-pause",
+            "player-forward-10",
+            "player-fullscreen",
+        ];
+        let measure = |cx: &mut VisualTestContext| {
+            cx.run_until_parked();
+            keys.map(|key| cx.debug_bounds(key).unwrap())
+        };
+        cx.simulate_keystrokes("x");
+        let [mute, back, pause, forward, fullscreen] = measure(cx);
+        let off = |a: Pixels, b: Pixels| f32::from(a - b).abs();
+        assert!(off(pause.center().x, px(640.)) <= 1., "{rem}: {pause:?}");
+        let sides = (px(640.) - back.center().x, forward.center().x - px(640.));
+        assert!(off(sides.0, sides.1) <= 1., "{rem}: {sides:?}");
+        for other in [mute, fullscreen] {
+            assert!(off(other.center().y, pause.center().y) <= 1., "una fila");
+        }
+        let band = cx.debug_bounds("player-band").unwrap();
+        for (key, icon) in [
+            ("help-Mute", mute),
+            ("help-Pause", pause),
+            ("help-Fullscreen", fullscreen),
+        ] {
+            let help = cx.debug_bounds(key).unwrap();
+            assert!(off(help.center().x, icon.center().x) <= 1., "{key} {rem}");
+            assert!(help.top() >= icon.bottom() && help.bottom() <= band.bottom());
+        }
+        cx.simulate_mouse_move(pause.center(), None, Modifiers::default());
+        assert_eq!(measure(cx), [mute, back, pause, forward, fullscreen]);
+    }
+}
+
+#[gpui::test]
+fn the_speaker_name_sits_above_the_band(cx: &mut TestAppContext) {
+    let (_, _, cx) = open(cx);
+    let at = cx.debug_bounds("player-mute").unwrap().center();
+    cx.simulate_mouse_move(at, None, Modifiers::default());
+    cx.run_until_parked();
+    let name = cx.debug_bounds("player-mute-hint").unwrap();
+    assert!(name.bottom() <= cx.debug_bounds("player-band").unwrap().top());
 }

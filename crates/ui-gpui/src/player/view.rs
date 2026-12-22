@@ -79,6 +79,8 @@ pub(crate) struct PlayerView {
     muted_target: Option<bool>,
     /// El puntero está sobre el control de volumen: se ve su barra.
     volume_hover: bool,
+    /// El puntero está sobre el altavoz: se ve su nombre.
+    pub(super) mute_hint: bool,
     volume_flash: Option<Task<()>>,
     _frames: Task<()>,
     _status: Task<()>,
@@ -137,6 +139,7 @@ impl PlayerView {
             volume_target: None,
             muted_target: None,
             volume_hover: false,
+            mute_hint: false,
             volume_flash: None,
             _frames: frame_task,
             _status: status_task,
@@ -360,6 +363,7 @@ impl PlayerView {
         self.hide = None;
         // La banda deja de pintarse y el aviso de que el puntero salió no llegaría.
         self.volume_hover = false;
+        self.mute_hint = false;
         cx.notify();
         None
     }
