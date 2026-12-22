@@ -40,7 +40,7 @@ pub use link::{
 pub use metadata::{MetadataSource, MetadataStore};
 pub use player::{
     AudioInfo, ExternalSubtitle, MediaSource, PlaybackInfo, PlaybackState, Player, PlayerError,
-    Track, VideoFrame,
+    PreferredAudio, Track, VideoFrame, preferred_audio,
 };
 pub use profiles::{ManageProfiles, ProfileError, ProfileStore};
 pub use progress::{ManageProgress, ProgressEntry, ProgressError, ProgressStore};

@@ -1,5 +1,7 @@
 //! Puerto del reproductor (HU-03, HU-18). Sin dependencias de interfaz ni de libmpv.
 
+use domain::{Language, is_commentary};
+
 /// Error del reproductor, sin detalles del backend concreto.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum PlayerError {
@@ -55,6 +57,41 @@ pub struct Track {
     pub external: bool,
 }
 
+/// Qué hacer con el audio al empezar un medio para que suene en el idioma del perfil.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PreferredAudio {
+    /// Ya suena la mejor pista.
+    Playing,
+    /// Hay que cambiar a esta pista con `Player::select_audio`.
+    Switch(u32),
+    /// Todas las pistas declaran idioma y ninguna sirve (CA-58.7).
+    Unavailable,
+    /// Ninguna sirve, pero alguna no declara idioma o aún no hay pistas.
+    Unknown,
+}
+
+/// La pista de `tracks` que mejor sirve a `language` (CA-58.6). Se llama una sola vez por medio,
+/// al empezar: después manda lo que elija la persona.
+pub fn preferred_audio(tracks: &[Track], language: Language) -> PreferredAudio {
+    let found = |track: &Track| Language::of_track(track.lang.as_deref(), track.title.as_deref());
+    let distance = |track: &Track| language.distance(found(track).as_slice());
+    let best = tracks.iter().min_by_key(|&track| {
+        let commentary = track.title.as_deref().is_some_and(is_commentary);
+        (distance(track), commentary, !track.selected)
+    });
+    match best {
+        Some(track) if distance(track) < 3 => {
+            if track.selected {
+                PreferredAudio::Playing
+            } else {
+                PreferredAudio::Switch(track.id)
+            }
+        }
+        Some(_) if tracks.iter().all(|track| found(track).is_some()) => PreferredAudio::Unavailable,
+        _ => PreferredAudio::Unknown,
+    }
+}
+
 /// Subtítulo externo ya descargado (por ejemplo, el de un addon), que se añade al medio.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExternalSubtitle {
@@ -108,6 +145,8 @@ pub trait Player: Send + Sync {
     fn load(&self, url: &str) -> Result<(), PlayerError>;
     /// Como `load`, pero leyendo de `source` dentro del proceso, sin red ni puertos (AD-34).
     fn load_source(&self, source: Box<dyn MediaSource>) -> Result<(), PlayerError>;
+    /// Idioma de audio que se prefiere en las cargas siguientes; `None` es sin preferencia.
+    fn prefer_audio(&self, _language: Option<Language>) {}
     /// Añade un subtítulo al medio en reproducción, sin seleccionarlo. Si el medio aún no
     /// terminó de cargar, se añade al terminar. El reproductor no accede a la red por él.
     fn add_subtitle(&self, subtitle: ExternalSubtitle);
@@ -138,4 +177,54 @@ pub trait Player: Send + Sync {
     /// reproductor y debe ser rápido; el dibujo se sincroniza con él, no con un
     /// temporizador (AD-11).
     fn on_frame(&self, notify: Box<dyn Fn() + Send + Sync>);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PreferredAudio::{Playing, Switch, Unavailable, Unknown};
+    use super::{Track, preferred_audio};
+    use domain::Language::{self, English, SpanishLatam, SpanishSpain};
+
+    /// Pistas `(lang, nombre)` numeradas desde 1; suena la primera.
+    fn tracks(list: &[(&str, &str)]) -> Vec<Track> {
+        (1..)
+            .zip(list)
+            .map(|(id, &(lang, title))| Track {
+                id,
+                lang: Some(lang.to_owned()),
+                title: Some(title.to_owned()),
+                selected: id == 1,
+                external: false,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_audio_follows_the_language_of_the_profile() {
+        let eng = ("eng", "");
+        let spain = ("spa", "Castellano");
+        let latin = ("spa", "Latino");
+        let commentary = ("spa", "Latino (comentarios)");
+        let cases: [(&[(&str, &str)], Language, _); 12] = [
+            (&[eng, spain, latin], SpanishLatam, Switch(3)),
+            (&[eng, spain, latin], SpanishSpain, Switch(2)),
+            (&[eng, spain, latin], English, Playing),
+            (&[eng, spain], SpanishLatam, Switch(2)),
+            (&[("spa", ""), ("spa", "")], SpanishLatam, Playing),
+            (&[eng, commentary, latin], SpanishLatam, Switch(3)),
+            (&[eng, spain, commentary], SpanishLatam, Switch(3)),
+            (&[commentary, latin], SpanishLatam, Switch(2)),
+            (&[eng, ("fre", "")], SpanishLatam, Unavailable),
+            (&[spain, latin], English, Unavailable),
+            (&[eng, ("und", "")], SpanishLatam, Unknown),
+            (&[], SpanishLatam, Unknown),
+        ];
+        for (list, language, expected) in cases {
+            assert_eq!(
+                preferred_audio(&tracks(list), language),
+                expected,
+                "{list:?} {language:?}"
+            );
+        }
+    }
 }
