@@ -92,6 +92,34 @@ pub fn store(error: &AddonError) -> &'static str {
     }
 }
 
+pub fn library(error: application::LibraryError) -> String {
+    tracing::warn!(%error, "fallo al leer o guardar la biblioteca");
+    "No se pudo leer o guardar la biblioteca. Inténtalo de nuevo.".into()
+}
+
+pub fn progress(error: application::ProgressError) -> String {
+    tracing::warn!(%error, "fallo en el historial de reproducción");
+    "No se pudo actualizar el historial. Inténtalo de nuevo.".into()
+}
+
+pub fn collection(error: application::CollectionError) -> String {
+    use application::CollectionError;
+    match error {
+        CollectionError::EmptyName => "Escribe un nombre para la colección.".into(),
+        CollectionError::InvalidName => "Escribe un nombre sin caracteres de control.".into(),
+        CollectionError::NameTooLong => format!(
+            "El nombre de la colección admite hasta {} caracteres.",
+            domain::NAME_MAX_CHARS
+        ),
+        CollectionError::DuplicateName => "Ya existe una colección con ese nombre.".into(),
+        CollectionError::NotFound => "La colección no existe en este perfil.".into(),
+        CollectionError::Storage(_) => {
+            tracing::warn!(%error, "fallo al leer o guardar una colección");
+            "No se pudo leer o guardar la colección. Inténtalo de nuevo.".into()
+        }
+    }
+}
+
 pub fn profile(error: &ProfileError) -> String {
     match error {
         ProfileError::EmptyName => "El nombre del perfil está vacío.".into(),

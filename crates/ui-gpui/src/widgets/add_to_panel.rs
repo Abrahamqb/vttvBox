@@ -69,7 +69,7 @@ impl DestinationKind {
                 } else {
                     service.remove(profile, list.kind(), title.kind, title.id)
                 }
-                .map_err(|error| error.to_string())
+                .map_err(crate::messages::library)
             }
             Self::Collection(collection) => {
                 let (profile, service) = ActiveLibrary::collections(cx)?;
@@ -78,7 +78,7 @@ impl DestinationKind {
                 } else {
                     service.remove_title(profile, collection.id, title.kind, title.id)
                 }
-                .map_err(|error| error.to_string())
+                .map_err(crate::messages::collection)
             }
         }
     }
@@ -131,7 +131,7 @@ impl Panel {
                             kind: DestinationKind::Saved(list),
                             marked,
                         })
-                        .map_err(|error| error.to_string())
+                        .map_err(crate::messages::library)
                 })
                 .collect::<Result<Vec<_>, _>>()
         });
@@ -153,7 +153,7 @@ impl Panel {
                     })
                     .collect::<Result<Vec<_>, application::CollectionError>>()
             };
-            load().map_err(|error| error.to_string())
+            load().map_err(crate::messages::collection)
         });
         let error = saved
             .as_ref()
@@ -192,7 +192,7 @@ impl Panel {
         let result = ActiveLibrary::collections(cx).and_then(|(profile, service)| {
             service
                 .create(profile, name)
-                .map_err(|error| error.to_string())
+                .map_err(crate::messages::collection)
         });
         match result {
             Ok(id) => {

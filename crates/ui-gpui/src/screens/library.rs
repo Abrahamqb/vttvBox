@@ -219,7 +219,7 @@ impl Library {
                     Tab::History => service.history(self.profile),
                     Tab::Saved(_) | Tab::Collections => Ok(Vec::new()),
                 }
-                .map_err(|error| error.to_string())
+                .map_err(crate::messages::progress)
             });
     }
 
@@ -250,7 +250,7 @@ impl Library {
                 self.dismiss(cx);
                 self.reload();
             }
-            Err(error) => self.remove_error = Some(error.to_string()),
+            Err(error) => self.remove_error = Some(crate::messages::progress(error)),
         }
         cx.notify();
     }
@@ -366,7 +366,7 @@ impl Library {
             let saved = ActiveLibrary::get(cx).and_then(|(profile, service)| {
                 service
                     .list(profile, list.kind())
-                    .map_err(|error| error.to_string())
+                    .map_err(crate::messages::library)
             });
             if let Ok(entries) = &saved {
                 self.load_posters(entries.iter().filter_map(|title| title.poster.clone()), cx);
@@ -505,7 +505,7 @@ impl Library {
                 let result = ActiveLibrary::get(cx).and_then(|(profile, service)| {
                     service
                         .remove(profile, list.kind(), kind, id)
-                        .map_err(|error| error.to_string())
+                        .map_err(crate::messages::library)
                 });
                 match result {
                     Ok(()) => view.library.reload(),

@@ -60,7 +60,7 @@ impl Content {
                 .collect::<Result<_, application::CollectionError>>()
                 .map(Self::Index)
         };
-        load().map_err(|error| error.to_string())
+        load().map_err(crate::messages::collection)
     }
 
     fn posters(&self) -> Vec<String> {
@@ -320,7 +320,7 @@ impl Library {
                 let result = ActiveLibrary::collections(cx).and_then(|(profile, service)| {
                     service
                         .remove_title(profile, id, kind, title_id)
-                        .map_err(|error| error.to_string())
+                        .map_err(crate::messages::collection)
                 });
                 match result {
                     Ok(()) => view.library.reload(),
@@ -372,7 +372,7 @@ impl Library {
                 Edit::Name(None, form) => service.create(profile, form.name(cx)).map(|_| ()),
                 Edit::Delete(collection, _) => service.delete(profile, collection.id),
             }
-            .map_err(|error| error.to_string())
+            .map_err(crate::messages::collection)
         });
         match result {
             Ok(()) => {

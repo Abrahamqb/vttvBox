@@ -137,10 +137,10 @@ impl TorrentPanel {
             .gap_2()
             .child(SharedString::from(status(&self.engine)));
         let line = match (&self.service, &self.engine) {
-            (Err(why), _) => line.child(
+            (Err(_), _) => line.child(
                 div()
                     .text_color(theme::text_secondary())
-                    .child(SharedString::from(format!("(no disponible: {why})"))),
+                    .child("El motor de torrents no está disponible."),
             ),
             (Ok(_), Engine::Off | Engine::Failed(_)) => line.child(input::clickable(
                 button("torrents-on", "Activar", theme::selection_fill()),

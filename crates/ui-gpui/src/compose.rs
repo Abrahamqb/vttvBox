@@ -73,7 +73,7 @@ pub fn compose() -> (Services, Result<ManageLibrary, String>, OpenStore) {
     let torrents = infra_store::default_database_path()
         .and_then(|db| db.parent().map(|dir| dir.join("torrents")))
         .map(|dir| Torrents::new(Arc::new(RqbitEngine::new(dir))))
-        .ok_or_else(|| "no se encontró el directorio de datos del usuario".to_owned());
+        .ok_or_else(|| "El motor de torrents no está disponible.".to_owned());
     let (store, library) = match open_store() {
         Ok((store, library)) => (Ok(store), Ok(library)),
         Err(error) => (Err(error.clone()), Err(error)),

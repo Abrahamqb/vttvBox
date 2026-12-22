@@ -274,10 +274,8 @@ fn duplicate_names_show_an_error_in_both_forms(cx: &mut TestAppContext) {
         cx.simulate_keystrokes("m a r enter");
     }
     assert!(
-        cx.debug_bounds(
-            "collection-name-error:ya existe una colección con ese nombre en el perfil"
-        )
-        .is_some(),
+        cx.debug_bounds("collection-name-error:Ya existe una colección con ese nombre.")
+            .is_some(),
         "{ERROR}"
     );
     cx.simulate_keystrokes("escape");
@@ -288,10 +286,8 @@ fn duplicate_names_show_an_error_in_both_forms(cx: &mut TestAppContext) {
     click("add-to/new-collection", cx);
     cx.simulate_keystrokes("M A R enter");
     assert!(
-        cx.debug_bounds(
-            "collection-name-error:ya existe una colección con ese nombre en el perfil"
-        )
-        .is_some(),
+        cx.debug_bounds("collection-name-error:Ya existe una colección con ese nombre.")
+            .is_some(),
         "{ERROR}"
     );
 }

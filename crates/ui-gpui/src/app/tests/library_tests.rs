@@ -263,7 +263,7 @@ fn failed_favorites_removal_shows_the_error_and_keeps_the_mark(cx: &mut TestAppC
     lists.fail_writes.store(true, Ordering::Relaxed);
     click("add-to/favorites", cx);
     marked(
-        "add-to-error:no se pudo leer o guardar la biblioteca: escritura de prueba rechazada",
+        "add-to-error:No se pudo leer o guardar la biblioteca. Inténtalo de nuevo.",
         cx,
     );
     marked("add-to-favorites-✓", cx);
