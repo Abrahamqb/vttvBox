@@ -1,5 +1,7 @@
 //! Idioma de audio de un perfil, de una fuente o de una pista (HU-64, AD-105).
 
+use crate::stream_language::language;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Language {
     /// Español latino.
@@ -159,7 +161,7 @@ impl Language {
             .to_owned()
     }
 
-    /// Código con que se guarda.
+    /// Código con que se guarda. «other» si es un idioma sin nombre.
     pub fn code(self) -> &'static str {
         match self {
             Self::SpanishLatam => "es-419",
@@ -167,7 +169,10 @@ impl Language {
             Self::Spanish => "es",
             Self::English => "en",
             Self::Japanese => "ja",
-            Self::Other(_) => "other",
+            Self::Other(code) => KNOWN
+                .iter()
+                .find(|(_, terminology, ..)| packed(terminology) == code)
+                .map_or("other", |(one, ..)| one),
         }
     }
 
@@ -182,6 +187,11 @@ impl Language {
             Self::OTHER,
         ]
         .into_iter()
+        .chain(
+            KNOWN
+                .iter()
+                .map(|(_, terminology, ..)| Self::Other(packed(terminology))),
+        )
         .find(|language| language.code() == code)
     }
 
@@ -213,7 +223,8 @@ impl Language {
         let mut parts = code.split(['-', '_']);
         let tagged = match parts.next().unwrap_or_default() {
             "" | "und" | "mis" | "mul" | "zxx" => None,
-            "spl" => Some(Self::SpanishLatam),
+            // En ISO es el latín, pero en un video es un doblaje latino mal etiquetado (AD-99).
+            "lat" | "spl" => Some(Self::SpanishLatam),
             "spn" => Some(Self::SpanishSpain),
             "es" | "spa" | "esp" => Some(match parts.next() {
                 Some("es") => Self::SpanishSpain,
@@ -226,7 +237,9 @@ impl Language {
         };
         let title = title.unwrap_or_default();
         // «latin» también vale como comienzo: «Latinoamérica», «Latinoamericano».
-        if has_word(title, &["lat", "latam"]) || words(title).any(|w| w.starts_with("latin")) {
+        if has_word(title, &["lat", "latam", "mx", "méxico", "mexico"])
+            || words(title).any(|w| w.starts_with("latin"))
+        {
             Some(Self::SpanishLatam)
         } else if has_word(
             title,
@@ -234,7 +247,12 @@ impl Language {
         ) {
             Some(Self::SpanishSpain)
         } else {
-            tagged
+            // Sin código, el nombre puede decir el idioma.
+            tagged.or_else(|| {
+                title
+                    .split(|c: char| !c.is_alphanumeric())
+                    .find_map(|word| language(word, &word.to_lowercase()))
+            })
         }
     }
 }
@@ -263,6 +281,7 @@ pub fn is_commentary(title: &str) -> bool {
             "comentario",
             "comentarios",
             "descriptive",
+            "description",
             "audiodescripción",
             "audiodescripcion",
         ],
@@ -359,6 +378,19 @@ mod tests {
             (Some("ja"), None, Some(Japanese)),
             (Some("spl"), None, Some(SpanishLatam)),
             (Some("spn"), None, Some(SpanishSpain)),
+            (Some("lat"), None, Some(SpanishLatam)),
+            (Some("spa"), Some("Latino 5.1"), Some(SpanishLatam)),
+            (Some("spa"), Some("Español (MX)"), Some(SpanishLatam)),
+            (
+                Some("spa"),
+                Some("Spanish (Latin America)"),
+                Some(SpanishLatam),
+            ),
+            (None, Some("Español Latino"), Some(SpanishLatam)),
+            (None, Some("English 5.1"), Some(English)),
+            (None, Some("Japonés"), Some(Japanese)),
+            (Some("und"), Some("French"), Some(FRENCH)),
+            (Some("eng"), Some("Original"), Some(English)),
             (Some("tlh"), None, Some(Other(*b"tlh"))),
             (Some("klingon"), None, Some(Language::OTHER)),
             (Some("und"), None, None),
@@ -382,6 +414,7 @@ mod tests {
             "Director's Commentary",
             "Comentarios",
             "Descriptive",
+            "Audio Description",
             "AUDIODESCRIPCIÓN",
         ] {
             assert!(super::is_commentary(title), "{title}");
@@ -452,9 +485,13 @@ mod tests {
             English,
             Japanese,
             Language::OTHER,
+            FRENCH,
+            Other(*b"deu"),
+            Other(*b"zho"),
         ] {
             assert_eq!(Language::from_code(language.code()), Some(language));
         }
-        assert_eq!(Language::from_code("fr"), None);
+        assert_eq!(FRENCH.code(), "fr");
+        assert_eq!(Language::from_code("xx"), None);
     }
 }
