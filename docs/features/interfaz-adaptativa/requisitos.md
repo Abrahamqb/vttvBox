@@ -79,8 +79,8 @@ El sistema debe mostrar un menú de secciones y solo las que tengan al menos un 
 
 ### RF-19.2: Preferencias de reproducción
 
-Refines: RF-19. Estado: propuesta.
-Idioma preferido de audio y de subtítulos por defecto y otros ajustes de reproducción. No hay contenido definido.
+Refines: RF-19. Estado: aprobado el idioma preferente de audio y de fuentes (2026-12-22, HU-58 y HU-59); propuesta el resto.
+Idioma preferido de audio y de subtítulos por defecto y otros ajustes de reproducción. El resto no tiene contenido definido.
 
 ### RF-01.2: Datos ampliados de la ficha
 
