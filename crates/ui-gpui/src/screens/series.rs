@@ -5,7 +5,6 @@
 //! Al volver desde un episodio esta vista sigue viva, así que conserva la temporada elegida
 //! (CA-06.6).
 
-use crate::input::actions::GoBack;
 use crate::input::{self, Spot};
 use crate::movie_view::{Back, MovieView, OpenAddons, OpenTitle, PlaybackChanged, Watch};
 use crate::player::view::PlayerView;
@@ -13,12 +12,12 @@ use crate::screens::movie::{Controls, Detail, Show, back_link, runtime};
 use crate::theme;
 use crate::torrent_panel::TorrentPanel;
 use crate::widgets::add_to_panel::AddToPanel;
-use crate::widgets::button::icon_button;
 use crate::widgets::button::primary_button;
 use crate::widgets::continue_row;
 use crate::widgets::icon::{self, glyph};
 use crate::widgets::row::scroll_row;
-use crate::widgets::selectable::selectable;
+use crate::widgets::selectable::marked;
+use crate::widgets::side_panel::{SidePanel, fading_list};
 use crate::widgets::skeleton;
 use application::{BrowseCatalog, ListStreams, ManageProgress, Player, ProgressEntry};
 use domain::{Episode, ProfileId, Season, Title};
@@ -471,15 +470,36 @@ impl SeriesView {
                 let spot = Spot::new(format!("series/season/{number}"))
                     .in_dialog(SEASONS)
                     .in_list(&self.seasons_scroll, ix);
+                let count = match season.episode_count {
+                    0 => None,
+                    1 => Some("1 episodio".to_owned()),
+                    count => Some(format!("{count} episodios")),
+                };
+                let mut name = season_label(season);
+                if let Some(count) = &count {
+                    name = format!("{name}, {count}");
+                }
                 input::clickable(
-                    selectable(
+                    marked(
                         ("season", usize::from(number)),
                         season_label(season),
                         chosen,
+                        true,
                     )
+                    .debug_selector(move || format!("season-{number}"))
+                    .aria_label(name)
                     .flex_shrink_0()
-                    .px_4()
-                    .py_2(),
+                    .px_3()
+                    .py_2()
+                    // Con fondo, como en los otros paneles: así se nota dónde se corta la lista.
+                    .when(!chosen, |row| row.bg(theme::surface_2()))
+                    .children(count.map(|count| {
+                        div()
+                            .ml_auto()
+                            .flex_none()
+                            .text_color(theme::text_secondary())
+                            .child(count)
+                    })),
                     if chosen { spot.initial() } else { spot },
                     cx,
                     move |view, _: &ClickEvent, _, cx| {
@@ -489,69 +509,28 @@ impl SeriesView {
                 )
             })
             .collect();
-        let on_back = cx.listener(|view, _: &GoBack, _, cx| view.close_seasons(cx));
-        let close = input::clickable(
-            icon_button(
-                "seasons-close",
-                icon::CLOSE,
-                "Cerrar",
-                Some("series/seasons/close"),
-                theme::text(),
-            ),
-            Spot::new("series/seasons/close").in_dialog(SEASONS),
-            cx,
-            |view, _: &ClickEvent, _, cx| view.close_seasons(cx),
-        );
-        let header = div()
-            .flex()
-            .items_center()
-            .gap_3()
-            .child(
-                div()
-                    .flex_1()
-                    .text_xl()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child("Temporadas"),
-            )
-            .child(close);
-        let panel = div()
-            .w_full()
-            .max_w(rems(20.))
-            .max_h(gpui::relative(0.9))
-            .p_5()
-            .rounded_lg()
-            .bg(theme::glass_panel())
-            .border_1()
-            .border_color(theme::border())
+        let list = div()
+            .id("seasons")
+            .debug_selector(|| "seasons-list".into())
+            .track_scroll(&self.seasons_scroll)
+            .overflow_y_scroll()
             .flex()
             .flex_col()
-            .gap_3()
-            .child(header)
-            .child(
-                div()
-                    .id("seasons")
-                    .track_scroll(&self.seasons_scroll)
-                    .overflow_y_scroll()
-                    .min_h_0()
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .children(items),
-            );
-        Some(input::dialog(
-            SEASONS,
-            div()
-                .absolute()
-                .inset_0()
-                .px_4()
-                .flex()
-                .items_center()
-                .justify_center()
-                .bg(theme::scrim())
-                .on_action(on_back)
-                .child(panel),
-            cx,
-        ))
+            .gap_1p5()
+            .children(items);
+        Some(
+            SidePanel {
+                dialog: SEASONS,
+                subject: self.series.name.clone(),
+                title: "Temporadas",
+                close_key: "series/seasons/close",
+            }
+            .render(
+                vec![fading_list(&self.seasons_scroll, list).into_any_element()],
+                Self::close_seasons,
+                cx,
+            ),
+        )
     }
 
     /// Pestañas con datos: Episodios siempre, y Reparto y «Más como esta» si TMDB los entregó.
@@ -1089,6 +1068,35 @@ mod tests {
         cx.update(|_, cx| assert_eq!(input::top_dialog(cx), None));
         assert!(has_focus("series/seasons", cx));
         page.read_with(cx, |page, _| assert!(!page.went_back));
+    }
+
+    /// CA-56.2 y CA-56.5: la temporada actual se ve con el foco aunque quede lejos, y el clic en
+    /// el velo cierra sin cambiarla.
+    #[gpui::test]
+    fn the_season_panel_shows_the_current_one_and_closes_from_the_scrim(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let (page, cx) = cx.add_window_view(series_page(Ok((1..=40).map(season).collect())));
+        cx.run_until_parked();
+        let series = page.read_with(cx, |page, _| page.series.clone());
+        series.update(cx, |view, cx| view.pick_season(40, cx));
+        cx.run_until_parked();
+        cx.update(|window, cx| input::focus_for_test("series/seasons", window, cx));
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+
+        assert!(has_focus("series/season/40", cx));
+        let list = cx.debug_bounds("seasons-list").expect("la lista");
+        let current = cx.debug_bounds("season-40").expect("la actual");
+        assert!(
+            current.top() >= list.top() && current.bottom() <= list.bottom(),
+            "{current:?} fuera de {list:?}"
+        );
+
+        cx.simulate_click(point(px(4.), px(200.)), gpui::Modifiers::default());
+        cx.run_until_parked();
+        cx.update(|_, cx| assert_eq!(input::top_dialog(cx), None));
+        assert!(has_focus("series/seasons", cx));
+        assert_eq!(series.read_with(cx, |view, _| view.season), Some(40));
     }
 
     #[gpui::test]

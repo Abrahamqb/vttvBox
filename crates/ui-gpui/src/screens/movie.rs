@@ -2,16 +2,15 @@
 //! Solo se pintan las secciones que TMDB entregó. La foto es la banda superior de la página, con
 //! el texto encima bajo el oscurecido (`theme::photo_shade`); las filas van sobre el fondo.
 
-use crate::input::actions::GoBack;
 use crate::input::{self, Spot};
 use crate::screens::profiles::initial;
 use crate::theme;
 use crate::widgets::button::RING_ROOM;
 use crate::widgets::button::button;
-use crate::widgets::button::icon_button;
 use crate::widgets::icon::{self, glyph};
 use crate::widgets::poster_card::{Card, Picture, poster_card};
 use crate::widgets::row::scroll_row;
+use crate::widgets::side_panel::{SidePanel, fading_list};
 use crate::widgets::skeleton;
 use application::{BrowseCatalog, CastPhotos, PhotoCredit};
 use domain::{Title, TitleDetails, TitleKind};
@@ -442,7 +441,7 @@ impl Detail {
             .size_full()
             .relative()
             .child(page)
-            .children(self.credits_dialog(cx, me))
+            .children(self.credits_dialog(title.name.clone(), cx, me))
     }
 
     /// La banda con la foto, bajo el oscurecido, y la cabecera del título encima.
@@ -628,6 +627,7 @@ impl Detail {
     /// Autor y licencia de cada foto, con los enlaces que abre el navegador.
     fn credits_dialog<V: 'static>(
         &self,
+        subject: String,
         cx: &mut Context<V>,
         me: fn(&mut V) -> &mut Detail,
     ) -> Option<AnyElement> {
@@ -637,11 +637,17 @@ impl Detail {
         let link =
             |key: String, label: &'static str, url: &str, row: usize, cx: &mut Context<V>| {
                 let url = url.to_owned();
+                let spot = Spot::new(key.clone())
+                    .in_dialog(CREDITS)
+                    .in_list(&self.credits_scroll, row);
+                let spot = if key == "credits/license/0" {
+                    spot.initial()
+                } else {
+                    spot
+                };
                 input::clickable(
-                    button(SharedString::from(key.clone()), label, theme::surface_2()),
-                    Spot::new(key)
-                        .in_dialog(CREDITS)
-                        .in_list(&self.credits_scroll, row),
+                    button(SharedString::from(key), label, theme::surface_2()),
+                    spot,
                     cx,
                     move |_, _, _, cx| cx.open_url(&url),
                 )
@@ -682,81 +688,38 @@ impl Detail {
                     .child(div().flex().gap_2().child(license).child(source))
             })
             .collect();
-        let close = input::clickable(
-            icon_button(
-                "credits-close",
-                icon::CLOSE,
-                "Cerrar",
-                Some("credits/close"),
-                theme::text(),
-            ),
-            Spot::new("credits/close").in_dialog(CREDITS).initial(),
-            cx,
-            move |view, _, _, cx| {
-                me(view).close_credits(cx);
-                cx.notify();
-            },
-        );
-        let on_back = cx.listener(move |view, _: &GoBack, _, cx| {
-            me(view).close_credits(cx);
-            cx.notify();
-        });
-        let panel = div()
-            .w_full()
-            .max_w(rems(30.))
-            .max_h(relative(0.9))
-            .p_5()
-            .rounded_lg()
-            .bg(theme::glass_panel())
-            .border_1()
-            .border_color(theme::border())
+        let list = div()
+            .id("credits")
+            .debug_selector(|| "credits-list".into())
+            .track_scroll(&self.credits_scroll)
+            .overflow_y_scroll()
             .flex()
             .flex_col()
-            .gap_3()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_3()
-                    .child(
-                        div()
-                            .flex_1()
-                            .text_xl()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child("Créditos de las fotos"),
-                    )
-                    .child(close),
-            )
-            .child(
-                div()
-                    .text_sm()
-                    .child("Fotos de Wikimedia Commons, recortadas en círculo."),
-            )
-            .child(
-                div()
-                    .id("credits")
-                    .track_scroll(&self.credits_scroll)
-                    .overflow_y_scroll()
-                    .min_h_0()
-                    .flex()
-                    .flex_col()
-                    .gap_4()
-                    .children(rows),
-            );
-        Some(input::dialog(
-            CREDITS,
-            div()
-                .absolute()
-                .inset_0()
-                .px_4()
-                .flex()
-                .items_center()
-                .justify_center()
-                .bg(theme::scrim())
-                .on_action(on_back)
-                .child(panel),
-            cx,
-        ))
+            .gap_4()
+            .children(rows);
+        let note = div()
+            .flex_shrink_0()
+            .text_sm()
+            .child("Fotos de Wikimedia Commons, recortadas en círculo.");
+        Some(
+            SidePanel {
+                dialog: CREDITS,
+                subject,
+                title: "Créditos de las fotos",
+                close_key: "credits/close",
+            }
+            .render(
+                vec![
+                    note.into_any_element(),
+                    fading_list(&self.credits_scroll, list).into_any_element(),
+                ],
+                move |view, cx| {
+                    me(view).close_credits(cx);
+                    cx.notify();
+                },
+                cx,
+            ),
+        )
     }
 
     fn more<V: 'static>(

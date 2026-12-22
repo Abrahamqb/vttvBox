@@ -6,12 +6,14 @@ use crate::input::{self, Spot};
 use crate::theme;
 use crate::widgets::button::icon_button;
 use crate::widgets::button::{button, plain_button};
+use crate::widgets::collection_name::{actions, card, scrim};
 use crate::widgets::icon;
 use crate::widgets::text_field::{Submit, TextField};
 use application::{ADDON_WARNING, AddonError, ManageAddons};
 use domain::Addon;
 use gpui::{
-    ClickEvent, Context, Div, Entity, FontWeight, ScrollHandle, Window, div, prelude::*, px,
+    ClickEvent, Context, Div, Entity, FontWeight, ScrollHandle, Window, anchored, div, point,
+    prelude::*, px,
 };
 
 /// Nombre del diálogo de confirmación al quitar, para contener el foco en él.
@@ -249,45 +251,50 @@ impl AddonsPanel {
             ))
     }
 
-    fn confirmation(&self, addon: &Addon, cx: &mut Context<Self>) -> gpui::AnyElement {
+    fn confirmation(
+        &self,
+        addon: &Addon,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let cancel = input::clickable(
+            button("remove-cancel", "Cancelar", theme::surface_2()),
+            // La acción segura es el foco de partida del diálogo.
+            Spot::new("addons/decline").in_dialog(DIALOG).initial(),
+            cx,
+            |panel, _: &ClickEvent, _, cx| panel.dismiss(cx),
+        );
+        let confirm = input::clickable(
+            button("remove-confirm", "Quitar addon", theme::surface_2()).text_color(theme::error()),
+            Spot::new("addons/confirm").in_dialog(DIALOG),
+            cx,
+            |panel, _: &ClickEvent, _, cx| panel.confirm_remove(cx),
+        );
+        let card = card()
+            .border_color(theme::warning())
+            .child(
+                div()
+                    .text_xl()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(format!("¿Quitar el addon «{}»?", addon.name)),
+            )
+            .child("Sus fuentes dejarán de aparecer. Puedes volver a instalarlo cuando quieras.")
+            .child(actions().child(cancel).child(confirm));
+        // El panel va dentro de la página: el velo se ancla a la ventana para taparla entera.
+        let view = window.viewport_size();
         input::dialog(
             DIALOG,
-            div()
-                .flex()
-                .flex_col()
-                .gap_2()
-                .p_3()
-                .rounded_md()
-                .bg(theme::surface_2())
-                .border_1()
-                .border_color(theme::warning())
-                .child(
-                    div()
-                        .font_weight(FontWeight::BOLD)
-                        .child(format!("¿Quitar el addon «{}»?", addon.name)),
-                )
-                .child(
-                    "Sus fuentes dejarán de aparecer. Puedes volver a instalarlo cuando quieras.",
-                )
-                .child(
-                    div()
-                        .flex()
-                        .gap_2()
-                        .child(input::clickable(
-                            button("remove-confirm", "Quitar addon", theme::surface_color())
-                                .text_color(theme::error()),
-                            Spot::new("addons/confirm").in_dialog(DIALOG),
-                            cx,
-                            |panel, _: &ClickEvent, _, cx| panel.confirm_remove(cx),
-                        ))
-                        // La acción segura es el foco de partida del diálogo.
-                        .child(input::clickable(
-                            button("remove-cancel", "Cancelar", theme::surface_2()),
-                            Spot::new("addons/decline").in_dialog(DIALOG).initial(),
-                            cx,
-                            |panel, _: &ClickEvent, _, cx| panel.dismiss(cx),
-                        )),
+            // Fuera del flujo, para no empujar la página al abrirse.
+            div().absolute().child(
+                anchored().position(point(px(0.), px(0.))).child(
+                    scrim()
+                        .relative()
+                        .w(view.width)
+                        .h(view.height)
+                        .occlude()
+                        .child(card),
                 ),
+            ),
             cx,
         )
     }
@@ -331,7 +338,7 @@ fn heading(text: &'static str) -> Div {
 }
 
 impl Render for AddonsPanel {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let can_install = self.can_install(cx);
         let install = if can_install {
             input::clickable(
@@ -430,8 +437,7 @@ impl Render for AddonsPanel {
                     .child(cancel)
                     .child(install),
             )
-            // Junto al botón que lo abrió, no al final: con una lista larga quedaría fuera de la vista.
-            .children((self.removing.clone()).map(|addon| self.confirmation(&addon, cx)))
+            .children((self.removing.clone()).map(|addon| self.confirmation(&addon, window, cx)))
             .children(self.busy.map(|label| div().child(label)))
             .child(heading("Addons instalados"))
             .child(list)
@@ -611,7 +617,17 @@ mod tests {
         click("addons/install", cx);
         assert!(painted("addons/remove/https://addon.invalid/m", cx));
 
+        let place = |cx: &mut gpui::VisualTestContext| {
+            cx.update(|_, cx| input::center_for_test("addons/remove/https://addon.invalid/m", cx))
+        };
+        let before = place(cx);
         click("addons/remove/https://addon.invalid/m", cx);
+        // Abrirlo no mueve la página.
+        assert_eq!(place(cx), before);
+        // El velo tapa la ventana entera aunque el diálogo cuelgue de la página.
+        let window = cx.update(|window, _| window.viewport_size());
+        let scrim = cx.debug_bounds("dialog-scrim").expect("el velo");
+        assert_eq!((scrim.origin, scrim.size), (Default::default(), window));
         cx.update(|window, cx| {
             assert_eq!(input::top_dialog(cx), Some(DIALOG));
             // La acción segura es el foco de partida y el mando la alcanza como el teclado.

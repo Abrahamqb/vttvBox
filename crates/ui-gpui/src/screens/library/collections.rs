@@ -2,6 +2,7 @@
 
 use super::{ActiveLibrary, CatalogView, Library, openable};
 use crate::input::{self, Spot};
+use crate::screens::movie::back_link;
 use crate::theme;
 use crate::widgets::button::{icon_button, icon_text_button};
 use crate::widgets::icon;
@@ -131,6 +132,7 @@ impl Library {
             cx,
             |view, _, _, cx| view.library.edit_collection_name(None, cx),
         );
+        let cards_empty = cards.is_empty();
         let cards = cards
             .iter()
             .enumerate()
@@ -195,6 +197,14 @@ impl Library {
                     )
                     .child(create),
             )
+            .when(cards_empty, |index| {
+                index.child(
+                    div()
+                        .debug_selector(|| "collections-empty".into())
+                        .text_color(theme::text_secondary())
+                        .child("Aún no tienes colecciones. Crea una con «Nueva colección»."),
+                )
+            })
             .child(self.collection_grid().children(cards))
     }
 
@@ -205,7 +215,7 @@ impl Library {
         cx: &mut Context<CatalogView>,
     ) -> Div {
         let back = input::clickable(
-            button("collections-back", "Volver", theme::surface_2()).role(Role::Button),
+            back_link().role(Role::Button).aria_label("Volver"),
             Spot::new("collections/back").initial(),
             cx,
             |view, _, _, cx| {
@@ -253,18 +263,22 @@ impl Library {
             .child(
                 div()
                     .flex()
-                    .flex_wrap()
                     .items_center()
                     .gap_2()
-                    .child(back)
+                    // Su relleno se descuenta para que la flecha empiece en el borde de la columna.
+                    .child(back.flex_none().ml(rems(-0.5)))
                     .child(
                         div()
+                            .debug_selector(|| "collection-name".into())
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
                             .text_xl()
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(collection.name.clone()),
                     )
-                    .child(rename)
-                    .child(delete),
+                    .child(rename.flex_none())
+                    .child(delete.flex_none().ml_6()),
             )
             .children(
                 self.remove_error

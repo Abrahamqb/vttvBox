@@ -4,9 +4,10 @@
 use crate::input::{self, Spot};
 use crate::theme;
 use crate::widgets::button::button;
+use crate::widgets::collection_name::{actions, card, scrim};
 use crate::widgets::selectable::selectable;
 use application::{CACHE_CHOICES_GB, TORRENT_WARNING, TorrentError, Torrents};
-use gpui::{ClickEvent, Context, Div, FontWeight, SharedString, Window, div, prelude::*, px};
+use gpui::{ClickEvent, Context, Div, FontWeight, SharedString, Window, div, prelude::*};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Engine {
@@ -204,18 +205,8 @@ impl TorrentPanel {
 impl Render for TorrentPanel {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let warning = (self.engine == Engine::Asking).then(|| {
-            div()
-                .w_full()
-                .max_w(px(560.))
-                .flex()
-                .flex_col()
-                .gap_3()
-                .p_6()
-                .rounded(px(12.))
-                .bg(theme::glass_panel())
-                .text_color(theme::text())
+            card()
                 .text_sm()
-                .border_1()
                 .border_color(theme::warning())
                 .child(
                     div()
@@ -224,9 +215,16 @@ impl Render for TorrentPanel {
                 )
                 .child(TORRENT_WARNING)
                 .child(
-                    div()
-                        .flex()
-                        .gap_2()
+                    actions()
+                        .child(
+                            // La acción segura es el foco de partida del diálogo.
+                            input::clickable(
+                                button("torrents-reject", "Cancelar", theme::surface_2()),
+                                Spot::new("torrents/reject").in_dialog(DIALOG).initial(),
+                                cx,
+                                |panel, _: &ClickEvent, _, cx| panel.reject(cx),
+                            ),
+                        )
                         .child(input::clickable(
                             button(
                                 "torrents-accept",
@@ -236,31 +234,14 @@ impl Render for TorrentPanel {
                             Spot::new("torrents/accept").in_dialog(DIALOG),
                             cx,
                             |panel, _: &ClickEvent, _, cx| panel.accept(cx),
-                        ))
-                        .child(
-                            // La acción segura es el foco de partida del diálogo.
-                            input::clickable(
-                                button("torrents-reject", "Cancelar", theme::surface_2()),
-                                Spot::new("torrents/reject").in_dialog(DIALOG).initial(),
-                                cx,
-                                |panel, _: &ClickEvent, _, cx| panel.reject(cx),
-                            ),
-                        ),
+                        )),
                 )
         });
         // Sin envoltorio: el velo se posiciona respecto a la ventana, no a un hueco sin tamaño.
         let Some(warning) = warning else {
             return div().into_any_element();
         };
-        let overlay = div()
-            .absolute()
-            .inset_0()
-            .p_4()
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(theme::scrim())
-            .child(warning);
+        let overlay = scrim().child(warning);
         input::dialog(DIALOG, overlay, cx)
     }
 }

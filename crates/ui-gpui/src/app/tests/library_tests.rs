@@ -282,11 +282,11 @@ fn sidebar_click_respects_add_to_modal_and_navigation_leaves_no_registration(
     click("catalog/movie/0", cx);
     click("add-to/open", cx);
 
+    // La barra queda bajo el velo: el clic cierra el panel y no navega (CA-56.5).
     click("shell/library", cx);
-    focused("add-to/close", cx);
-    cx.update(|_, cx| assert_eq!(input::top_dialog(cx), Some("add-to")));
+    focused("add-to/open", cx);
+    cx.update(|_, cx| assert_eq!(input::top_dialog(cx), None));
 
-    click("add-to/close", cx);
     click("shell/library", cx);
     focused("shell/library", cx);
     cx.update(|_, cx| assert!(!input::has_dialog_for_test("add-to", cx)));
@@ -303,8 +303,6 @@ fn gamepad_stays_in_add_to_and_returns_to_the_trigger(cx: &mut TestAppContext) {
     send(Right, cx);
     focused("add-to/open", cx);
     send(Activate, cx);
-    focused("add-to/close", cx);
-    send(Down, cx);
     focused("add-to/favorites", cx);
     send(Activate, cx);
     marked("add-to-favorites-✓", cx);
