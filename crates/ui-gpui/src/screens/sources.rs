@@ -305,8 +305,7 @@ impl Panel<'_> {
         ]
         .map(|(key, label, seeds)| {
             input::clickable(
-                chip(key, label.into(), seeds == by_seeds)
-                    .debug_selector(move || key.to_owned()),
+                chip(key, label.into(), seeds == by_seeds).debug_selector(move || key.to_owned()),
                 Spot::new(key).in_dialog(DIALOG),
                 cx,
                 move |view, _, _, cx| view.order_by_seeds(seeds, cx),
@@ -857,7 +856,11 @@ mod tests {
                 Some(SpanishLatam),
                 Some("Latino · Castellano"),
             ),
-            (vec![Spanish, English], Some(English), Some("Inglés · Español")),
+            (
+                vec![Spanish, English],
+                Some(English),
+                Some("Inglés · Español"),
+            ),
         ] {
             assert_eq!(audio_label(found, wanted).as_deref(), expected);
         }

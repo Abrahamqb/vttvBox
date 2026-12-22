@@ -35,7 +35,11 @@ const LANGUAGES: [(&str, Option<Language>, &str); 4] = [
         Some(Language::SpanishSpain),
         "Español de España",
     ),
-    ("profiles/language/english", Some(Language::English), "Inglés"),
+    (
+        "profiles/language/english",
+        Some(Language::English),
+        "Inglés",
+    ),
     ("profiles/language/none", None, "Sin preferencia"),
 ];
 
@@ -898,16 +902,13 @@ mod tests {
 
     fn languages(store: &Memory) -> Vec<(String, Option<Language>)> {
         let profiles = store.list().unwrap();
-        profiles
-            .into_iter()
-            .map(|p| (p.name, p.language))
-            .collect()
+        profiles.into_iter().map(|p| (p.name, p.language)).collect()
     }
 
-    fn open_store<'a>(
+    fn open_store(
         store: Arc<Memory>,
-        cx: &'a mut TestAppContext,
-    ) -> (gpui::Entity<ProfilesView>, &'a mut gpui::VisualTestContext) {
+        cx: &mut TestAppContext,
+    ) -> (gpui::Entity<ProfilesView>, &mut gpui::VisualTestContext) {
         cx.update(|cx| cx.bind_keys(input::actions::bindings()));
         let service = ManageProfiles::new(store);
         cx.add_window_view(|_, cx| ProfilesView::new(Ok(service), cx))
