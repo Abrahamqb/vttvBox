@@ -18,6 +18,9 @@ const API_HOSTS: [&str; 3] = [
     "cinemeta-live.strem.io",
 ];
 const IMAGE_HOSTS: [&str; 2] = ["images.metahub.space", "live.metahub.space"];
+/// Wikidata y Commons (AD-83).
+const WIKIMEDIA_API_HOSTS: [&str; 2] = ["query-next.wikidata.org", "commons.wikimedia.org"];
+const WIKIMEDIA_IMAGE_HOSTS: [&str; 2] = ["thumb.wikimedia.org", "upload.wikimedia.org"];
 const MAX_REDIRECTS: usize = 3;
 
 fn listed(url: &Url, hosts: &[&str]) -> bool {
@@ -34,12 +37,23 @@ pub(super) fn is_metahub_image(url: &str) -> bool {
     })
 }
 
+pub(super) fn is_wikimedia_image(url: &str) -> bool {
+    Url::parse(url).is_ok_and(|url| {
+        listed(&url, &WIKIMEDIA_IMAGE_HOSTS) && url.query().is_none() && url.fragment().is_none()
+    })
+}
+
 /// Un salto solo se sigue si no sale de la lista en la que empezó la petición.
 fn follows(chain: &[Url], next: &Url) -> bool {
     chain.len() <= MAX_REDIRECTS
-        && [&API_HOSTS[..], &IMAGE_HOSTS[..]]
-            .iter()
-            .any(|hosts| chain.iter().chain([next]).all(|url| listed(url, hosts)))
+        && [
+            &API_HOSTS[..],
+            &IMAGE_HOSTS[..],
+            &WIKIMEDIA_API_HOSTS[..],
+            &WIKIMEDIA_IMAGE_HOSTS[..],
+        ]
+        .iter()
+        .any(|hosts| chain.iter().chain([next]).all(|url| listed(url, hosts)))
 }
 
 pub(super) fn closed_redirects() -> Policy {
@@ -201,6 +215,13 @@ mod tests {
             &image,
             &url("https://image.tmdb.org/t/p/w780/a.jpg")
         ));
+        let wiki = [url("https://commons.wikimedia.org/w/api.php")];
+        assert!(follows(
+            &wiki,
+            &url("https://query-next.wikidata.org/sparql")
+        ));
+        assert!(!follows(&wiki, &url("https://thumb.wikimedia.org/a.jpg")));
+        assert!(!follows(&api, &wiki[0]));
         let long = vec![api[0].clone(); MAX_REDIRECTS + 1];
         assert!(!follows(&long, &api[0]));
     }

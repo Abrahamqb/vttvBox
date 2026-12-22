@@ -21,3 +21,14 @@ Como espectador con Cinemeta quiero ver otros títulos relacionados en la ficha,
 - CA-47.3 La ficha se pinta igual de pronto que antes; la fila llega después sin mover el foco ni desplazar lo que ya estaba. Si la persona cambia de ficha, la respuesta tardía no aparece en la otra.
 - CA-47.4 Si la búsqueda falla, tarda o no da nada, no hay aviso ni sección vacía.
 - CA-47.5 Con TMDB la ficha conserva «Más como esta» con las recomendaciones de TMDB.
+
+# HU-48 Fotos del reparto
+
+Como espectador con Cinemeta quiero ver quién actúa, con su foto y sabiendo de dónde sale.
+
+- CA-48.1 Con Cinemeta, los protagonistas que declara van primero y en su orden. Tienen foto si su nombre, sin distinguir mayúsculas ni acentos, es el de una sola persona del reparto de ese título en Wikidata.
+- CA-48.2 El reparto se completa hasta 6 con personas de ese reparto que tienen foto. Quien no la tiene conserva la inicial.
+- CA-48.3 Autor, licencia y enlace a la licencia de cada foto mostrada se abren desde «Créditos de las fotos» con ratón, teclado y mando, como texto sin HTML. Una foto sin licencia utilizable no se muestra.
+- CA-48.4 La ficha se pinta igual de pronto que antes; el reparto llega después, antes que los relacionados, sin mover el foco ni desplazar lo que ya estaba. Si la persona cambia de ficha, la respuesta tardía no aparece en la otra.
+- CA-48.5 Si Wikidata o Commons fallan, tardan o no dan nada, no hay aviso y la ficha queda como sin ellos.
+- CA-48.6 Con TMDB no se consulta Wikidata ni Commons.

@@ -51,3 +51,33 @@ Aprobada por el usuario el 2026-12-21. Sustituye, en «Lo que Cinemeta no da» d
 - Como mucho son 16 peticiones por título. El resultado se guarda en memoria durante la sesión; un fallo total no se guarda.
 - A Cinemeta se le envían nombres de actores que él mismo declaró y el género; no sale nada de la persona.
 - El encabezado con Cinemeta es «También te puede gustar».
+
+# AD-83 Fotos del reparto desde Wikidata y Wikimedia Commons
+
+Aprobada por el usuario el 2026-12-21. Sustituye, en «Lo que Cinemeta no da» de AD-81, que no haya retratos. CA-46.6 sigue siendo cierto: no se pide ninguna imagen a TMDB.
+
+### Cuándo y qué se envía
+
+Solo con Cinemeta, detrás del puerto `PortraitProvider` (adaptador en `infra-meta`). A Wikidata se le envía el identificador de IMDb del título, validado como `tt` y cifras; a Commons, nombres de archivo; a los servidores de miniaturas, la dirección que dio Commons. No sale nada de la persona. Los tres ven su dirección IP. Se manda el User-Agent genérico `desktop-media-player/1.0`, solo en estas peticiones. La política de Wikimedia pide además un contacto: no se ha puesto ninguno y sin él puede aplicar su cuota más baja (10 peticiones por minuto). Queda por decidir qué contacto dar antes de distribuir.
+
+### Servicios
+
+- Consultas: `https://query-next.wikidata.org/sparql`, el servicio nuevo al que Wikidata pide migrar. El anterior empieza a degradarse en febrero de 2027 y se apaga en junio. La documentación no dice qué nombre quedará después, así que la dirección está en un solo sitio.
+- Fotos: `https://commons.wikimedia.org/w/api.php`, miniaturas en `thumb.wikimedia.org` o `upload.wikimedia.org`. Listas cerradas de servidores y de redirecciones, con 2 MiB de límite y 4 s de plazo.
+- Con un 429, o un 503 con `Retry-After`, no se insiste ni se vuelve a preguntar hasta que pase el plazo.
+
+### A quién se le pone foto
+
+La coincidencia es de nombre completo tras quitar mayúsculas y acentos, dentro del reparto (`P161`) del título que tiene ese `P345`, y solo si la persona es única. Sin coincidencia no hay foto: nunca se aproxima. El relleno hasta 6 se ordena por el número de wikis que hablan de la persona, porque el orden de `P161` no sirve. No se muestran las personas sin nombre en inglés, español o común, ni se indica personaje.
+
+### Licencias y créditos
+
+Una foto es utilizable si Commons declara su licencia con enlace HTTPS a Creative Commons, GNU, Art Libre o la propia Commons; las de dominio público sin enlace remiten a su página de archivo. Si exige atribución y no hay autor, no se muestra. El autor sale del campo de atribución del archivo o, si no hay, del de autor, sin etiquetas HTML. «Créditos de las fotos» lista nombre, autor y licencia, con «Ver licencia» y «Ver original», y avisa de que las fotos se ven recortadas.
+
+### Peticiones y memoria
+
+Por título: una consulta a Wikidata, una a Commons y hasta 6 miniaturas, de una en una. El resultado, con sus fotos, se guarda en memoria durante la sesión; un fallo no se guarda.
+
+### Orden en pantalla
+
+El reparto se aplica de una vez y siempre antes que los relacionados, que van debajo: así nada de lo ya pintado se desplaza. Si Wikimedia tarda, los relacionados esperan como mucho sus reintentos.

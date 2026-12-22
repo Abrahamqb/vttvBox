@@ -1,16 +1,30 @@
 use super::{Auth, TmdbClient};
 use application::MetadataError;
 use reqwest::blocking::RequestBuilder;
-use reqwest::{StatusCode, Url};
+use reqwest::{StatusCode, Url, header::RETRY_AFTER};
 use serde::de::DeserializeOwned;
 use std::io::Read;
-use std::time::Duration;
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 /// Idioma de nombres y sinopsis (AD-16).
 const LANGUAGE: &str = "es-ES";
 const MAX_BODY: u64 = 2 * 1024 * 1024;
 const ATTEMPTS: u32 = 3;
 const FIRST_BACKOFF: Duration = Duration::from_millis(250);
+/// Espera que se guarda si el servicio pide parar sin decir cuánto, y el máximo que se le hace caso.
+const DEFAULT_PAUSE: u64 = 60;
+const LONGEST_PAUSE: u64 = 60 * 60;
+
+/// Hasta cuándo un servicio ha pedido que no se le pregunte.
+#[derive(Default)]
+pub(super) struct Pause(Mutex<Option<Instant>>);
+
+impl Pause {
+    fn until(&self) -> std::sync::MutexGuard<'_, Option<Instant>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
 
 pub(super) enum RequestError {
     Offline(String),
@@ -69,10 +83,31 @@ impl TmdbClient {
 pub(super) fn get_with_retries(
     request: impl Fn() -> RequestBuilder,
 ) -> Result<Vec<u8>, RequestError> {
+    retrying(None, request)
+}
+
+/// Como `get_with_retries`, para servicios que piden esperar (AD-83): ante un 429, o un 503
+/// con `Retry-After`, no insiste ni vuelve a preguntar hasta que pase el plazo.
+pub(super) fn get_politely(
+    pause: &Pause,
+    request: impl Fn() -> RequestBuilder,
+) -> Result<Vec<u8>, RequestError> {
+    if pause.until().is_some_and(|until| Instant::now() < until) {
+        return Err(RequestError::Metadata(MetadataError::Unavailable(
+            "el servicio pidió esperar".into(),
+        )));
+    }
+    retrying(Some(pause), request)
+}
+
+fn retrying(
+    pause: Option<&Pause>,
+    request: impl Fn() -> RequestBuilder,
+) -> Result<Vec<u8>, RequestError> {
     let mut attempt = 1;
     let mut backoff = FIRST_BACKOFF;
     loop {
-        match send(request()) {
+        match send(request(), pause) {
             Err((_, true)) if attempt < ATTEMPTS => {
                 tracing::warn!(attempt, "fallo transitorio de metadatos; se reintenta");
                 std::thread::sleep(backoff);
@@ -86,7 +121,7 @@ pub(super) fn get_with_retries(
 
 /// Envía una petición y lee el cuerpo con límite de tamaño.
 /// El `bool` del error indica si vale la pena reintentar.
-fn send(request: RequestBuilder) -> Result<Vec<u8>, (RequestError, bool)> {
+fn send(request: RequestBuilder, pause: Option<&Pause>) -> Result<Vec<u8>, (RequestError, bool)> {
     let response = request.send().map_err(|e| {
         let offline = e.is_connect();
         let retry = offline || e.is_timeout() || e.is_request();
@@ -104,7 +139,19 @@ fn send(request: RequestBuilder) -> Result<Vec<u8>, (RequestError, bool)> {
         return Err((RequestError::Metadata(MetadataError::Unauthorized), false));
     }
     if !status.is_success() {
-        let retry = status.is_server_error() || status == StatusCode::TOO_MANY_REQUESTS;
+        let mut retry = status.is_server_error() || status == StatusCode::TOO_MANY_REQUESTS;
+        let wait = response
+            .headers()
+            .get(RETRY_AFTER)
+            .and_then(|value| value.to_str().ok()?.trim().parse::<u64>().ok());
+        if let Some(pause) = pause
+            && (status == StatusCode::TOO_MANY_REQUESTS
+                || status == StatusCode::SERVICE_UNAVAILABLE && wait.is_some())
+        {
+            let wait = wait.unwrap_or(DEFAULT_PAUSE).min(LONGEST_PAUSE);
+            *pause.until() = Some(Instant::now() + Duration::from_secs(wait));
+            retry = false;
+        }
         return Err((
             RequestError::Metadata(MetadataError::Unavailable(format!(
                 "estado HTTP {}",

@@ -2,16 +2,18 @@
 //! Solo se pintan las secciones que TMDB entregó. La foto es la banda superior de la página, con
 //! el texto encima bajo el oscurecido (`theme::photo_shade`); las filas van sobre el fondo.
 
+use crate::input::actions::GoBack;
 use crate::input::{self, Spot};
 use crate::screens::profiles::initial;
 use crate::theme;
 use crate::widgets::button::RING_ROOM;
+use crate::widgets::button::button;
 use crate::widgets::poster_card::{Card, poster_card};
 use crate::widgets::row::scroll_row;
-use application::BrowseCatalog;
+use application::{BrowseCatalog, CastPhotos, PhotoCredit};
 use domain::{Title, TitleDetails, TitleKind};
 use gpui::{
-    AnyElement, AsyncApp, ClickEvent, Context, Div, FontWeight, Image, IndentAdjustment,
+    AnyElement, App, AsyncApp, ClickEvent, Context, Div, FontWeight, Image, IndentAdjustment,
     LineFragment, ObjectFit, Pixels, Rgba, ScrollHandle, SharedString, Stateful, WeakEntity,
     Window, div, img, prelude::*, px, relative, rems,
 };
@@ -19,6 +21,9 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
+
+/// Diálogo de autor y licencia de las fotos del reparto.
+const CREDITS: &str = "photo-credits";
 
 /// Tarjetas de «Más como esta» y personas del reparto que se muestran.
 const MAX_MORE: usize = 12;
@@ -67,6 +72,10 @@ pub(crate) struct Detail {
     pub(crate) generation: u64,
     /// Los relacionados los calcula la aplicación, no los da el proveedor (AD-82).
     pub(crate) suggested: bool,
+    /// Autor y licencia de cada foto del reparto que se muestra (AD-83).
+    photo_credits: Vec<(String, PhotoCredit)>,
+    credits_open: bool,
+    credits_scroll: ScrollHandle,
 }
 
 impl Detail {
@@ -81,6 +90,9 @@ impl Detail {
             expanded: Rc::default(),
             generation: 0,
             suggested: false,
+            photo_credits: Vec::new(),
+            credits_open: false,
+            credits_scroll: ScrollHandle::new(),
         }
     }
 
@@ -105,8 +117,25 @@ impl Detail {
         current
     }
 
-    /// Calcula los relacionados tras pintar la ficha. Un fallo no se avisa.
-    fn load_related<V: 'static>(
+    /// Pone el reparto con fotos que llegó después, si aún es de la carga a la vista.
+    pub(crate) fn portray(&mut self, generation: u64, found: CastPhotos) -> bool {
+        let current = self.generation == generation;
+        if let Some(details) = self.details.as_mut().filter(|_| current) {
+            details.cast = found.cast;
+            self.photo_credits.clear();
+            for photo in found.photos {
+                let image = Arc::new(crate::widgets::picture(photo.bytes));
+                self.images.insert(photo.url, image);
+                self.photo_credits.push((photo.name, photo.credit));
+            }
+        }
+        current
+    }
+
+    /// Lo que el proveedor no trae y se busca tras pintar la ficha (AD-82, AD-83). El reparto
+    /// se aplica antes que los relacionados, que van debajo: así no desplaza nada ya pintado.
+    /// Un fallo no se avisa.
+    fn load_extras<V: 'static>(
         catalog: BrowseCatalog,
         details: TitleDetails,
         generation: u64,
@@ -114,12 +143,28 @@ impl Detail {
         me: fn(&mut V) -> &mut Detail,
     ) {
         cx.spawn(async move |this, cx| {
-            let service = catalog.clone();
-            let result = cx
+            let (source, sheet) = (catalog.clone(), details.clone());
+            let cast = cx
                 .background_executor()
-                .spawn(async move { service.related(&details) })
-                .await;
-            let titles = match result {
+                .spawn(async move { source.cast_photos(&sheet, MAX_CAST) });
+            let source = catalog.clone();
+            let related = cx
+                .background_executor()
+                .spawn(async move { source.related(&details) });
+            match cast.await {
+                Ok(Some(found)) => {
+                    let shown = this.update(cx, |view, cx| {
+                        cx.notify();
+                        me(view).portray(generation, found)
+                    });
+                    if !shown.unwrap_or(false) {
+                        return;
+                    }
+                }
+                Ok(None) => {}
+                Err(error) => tracing::warn!(%error, "no se pudieron cargar las fotos del reparto"),
+            }
+            let titles = match related.await {
                 Ok(titles) => titles,
                 Err(error) => {
                     tracing::warn!(%error, "no se pudieron calcular los relacionados");
@@ -141,7 +186,6 @@ impl Detail {
         })
         .detach();
     }
-
     pub(crate) fn details(&self) -> Option<&TitleDetails> {
         self.details.as_ref()
     }
@@ -187,6 +231,7 @@ impl Detail {
         done: Loaded<V>,
     ) {
         self.generation += 1;
+        self.photo_credits.clear();
         let generation = self.generation;
         self.suggested = catalog.suggests_related();
         cx.spawn(async move |this, cx| {
@@ -237,8 +282,8 @@ impl Detail {
                 if details.backdrop.is_none() {
                     me(view).tint = Some(theme::bg());
                 }
-                if catalog.suggests_related() {
-                    Self::load_related(catalog.clone(), details.clone(), generation, cx, me);
+                if catalog.suggests_related() || catalog.shows_portraits() {
+                    Self::load_extras(catalog.clone(), details.clone(), generation, cx, me);
                 }
                 me(view).details = Some(details);
                 done(view, Ok(()), cx);
@@ -291,6 +336,7 @@ impl Detail {
         window: &Window,
         cx: &mut Context<V>,
         open: OpenTitle<V>,
+        me: fn(&mut V) -> &mut Detail,
     ) -> Stateful<Div> {
         let details = self.details.as_ref();
         let (body, show) = (controls.body.take(), controls.show);
@@ -316,21 +362,23 @@ impl Detail {
             .pr_6()
             .pt_4()
             .pb_6();
-        input::page(page, &self.page, |page| {
-            let rows = rows
-                .children(body)
-                .children(
-                    details
-                        .filter(|_| matches!(show, Show::All | Show::Cast))
-                        .and_then(|details| self.cast(details, headed)),
-                )
-                .children(
-                    details
-                        .filter(|_| matches!(show, Show::All | Show::More))
-                        .and_then(|details| self.more(details, headed, window, cx, open)),
-                );
+        let cast = details
+            .filter(|_| matches!(show, Show::All | Show::Cast))
+            .and_then(|details| self.cast(details, headed, cx, me));
+        let page = input::page(page, &self.page, |page| {
+            let rows = rows.children(body).children(cast).children(
+                details
+                    .filter(|_| matches!(show, Show::All | Show::More))
+                    .and_then(|details| self.more(details, headed, window, cx, open)),
+            );
             page.child(hero).child(rows)
-        })
+        });
+        div()
+            .id("sheet")
+            .size_full()
+            .relative()
+            .child(page)
+            .children(self.credits_dialog(cx, me))
     }
 
     /// La banda con la foto, bajo el oscurecido, y la cabecera del título encima.
@@ -427,7 +475,13 @@ impl Detail {
         )
     }
 
-    fn cast(&self, details: &TitleDetails, headed: bool) -> Option<Div> {
+    fn cast<V: 'static>(
+        &self,
+        details: &TitleDetails,
+        headed: bool,
+        cx: &mut Context<V>,
+        me: fn(&mut V) -> &mut Detail,
+    ) -> Option<Div> {
         if details.cast.is_empty() {
             return None;
         }
@@ -474,10 +528,163 @@ impl Detail {
                         .children(character.map(|c| div().truncate().child(SharedString::from(c)))),
                 )
         });
+        let credits = (!self.photo_credits.is_empty()).then(|| {
+            input::clickable(
+                theme::pointer(div().id("photo-credits"))
+                    .px_2()
+                    .py_1()
+                    .ml(rems(-0.5))
+                    .rounded_md()
+                    .text_sm()
+                    .child("Créditos de las fotos"),
+                Spot::new("sheet/photo-credits"),
+                cx,
+                move |view, _, _, cx| {
+                    input::open_dialog(CREDITS, cx);
+                    me(view).credits_open = true;
+                    cx.notify();
+                },
+            )
+        });
         Some(
             section("movie-cast", headed.then_some("Reparto"))
-                .child(div().flex().flex_wrap().gap_4().children(people)),
+                .items_start()
+                .child(div().w_full().flex().flex_wrap().gap_4().children(people))
+                .children(credits),
         )
+    }
+
+    fn close_credits(&mut self, cx: &mut App) {
+        input::close_dialog(CREDITS, cx);
+        self.credits_open = false;
+    }
+
+    /// Autor y licencia de cada foto, con los enlaces que abre el navegador.
+    fn credits_dialog<V: 'static>(
+        &self,
+        cx: &mut Context<V>,
+        me: fn(&mut V) -> &mut Detail,
+    ) -> Option<AnyElement> {
+        if !self.credits_open {
+            return None;
+        }
+        let link =
+            |key: String, label: &'static str, url: &str, row: usize, cx: &mut Context<V>| {
+                let url = url.to_owned();
+                input::clickable(
+                    button(SharedString::from(key.clone()), label, theme::surface_2()),
+                    Spot::new(key)
+                        .in_dialog(CREDITS)
+                        .in_list(&self.credits_scroll, row),
+                    cx,
+                    move |_, _, _, cx| cx.open_url(&url),
+                )
+            };
+        let rows: Vec<_> = self
+            .photo_credits
+            .iter()
+            .enumerate()
+            .map(|(i, (name, credit))| {
+                let license = link(
+                    format!("credits/license/{i}"),
+                    "Ver licencia",
+                    &credit.license_url,
+                    i,
+                    cx,
+                );
+                let source = link(
+                    format!("credits/source/{i}"),
+                    "Ver original",
+                    &credit.source_url,
+                    i,
+                    cx,
+                );
+                div()
+                    .flex_shrink_0()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(SharedString::from(name.clone())),
+                    )
+                    .child(div().text_sm().child(SharedString::from(format!(
+                        "Foto: {}  ·  {}",
+                        credit.author, credit.license
+                    ))))
+                    .child(div().flex().gap_2().child(license).child(source))
+            })
+            .collect();
+        let close = input::clickable(
+            button("credits-close", "Cerrar", theme::surface_2()),
+            Spot::new("credits/close").in_dialog(CREDITS).initial(),
+            cx,
+            move |view, _, _, cx| {
+                me(view).close_credits(cx);
+                cx.notify();
+            },
+        );
+        let on_back = cx.listener(move |view, _: &GoBack, _, cx| {
+            me(view).close_credits(cx);
+            cx.notify();
+        });
+        let panel = div()
+            .w_full()
+            .max_w(rems(30.))
+            .max_h(relative(0.9))
+            .p_5()
+            .rounded_lg()
+            .bg(theme::glass_panel())
+            .border_1()
+            .border_color(theme::border())
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_xl()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child("Créditos de las fotos"),
+                    )
+                    .child(close),
+            )
+            .child(
+                div()
+                    .text_sm()
+                    .child("Fotos de Wikimedia Commons, recortadas en círculo."),
+            )
+            .child(
+                div()
+                    .id("credits")
+                    .track_scroll(&self.credits_scroll)
+                    .overflow_y_scroll()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .gap_4()
+                    .children(rows),
+            );
+        Some(input::dialog(
+            CREDITS,
+            div()
+                .absolute()
+                .inset_0()
+                .px_4()
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(theme::scrim())
+                .on_action(on_back)
+                .child(panel),
+            cx,
+        ))
     }
 
     fn more<V: 'static>(

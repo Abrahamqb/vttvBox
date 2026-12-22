@@ -166,7 +166,7 @@ fn spanish(genre: String) -> String {
 }
 
 /// Cinemeta trae entidades HTML en algunos textos. Una sola pasada: `&amp;lt;` queda `&lt;`.
-fn decode(text: &str) -> String {
+pub(crate) fn decode(text: &str) -> String {
     let mut parts = text.split('&');
     let mut decoded = parts.next().unwrap_or_default().to_owned();
     for part in parts {

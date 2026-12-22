@@ -18,6 +18,7 @@ pub struct Catalog {
 pub struct BrowseCatalog {
     pub(super) provider: Arc<dyn MetadataProvider>,
     pub(super) related: Option<Arc<crate::extras::Related>>,
+    pub(super) portraits: Option<Arc<crate::extras::Portraits>>,
 }
 
 impl BrowseCatalog {
@@ -25,6 +26,7 @@ impl BrowseCatalog {
         Self {
             provider,
             related: None,
+            portraits: None,
         }
     }
 

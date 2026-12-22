@@ -799,11 +799,14 @@ impl Render for SeriesView {
                 Tab::More => Show::More,
             },
         };
-        let page = self
-            .detail
-            .render(&self.series, controls, window, cx, |_, title, _, cx| {
-                cx.emit(OpenTitle(title))
-            });
+        let page = self.detail.render(
+            &self.series,
+            controls,
+            window,
+            cx,
+            |_, title, _, cx| cx.emit(OpenTitle(title)),
+            |view| &mut view.detail,
+        );
         div()
             .size_full()
             .relative()

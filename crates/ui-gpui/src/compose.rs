@@ -9,7 +9,7 @@ use application::{
 };
 use application::{ManageCollections, ManageLibrary, ManageProgress};
 use infra_addons::{FallbackSubtitles, StremioAddons};
-use infra_meta::{CinemetaClient, ConfigError, TmdbClient};
+use infra_meta::{CinemetaClient, ConfigError, TmdbClient, WikimediaClient};
 use infra_player::MpvPlayer;
 use infra_store::SqliteStore;
 use infra_streaming::RqbitEngine;
@@ -153,8 +153,14 @@ impl ProviderSetup {
                     .map_err(|e| crate::messages::metadata_config(&e))?;
                 let client = Arc::new(client);
                 let mut services = self.bundle(source, client.clone());
-                // Solo aquí: con TMDB la ficha trae sus propias recomendaciones (AD-82).
-                services.catalog = services.catalog.with_related(client);
+                // Solo aquí: la ficha de TMDB ya trae fotos y recomendaciones, y con TMDB no se
+                // consulta a Wikimedia (AD-82, AD-83).
+                let photos =
+                    WikimediaClient::new().map_err(|e| crate::messages::metadata_config(&e))?;
+                services.catalog = services
+                    .catalog
+                    .with_related(client)
+                    .with_portraits(Arc::new(photos));
                 Ok(services)
             }
             MetadataSource::Tmdb => {
@@ -214,11 +220,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_cinemeta_sheets_get_suggestions_computed_outside_the_provider() {
+    fn only_cinemeta_sheets_get_photos_and_suggestions_from_outside_the_provider() {
         let store = Arc::new(SqliteStore::open(std::path::Path::new(":memory:")).unwrap());
         let setup = ProviderSetup::new(store.clone(), store);
         let build = |source, key| setup.build(source, key, false).unwrap().catalog;
-        assert!(build(MetadataSource::Cinemeta, None).suggests_related());
-        assert!(!build(MetadataSource::Tmdb, Some("clave-falsa")).suggests_related());
+        let cinemeta = build(MetadataSource::Cinemeta, None);
+        assert!(cinemeta.suggests_related() && cinemeta.shows_portraits());
+        let tmdb = build(MetadataSource::Tmdb, Some("clave-falsa"));
+        assert!(!tmdb.suggests_related() && !tmdb.shows_portraits());
     }
 }

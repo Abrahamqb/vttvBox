@@ -10,6 +10,8 @@ mod details;
 mod http;
 mod images;
 mod search;
+mod wikimedia;
+pub use wikimedia::WikimediaClient;
 
 use application::{MetadataError, MetadataProvider};
 use domain::{Episode, Title, TitleDetails, TitleKind};

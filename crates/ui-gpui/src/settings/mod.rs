@@ -133,7 +133,11 @@ pub fn screen<V: 'static>(
                 "Reproduce fuentes de torrent. Está apagado hasta que lo actives.",
             ))
             .child(torrents.update(cx, |panel, cx| panel.control(cx)))
-            .child(note("Si una fuente no trae subtítulos, vttvBox los busca en OpenSubtitles. El servicio recibe tu dirección IP y el título o episodio.")),
+            .child(note("Si una fuente no trae subtítulos, vttvBox los busca en OpenSubtitles. El servicio recibe tu dirección IP y el título o episodio."))
+            .when(
+                metadata.read(cx).source == application::MetadataSource::Cinemeta,
+                |view| view.child(note("Las fotos del reparto se piden a Wikidata y Wikimedia Commons. Reciben tu dirección IP y qué ficha abres.")),
+            ),
         Section::Metadata => div().size_full().child(metadata.clone()),
         Section::About => div()
             .flex()
@@ -151,7 +155,7 @@ pub fn screen<V: 'static>(
                     )
                     .when(
                         metadata.read(cx).source == application::MetadataSource::Cinemeta,
-                        |view| view.child(note("Catálogo y fichas de Cinemeta. Imágenes de MetaHub.")),
+                        |view| view.child(note("Catálogo y fichas de Cinemeta. Imágenes de MetaHub. Fotos del reparto de Wikidata y Wikimedia Commons.")),
                     )
                     .when(
                         metadata.read(cx).source == application::MetadataSource::Tmdb,
