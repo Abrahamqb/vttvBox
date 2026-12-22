@@ -10,7 +10,7 @@ use crate::widgets::button::{RING_ROOM, button, icon_button};
 use crate::widgets::icon::{self, glyph};
 use crate::widgets::selectable::chip;
 use crate::widgets::side_panel::SidePanel;
-use application::{Connection, Order, StreamsReport};
+use application::{Connection, Order, StreamsReport, audio_languages};
 use domain::{Language, Stream, StreamSource};
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, Div, Element, ElementId, FontWeight,
@@ -860,12 +860,9 @@ fn accessible_name(
     .join(", ")
 }
 
-/// Idiomas de audio de una fuente: los comprobados, que entran por `Order::known` (HU-65), o
-/// los que declara su texto.
+/// Idiomas de audio de una fuente, con lo comprobado que entra por `Order::known` (HU-65).
 fn audio(order: &Order<'_>, stream: &Stream) -> Vec<Language> {
-    (order.known)(stream)
-        .filter(|found| !found.is_empty())
-        .unwrap_or_else(|| stream.languages())
+    audio_languages(stream, (order.known)(stream))
 }
 
 /// Lo que dice la fila de una comprobación sin idioma que mostrar (CA-65.3).

@@ -53,7 +53,8 @@ pub use settings::{
 };
 pub use streams::{
     AddonStreams, Connection, FoundSubtitle, ListStreams, Order, StreamError, StreamProvider,
-    StreamTarget, StreamsError, StreamsQuery, StreamsReport, SubtitleFinder,
+    StreamTarget, StreamsError, StreamsQuery, StreamsReport, SubtitleFinder, TabSources,
+    audio_languages,
 };
 pub use torrents::{
     CACHE_CHOICES_GB, LanguageMemory, SourceCodes, SourceLanguages, TORRENT_WARNING, TorrentEngine,
