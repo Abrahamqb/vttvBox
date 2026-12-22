@@ -98,17 +98,17 @@ Pedida por el usuario el 2026-12-22 tras comparar dos versiones de la misma func
 
 **Criterios de aceptación.**
 
-1. CA-66.1: Sobre la lista hay como mucho dos controles, en una franja de alto fijo: el filtro («Todos los idiomas», «Latino», «Latino e inglés», «3 idiomas») y el orden, que alterna «Latino primero» y «Más semillas». Sin idioma en el perfil solo está el filtro.
-2. CA-66.2: El filtro abre un panel con los idiomas que hay en esa lista y cuántas fuentes tiene cada uno, más los que ya estén elegidos. Se pueden elegir varios; el elegido va en marfil, sin marca. Atrás vuelve a la lista con el foco en el control.
-3. CA-66.3: Con filtro se ven primero las fuentes en esos idiomas. Si se elige Latino o Castellano, las que solo dicen «español» van detrás de las exactas.
-4. CA-66.4: Las que no dicen su idioma y las «multi audio» no se mezclan ni desaparecen: una última fila dice cuántas son y las muestra al pulsarla, solo para ese título. Las de otros idiomas sí se ocultan.
-5. CA-66.5: La comprobación automática se dirige a las que no dicen su idioma, también con filtro y sin idioma en el perfil. La que resulta ser de un idioma elegido entra en la lista sin mover lo que se está mirando.
-6. CA-66.6: El filtro y el orden se recuerdan por perfil, entre títulos y al reabrir, y se borran con él.
+1. CA-66.1: Sobre la lista hay una sola fila de pestañas, como la de géneros: el idioma del perfil, «Todas», y los demás idiomas que hay en esa lista, cada una con su cuenta. No hay otro control de orden ni de filtro. Sin idioma en el perfil, la primera es «Todas».
+2. CA-66.2: Elegir una pestaña cambia la lista al momento, la lleva arriba y deja el foco en la pestaña. La elegida va en marfil. Las pestañas no cambian de sitio mientras el panel está abierto; las nuevas se añaden al final y las cuentas se actualizan.
+3. CA-66.3: En la pestaña de un idioma van las fuentes que lo traen. En Latino y en Castellano, las que solo dicen «español» van detrás de las exactas. «Todas» es el orden de CA-17.10, sin prioridad de idioma.
+4. CA-66.4: Debajo, con el título «No dicen su idioma», siguen las que no lo declaran y las «multi audio», sin nada que pulsar para verlas. Si ninguna trae el idioma, se dice encima de ellas. Las de otros idiomas solo salen en su pestaña y en «Todas».
+5. CA-66.5: La comprobación automática se dirige a las que no dicen su idioma, también sin idioma en el perfil. La que resulta traer el idioma de la pestaña sube a su grupo sin mover lo que se está mirando.
+6. CA-66.6: La pestaña elegida se recuerda por perfil, entre títulos y al reabrir, y se borra con él. Si no se ha elegido ninguna, sigue al audio del perfil.
 7. CA-66.7: La primera vez que entra un perfil sin nada elegido se le preguntan audio y subtítulos en una sola pantalla, con «Sin preferencia» y «Ninguno» como opciones válidas. No se vuelve a preguntar, ni a quien ya eligió. Se cambia al editar el perfil.
 8. CA-66.8: El audio admite, además de los de CA-60.1, francés, italiano, alemán, portugués, coreano, chino, ruso e hindi, tras «Más idiomas».
 9. CA-66.9: La pista de audio se elige antes de que suene ninguna.
-10. CA-66.10: Las filas abrevian el idioma con su código: ES-MX, ES-ES, ES, EN, JA. «Doblada ES-MX» y «Sub. ES». El nombre accesible los dice enteros.
+10. CA-66.10: Un micrófono fino marca las dobladas, un altavoz el audio original y el recuadro de subtítulos los que trae. Las filas abrevian el idioma con su código: ES-MX, ES-ES, ES, EN, JA. «Doblada ES-MX» y «Sub. ES». El nombre accesible los dice enteros.
 11. CA-66.11: Una base de datos creada por cualquiera de las dos versiones se abre con todos sus perfiles, preferencias, progreso y comprobaciones.
-12. CA-66.12: El interruptor de HU-61 apaga también el filtro, el orden por idioma y la pregunta.
+12. CA-66.12: El interruptor de HU-61 apaga también las pestañas y la pregunta.
 
 **Estado.** en progreso (2026-12-22). Decisión [AD-108](decisiones.md#ad-108-unión-de-las-dos-versiones-del-idioma-de-las-fuentes).

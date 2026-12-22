@@ -80,14 +80,14 @@
 **Contexto.** Dos personas hicieron a la vez la misma función en `develop`. Una (HU-58 y HU-59, AD-99 a AD-101) filtra, recuerda por perfil y elige la pista antes de que suene. La otra (HU-60 a HU-65, AD-102 a AD-107) comprueba el idioma dentro del torrent, activa subtítulos y no oculta nada. Con 799 fuentes reales reconocen el español por igual, 138 y 137 de 138, pero 435 no declaran idioma y el filtro las ocultaba. El usuario pidió quedarse con lo mejor de cada una.
 
 **Decisión.**
-- **Lista.** Filtro de la primera y orden de la segunda. Lo que no se sabe se agrupa al final en vez de ocultarse, y ahí se dirige la comprobación.
+- **Lista.** Una fila de pestañas por idioma, con el del perfil elegido y «Todas» al lado. Une el filtro de la primera y el orden de la segunda en un solo control: «Latino» junto a «Latino primero» decían casi lo mismo, y elegir en otro panel no dejaba ver el resultado. Lo que no se sabe va debajo, a la vista, y ahí se dirige la comprobación. Se renuncia a elegir varios idiomas a la vez.
 - **«Multi audio»** no cuenta como el idioma pedido: no dice cuáles trae.
-- **Menos semillas primero** se retira: pone delante lo que casi nadie comparte.
+- **Menos semillas primero** se retira: pone delante lo que casi nadie comparte. «Todas» conserva el orden por semillas.
 - **Pista.** El aviso `on_preloaded` de AD-100, con las reglas de HU-64 y HU-60.
 - **Idiomas.** El tipo que conserva el código de cualquiera, con los doce de la primera como opciones.
 - **Números.** HU-58, HU-59 y AD-99 a AD-101 son de la versión que se publicó antes. Las de la otra pasaron a HU-64, HU-65 y AD-105 a AD-107; sus commits conservan los números viejos.
 - **Base de datos.** Las dos usaban la versión 10 con contenido distinto. Se conserva la publicada, y las propias van detrás. Una base de la otra versión se reconoce porque le falta la columna de la publicada: se añade y se sigue desde la versión siguiente.
 
-**Consecuencias.** Sustituye a AD-99 en qué oculta el filtro y en el orden ascendente, a AD-101 en cómo se pregunta y a AD-107 en los idiomas ofrecidos. CA-58.3 a CA-58.7 se leen con CA-66.1 a CA-66.6. Falta el acuerdo de quien hizo la primera versión sobre lo que se retira.
+**Consecuencias.** Sustituye a AD-99 en qué oculta el filtro y en el orden ascendente, a AD-101 en cómo se pregunta y a AD-107 en los idiomas ofrecidos. CA-58.3 a CA-58.8 y CA-64.3 se leen con CA-66.1 a CA-66.6. Falta el acuerdo de quien hizo la primera versión sobre lo que se retira.
 
 **Estado** Activa.
