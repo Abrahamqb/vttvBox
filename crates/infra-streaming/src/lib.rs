@@ -286,6 +286,13 @@ impl TorrentEngine for RqbitEngine {
         tracing::info!("motor de torrents apagado");
     }
 
+    fn received(&self, file: &TorrentFile) -> Option<u64> {
+        // `try_lock`: apagar el motor tiene el candado varios segundos.
+        let session = self.running.try_lock().ok()?.as_ref()?.session.clone();
+        let id = TorrentIdOrHash::try_from(file.info_hash.as_str()).ok()?;
+        Some(session.get(id)?.stats().live?.snapshot.fetched_bytes)
+    }
+
     fn open(&self, file: &TorrentFile) -> Result<Box<dyn MediaSource>, TorrentError> {
         let (runtime, session, stopped, lease) = {
             let running = lock(&self.running);

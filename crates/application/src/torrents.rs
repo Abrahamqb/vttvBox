@@ -106,6 +106,11 @@ pub trait TorrentEngine: Send + Sync {
     fn turn_off(&self);
     /// Disco que puede ocupar cada torrent que se abra después.
     fn set_cache_limit(&self, _bytes: u64) {}
+    /// Bytes recibidos del torrent de `file` desde que se abrió (HU-63). `None` mientras no se
+    /// sabe: apagado o todavía sin su lista de archivos. No bloquea.
+    fn received(&self, _file: &TorrentFile) -> Option<u64> {
+        None
+    }
     /// Abre un archivo del torrent para leerlo mientras se descarga. Bloquea hasta conocer
     /// el contenido del torrent.
     fn open(&self, file: &TorrentFile) -> Result<Box<dyn MediaSource>, TorrentError>;
@@ -246,6 +251,11 @@ impl Torrents {
             return Err(TorrentError::Off);
         }
         self.engine.open(file)
+    }
+
+    /// Lo que va recibiendo lo que se abre; se puede preguntar desde la interfaz.
+    pub fn received(&self, file: &TorrentFile) -> Option<u64> {
+        self.engine.received(file)
     }
 
     /// Como `open`: con el motor apagado no lo enciende (CA-59.1).
