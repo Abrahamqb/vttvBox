@@ -161,3 +161,4 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-101](features/idioma-de-fuentes/decisiones.md#ad-101-audio-y-subtítulos-por-separado-en-el-perfil) Audio y subtítulos por separado en el perfil
 - [AD-102](features/idioma-de-fuentes/decisiones.md#ad-102-un-interruptor-para-todo-lo-del-idioma) Un interruptor para todo lo del idioma
 - [AD-103](features/idioma-de-fuentes/decisiones.md#ad-103-doblada-y-subtitulada-en-cada-fuente) Doblada y subtitulada en cada fuente
+- [AD-104](features/interfaz-adaptativa/decisiones.md#ad-104-ondas-y-foto-del-título-mientras-carga-el-vídeo) Ondas y foto del título mientras carga el vídeo

@@ -647,3 +647,21 @@ Cubre: RNF-06.1. Revisión de disposición de toda la aplicación, aprobada por 
 13. CA-57.13: En Escritorio, Buscar no muestra el teclado en pantalla y los resultados ocupan todo el ancho; aparece solo si se está usando un mando. En Televisión se ve siempre.
 
 **Estado.** implementada (2026-12-22), revisada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-97](decisiones.md#ad-97-posición-fija-de-la-navegación-y-tamaño-mínimo).
+
+## HU-63: Saber que el vídeo está llegando
+
+Cubre: RNF-06.1. Pedida por el usuario el 2026-12-22 sobre una captura: 33 segundos en negro con «Buscando la fuente…». Eligió las ondas entre doce propuestas y pidió mejorar el texto.
+
+**Historia.** Como espectador, quiero ver qué pasa mientras se abre un vídeo o al saltar, para no creer que la aplicación se ha colgado.
+
+**Criterios de aceptación.**
+
+1. CA-63.1: Al abrir una fuente se ve la foto del título a pantalla completa, oscurecida por igual, o el fondo neutro si no la hay. Encima, solo volver, las ondas, el título, la temporada y el episodio, y una línea de estado. No se ven los controles apagados.
+2. CA-63.2: La línea dice lo que pasa: «Conectando», «Descargando la película» o «Descargando el episodio» cuando llegan datos de un torrent, y «Empieza enseguida» cuando el reproductor ya lo prepara. Un enlace directo pasa de «Conectando» a «Empieza enseguida». A los 8 segundos de descarga se añade la velocidad. No hay contador, ni porcentaje, ni tiempo restante.
+3. CA-63.3: Con datos, las ondas salen seguidas. Sin ellos, salen despacio.
+4. CA-63.4: A los 20 segundos sin que llegue nada se dice «Está tardando más de lo normal» y aparece «Elegir otra fuente», alcanzable con ratón, teclado y mando. El intento sigue. Si llegan datos, el aviso se va.
+5. CA-63.5: Con el primer fotograma, la pantalla de carga se funde con el vídeo sin retrasarlo. Un fallo también la quita y se muestra como hasta ahora.
+6. CA-63.6: Al saltar o quedarse sin datos, el fotograma se queda y salen las ondas pequeñas en el centro, sin texto, solo si la espera pasa de 300 ms. Varios saltos seguidos son una sola espera, sin parpadeo.
+7. CA-63.7: Un lector de pantalla recibe el estado sin la velocidad. La animación no pide fotogramas cuando no se ve.
+
+**Estado.** en progreso (2026-12-22). Decisión [AD-104](decisiones.md#ad-104-ondas-y-foto-del-título-mientras-carga-el-vídeo).

@@ -772,3 +772,15 @@ Usar fuente, Agregar, Quitar, Eliminar, Biblioteca, Audio y subtítulos, video, 
 **Consecuencias.** Sustituye a AD-66 en la visibilidad del teclado. Las listas donde se marca algo (pistas y «Agregar a») conservan su marca.
 
 **Estado** Activa.
+
+## AD-104: Ondas y foto del título mientras carga el vídeo
+
+**Fecha** 2026-12-22
+
+**Contexto.** Un torrent puede tardar un minuto en dar el primer dato, y la pantalla solo mostraba un contador sobre negro. El usuario pidió un indicador que no fuera una barra ni bloques de carga, con respuesta de que el vídeo se descarga.
+
+**Decisión.** Tres círculos finos que salen de un punto, sobre la foto del título. Su ritmo depende de si llegan datos, no de la velocidad, para que no sea nervioso. El motor de torrents informa de los bytes y la velocidad de lo que se abre. El número de equipos conectados no se muestra: no ayuda a quien va a ver una película. Tampoco un avance, porque no se sabe cuánto falta.
+
+**Consecuencias.** Sustituye el contador de carga y el porcentaje al esperar datos. Los bloques de AD-93 siguen en las demás pantallas. La espera no se acorta: a los 20 segundos se ofrece otra fuente.
+
+**Estado** Activa.
