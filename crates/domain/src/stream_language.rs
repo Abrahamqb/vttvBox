@@ -47,6 +47,14 @@ impl Stream {
                 }
             }
         }
+        // Las banderas de España y de un país americano juntas son los dos audios (HU-66).
+        let flags: Vec<_> = flags(&self.name).chain(flags(&self.description)).collect();
+        if audio.contains(&Language::Spanish)
+            && flags.contains(&Language::Spanish)
+            && flags.contains(&Language::SpanishLatam)
+        {
+            add(&mut audio, Language::SpanishSpain);
+        }
         (precise(audio), precise(subtitles))
     }
 }
@@ -208,6 +216,22 @@ fn split_word(text: &str) -> (&str, &str) {
 fn indicator(c: char) -> Option<u8> {
     let letter = u32::from(c).checked_sub(0x1f1e6)?;
     (letter < 26).then(|| b'A' + letter as u8)
+}
+
+/// Los idiomas de las banderas de `text`, leídas de dos en dos letras.
+fn flags(text: &str) -> impl Iterator<Item = Language> {
+    let mut chars = text.chars();
+    std::iter::from_fn(move || {
+        while let Some(c) = chars.next() {
+            if let Some(first) = indicator(c)
+                && let Some(second) = chars.clone().next().and_then(indicator)
+            {
+                chars.next();
+                return Some(country(first, second));
+            }
+        }
+        None
+    })
 }
 
 /// Idioma de un código ISO 639-1 fijo del analizador.
@@ -521,6 +545,10 @@ mod tests {
             ("🇲🇽 1080p", vec![SpanishLatam]),
             ("🇪🇸 1080p", vec![Spanish]),
             ("🇬🇧 / 🇲🇽", vec![English, SpanishLatam]),
+            ("🇲🇽 / 🇪🇸", vec![SpanishLatam, SpanishSpain]),
+            ("🇪🇸 🇦🇷 1080p", vec![SpanishLatam, SpanishSpain]),
+            ("SPANiSH.LATiNO", vec![SpanishLatam]),
+            ("🇲🇽 SPANiSH.LATiNO", vec![SpanishLatam]),
             ("Dual Audio / 🇲🇽", vec![SpanishLatam]),
             ("Castellano\n🇪🇸", vec![SpanishSpain]),
             ("🇪🇸 Castellano", vec![SpanishSpain]),
