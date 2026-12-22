@@ -10,9 +10,12 @@ use crate::input::{self, Spot};
 use crate::theme;
 use crate::torrent_panel::TorrentPanel;
 use crate::widgets::button::button;
-use crate::widgets::selectable::selectable;
+use crate::widgets::icon::{self, glyph};
 use addons::AddonsPanel;
-use gpui::{ClickEvent, Context, Div, Entity, FontWeight, Window, div, prelude::*, px};
+use gpui::{
+    ClickEvent, Context, Div, Entity, FontWeight, Global, ScrollHandle, Stateful, Window,
+    accesskit::Role, div, prelude::*, rems,
+};
 
 /// Aviso que piden los términos de TMDB (AD-19).
 pub(crate) const TMDB_NOTICE: &str =
@@ -34,14 +37,37 @@ pub enum Section {
 }
 
 impl Section {
+    /// En el orden del menú: lo que se toca para ver algo va arriba (AD-92).
     pub const ALL: [Self; 6] = [
         Self::General,
-        Self::Profiles,
-        Self::Addons,
-        Self::Privacy,
         Self::Metadata,
+        Self::Addons,
+        Self::Profiles,
+        Self::Privacy,
         Self::About,
     ];
+
+    fn icon(self) -> &'static [u8] {
+        match self {
+            Self::General => icon::SLIDERS,
+            Self::Profiles => icon::USERS,
+            Self::Addons => icon::PUZZLE,
+            Self::Privacy => icon::SHIELD,
+            Self::Metadata => icon::LAYOUT_GRID,
+            Self::About => icon::INFO,
+        }
+    }
+
+    fn purpose(self) -> &'static str {
+        match self {
+            Self::General => "Elige cómo se organiza la pantalla.",
+            Self::Metadata => "De dónde salen los títulos, las fichas y las imágenes.",
+            Self::Addons => "Los addons aportan fuentes y catálogos de terceros.",
+            Self::Profiles => "Cambia de perfil o administra los perfiles.",
+            Self::Privacy => "Qué se conecta a internet y qué datos recibe.",
+            Self::About => "Créditos y textos legales.",
+        }
+    }
 
     fn label(self) -> &'static str {
         match self {
@@ -63,6 +89,37 @@ impl Section {
             Self::Metadata => "metadata",
             Self::About => "about",
         }
+    }
+}
+
+/// El desplazamiento del contenido, y de qué sección es: cada una empieza arriba.
+#[derive(Default)]
+struct Scroll(Section, ScrollHandle);
+
+impl Global for Scroll {}
+
+/// Entrada del menú: icono y nombre sin caja; la sección en uso, con relleno y en negrita para
+/// que se distinga también sin color.
+fn entry(section: Section, current: bool) -> Stateful<Div> {
+    let row = div()
+        .id(format!("settings-{}", section.key()))
+        .role(Role::Button)
+        .aria_label(section.label())
+        .aria_selected(current)
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap_3()
+        .h(rems(2.5))
+        .px_3()
+        .rounded_md()
+        .child(glyph(section.icon(), theme::text()))
+        .child(section.label());
+    if current {
+        row.bg(theme::selection_fill())
+            .font_weight(FontWeight::SEMIBOLD)
+    } else {
+        theme::pointer(row)
     }
 }
 
@@ -96,23 +153,19 @@ pub fn screen<V: 'static>(
     let menu = Section::ALL.map(|s| {
         let select = select.clone();
         input::clickable(
-            selectable(
-                format!("settings-{}", s.key()),
-                s.label().into(),
-                s == section,
-            ),
-            Spot::new(format!("settings/{}", s.key())),
+            entry(s, s == section),
+            Spot::new(format!("settings/{}", s.key())).in_menu(s == section),
             cx,
             move |this, _: &ClickEvent, window, cx| select(this, s, window, cx),
         )
+        .when(s == Section::About, |row| row.mt_6())
     });
     let body = match section {
         Section::General => general,
         Section::Profiles => div()
             .flex()
             .flex_col()
-            .gap_2()
-            .child(note("Cambia de perfil o administra los perfiles."))
+            .items_start()
             .child(input::clickable(
                 button(
                     "settings-switch-profile",
@@ -122,8 +175,7 @@ pub fn screen<V: 'static>(
                 Spot::new("settings/switch-profile"),
                 cx,
                 move |this, _: &ClickEvent, _, cx| switch_profile(this, cx),
-            ))
-            .w_full(),
+            )),
         Section::Addons => div().size_full().child(addons.clone()),
         Section::Privacy => div()
             .flex()
@@ -175,24 +227,125 @@ pub fn screen<V: 'static>(
             .child(legal("Retiro de contenido"))
             .child(legal("Contacto")),
     };
+    let scroll = cx.default_global::<Scroll>();
+    if scroll.0 != section {
+        scroll.0 = section;
+        scroll.1.set_offset(gpui::Point::default());
+    }
+    let scroll = scroll.1.clone();
+    let header = div()
+        .flex()
+        .flex_none()
+        .flex_col()
+        .gap_1()
+        .child(
+            div()
+                .text_2xl()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(section.label()),
+        )
+        .child(note(section.purpose()));
+    let content = input::page(
+        div()
+            .id("settings-content")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll(),
+        &scroll,
+        |area| area.child(body),
+    );
     div()
         .size_full()
         .flex()
-        .gap_4()
+        .gap_6()
         .child(
             div()
                 .flex_none()
-                .w(px(200.))
+                .w(rems(13.))
                 .flex()
                 .flex_col()
                 .gap_1()
                 .child(
                     div()
+                        .px_3()
+                        .pb_2()
                         .text_xl()
                         .font_weight(FontWeight::BOLD)
                         .child("Configuración"),
                 )
                 .children(menu),
         )
-        .child(div().flex_1().min_w_0().child(body))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .max_w(rems(40.))
+                .flex()
+                .flex_col()
+                .gap_4()
+                .child(header)
+                .child(content),
+        )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::TestAppContext;
+
+    struct Host {
+        section: Section,
+        addons: Entity<AddonsPanel>,
+        metadata: Entity<metadata::MetadataPanel>,
+        torrents: Entity<TorrentPanel>,
+    }
+
+    impl Render for Host {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let general = general::general(
+                application::DisplayMode::Desktop,
+                cx,
+                |_: &mut Self, _, _, _| {},
+            );
+            let screen = screen(
+                self.section,
+                general,
+                (&self.addons, &self.metadata),
+                &self.torrents,
+                cx,
+                |this, section, _, cx| {
+                    this.section = section;
+                    cx.notify();
+                },
+                |_, _| {},
+            );
+            input::root(div().size_full().child(screen), cx)
+        }
+    }
+
+    /// Derecha entra en el contenido e izquierda vuelve a la sección en uso, esté a la altura
+    /// que esté (CA-53.5).
+    #[gpui::test]
+    fn right_enters_the_content_and_left_returns_to_the_current_section(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let (_, cx) = cx.add_window_view(|_, cx| Host {
+            section: Section::Profiles,
+            addons: cx.new(|cx| AddonsPanel::new(Err("sin almacén".into()), cx)),
+            metadata: cx.new(|cx| metadata::MetadataPanel::new(None, cx)),
+            torrents: cx.new(|_| TorrentPanel::new(Err("sin motor".into()))),
+        });
+        let focused = |key: &str, cx: &mut gpui::VisualTestContext| {
+            cx.update(|window, cx| assert!(input::is_focused(key, window, cx), "{key}"));
+        };
+        cx.update(|window, cx| input::focus_for_test("settings/profiles", window, cx));
+        cx.simulate_keystrokes("right");
+        focused("settings/switch-profile", cx);
+        // El botón queda a la altura de la cabecera, lejos de «Perfiles» en el menú.
+        cx.simulate_keystrokes("left");
+        focused("settings/profiles", cx);
+        cx.simulate_keystrokes("up right");
+        focused("settings/switch-profile", cx);
+        cx.simulate_keystrokes("left");
+        focused("settings/profiles", cx);
+    }
 }

@@ -1148,12 +1148,14 @@ mod tests {
         // Flechas y Enter recorren el menú igual que el mando.
         cx.update(|window, cx| input::focus_for_test("settings/addons", window, cx));
         cx.simulate_keystrokes("down enter");
-        focused("settings/privacy", cx);
-        assert_eq!(section(&catalog, cx), Section::Privacy);
+        focused("settings/profiles", cx);
+        assert_eq!(section(&catalog, cx), Section::Profiles);
         cx.simulate_keystrokes("down enter");
+        assert_eq!(section(&catalog, cx), Section::Privacy);
+        cx.simulate_keystrokes("up up up enter");
         assert_eq!(section(&catalog, cx), Section::Metadata);
         cx.update(|_, cx| assert!(input::is_painted_for_test("settings/tmdb", cx)));
-        cx.simulate_keystrokes("down enter");
+        cx.simulate_keystrokes("down down down down enter");
         assert_eq!(section(&catalog, cx), Section::About);
     }
 

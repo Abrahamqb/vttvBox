@@ -243,19 +243,34 @@ impl Nav {
                 return found;
             }
         }
+        // A los lados no se entra en otra entrada de un menú vertical.
+        let sideways = matches!(dir, Dir::Left | Dir::Right);
         // A los lados no se salta a algo que no se ve, como una tarjeta oculta de otra fila o la
         // cabecera que ya subió con la página.
         let window = Bounds::new(Point::default(), window);
         let reach: Vec<usize> = (0..pool.len())
             .filter(|&p| {
                 p == at
-                    || matches!(dir, Dir::Up | Dir::Down)
-                    || (!item(p).hidden() && window.contains(&item(p).centre()))
+                    || !sideways
+                    || (item(p).spot.menu != Some(false)
+                        && !item(p).hidden()
+                        && window.contains(&item(p).centre()))
             })
             .collect();
         let rects: Vec<Rect> = reach.iter().map(|&p| item(p).rect).collect();
         let from = reach.iter().position(|&p| p == at)?;
-        nav::next(&rects, from, dir).map(|to| reach[to])
+        let found = nav::next(&rects, from, dir).map(|to| reach[to]);
+        // Desde el contenido, salir por la izquierda de su fila vuelve a la entrada en uso del
+        // menú y no a lo que quede en diagonal (CA-53.5).
+        if dir == Dir::Left && item(at).spot.menu.is_none() {
+            let current = (0..pool.len()).find(|&p| item(p).spot.menu == Some(true));
+            let beside = found.filter(|&to| {
+                let (a, b) = (item(at).rect, item(to).rect);
+                a.y < b.y + b.h && b.y < a.y + a.h
+            });
+            return beside.or(current).or(found);
+        }
+        found
     }
 
     /// Posición en `pool` del foco de partida.
@@ -355,6 +370,8 @@ pub struct Spot {
     dialog: Option<&'static str>,
     initial: bool,
     meanwhile: bool,
+    /// Entrada de un menú vertical junto a su contenido; `true` si es la sección en uso.
+    menu: Option<bool>,
 }
 
 impl Spot {
@@ -366,7 +383,13 @@ impl Spot {
             dialog: None,
             initial: false,
             meanwhile: false,
+            menu: None,
         }
+    }
+
+    pub fn in_menu(mut self, current: bool) -> Self {
+        self.menu = Some(current);
+        self
     }
 
     /// Hijo número `ix` de una lista con desplazamiento: al enfocarlo se hace visible.
