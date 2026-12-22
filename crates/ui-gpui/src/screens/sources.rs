@@ -1136,9 +1136,10 @@ fn languages(stream: &Stream) -> String {
     }
 }
 
-/// El texto tal como lo declara el addon, sin recortar.
+/// El texto tal como lo declara el addon, sin recortar. Primero la descripción, que lleva el
+/// nombre del archivo: el del stream repite el addon y la calidad de la fila.
 fn full_text(stream: &Stream) -> String {
-    let parts = [stream.name.trim(), stream.description.trim()];
+    let parts = [stream.description.trim(), stream.name.trim()];
     let parts: Vec<_> = parts.into_iter().filter(|part| !part.is_empty()).collect();
     parts.join("\n")
 }

@@ -541,3 +541,18 @@ Observado en Televisión a 1600 × 900 (125 %) con un corto libre por torrent y 
 | HU-63 | CA-63.5: Fundido con el vídeo. | blocked | 2026-12-22 | Observado el paso al vídeo, no el fundido en movimiento. |
 | HU-63 | CA-63.6: Saltos. | blocked | 2026-12-22 | Un salto de siete minutos tardó menos de medio segundo y no mostró nada. Las ondas en un corte, con pruebas. |
 | HU-63 | CA-63.7: Lector de pantalla y consumo. | blocked | 2026-12-22 | Con prueba; sin lector de pantalla ni medida de consumo. |
+
+## Unión del idioma y pestañas (HU-66 y HU-62, AD-108)
+
+Observado con una copia de los datos y fuentes reales sin reproducir ninguna, en Televisión y en Escritorio a 1600 × 900 (125 %), y la comprobación con cortos libres.
+
+| HU | Criterio | Resultado | Fecha | Evidencia |
+| --- | --- | --- | --- | --- |
+| HU-66 | CA-66.1 a CA-66.4: Pestañas, cuentas y grupos. | blocked | 2026-12-22 | Observados Latino, «Todas» e Inglés con teclado, y Español y Castellano junto al del perfil. Falta un mando. |
+| HU-66 | CA-66.5: Comprobación de las que no lo dicen. | blocked | 2026-12-22 | Observada sin mover filas. El paso de una fila a otro grupo, con prueba. |
+| HU-66 | CA-66.6: Se recuerda por perfil. | blocked | 2026-12-22 | Con prueba. |
+| HU-66 | CA-66.7 y CA-66.8: Pregunta inicial y más idiomas. | blocked | 2026-12-22 | Observada la pantalla y que no sale a quien ya eligió. Guardar y «Más idiomas», con pruebas. |
+| HU-66 | CA-66.9: Pista antes de sonar. | blocked | 2026-12-22 | Con libmpv real y medios generados; sin comprobar de oído. |
+| HU-66 | CA-66.10 y HU-62: Etiquetas e iconos. | blocked | 2026-12-22 | Observadas «Doblada ES-MX», «EN» y «Sub. IT», también con dos datos, «+1» y el motor apagado. Sin lector de pantalla. |
+| HU-66 | CA-66.11: Bases de las dos versiones. | pass | 2026-12-22 | Copias reales de las versiones 9, 11 y 12, y una 10 como la de la otra versión, llegan a la 14 sin ninguna diferencia en las filas ni columnas que tenían. |
+| HU-66 | CA-66.12: Interruptor. | blocked | 2026-12-22 | Con prueba. |

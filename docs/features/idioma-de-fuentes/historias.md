@@ -88,7 +88,7 @@ Cubre: RF-04, RF-07. Pedida por el usuario el 2026-12-22: «doblada al español 
 6. CA-62.6: El orden de la lista no cambia por los subtítulos. Los datos van también en el nombre accesible y no cambian el alto de la fila.
 7. CA-62.7: Con el interruptor de HU-61 apagado no se muestra nada de esto.
 
-**Estado.** en progreso (2026-12-22). Decisión [AD-103](decisiones.md#ad-103-doblada-y-subtitulada-en-cada-fuente).
+**Estado.** implementada (2026-12-22), revisada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-103](decisiones.md#ad-103-doblada-y-subtitulada-en-cada-fuente).
 
 ## HU-66: Un solo filtro de idioma
 
@@ -98,7 +98,7 @@ Pedida por el usuario el 2026-12-22 tras comparar dos versiones de la misma func
 
 **Criterios de aceptación.**
 
-1. CA-66.1: Sobre la lista hay una sola fila de pestañas, como la de géneros: el idioma del perfil, «Todas», y los demás idiomas que hay en esa lista, cada una con su cuenta. No hay otro control de orden ni de filtro. Sin idioma en el perfil, la primera es «Todas».
+1. CA-66.1: Sobre la lista hay una sola fila de pestañas, como la de géneros: el idioma del perfil, «Todas», y los demás idiomas que hay en esa lista, cada una con su cuenta. Si el perfil está en español o no tiene idioma, las variantes del español van antes que los demás; el resto, de más a menos fuentes. No hay otro control de orden ni de filtro. Sin idioma en el perfil, la primera es «Todas».
 2. CA-66.2: Elegir una pestaña cambia la lista al momento, la lleva arriba y deja el foco en la pestaña. La elegida va en marfil. Las pestañas no cambian de sitio mientras el panel está abierto; las nuevas se añaden al final y las cuentas se actualizan.
 3. CA-66.3: En la pestaña de un idioma van las fuentes que lo traen. En Latino y en Castellano, las que solo dicen «español» van detrás de las exactas. «Todas» es el orden de CA-17.10, sin prioridad de idioma.
 4. CA-66.4: Debajo, con el título «No dicen su idioma», siguen las que no lo declaran y las «multi audio», sin nada que pulsar para verlas. Si ninguna trae el idioma, se dice encima de ellas. Las de otros idiomas solo salen en su pestaña y en «Todas».
@@ -111,4 +111,4 @@ Pedida por el usuario el 2026-12-22 tras comparar dos versiones de la misma func
 11. CA-66.11: Una base de datos creada por cualquiera de las dos versiones se abre con todos sus perfiles, preferencias, progreso y comprobaciones.
 12. CA-66.12: El interruptor de HU-61 apaga también las pestañas y la pregunta.
 
-**Estado.** en progreso (2026-12-22). Decisión [AD-108](decisiones.md#ad-108-unión-de-las-dos-versiones-del-idioma-de-las-fuentes).
+**Estado.** implementada (2026-12-22), revisada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-108](decisiones.md#ad-108-unión-de-las-dos-versiones-del-idioma-de-las-fuentes).

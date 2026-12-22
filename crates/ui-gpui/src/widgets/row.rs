@@ -66,8 +66,9 @@ fn row(
                             None,
                             theme::text(),
                         )
-                        // Van sobre pósteres: sin este velo el icono no llegaría a 3:1 sobre uno claro.
-                        .bg(theme::video_glass())
+                        // Sobre pósteres, sin este velo el icono no llegaría a 3:1 en uno claro. Con
+                        // el borde difuminado ya tiene fondo.
+                        .when(surface.is_none(), |arrow| arrow.bg(theme::video_glass()))
                         .occlude()
                         .on_click(move |_, window, _| {
                             page(&scroll, towards);
@@ -98,7 +99,7 @@ fn row(
                 .absolute()
                 .top_0()
                 .h_full()
-                .w(rems(2.5))
+                .w(rems(4.))
                 .map(|edge| {
                     if angle < 180. {
                         edge.right_0()
@@ -109,7 +110,7 @@ fn row(
                 .bg(linear_gradient(
                     angle,
                     linear_color_stop(Rgba { a: 0., ..surface }, 0.),
-                    linear_color_stop(surface, 1.),
+                    linear_color_stop(surface, 0.5),
                 ))
         })
     };

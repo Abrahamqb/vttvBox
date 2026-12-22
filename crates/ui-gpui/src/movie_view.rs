@@ -1048,11 +1048,14 @@ impl Render for MovieView {
             ),
             _ => Default::default(),
         };
-        for &(language, _) in &table.counts {
-            if !self.tabs.contains(&language) {
-                self.tabs.push(language);
-            }
-        }
+        let mut new: Vec<_> = (table.counts.iter())
+            .map(|&(language, _)| language)
+            .filter(|language| !self.tabs.contains(language))
+            .collect();
+        // La otra variante del español, junto a la del perfil aunque tenga menos fuentes.
+        let near = profile.unwrap_or(Language::Spanish);
+        new.sort_by_key(|&language| near.distance(&[language]));
+        self.tabs.append(&mut new);
         let tabs = if languages {
             sources::tabs(profile, &self.tabs, tab, &table)
         } else {

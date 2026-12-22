@@ -1095,6 +1095,19 @@ fn without_a_language_the_first_tab_is_all_and_the_order_is_the_classic(cx: &mut
     assert!(cx.debug_bounds("source-audio-0-1").is_some());
 }
 
+/// CA-66.1: las variantes del español van antes que idiomas con más fuentes.
+#[gpui::test]
+fn the_other_spanish_tab_goes_before_languages_with_more_sources(cx: &mut TestAppContext) {
+    let (page, cx, _) = movie_page(cx);
+    speaks(Some(Language::SpanishLatam), cx);
+    click(sources::TRIGGER, cx);
+    let streams = ["English", "English", "Castellano", "Latino"].map(seeded);
+    update_sources(&page, addons(streams.to_vec(), vec![]), cx);
+    left_of(LATINO_TAB, ALL_TAB, cx);
+    left_of(ALL_TAB, "sources/tab/es-ES", cx);
+    left_of("sources/tab/es-ES", ENGLISH_TAB, cx);
+}
+
 /// CA-66.4: la del perfil sale aunque no haya ninguna, y lo dice cuando ya respondieron todos
 /// sin mover la fila que se mira.
 #[gpui::test]
