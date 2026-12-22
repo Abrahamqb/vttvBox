@@ -1,6 +1,6 @@
 //! Puerto del reproductor (HU-03, HU-18). Sin dependencias de interfaz ni de libmpv.
 
-use domain::{Language, is_commentary};
+use domain::{Language, is_commentary, is_forced, is_sdh};
 
 /// Error del reproductor, sin detalles del backend concreto.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -55,6 +55,38 @@ pub struct Track {
     pub selected: bool,
     /// Viene de un archivo aparte (subtítulo de un addon) y no del medio.
     pub external: bool,
+    /// El medio marca el subtítulo como forzado.
+    pub forced: bool,
+    /// El medio marca el subtítulo como para personas sordas.
+    pub hearing_impaired: bool,
+}
+
+/// Título con que se añaden los subtítulos del servicio de respaldo, que dice su origen (AD-74).
+pub const FALLBACK_ORIGIN: &str = "OpenSubtitles";
+
+/// El subtítulo de `tracks` que mejor sirve a `language` (CA-60.3): primero el idioma, después
+/// los completos antes que los de personas sordas, y después los del medio, los del addon y los
+/// del respaldo, en el orden en que se añadieron. Nunca forzados ni comentarios.
+pub fn preferred_subtitle(tracks: &[Track], language: Language) -> Option<u32> {
+    tracks
+        .iter()
+        .filter_map(|track| {
+            let title = track.title.as_deref().unwrap_or_default();
+            if track.forced || is_forced(title) || is_commentary(title) {
+                return None;
+            }
+            let found = Language::of_track(track.lang.as_deref(), track.title.as_deref());
+            let distance = language.distance(found.as_slice());
+            let origin = match (track.external, title) {
+                (false, _) => 0,
+                (true, FALLBACK_ORIGIN) => 2,
+                (true, _) => 1,
+            };
+            let sdh = track.hearing_impaired || is_sdh(title);
+            (distance < 3).then_some((distance, sdh, origin, track.id))
+        })
+        .min()
+        .map(|(.., id)| id)
 }
 
 /// Qué hacer con el audio al empezar un medio para que suene en el idioma del perfil.
@@ -117,6 +149,8 @@ pub struct PlaybackInfo {
     /// Pistas de subtítulos, las del medio y las externas añadidas. Ninguna seleccionada
     /// quiere decir que no se muestra texto.
     pub subtitle_tracks: Vec<Track>,
+    /// Ya se vio texto de algún subtítulo en este medio. Los de imagen (PGS) no lo dan.
+    pub subtitle_shown: bool,
     /// `Some` mientras el reproductor espera datos, a mitad de la reproducción o tras un salto:
     /// porcentaje (0 a 100) del búfer que necesita para seguir. `state` no cambia.
     pub buffering: Option<u8>,
@@ -183,8 +217,8 @@ pub trait Player: Send + Sync {
 #[cfg(test)]
 mod tests {
     use super::PreferredAudio::{Playing, Switch, Unavailable, Unknown};
-    use super::{Track, preferred_audio};
-    use domain::Language::{self, English, SpanishLatam, SpanishSpain};
+    use super::{FALLBACK_ORIGIN, Track, preferred_audio, preferred_subtitle};
+    use domain::Language::{self, English, Spanish, SpanishLatam, SpanishSpain};
 
     /// Pistas `(lang, nombre)` numeradas desde 1; suena la primera.
     fn tracks(list: &[(&str, &str)]) -> Vec<Track> {
@@ -196,8 +230,101 @@ mod tests {
                 title: Some(title.to_owned()),
                 selected: id == 1,
                 external: false,
+                forced: false,
+                hearing_impaired: false,
             })
             .collect()
+    }
+
+    /// Subtítulo `(lang, nombre, externo)`.
+    fn subtitle(id: u32, lang: &str, title: &str, external: bool) -> Track {
+        Track {
+            id,
+            lang: Some(lang.to_owned()),
+            title: Some(title.to_owned()).filter(|title| !title.is_empty()),
+            selected: false,
+            external,
+            forced: false,
+            hearing_impaired: false,
+        }
+    }
+
+    #[test]
+    fn the_subtitle_follows_language_then_complete_then_origin() {
+        let embedded = |id, lang, title| subtitle(id, lang, title, false);
+        let addon = |id, lang| subtitle(id, lang, "", true);
+        let fallback = |id, lang| subtitle(id, lang, FALLBACK_ORIGIN, true);
+        let marked_forced = Track {
+            forced: true,
+            ..embedded(1, "spa", "")
+        };
+        let marked_sdh = Track {
+            hearing_impaired: true,
+            ..embedded(1, "spa", "")
+        };
+        let cases: [(Vec<Track>, Language, Option<u32>); 14] = [
+            (vec![], SpanishLatam, None),
+            // La variante exacta, después sin precisar y después la otra.
+            (
+                vec![
+                    embedded(1, "spa", "Castellano"),
+                    embedded(2, "spa", ""),
+                    fallback(3, "es-419"),
+                ],
+                SpanishLatam,
+                Some(3),
+            ),
+            (
+                vec![embedded(1, "spa", "Latino"), fallback(2, "es")],
+                SpanishSpain,
+                Some(2),
+            ),
+            (vec![embedded(1, "spa", "Latino")], SpanishSpain, Some(1)),
+            // Completos antes que SDH, aunque vengan de fuera.
+            (
+                vec![marked_sdh.clone(), fallback(2, "es")],
+                Spanish,
+                Some(2),
+            ),
+            (
+                vec![embedded(1, "eng", "SDH"), embedded(2, "eng", "")],
+                English,
+                Some(2),
+            ),
+            (vec![marked_sdh], Spanish, Some(1)),
+            // Del medio, del addon y del respaldo, por ese orden.
+            (
+                vec![fallback(1, "es"), addon(2, "spa"), embedded(3, "spa", "")],
+                Spanish,
+                Some(3),
+            ),
+            (vec![fallback(1, "es"), addon(2, "spa")], Spanish, Some(2)),
+            (vec![fallback(2, "es"), fallback(1, "es")], Spanish, Some(1)),
+            // Forzados y comentarios, nunca.
+            (vec![marked_forced, embedded(2, "eng", "")], Spanish, None),
+            (
+                vec![
+                    embedded(1, "spa", "Forzados"),
+                    embedded(2, "spa", "Signs"),
+                    embedded(3, "spa", "Comentarios"),
+                ],
+                Spanish,
+                None,
+            ),
+            (vec![embedded(1, "eng", "")], Spanish, None),
+            (
+                vec![embedded(1, "und", ""), embedded(2, "en", "")],
+                English,
+                Some(2),
+            ),
+        ];
+        for (list, language, expected) in cases {
+            assert_eq!(
+                preferred_subtitle(&list, language),
+                expected,
+                "{list:?} {language:?}"
+            );
+        }
     }
 
     #[test]

@@ -184,6 +184,7 @@ mod tests {
     #[test]
     fn forwards_profile_and_list_and_only_saves_card_data() {
         let title = Title {
+            original_language: None,
             kind: TitleKind::Series,
             id: 42,
             name: "Serie".into(),

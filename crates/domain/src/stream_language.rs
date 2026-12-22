@@ -28,6 +28,42 @@ impl Stream {
     }
 }
 
+impl Language {
+    /// Si el nombre de una pista no dice nada más que este idioma: «Latino» en una pista latina.
+    pub fn is_all_of(self, title: &str) -> bool {
+        let spanish = |language| {
+            matches!(
+                language,
+                Language::SpanishLatam | Language::SpanishSpain | Language::Spanish
+            )
+        };
+        title
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|word| !word.is_empty())
+            .all(|word| {
+                let lower = word.to_lowercase();
+                let named = language(word, &lower);
+                named == Some(self)
+                    || spanish(self)
+                        && (named == Some(Language::Spanish)
+                            || SPANISH_REGIONS.contains(&lower.as_str()))
+            })
+    }
+}
+
+/// Palabras que solo precisan de qué español se trata.
+const SPANISH_REGIONS: [&str; 9] = [
+    "de",
+    "españa",
+    "spain",
+    "european",
+    "latin",
+    "latam",
+    "lat",
+    "latinoamérica",
+    "latinoamericano",
+];
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Token {
     /// Idioma escrito con letras.
@@ -83,12 +119,26 @@ fn indicator(c: char) -> Option<u8> {
     (letter < 26).then(|| b'A' + letter as u8)
 }
 
+/// Idioma de un código ISO 639-1 fijo del analizador.
+fn iso(code: &str) -> Language {
+    Language::of_track(Some(code), None).unwrap_or(Language::OTHER)
+}
+
 fn country(first: u8, second: u8) -> Language {
     match &[first, second] {
         b"MX" => Language::SpanishLatam,
         b"ES" => Language::Spanish,
         b"GB" | b"US" => Language::English,
-        _ => Language::Other,
+        b"JP" => Language::Japanese,
+        b"KR" => iso("ko"),
+        b"FR" => iso("fr"),
+        b"IT" => iso("it"),
+        b"DE" => iso("de"),
+        b"BR" | b"PT" => iso("pt"),
+        b"RU" => iso("ru"),
+        b"IN" => iso("hi"),
+        b"CN" => iso("zh"),
+        _ => Language::OTHER,
     }
 }
 
@@ -151,7 +201,10 @@ fn language(word: &str, lower: &str) -> Option<Language> {
         "CAST" => Some(Language::SpanishSpain),
         "ESP" | "SPA" => Some(Language::Spanish),
         "ENG" => Some(Language::English),
-        "ITA" | "FRE" | "GER" | "RUS" => Some(Language::Other),
+        "ITA" => Some(iso("it")),
+        "FRE" => Some(iso("fr")),
+        "GER" => Some(iso("de")),
+        "RUS" => Some(iso("ru")),
         _ => None,
     };
     short.or(match lower {
@@ -159,10 +212,15 @@ fn language(word: &str, lower: &str) -> Option<Language> {
         "castellano" | "castilian" => Some(Language::SpanishSpain),
         "español" | "espanol" | "spanish" => Some(Language::Spanish),
         "inglés" | "ingles" | "english" => Some(Language::English),
-        "french" | "truefrench" | "francés" | "frances" | "german" | "alemán" | "aleman"
-        | "italian" | "italiano" | "russian" | "ruso" | "portuguese" | "portugués"
-        | "portugues" | "hindi" | "japanese" | "japonés" | "japones" | "korean" | "coreano"
-        | "chinese" | "chino" => Some(Language::Other),
+        "french" | "truefrench" | "francés" | "frances" => Some(iso("fr")),
+        "german" | "alemán" | "aleman" => Some(iso("de")),
+        "italian" | "italiano" => Some(iso("it")),
+        "russian" | "ruso" => Some(iso("ru")),
+        "portuguese" | "portugués" | "portugues" => Some(iso("pt")),
+        "hindi" => Some(iso("hi")),
+        "japanese" | "japonés" | "japones" => Some(Language::Japanese),
+        "korean" | "coreano" => Some(iso("ko")),
+        "chinese" | "chino" => Some(iso("zh")),
         _ => None,
     })
 }
@@ -281,8 +339,24 @@ mod tests {
             ("Dual Audio 1080p", vec![]),
             ("MULTi 2160p", vec![]),
             ("Dual Latino-Inglés", vec![SpanishLatam, English]),
-            ("🇫🇷", vec![Other]),
-            ("TRUEFRENCH ITA", vec![Other]),
+            ("🇫🇷", vec![Other(*b"fra")]),
+            ("TRUEFRENCH ITA", vec![Other(*b"fra"), Other(*b"ita")]),
+            ("🇯🇵 / 🇰🇷", vec![Japanese, Other(*b"kor")]),
+            (
+                "🇮🇹 🇩🇪 🇧🇷",
+                vec![Other(*b"ita"), Other(*b"deu"), Other(*b"por")],
+            ),
+            (
+                "🇵🇹 🇷🇺 🇮🇳 🇨🇳",
+                vec![
+                    Other(*b"por"),
+                    Other(*b"rus"),
+                    Other(*b"hin"),
+                    Other(*b"zho"),
+                ],
+            ),
+            ("🇸🇪 🇨🇭", vec![Language::OTHER]),
+            ("Japanese Coreano", vec![Japanese, Other(*b"kor")]),
             ("\u{1f1f2} suelto", vec![]),
         ] {
             assert_eq!(languages("", text), expected, "{text:?}");

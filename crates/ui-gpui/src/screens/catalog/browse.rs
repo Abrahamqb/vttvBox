@@ -684,6 +684,7 @@ pub(super) mod fake {
             let entries = (from..to)
                 .map(|id| CatalogEntry {
                     title: Title {
+                        original_language: None,
                         id,
                         kind,
                         name: format!("{prefix}{id}"),
@@ -756,7 +757,7 @@ mod tests {
             let profile = Profile {
                 id: domain::ProfileId(1),
                 name: "Ana".into(),
-                language: None,
+                preferences: Default::default(),
             };
             CatalogView::new(services, profile, cx)
         });
@@ -1074,6 +1075,7 @@ mod tests {
         let (catalog, cx) = open_unparked(&fake, cx);
         let entry = |id| CatalogEntry {
             title: domain::Title {
+                original_language: None,
                 id,
                 kind: TitleKind::Movie,
                 name: format!("t{id}"),

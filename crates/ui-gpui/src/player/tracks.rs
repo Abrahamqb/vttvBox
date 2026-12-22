@@ -6,6 +6,7 @@ use crate::widgets::button::icon_button;
 use crate::widgets::icon;
 use crate::widgets::selectable::{marked, selectable};
 use application::Track;
+use domain::Language;
 use gpui::{
     AnyElement, ClickEvent, Context, FontWeight, ScrollHandle, SharedString, Window, div,
     prelude::*, px,
@@ -183,15 +184,29 @@ fn track_button(id: impl Into<gpui::ElementId>, track: &Track) -> gpui::Stateful
     marked(id, track_label(track), track.selected, false)
 }
 
-/// Texto de una pista: título e idioma si los hay. Los subtítulos de un addon llegan sin título;
-/// los del respaldo llevan su origen (AD-74).
+/// Texto de una pista: su idioma en español y su título, si dice algo más. Un código que no se
+/// conoce se muestra tal cual. Los subtítulos de un addon llegan sin título; los del respaldo
+/// llevan su origen (AD-74).
 fn track_label(track: &Track) -> String {
-    let base = match (&track.title, &track.lang) {
-        (Some(title), Some(lang)) => format!("{title} ({lang})"),
-        (Some(name), None) | (None, Some(name)) => name.clone(),
-        (None, None) => format!("Pista {}", track.id),
+    let title = track.title.as_deref();
+    let language = Language::of_track(track.lang.as_deref(), title);
+    let name = language.and_then(|language| match language {
+        Language::SpanishLatam => Some("Español latino"),
+        other => other.name(),
+    });
+    let base = match (name, language) {
+        (Some(name), Some(language)) => match title.filter(|title| !language.is_all_of(title)) {
+            Some(title) => format!("{name} · {title}"),
+            None => name.to_owned(),
+        },
+        _ => match (title, &track.lang) {
+            (Some(title), Some(lang)) => format!("{title} ({lang})"),
+            (Some(only), None) => only.to_owned(),
+            (None, Some(only)) => only.clone(),
+            (None, None) => format!("Pista {}", track.id),
+        },
     };
-    if track.external && track.title.is_none() {
+    if track.external && title.is_none() {
         format!("{base} · del addon")
     } else {
         base
@@ -216,25 +231,49 @@ mod tests {
             title: title.map(Into::into),
             selected: false,
             external,
+            forced: false,
+            hearing_impaired: false,
         }
     }
 
     #[test]
-    fn track_labels_use_title_language_and_origin() {
-        assert_eq!(
-            track_label(&track(1, Some("spa"), Some("Español"), false)),
-            "Español (spa)"
-        );
-        assert_eq!(track_label(&track(2, Some("eng"), None, false)), "eng");
-        assert_eq!(track_label(&track(3, None, None, false)), "Pista 3");
-        assert_eq!(
-            track_label(&track(4, Some("fra"), None, true)),
-            "fra · del addon"
-        );
-        assert_eq!(
-            track_label(&track(5, Some("en"), Some("OpenSubtitles"), true)),
-            "OpenSubtitles (en)"
-        );
+    fn track_labels_name_the_language_in_spanish_without_repeating_it() {
+        for (lang, title, external, expected) in [
+            (Some("eng"), None, false, "Inglés"),
+            (Some("spa"), Some("Español"), false, "Español"),
+            (Some("spa"), Some("Latino"), false, "Español latino"),
+            (Some("spa"), Some("Español (LAT)"), false, "Español latino"),
+            (Some("spa"), Some("Castellano"), false, "Castellano"),
+            (
+                Some("es-ES"),
+                Some("Español de España"),
+                false,
+                "Castellano",
+            ),
+            (None, Some("Latino"), false, "Español latino"),
+            (Some("fre"), Some("French"), false, "Francés"),
+            (Some("eng"), Some("SDH"), false, "Inglés · SDH"),
+            (
+                Some("spa"),
+                Some("Latino 5.1"),
+                false,
+                "Español latino · Latino 5.1",
+            ),
+            (
+                Some("es-419"),
+                Some("OpenSubtitles"),
+                true,
+                "Español latino · OpenSubtitles",
+            ),
+            (Some("fra"), None, true, "Francés · del addon"),
+            (Some("tlh"), None, false, "tlh"),
+            (Some("tlh"), Some("Klingon"), false, "Klingon (tlh)"),
+            (Some("und"), None, false, "und"),
+            (None, Some("Surround"), false, "Surround"),
+            (None, None, false, "Pista 3"),
+        ] {
+            assert_eq!(track_label(&track(3, lang, title, external)), expected);
+        }
     }
 
     #[test]

@@ -14,6 +14,10 @@ struct Fakes {
     addons: Vec<Option<usize>>,
     asked: Mutex<Vec<String>>,
     subtitles: Mutex<usize>,
+    /// Idioma original que da la ficha; Cinemeta no da ninguno.
+    original: Option<Language>,
+    /// Fichas pedidas.
+    sheets: Mutex<usize>,
 }
 
 impl MetadataProvider for Fakes {
@@ -26,8 +30,27 @@ impl MetadataProvider for Fakes {
     fn imdb_id(&self, _: TitleKind, _: u64) -> Result<Option<String>, MetadataError> {
         Ok(Some("tt1".into()))
     }
-    fn details(&self, _: TitleKind, _: u64) -> Result<TitleDetails, MetadataError> {
-        Err(MetadataError::Unauthorized)
+    fn details(&self, kind: TitleKind, id: u64) -> Result<TitleDetails, MetadataError> {
+        *self.sheets.lock().unwrap() += 1;
+        Ok(TitleDetails {
+            title: Title {
+                id,
+                kind,
+                name: "Película de prueba".into(),
+                year: None,
+                synopsis: String::new(),
+                poster: None,
+                original_language: self.original,
+            },
+            backdrop: None,
+            genres: vec![],
+            runtime_minutes: None,
+            directors: vec![],
+            cast: vec![],
+            recommendations: vec![],
+            season_count: None,
+            seasons: vec![],
+        })
     }
     fn episodes(&self, _: u64, _: u16) -> Result<Vec<Episode>, MetadataError> {
         Ok(vec![])
@@ -116,11 +139,24 @@ impl Lookup<'_> {
 
 /// Abre «Elegir fuente» con un addon por entrada: cuántos segundos tarda y qué responde.
 fn open<'a>(cx: &'a mut TestAppContext, addons: &[(u64, Option<usize>)]) -> Lookup<'a> {
+    open_as(cx, addons, Default::default(), None)
+}
+
+/// Como `open`, con un perfil de `preferences` y una ficha cuyo idioma original es `original`.
+fn open_as<'a>(
+    cx: &'a mut TestAppContext,
+    addons: &[(u64, Option<usize>)],
+    preferences: domain::Preferences,
+    original: Option<Language>,
+) -> Lookup<'a> {
     let (page, cx, player) = movie_page(cx);
+    prefers(preferences, cx);
     let fakes = Arc::new(Fakes {
         addons: addons.iter().map(|&(_, count)| count).collect(),
         asked: Mutex::default(),
         subtitles: Mutex::default(),
+        original,
+        sheets: Mutex::default(),
     });
     let service = ListStreams::new(
         fakes.clone(),
@@ -278,4 +314,63 @@ fn nothing_is_said_until_every_addon_has_finished(cx: &mut TestAppContext) {
     it.advance(9);
     assert!(it.painted("sources-silent"));
     assert!(!it.painted("sources-loading"));
+}
+
+fn original_audio() -> domain::Preferences {
+    domain::Preferences {
+        audio: Some(domain::AudioPreference::Original),
+        subtitles: None,
+    }
+}
+
+/// Reproduce la primera fuente y devuelve el idioma que se le pidió al reproductor.
+fn preferred_on_play(it: &mut Lookup<'_>) -> Option<Language> {
+    it.cx.simulate_keystrokes("enter");
+    it.cx.run_until_parked();
+    it.player.preferred.lock().unwrap().last().unwrap().0
+}
+
+/// CA-60.2: un título que llega sin su idioma (biblioteca, progreso) lo toma de su ficha, antes
+/// de pintar ninguna fuente.
+#[gpui::test]
+fn the_original_language_comes_from_the_sheet_before_the_list(cx: &mut TestAppContext) {
+    let japanese = Some(Language::Japanese);
+    let mut it = open_as(cx, &[(1, Some(1))], original_audio(), japanese);
+    it.advance(1);
+    assert!(it.painted("sources-order"));
+    assert!(it.painted("sources-no-language"));
+    assert_eq!(*it.fakes.sheets.lock().unwrap(), 1);
+    assert_eq!(preferred_on_play(&mut it), japanese);
+}
+
+/// Con la ficha ya en pantalla no se pide otra, tampoco para saber que no lo da.
+#[gpui::test]
+fn a_sheet_that_already_arrived_is_not_asked_again(cx: &mut TestAppContext) {
+    let japanese = Some(Language::Japanese);
+    let mut it = open_as(cx, &[(1, Some(1))], original_audio(), japanese);
+    it.advance(1);
+    let movie = it.page.read_with(it.cx, |page, _| page.movie.clone());
+    let sheet = it.fakes.details(TitleKind::Movie, 1).unwrap();
+    let asked = *it.fakes.sheets.lock().unwrap();
+    movie.update(it.cx, |movie, cx| {
+        let mut sheet = sheet;
+        sheet.title.original_language = None;
+        movie.set_details_for_test(sheet);
+        movie.retry_sources(cx);
+    });
+    it.advance(1);
+    assert_eq!(*it.fakes.sheets.lock().unwrap(), asked);
+    assert!(it.painted("source-0-0"));
+    assert!(!it.painted("sources-order"));
+}
+
+/// CA-60.2: Cinemeta no lo da, así que no hay preferencia.
+#[gpui::test]
+fn without_an_original_language_there_is_no_preference(cx: &mut TestAppContext) {
+    let mut it = open_as(cx, &[(1, Some(1))], original_audio(), None);
+    it.advance(1);
+    assert!(it.painted("source-0-0"));
+    assert!(!it.painted("sources-order"));
+    assert!(!it.painted("sources-no-language"));
+    assert_eq!(preferred_on_play(&mut it), None);
 }

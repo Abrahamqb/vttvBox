@@ -1,6 +1,9 @@
 //! Gestión de perfiles locales (HU-23).
 
-use domain::{Language, Profile, ProfileId, ProfileNameError, validate_profile_name};
+use domain::{
+    AudioPreference, Language, Preferences, Profile, ProfileId, ProfileNameError,
+    validate_profile_name,
+};
 use std::sync::Arc;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -40,10 +43,10 @@ pub trait ProfileStore: Send + Sync {
     fn list(&self) -> Result<Vec<Profile>, ProfileError>;
     fn insert(&self, name: &str) -> Result<Profile, ProfileError>;
     fn rename(&self, id: ProfileId, name: &str) -> Result<Profile, ProfileError>;
-    fn set_language(
+    fn set_preferences(
         &self,
         id: ProfileId,
-        language: Option<Language>,
+        preferences: Preferences,
     ) -> Result<Profile, ProfileError>;
     /// Elimina el perfil y sus datos asociados.
     fn delete(&self, id: ProfileId) -> Result<(), ProfileError>;
@@ -65,16 +68,25 @@ impl ManageProfiles {
         self.0.rename(id, validate_profile_name(name)?)
     }
 
-    /// Solo admite los de `Language::CHOICES`, o `None` para quitar la preferencia.
-    pub fn set_language(
+    /// Guarda audio y subtítulos a la vez. Solo admite los que se ofrecen en el perfil.
+    pub fn set_preferences(
         &self,
         id: ProfileId,
-        language: Option<Language>,
+        preferences: Preferences,
     ) -> Result<Profile, ProfileError> {
-        if language.is_some_and(|language| !Language::CHOICES.contains(&language)) {
+        let audio = match preferences.audio {
+            Some(AudioPreference::Language(language)) => {
+                Language::AUDIO_CHOICES.contains(&language)
+            }
+            Some(AudioPreference::Original) | None => true,
+        };
+        let subtitles = preferences
+            .subtitles
+            .is_none_or(|language| Language::SUBTITLE_CHOICES.contains(&language));
+        if !audio || !subtitles {
             return Err(ProfileError::UnsupportedLanguage);
         }
-        self.0.set_language(id, language)
+        self.0.set_preferences(id, preferences)
     }
 
     pub fn delete(&self, id: ProfileId) -> Result<(), ProfileError> {
@@ -131,7 +143,7 @@ mod tests {
             let profile = Profile {
                 id: ProfileId(profiles.last_id),
                 name: name.into(),
-                language: None,
+                preferences: Preferences::default(),
             };
             profiles.entries.push(profile.clone());
             Ok(profile)
@@ -148,10 +160,10 @@ mod tests {
             Ok(profile.clone())
         }
 
-        fn set_language(
+        fn set_preferences(
             &self,
             id: ProfileId,
-            language: Option<Language>,
+            preferences: Preferences,
         ) -> Result<Profile, ProfileError> {
             let mut profiles = self.profiles()?;
             let profile = profiles
@@ -159,7 +171,7 @@ mod tests {
                 .iter_mut()
                 .find(|p| p.id == id)
                 .ok_or(ProfileError::NotFound)?;
-            profile.language = language;
+            profile.preferences = preferences;
             Ok(profile.clone())
         }
 
@@ -214,19 +226,39 @@ mod tests {
     fn only_the_offered_languages_can_be_chosen() {
         let manage = ManageProfiles::new(Arc::new(MemoryStore::default()));
         let id = manage.create("Ana").unwrap().id;
-        for language in Language::CHOICES.map(Some).into_iter().chain([None]) {
+        let audio = |language| Some(AudioPreference::Language(language));
+        let offered = Language::AUDIO_CHOICES
+            .map(audio)
+            .into_iter()
+            .chain([Some(AudioPreference::Original), None])
+            .map(|audio| Preferences {
+                audio,
+                subtitles: None,
+            })
+            .chain(Language::SUBTITLE_CHOICES.map(|language| Preferences {
+                audio: None,
+                subtitles: Some(language),
+            }));
+        for preferences in offered {
             assert_eq!(
-                manage.set_language(id, language).unwrap().language,
-                language
+                manage.set_preferences(id, preferences).unwrap().preferences,
+                preferences
             );
         }
-        for language in [Language::Spanish, Language::Other] {
+        let saved = manage.choose(id).unwrap().preferences;
+        let refused = [
+            (audio(Language::Spanish), None),
+            (audio(Language::OTHER), None),
+            (None, Some(Language::Japanese)),
+            (audio(Language::English), Some(Language::Spanish)),
+        ];
+        for (audio, subtitles) in refused {
             assert_eq!(
-                manage.set_language(id, Some(language)),
+                manage.set_preferences(id, Preferences { audio, subtitles }),
                 Err(ProfileError::UnsupportedLanguage)
             );
         }
-        assert_eq!(manage.choose(id).unwrap().language, None);
+        assert_eq!(manage.choose(id).unwrap().preferences, saved);
     }
 
     #[test]
@@ -241,7 +273,10 @@ mod tests {
         assert_eq!(manage.rename(id, "Ana"), Err(error.clone()));
         assert_eq!(manage.choose(id), Err(error.clone()));
         assert_eq!(manage.list(), Err(error.clone()));
-        assert_eq!(manage.set_language(id, None), Err(error.clone()));
+        assert_eq!(
+            manage.set_preferences(id, Preferences::default()),
+            Err(error.clone())
+        );
         assert_eq!(manage.delete(id), Err(error));
     }
 }

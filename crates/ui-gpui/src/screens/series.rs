@@ -915,6 +915,7 @@ mod tests {
         fn details(&self, kind: TitleKind, id: u64) -> Result<TitleDetails, MetadataError> {
             Ok(TitleDetails {
                 title: Title {
+                    original_language: None,
                     id,
                     kind,
                     name: String::new(),
@@ -982,6 +983,7 @@ mod tests {
         move |_, cx| {
             let torrents = cx.new(|_| TorrentPanel::new(Err("sin motor".into())));
             let title = Title {
+                original_language: None,
                 id: 1,
                 kind: TitleKind::Series,
                 name: "Serie de prueba".into(),

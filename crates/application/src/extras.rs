@@ -411,6 +411,7 @@ mod tests {
     fn sheet(id: u64) -> TitleDetails {
         TitleDetails {
             title: Title {
+                original_language: None,
                 id,
                 kind: TitleKind::Movie,
                 name: "Título".into(),

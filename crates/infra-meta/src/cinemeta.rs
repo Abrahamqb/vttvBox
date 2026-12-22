@@ -201,6 +201,7 @@ impl Card {
             .or(self.released)
             .and_then(|date| date.get(..4)?.parse().ok());
         Title {
+            original_language: None,
             id,
             kind,
             name: decode(&self.name),

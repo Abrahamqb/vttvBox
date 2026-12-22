@@ -1,6 +1,6 @@
 use super::{TmdbClient, images::is_image_path, kind_path};
 use application::{CatalogEntry, CatalogPage, CatalogProvider, Genre, MetadataError};
-use domain::{Title, TitleKind};
+use domain::{Language, Title, TitleKind};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use std::num::NonZeroU16;
@@ -130,6 +130,10 @@ impl TmdbClient {
                 .poster_path
                 .filter(|p| is_image_path(p))
                 .map(|p| format!("{}{p}", self.image_base)),
+            original_language: item
+                .original_language
+                .as_deref()
+                .and_then(Language::of_original),
         }
     }
 }
@@ -169,6 +173,7 @@ struct DiscoverPage<T> {
 #[derive(Deserialize)]
 pub(super) struct MovieItem {
     id: u64,
+    original_language: Option<String>,
     title: String,
     release_date: Option<String>,
     overview: Option<String>,
@@ -179,6 +184,7 @@ pub(super) struct MovieItem {
 #[derive(Deserialize)]
 pub(super) struct ShowItem {
     id: u64,
+    original_language: Option<String>,
     name: String,
     first_air_date: Option<String>,
     overview: Option<String>,
@@ -189,6 +195,7 @@ pub(super) struct ShowItem {
 /// Forma común de película y serie antes de pasar al dominio.
 pub(super) struct Item {
     id: u64,
+    original_language: Option<String>,
     name: String,
     date: Option<String>,
     overview: Option<String>,
@@ -200,6 +207,7 @@ impl From<MovieItem> for Item {
     fn from(m: MovieItem) -> Self {
         Self {
             id: m.id,
+            original_language: m.original_language,
             name: m.title,
             date: m.release_date,
             overview: m.overview,
@@ -213,6 +221,7 @@ impl From<ShowItem> for Item {
     fn from(s: ShowItem) -> Self {
         Self {
             id: s.id,
+            original_language: s.original_language,
             name: s.name,
             date: s.first_air_date,
             overview: s.overview,

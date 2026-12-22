@@ -228,6 +228,7 @@ impl MpvPlayer {
             info.state = PlaybackState::Loading;
             info.audio_tracks.clear();
             info.subtitle_tracks.clear();
+            info.subtitle_shown = false;
             info.buffering = None;
         }
         self.shared.send(|s| s.commands.push_back(command));
@@ -365,7 +366,7 @@ fn run(api: Arc<Api>, shared: Arc<Shared>, started: mpsc::Sender<Result<(), Stri
     // una vez cargado.
     let mut subtitles = SubtitleQueue::default();
     // `alang` de las cargas siguientes: cambiarlo no toca lo que ya suena.
-    let mut alang = "";
+    let mut alang = String::new();
     loop {
         let (commands, render, events) = {
             let mut signal = lock(&shared.signal);
@@ -387,7 +388,7 @@ fn run(api: Arc<Api>, shared: Arc<Shared>, started: mpsc::Sender<Result<(), Stri
             match command {
                 Command::Quit => return,
                 Command::PreferAudio(language) => alang = audio_languages(language),
-                command => apply(&core, &shared, command, &mut subtitles, alang),
+                command => apply(&core, &shared, command, &mut subtitles, &alang),
             }
         }
         if events && drain_events(&core, &shared) {
@@ -473,13 +474,15 @@ fn warn_control_error(result: Result<(), String>) {
 }
 
 /// Valor de `alang` de mpv: idiomas por orden de preferencia, vacío sin preferencia.
-fn audio_languages(language: Option<Language>) -> &'static str {
+fn audio_languages(language: Option<Language>) -> String {
     match language {
-        Some(Language::SpanishLatam) => "es-419,es-MX,es,spa",
-        Some(Language::SpanishSpain) => "es-ES,es,spa",
-        Some(Language::Spanish) => "es,spa",
-        Some(Language::English) => "en,eng",
-        Some(Language::Other) | None => "",
+        Some(Language::SpanishLatam) => "es-419,es-MX,es,spa".into(),
+        Some(Language::SpanishSpain) => "es-ES,es,spa".into(),
+        Some(Language::Spanish) => "es,spa".into(),
+        Some(Language::English) => "en,eng".into(),
+        Some(Language::Japanese) => "ja,jpn".into(),
+        Some(other @ Language::Other(_)) => other.iso_codes(),
+        None => String::new(),
     }
 }
 
@@ -614,6 +617,9 @@ fn refresh_info(core: &Core, shared: &Shared) {
         clock_secs: number("audio-pts"),
     });
     let (audio_tracks, subtitle_tracks) = read_tracks(|name| core.property(name));
+    // Los subtítulos de imagen no dan texto.
+    let text = core.property("sub-text");
+    let shown = text.is_some_and(|text| !text.trim().is_empty());
     let waiting = buffering(|name| core.property(name));
     let mut info = lock(&shared.info);
     info.buffering = waiting;
@@ -624,6 +630,7 @@ fn refresh_info(core: &Core, shared: &Shared) {
     info.audio = audio;
     info.audio_tracks = audio_tracks;
     info.subtitle_tracks = subtitle_tracks;
+    info.subtitle_shown |= shown;
 }
 
 /// Si mpv espera datos, el porcentaje de búfer que lleva para seguir. Tras un salto mpv busca
@@ -661,6 +668,8 @@ fn read_tracks(get: impl Fn(&str) -> Option<String>) -> (Vec<Track>, Vec<Track>)
             title: text("title"),
             selected: field("selected").as_deref() == Some("yes"),
             external: field("external").as_deref() == Some("yes"),
+            forced: field("forced").as_deref() == Some("yes"),
+            hearing_impaired: field("hearing-impaired").as_deref() == Some("yes"),
         };
         // Cada lista tiene su tope: muchos audios no dejan al medio sin sus subtítulos.
         let list = match field("type").as_deref() {
@@ -722,6 +731,7 @@ mod tests {
             "track-list/4/id" => "2",
             "track-list/4/title" => "  ",
             "track-list/4/external" => "yes",
+            "track-list/3/forced" | "track-list/4/hearing-impaired" => "yes",
             "track-list/5/type" => "sub",
             "track-list/5/id" => "no-es-un-numero",
             _ => return None,
@@ -742,6 +752,8 @@ mod tests {
             title: title.map(Into::into),
             selected,
             external,
+            forced: false,
+            hearing_impaired: false,
         }
     }
 
@@ -758,8 +770,14 @@ mod tests {
         assert_eq!(
             subtitles,
             [
-                track(1, Some("spa"), None, false, false),
-                track(2, None, None, false, true),
+                Track {
+                    forced: true,
+                    ..track(1, Some("spa"), None, false, false)
+                },
+                Track {
+                    hearing_impaired: true,
+                    ..track(2, None, None, false, true)
+                },
             ]
         );
     }

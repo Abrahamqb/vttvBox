@@ -256,6 +256,8 @@ fn with_tracks(player: &FakePlayer) {
         title: None,
         selected: id == 1,
         external: false,
+        forced: false,
+        hearing_impaired: false,
     };
     player.info.lock().unwrap().audio_tracks = vec![track(1), track(2)];
 }
@@ -418,6 +420,8 @@ fn track_panel_lists_marks_switches_and_closes_without_pausing(cx: &mut TestAppC
         title: None,
         selected,
         external: false,
+        forced: false,
+        hearing_impaired: false,
     };
     player.info.lock().unwrap().subtitle_tracks = vec![sub(10, false), sub(11, true)];
     cx.executor().advance_clock(REFRESH_INFO);
@@ -476,6 +480,8 @@ fn one_audio_track(player: &FakePlayer) {
         title: None,
         selected: true,
         external: false,
+        forced: false,
+        hearing_impaired: false,
     };
     player.info.lock().unwrap().audio_tracks = vec![track];
 }
@@ -778,4 +784,143 @@ fn the_speaker_name_sits_above_the_band(cx: &mut TestAppContext) {
     cx.run_until_parked();
     let name = cx.debug_bounds("player-mute-hint").unwrap();
     assert!(name.bottom() <= cx.debug_bounds("player-band").unwrap().top());
+}
+
+/// Subtítulo de pista `id`; el del respaldo si `external`.
+fn subtitle(id: u32, lang: &str, forced: bool, external: bool) -> Track {
+    Track {
+        id,
+        lang: Some(lang.into()),
+        title: external.then(|| application::FALLBACK_ORIGIN.into()),
+        selected: false,
+        external,
+        forced,
+        hearing_impaired: false,
+    }
+}
+
+/// Pasa `secs` segundos leyendo el reproductor como lo hace la pantalla.
+fn pass(secs: u32, cx: &mut VisualTestContext) {
+    for _ in 0..secs * 5 {
+        cx.executor().advance_clock(REFRESH_INFO);
+        cx.run_until_parked();
+    }
+}
+
+fn open_with_subtitles(
+    cx: &mut TestAppContext,
+    language: Option<domain::Language>,
+) -> (
+    gpui::Entity<PlayerView>,
+    Arc<FakePlayer>,
+    &mut VisualTestContext,
+) {
+    let (view, player, cx) = open(cx);
+    view.update(cx, |view, _| view.prefer_subtitles(language));
+    (view, player, cx)
+}
+
+fn have(player: &FakePlayer, tracks: Vec<Track>, cx: &mut VisualTestContext) {
+    player.info.lock().unwrap().subtitle_tracks = tracks;
+    pass(1, cx);
+}
+
+fn selected(player: &FakePlayer) -> Vec<Option<u32>> {
+    let calls = player.calls.lock().unwrap();
+    calls
+        .iter()
+        .filter_map(|call| match call {
+            Call::Subtitle(id) => Some(*id),
+            _ => None,
+        })
+        .collect()
+}
+
+const LATINO: Option<domain::Language> = Some(domain::Language::SpanishLatam);
+
+/// CA-60.3 y 60.5: entra la primera que sirve y una mejor la sustituye solo al principio.
+#[gpui::test]
+fn a_better_subtitle_replaces_the_first_only_in_the_first_seconds(cx: &mut TestAppContext) {
+    let (_, player, cx) = open_with_subtitles(cx, LATINO);
+    let unspecified = subtitle(1, "spa", false, false);
+    let latin = subtitle(2, "es-419", false, true);
+    have(&player, vec![unspecified.clone()], cx);
+    assert_eq!(selected(&player), [Some(1)]);
+    have(&player, vec![unspecified, latin], cx);
+    assert_eq!(selected(&player), [Some(1), Some(2)]);
+}
+
+#[gpui::test]
+fn a_better_subtitle_that_arrives_after_five_seconds_waits(cx: &mut TestAppContext) {
+    let (_, player, cx) = open_with_subtitles(cx, LATINO);
+    let unspecified = subtitle(1, "spa", false, false);
+    have(&player, vec![unspecified.clone()], cx);
+    pass(5, cx);
+    have(
+        &player,
+        vec![unspecified, subtitle(2, "es-419", false, true)],
+        cx,
+    );
+    assert_eq!(selected(&player), [Some(1)]);
+}
+
+#[gpui::test]
+fn once_some_text_was_shown_the_subtitle_is_not_replaced(cx: &mut TestAppContext) {
+    let (_, player, cx) = open_with_subtitles(cx, LATINO);
+    let unspecified = subtitle(1, "spa", false, false);
+    have(&player, vec![unspecified.clone()], cx);
+    player.info.lock().unwrap().subtitle_shown = true;
+    have(
+        &player,
+        vec![unspecified, subtitle(2, "es-419", false, true)],
+        cx,
+    );
+    assert_eq!(selected(&player), [Some(1)]);
+}
+
+#[gpui::test]
+fn without_any_the_first_that_serves_enters_however_late(cx: &mut TestAppContext) {
+    let (_, player, cx) = open_with_subtitles(cx, LATINO);
+    pass(20, cx);
+    have(&player, vec![subtitle(3, "spa", false, true)], cx);
+    assert_eq!(selected(&player), [Some(3)]);
+}
+
+/// CA-60.6: lo que elija la persona, también «Desactivados», manda hasta el siguiente vídeo.
+#[gpui::test]
+fn a_choice_made_before_the_automatic_one_arrives_wins(cx: &mut TestAppContext) {
+    let (view, player, cx) = open_with_subtitles(cx, LATINO);
+    view.update(cx, |view, cx| view.pick_subtitle(None, cx));
+    have(&player, vec![subtitle(1, "spa", false, false)], cx);
+    assert_eq!(selected(&player), [None]);
+
+    view.update_in(cx, |view, window, cx| view.restart(window, cx));
+    pass(1, cx);
+    assert_eq!(selected(&player), [None, Some(1)]);
+}
+
+/// CA-60.8: con «Ninguno» nada se activa ni se avisa.
+#[gpui::test]
+fn without_a_subtitle_preference_nothing_is_turned_on(cx: &mut TestAppContext) {
+    let (view, player, cx) = open_with_subtitles(cx, None);
+    have(&player, vec![subtitle(1, "spa", false, false)], cx);
+    view.update(cx, |view, cx| view.subtitles_searched(cx));
+    pass(3, cx);
+    assert!(selected(&player).is_empty());
+    assert!(cx.debug_bounds("player-notice").is_none());
+}
+
+/// CA-60.3 y 60.4: los forzados no cuentan, y que no haya se dice una vez y solo al final.
+#[gpui::test]
+fn the_lack_of_subtitles_is_said_once_after_looking_everywhere(cx: &mut TestAppContext) {
+    let (view, player, cx) = open_with_subtitles(cx, LATINO);
+    have(&player, vec![subtitle(1, "spa", true, false)], cx);
+    pass(10, cx);
+    assert!(cx.debug_bounds("player-notice").is_none(), "aún se busca");
+    view.update(cx, |view, cx| view.subtitles_searched(cx));
+    pass(2, cx);
+    assert!(cx.debug_bounds("player-notice").is_some());
+    pass(10, cx);
+    assert!(cx.debug_bounds("player-notice").is_none(), "una sola vez");
+    assert!(selected(&player).is_empty());
 }

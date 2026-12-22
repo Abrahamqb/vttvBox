@@ -181,6 +181,7 @@ fn sample(player: &FakePlayer, state: PlaybackState, position: f64, duration: f6
 
 fn movie(id: u64) -> Title {
     Title {
+        original_language: None,
         id,
         kind: TitleKind::Movie,
         name: format!("Película de prueba {id}"),
@@ -217,6 +218,8 @@ fn fallback_subtitles_are_added_only_when_the_media_has_none(cx: &mut TestAppCon
         title: None,
         selected: false,
         external: false,
+        forced: false,
+        hearing_impaired: false,
     }];
     wait(cx);
     player.info.lock().unwrap().subtitle_tracks.clear();
@@ -445,7 +448,7 @@ fn history_retains_watched_on_rewatch_and_both_tabs_confirm_removal(cx: &mut Tes
     cx.update(|_, cx| {
         cx.set_global(ActiveLibrary(Some(LibrarySession {
             profile,
-            language: None,
+            preferences: Default::default(),
             service: Err("sin listas".into()),
             collections: Err("sin colecciones".into()),
             catalog: Some(BrowseCatalog::new(Arc::new(Sources))),
@@ -560,4 +563,92 @@ fn offline_home_shows_the_error_and_retry_recovers_without_closing_the_app(
 
     assert!(!visible("home/retry", cx));
     assert!(catalog.read_with(cx, |view, _| matches!(view.state, State::Ready(_))));
+}
+
+/// CA-60.4: con subtítulos que no son del idioma pedido también se consulta el respaldo, no
+/// cuando ya hay uno que sirve; lo que llega de una reproducción anterior no se añade.
+#[gpui::test]
+fn the_fallback_is_asked_when_no_subtitle_is_in_the_wanted_language(cx: &mut TestAppContext) {
+    let (catalog, player, _, profile, _, cx) = open(cx);
+    let wants = |language, cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            cx.set_global(ActiveLibrary(Some(LibrarySession {
+                profile,
+                preferences: domain::Preferences {
+                    audio: None,
+                    subtitles: Some(language),
+                },
+                service: Err("sin listas".into()),
+                collections: Err("sin colecciones".into()),
+                catalog: None,
+            })));
+        });
+    };
+    let found = Call::AddSubtitle(Some("es".into()), Some("OpenSubtitles".into()));
+    let count = |player: &FakePlayer| {
+        let calls = player.calls.lock().unwrap();
+        calls.iter().filter(|call| **call == found).count()
+    };
+    let wait = |cx: &mut VisualTestContext| {
+        for _ in 0..8 {
+            cx.executor().advance_clock(Duration::from_millis(500));
+            cx.run_until_parked();
+        }
+    };
+    let english = Track {
+        id: 1,
+        lang: Some("eng".into()),
+        title: None,
+        selected: false,
+        external: false,
+        forced: false,
+        hearing_impaired: false,
+    };
+    let play = |row: &str, cx: &mut VisualTestContext| {
+        click(row, cx);
+        sample(&player, PlaybackState::Playing, 1., 600.);
+        player.info.lock().unwrap().subtitle_tracks = vec![english.clone()];
+    };
+
+    wants(domain::Language::SpanishLatam, cx);
+    let title = movie(1);
+    cx.update(|window, cx| catalog.update(cx, |view, cx| view.open(title, window, cx)));
+    cx.run_until_parked();
+    click("movie/play", cx);
+    // Se sale antes de que cargue: esa búsqueda ya no añade nada.
+    click("sources/row/0-0", cx);
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    play("sources/row/0-0", cx);
+    wait(cx);
+    assert_eq!(count(&player), 1, "había inglés y se pedía español");
+
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    // El de este addon ya sirve: no hace falta.
+    click("sources/row/0-1", cx);
+    sample(&player, PlaybackState::Playing, 1., 600.);
+    let spanish = Track {
+        id: 2,
+        lang: Some("spa".into()),
+        external: true,
+        ..english.clone()
+    };
+    player.info.lock().unwrap().subtitle_tracks = vec![spanish];
+    wait(cx);
+    assert_eq!(count(&player), 1, "el addon traía español");
+    assert!(cx.debug_bounds("player-notice").is_none());
+
+    // Se pide inglés y no hay en ninguna parte: se dice al acabar de buscar.
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    wants(domain::Language::English, cx);
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    click("movie/play", cx);
+    click("sources/row/0-0", cx);
+    sample(&player, PlaybackState::Playing, 1., 600.);
+    wait(cx);
+    assert_eq!(count(&player), 2);
+    assert!(cx.debug_bounds("player-notice").is_some());
 }

@@ -210,6 +210,8 @@ pub(crate) struct Panel<'a> {
     pub checks: &'a HashMap<FileKey, Check>,
     /// Idioma del perfil; `None` no pinta fichas ni aviso.
     pub language: Option<Language>,
+    /// `language` es el original del título (CA-60.2).
+    pub original: bool,
     pub scroll: &'a ScrollHandle,
     /// Falta algún addon por responder.
     pub searching: bool,
@@ -326,8 +328,10 @@ impl Panel<'_> {
     fn order_chips(&self, language: Language, cx: &mut Context<MovieView>) -> Div {
         let by_seeds = self.order.language.is_none();
         let first = match language {
+            _ if self.original => "Idioma original primero",
             Language::SpanishSpain => "Castellano primero",
             Language::English => "Inglés primero",
+            Language::Japanese => "Japonés primero",
             _ => "Latino primero",
         };
         let chips = [
@@ -871,31 +875,28 @@ fn check_note(check: &Check) -> &'static str {
 
 /// Como mucho dos, primero el del perfil; «Otro idioma» solo si no se sabe de ninguno más.
 fn audio_label(mut found: Vec<Language>, wanted: Option<Language>) -> Option<String> {
-    if found.len() > 1 {
-        found.retain(|&language| language != Language::Other);
+    if found.iter().any(|language| language.name().is_some()) {
+        found.retain(|language| language.name().is_some());
     }
     if let Some(wanted) = wanted {
         found.sort_by_key(|&language| wanted.distance(&[language]));
     }
-    let names: Vec<_> = found
+    let mut names: Vec<_> = found
         .into_iter()
-        .take(2)
-        .map(|language| match language {
-            Language::SpanishLatam => "Latino",
-            Language::SpanishSpain => "Castellano",
-            Language::Spanish => "Español",
-            Language::English => "Inglés",
-            Language::Other => "Otro idioma",
-        })
+        .map(|language| language.name().unwrap_or("Otro idioma"))
         .collect();
+    names.dedup();
+    names.truncate(2);
     (!names.is_empty()).then(|| names.join(" · "))
 }
 
 /// Cómo se nombra el audio de un perfil en un aviso.
-fn spoken(language: Language) -> &'static str {
+pub(crate) fn spoken(language: Language) -> String {
     match language {
-        Language::English => "inglés",
-        _ => "español",
+        Language::SpanishLatam | Language::SpanishSpain | Language::Spanish => "español".into(),
+        other => other
+            .name()
+            .map_or_else(|| "su idioma original".into(), str::to_lowercase),
     }
 }
 
@@ -967,8 +968,18 @@ mod tests {
         use Language::*;
         for (found, wanted, expected) in [
             (vec![], Some(SpanishLatam), None),
-            (vec![Other], None, Some("Otro idioma")),
-            (vec![Other, English], None, Some("Inglés")),
+            (vec![Language::OTHER], None, Some("Otro idioma")),
+            (vec![Language::OTHER, English], None, Some("Inglés")),
+            (
+                vec![Other(*b"fra"), Japanese],
+                None,
+                Some("Francés · Japonés"),
+            ),
+            (
+                vec![Other(*b"tlh"), Language::OTHER],
+                None,
+                Some("Otro idioma"),
+            ),
             (
                 vec![English, SpanishSpain, SpanishLatam],
                 Some(SpanishLatam),

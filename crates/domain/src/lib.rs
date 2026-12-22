@@ -7,9 +7,12 @@ mod profiles;
 mod stream_language;
 mod stream_text;
 
-pub use language::{Language, is_commentary};
+pub use language::{Language, is_commentary, is_forced, is_sdh};
 pub use media::{is_known_non_media, is_video_file};
-pub use profiles::{NAME_MAX_CHARS, Profile, ProfileId, ProfileNameError, validate_profile_name};
+pub use profiles::{
+    AudioPreference, NAME_MAX_CHARS, Preferences, Profile, ProfileId, ProfileNameError,
+    validate_profile_name,
+};
 
 /// Tipo de título del catálogo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -30,6 +33,8 @@ pub struct Title {
     pub synopsis: String,
     /// Dirección de la imagen del póster, si el proveedor la tiene.
     pub poster: Option<String>,
+    /// Idioma en que se hizo, si el proveedor lo da (CA-60.2). No se guarda en el dispositivo.
+    pub original_language: Option<Language>,
 }
 
 /// Metadatos de una ficha de película o serie (RF-01.2, RF-08.2).

@@ -219,8 +219,9 @@ async fn movies_come_from_popular_with_v3_key_and_language() {
             "page": 1,
             "results": [
                 {"id": 1, "title": " Película ", "release_date": "2024-03-01",
-                 "overview": "Sinopsis.", "poster_path": "/p1.jpg", "popularity": 9.5},
-                {"id": 2, "title": "Sin fecha", "release_date": "",
+                 "overview": "Sinopsis.", "poster_path": "/p1.jpg", "popularity": 9.5,
+                 "original_language": "ja"},
+                {"id": 2, "title": "Sin fecha", "release_date": "", "original_language": "xx",
                  "overview": null, "poster_path": null}
             ]
         })))
@@ -233,6 +234,7 @@ async fn movies_come_from_popular_with_v3_key_and_language() {
     assert_eq!(
         titles[0],
         Title {
+            original_language: Some(domain::Language::Japanese),
             id: 1,
             kind: TitleKind::Movie,
             name: "Película".into(),
@@ -244,6 +246,8 @@ async fn movies_come_from_popular_with_v3_key_and_language() {
     assert_eq!(titles[1].year, None);
     assert_eq!(titles[1].synopsis, "");
     assert_eq!(titles[1].poster, None);
+    // Un código que no dice ningún idioma no llega.
+    assert_eq!(titles[1].original_language, None);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -462,6 +466,7 @@ async fn movie_details_include_credits_and_recommendations_in_one_request() {
         .and(query_param("append_to_response", "credits,recommendations"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
             "id": 42, "title": " Película ", "release_date": "2024-03-01",
+            "original_language": "ko",
             "overview": " Sinopsis ", "poster_path": "/poster.jpg",
             "backdrop_path": "/fondo.jpg", "runtime": 98, "genres": [{"id": 18, "name": "Drama"}],
             "credits": {
@@ -483,6 +488,7 @@ async fn movie_details_include_credits_and_recommendations_in_one_request() {
         details,
         TitleDetails {
             title: Title {
+                original_language: Some(domain::Language::Other(*b"kor")),
                 id: 42,
                 kind: TitleKind::Movie,
                 name: "Película".into(),
@@ -500,6 +506,7 @@ async fn movie_details_include_credits_and_recommendations_in_one_request() {
                 portrait: Some(format!("{images}/w185/foto.jpg")),
             }],
             recommendations: vec![Title {
+                original_language: None,
                 id: 9,
                 kind: TitleKind::Movie,
                 name: "Similar".into(),

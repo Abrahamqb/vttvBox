@@ -118,6 +118,7 @@ fn movie_page_on(
     });
     let (page, cx) = cx.add_window_view(|window, cx| {
         let watch = Watch::Movie(Title {
+            original_language: None,
             id: 1,
             kind: domain::TitleKind::Movie,
             name: "Película de prueba".into(),
@@ -556,6 +557,7 @@ fn gamepad_chooses_a_source_and_backs_out_of_the_player(cx: &mut TestAppContext)
 /// Ficha con `cast` personas y `more` recomendaciones.
 pub(crate) fn sample_details(cast: usize, more: u64) -> domain::TitleDetails {
     let title = |id: u64| Title {
+        original_language: None,
         id,
         kind: domain::TitleKind::Movie,
         name: format!("Recomendada {id}"),
@@ -930,10 +932,20 @@ fn a_late_cast_is_dropped_and_a_current_one_keeps_the_focus(cx: &mut TestAppCont
 
 /// Sesión de un perfil con idioma de audio (HU-58); se lee al abrir las fuentes.
 fn speaks(language: Option<Language>, cx: &mut VisualTestContext) {
+    prefers(
+        domain::Preferences {
+            audio: language.map(domain::AudioPreference::Language),
+            subtitles: None,
+        },
+        cx,
+    );
+}
+
+fn prefers(preferences: domain::Preferences, cx: &mut VisualTestContext) {
     cx.update(|_, cx| {
         cx.set_global(ActiveLibrary(Some(LibrarySession {
             profile: domain::ProfileId(1),
-            language,
+            preferences,
             service: Err("sin listas".into()),
             collections: Err("sin colecciones".into()),
             catalog: None,
@@ -1089,6 +1101,8 @@ fn audio_track(id: u32, lang: &str, selected: bool) -> application::Track {
         title: None,
         selected,
         external: false,
+        forced: false,
+        hearing_impaired: false,
     }
 }
 
@@ -1214,4 +1228,38 @@ fn a_profile_without_a_language_clears_the_shared_player_preference(cx: &mut Tes
     assert_eq!(preferred, [Some(Language::SpanishSpain), None]);
     playing(&player, vec![audio_track(1, "eng", true)], cx);
     assert!(cx.debug_bounds("player-notice").is_none());
+}
+
+/// Lo que prefiere un perfil no pasa al siguiente, que comparte el reproductor.
+#[gpui::test]
+fn the_subtitles_of_a_profile_do_not_pass_to_the_next_one(cx: &mut TestAppContext) {
+    let (page, cx, player) = movie_page(cx);
+    let spanish = domain::Preferences {
+        audio: Some(domain::AudioPreference::Language(Language::SpanishLatam)),
+        subtitles: Some(Language::SpanishLatam),
+    };
+    let subtitle = || audio_track(7, "spa", false);
+    let chosen = |player: &FakePlayer| {
+        let calls = player.calls.lock().unwrap();
+        calls
+            .iter()
+            .filter(|call| matches!(call, Call::Subtitle(_)))
+            .count()
+    };
+    let play = |preferences, page: &Entity<MoviePage>, cx: &mut VisualTestContext| {
+        prefers(preferences, cx);
+        click(sources::TRIGGER, cx);
+        update_sources(page, ready(vec![http()]), cx);
+        cx.simulate_keystrokes("enter");
+        player.info.lock().unwrap().subtitle_tracks = vec![subtitle()];
+        playing(&player, vec![audio_track(1, "spa", true)], cx);
+    };
+    play(spanish, &page, cx);
+    assert_eq!(chosen(&player), 1);
+    let back = cx.debug_bounds("player-back").unwrap().center();
+    cx.simulate_click(back, Modifiers::default());
+    cx.simulate_keystrokes("escape");
+    play(Default::default(), &page, cx);
+    assert_eq!(chosen(&player), 1);
+    assert_eq!(player.preferred.lock().unwrap().last().unwrap().0, None);
 }

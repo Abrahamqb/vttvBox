@@ -239,6 +239,7 @@ mod tests {
         );
         let saved = card();
         let title = Title {
+            original_language: None,
             kind: saved.kind,
             id: saved.id,
             name: saved.name.clone(),

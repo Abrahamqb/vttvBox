@@ -111,7 +111,7 @@ impl AppRoot {
         input::reset(cx);
         cx.set_global(ActiveLibrary(Some(LibrarySession {
             profile: profile.id,
-            language: profile.language,
+            preferences: profile.preferences,
             service: self.library.clone(),
             collections: self
                 .services
@@ -210,6 +210,7 @@ mod tests {
         impl MetadataProvider for Metadata {
             fn list(&self, kind: TitleKind) -> Result<Vec<Title>, MetadataError> {
                 Ok(vec![Title {
+                    original_language: None,
                     id: 1,
                     kind,
                     name: "Título de prueba".into(),
@@ -351,6 +352,7 @@ mod tests {
         impl MetadataProvider for Named {
             fn list(&self, kind: TitleKind) -> Result<Vec<Title>, MetadataError> {
                 Ok(vec![Title {
+                    original_language: None,
                     id: 1,
                     kind,
                     name: self.0.into(),
@@ -411,7 +413,7 @@ mod tests {
                 domain::Profile {
                     id: domain::ProfileId(1),
                     name: "Ana".into(),
-                    language: None,
+                    preferences: Default::default(),
                 },
                 cx,
             );
