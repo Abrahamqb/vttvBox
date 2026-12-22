@@ -389,6 +389,30 @@ mod tests {
         }
     }
 
+    /// Lo que se eligió por dispositivo antes de la publicada pasa a cada perfil (AD-101).
+    #[test]
+    fn the_device_preferences_reach_every_profile() {
+        use application::{SettingsStore, SourcePrefs, SourceTab};
+        use domain::{AudioPreference, Language};
+        with_temp_db("device-preferences-upgrade", |path| {
+            legacy(
+                path,
+                &[],
+                r#"INSERT INTO profiles (id, name) VALUES (3, 'Ana');
+                   INSERT INTO settings VALUES ('source_prefs', '{"preferred":"ja","only":["ko"]}');"#,
+            );
+            let store = SqliteStore::open(path).unwrap();
+            let profiles = application::ProfileStore::list(&store).unwrap();
+            let japanese = AudioPreference::Language(Language::Japanese);
+            assert_eq!(profiles[0].preferences.audio, Some(japanese));
+            let korean = SourceTab::Language(Language::Other(*b"kor"));
+            assert_eq!(
+                store.source_prefs(profiles[0].id),
+                Ok(Some(SourcePrefs { tab: Some(korean) }))
+            );
+        });
+    }
+
     /// El idioma preferente de la publicada pasa al audio del perfil (AD-108).
     #[test]
     fn the_preferred_language_becomes_the_audio_of_the_profile() {
