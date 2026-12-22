@@ -220,7 +220,7 @@ mod tests {
                 language
             );
         }
-        for language in [Language::Spanish, Language::Other] {
+        for language in [Language::Spanish, Language::OTHER] {
             assert_eq!(
                 manage.set_language(id, Some(language)),
                 Err(ProfileError::UnsupportedLanguage)

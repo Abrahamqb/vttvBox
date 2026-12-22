@@ -349,7 +349,8 @@ mod tests {
             code_languages(&codes),
             [
                 Language::SpanishLatam,
-                Language::Other,
+                Language::Japanese,
+                Language::of_track(Some("fre"), None).unwrap(),
                 Language::SpanishSpain,
                 Language::English
             ]

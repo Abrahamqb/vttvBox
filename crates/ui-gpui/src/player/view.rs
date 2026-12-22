@@ -2,6 +2,7 @@ use super::controls::{self, Command, Slider};
 use super::progress::PlaybackProgress;
 use super::tracks::{self, Tracks};
 use crate::input::{self, actions::*};
+use crate::screens::sources;
 use crate::theme;
 use application::{PlaybackInfo, PlaybackState, Player, PreferredAudio, preferred_audio};
 use domain::Language;
@@ -67,7 +68,7 @@ pub(crate) struct PlayerView {
     since: Instant,
     message: Option<String>,
     /// Avisos arriba a la derecha que no piden decidir nada; cada uno se quita solo.
-    notices: Vec<(&'static str, Task<()>)>,
+    notices: Vec<(SharedString, Task<()>)>,
     /// Idioma del audio del perfil (HU-58).
     language: Option<Language>,
     /// El audio de este medio ya se decidió, por el perfil o por la persona.
@@ -279,14 +280,10 @@ impl PlayerView {
             PreferredAudio::Unavailable => {
                 self.lacks_language = true;
                 self.notify(
-                    match language {
-                        Language::English => {
-                            "Esta fuente no trae audio en inglés. Puedes elegir otra en Audio y subtítulos."
-                        }
-                        _ => {
-                            "Esta fuente no trae audio en español. Puedes elegir otra en Audio y subtítulos."
-                        }
-                    },
+                    format!(
+                        "Esta fuente no trae audio en {}. Puedes elegir otra en Audio y subtítulos.",
+                        sources::spoken(language)
+                    ),
                     cx,
                 );
             }
@@ -381,11 +378,13 @@ impl PlayerView {
     }
 
     /// Aviso arriba a la derecha, que se quita solo (AD-77). No mueve el foco ni pide nada.
-    pub(crate) fn notify(&mut self, text: &'static str, cx: &mut Context<Self>) {
+    pub(crate) fn notify(&mut self, text: impl Into<SharedString>, cx: &mut Context<Self>) {
+        let text = text.into();
+        let shown_text = text.clone();
         let task = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(NOTICE_TIME).await;
             this.update(cx, |view, cx| {
-                view.notices.retain(|(shown, _)| *shown != text);
+                view.notices.retain(|(shown, _)| *shown != shown_text);
                 cx.notify();
             })
             .ok();
@@ -798,7 +797,7 @@ impl Render for PlayerView {
                     .flex_col()
                     .gap_2()
                     .children(self.notices.iter().map(|(text, _)| {
-                        let selector = match *text {
+                        let selector = match text.as_ref() {
                             DAMAGED_SOURCE => "player-damaged-source",
                             _ => "player-notice",
                         };
@@ -809,7 +808,7 @@ impl Render for PlayerView {
                             .border_color(theme::warning())
                             .bg(theme::glass_panel())
                             .debug_selector(move || selector.to_owned())
-                            .child(*text)
+                            .child(text.clone())
                     })),
             ));
         }

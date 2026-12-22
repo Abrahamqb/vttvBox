@@ -9,13 +9,133 @@ pub enum Language {
     /// Español sin precisar cuál.
     Spanish,
     English,
-    /// Se sabe que es otro; no hace falta saber cuál.
-    Other,
+    Japanese,
+    /// Otro, con su código ISO 639-2/T (o el de dos letras, si no está en `KNOWN`);
+    /// [`Language::OTHER`] si no se sabe cuál.
+    Other([u8; 3]),
 }
+
+/// Otros idiomas con nombre: ISO 639-1, 639-2/T, 639-2/B y nombre.
+// shortcut: los más habituales como idioma original; el resto se compara por su código tal cual
+// y se muestra como «Otro idioma». Añadir filas cuando haga falta.
+const KNOWN: [(&str, &str, &str, &str); 40] = [
+    ("ar", "ara", "ara", "Árabe"),
+    ("bg", "bul", "bul", "Búlgaro"),
+    ("bn", "ben", "ben", "Bengalí"),
+    ("ca", "cat", "cat", "Catalán"),
+    ("cs", "ces", "cze", "Checo"),
+    ("da", "dan", "dan", "Danés"),
+    ("de", "deu", "ger", "Alemán"),
+    ("el", "ell", "gre", "Griego"),
+    ("et", "est", "est", "Estonio"),
+    ("eu", "eus", "baq", "Euskera"),
+    ("fa", "fas", "per", "Persa"),
+    ("fi", "fin", "fin", "Finés"),
+    ("fr", "fra", "fre", "Francés"),
+    ("gl", "glg", "glg", "Gallego"),
+    ("he", "heb", "heb", "Hebreo"),
+    ("hi", "hin", "hin", "Hindi"),
+    ("hr", "hrv", "hrv", "Croata"),
+    ("hu", "hun", "hun", "Húngaro"),
+    ("id", "ind", "ind", "Indonesio"),
+    ("is", "isl", "ice", "Islandés"),
+    ("it", "ita", "ita", "Italiano"),
+    ("ko", "kor", "kor", "Coreano"),
+    ("lt", "lit", "lit", "Lituano"),
+    ("lv", "lav", "lav", "Letón"),
+    ("ms", "msa", "may", "Malayo"),
+    ("nl", "nld", "dut", "Neerlandés"),
+    ("no", "nor", "nor", "Noruego"),
+    ("pl", "pol", "pol", "Polaco"),
+    ("pt", "por", "por", "Portugués"),
+    ("ro", "ron", "rum", "Rumano"),
+    ("ru", "rus", "rus", "Ruso"),
+    ("sk", "slk", "slo", "Eslovaco"),
+    ("sr", "srp", "srp", "Serbio"),
+    ("sv", "swe", "swe", "Sueco"),
+    ("ta", "tam", "tam", "Tamil"),
+    ("te", "tel", "tel", "Telugu"),
+    ("th", "tha", "tha", "Tailandés"),
+    ("tr", "tur", "tur", "Turco"),
+    ("uk", "ukr", "ukr", "Ucraniano"),
+    ("zh", "zho", "chi", "Chino"),
+];
+
+/// Códigos que usan algunos proveedores y no son de la norma.
+const ALIASES: [(&str, &str); 6] = [
+    ("cn", "zh"),
+    ("yue", "zh"),
+    ("cmn", "zh"),
+    ("pob", "pt"),
+    ("nb", "no"),
+    ("nn", "no"),
+];
 
 impl Language {
     /// Los que se ofrecen en un perfil.
     pub const CHOICES: [Self; 3] = [Self::SpanishLatam, Self::SpanishSpain, Self::English];
+
+    /// Un idioma que no se sabe cuál es: no coincide con ninguno, ni consigo mismo.
+    pub const OTHER: Self = Self::Other(*b"und");
+
+    /// El de un código ISO que no es español, inglés ni japonés.
+    fn other(code: &str) -> Self {
+        let code = ALIASES
+            .iter()
+            .find(|(alias, _)| *alias == code)
+            .map_or(code, |(_, code)| code);
+        if let Some((_, terminology, ..)) = KNOWN
+            .iter()
+            .find(|(one, t, b, _)| [*one, *t, *b].contains(&code))
+        {
+            return Self::Other(packed(terminology));
+        }
+        if (2..=3).contains(&code.len()) && code.bytes().all(|b| b.is_ascii_lowercase()) {
+            Self::Other(packed(code))
+        } else {
+            Self::OTHER
+        }
+    }
+
+    /// El idioma original que declara un proveedor de metadatos (CA-60.2): dos letras ISO
+    /// 639-1 («xx» es sin idioma). `None` con cualquier otra cosa.
+    pub fn of_original(code: &str) -> Option<Self> {
+        (code.len() == 2 && code != "xx" && code.bytes().all(|b| b.is_ascii_lowercase()))
+            .then(|| Self::of_track(Some(code), None))
+            .flatten()
+    }
+
+    /// Nombre en español; `None` si no se conoce.
+    pub fn name(self) -> Option<&'static str> {
+        match self {
+            Self::SpanishLatam => Some("Latino"),
+            Self::SpanishSpain => Some("Castellano"),
+            Self::Spanish => Some("Español"),
+            Self::English => Some("Inglés"),
+            Self::Japanese => Some("Japonés"),
+            Self::Other(code) => KNOWN
+                .iter()
+                .find(|(_, terminology, ..)| packed(terminology) == code)
+                .map(|(.., name)| *name),
+        }
+    }
+
+    /// Los códigos con que puede venir un idioma de `Other`, separados por comas; vacío si no
+    /// se sabe cuál es.
+    pub fn iso_codes(self) -> String {
+        let Self::Other(code) = self else {
+            return String::new();
+        };
+        if let Some((one, t, b, _)) = KNOWN.iter().find(|(_, t, ..)| packed(t) == code) {
+            return format!("{one},{t},{b}");
+        }
+        if self == Self::OTHER {
+            return String::new();
+        }
+        String::from_utf8_lossy(&code)
+            .trim_end_matches('\0')
+            .to_owned()
+    }
 
     /// Código con que se guarda.
     pub fn code(self) -> &'static str {
@@ -24,7 +144,8 @@ impl Language {
             Self::SpanishSpain => "es-ES",
             Self::Spanish => "es",
             Self::English => "en",
-            Self::Other => "other",
+            Self::Japanese => "ja",
+            Self::Other(_) => "other",
         }
     }
 
@@ -35,7 +156,8 @@ impl Language {
             Self::SpanishSpain,
             Self::Spanish,
             Self::English,
-            Self::Other,
+            Self::Japanese,
+            Self::OTHER,
         ]
         .into_iter()
         .find(|language| language.code() == code)
@@ -53,7 +175,7 @@ impl Language {
         found
             .iter()
             .map(|&other| match other {
-                _ if other == self => 0,
+                _ if other == self && self != Self::OTHER => 0,
                 _ if !spanish(self) || !spanish(other) => 3,
                 Self::Spanish => 1,
                 _ => 2,
@@ -69,13 +191,16 @@ impl Language {
         let mut parts = code.split(['-', '_']);
         let tagged = match parts.next().unwrap_or_default() {
             "" | "und" | "mis" | "mul" | "zxx" => None,
+            "spl" => Some(Self::SpanishLatam),
+            "spn" => Some(Self::SpanishSpain),
             "es" | "spa" | "esp" => Some(match parts.next() {
                 Some("es") => Self::SpanishSpain,
                 Some(region) if AMERICAN_SPANISH.contains(&region) => Self::SpanishLatam,
                 _ => Self::Spanish,
             }),
             "en" | "eng" => return Some(Self::English),
-            _ => return Some(Self::Other),
+            "ja" | "jpn" => return Some(Self::Japanese),
+            other => return Some(Self::other(other)),
         };
         let title = title.unwrap_or_default();
         // «latin» también vale como comienzo: «Latinoamérica», «Latinoamericano».
@@ -90,6 +215,15 @@ impl Language {
             tagged
         }
     }
+}
+
+/// Los tres bytes de un código de dos o tres letras.
+fn packed(code: &str) -> [u8; 3] {
+    let mut packed = [0; 3];
+    for (to, from) in packed.iter_mut().zip(code.bytes()) {
+        *to = from;
+    }
+    packed
 }
 
 /// Regiones de `es-XX` que cuentan como español latino.
@@ -130,6 +264,8 @@ fn words(text: &str) -> impl Iterator<Item = String> {
 mod tests {
     use super::Language::{self, *};
 
+    const FRENCH: Language = Other(*b"fra");
+
     #[test]
     fn the_same_language_wins_then_unspecified_spanish_then_the_other_variant() {
         for (wanted, found, distance) in [
@@ -137,9 +273,12 @@ mod tests {
             (SpanishLatam, vec![SpanishSpain, Spanish], 1),
             (SpanishLatam, vec![SpanishSpain], 2),
             (SpanishSpain, vec![SpanishLatam], 2),
-            (SpanishLatam, vec![English, Other], 3),
+            (SpanishLatam, vec![English, Language::OTHER], 3),
             (English, vec![Spanish], 3),
             (English, vec![], 3),
+            (FRENCH, vec![FRENCH], 0),
+            (FRENCH, vec![Language::OTHER, Japanese], 3),
+            (Language::OTHER, vec![Language::OTHER], 3),
         ] {
             assert_eq!(wanted.distance(&found), distance, "{wanted:?} {found:?}");
         }
@@ -170,7 +309,20 @@ mod tests {
             (Some("esp"), None, Some(Spanish)),
             (Some("eng"), Some("Latino"), Some(English)),
             (Some("en-GB"), None, Some(English)),
-            (Some("fre"), Some("European"), Some(Other)),
+            (Some("fre"), Some("European"), Some(FRENCH)),
+            (Some("fra"), None, Some(FRENCH)),
+            (Some("fr-CA"), None, Some(FRENCH)),
+            (Some("ger"), None, Some(Other(*b"deu"))),
+            (Some("de"), None, Some(Other(*b"deu"))),
+            (Some("ko"), None, Some(Other(*b"kor"))),
+            (Some("pob"), None, Some(Other(*b"por"))),
+            (Some("pt-BR"), None, Some(Other(*b"por"))),
+            (Some("jpn"), None, Some(Japanese)),
+            (Some("ja"), None, Some(Japanese)),
+            (Some("spl"), None, Some(SpanishLatam)),
+            (Some("spn"), None, Some(SpanishSpain)),
+            (Some("tlh"), None, Some(Other(*b"tlh"))),
+            (Some("klingon"), None, Some(Language::OTHER)),
             (Some("und"), None, None),
             (Some("mis"), None, None),
             (Some("mul"), None, None),
@@ -208,8 +360,44 @@ mod tests {
     }
 
     #[test]
+    fn known_languages_have_a_spanish_name_and_their_equivalent_codes() {
+        for (code, name, codes) in [
+            ("fr", Some("Francés"), "fr,fra,fre"),
+            ("zh", Some("Chino"), "zh,zho,chi"),
+            ("cn", Some("Chino"), "zh,zho,chi"),
+            ("tlh", None, "tlh"),
+        ] {
+            let language = Language::of_track(Some(code), None).unwrap();
+            assert_eq!(language.name(), name, "{code}");
+            assert_eq!(language.iso_codes(), codes, "{code}");
+        }
+        assert_eq!(
+            (Language::OTHER.name(), Language::OTHER.iso_codes()),
+            (None, String::new())
+        );
+    }
+
+    #[test]
+    fn the_original_language_of_a_provider_is_validated() {
+        assert_eq!(Language::of_original("en"), Some(English));
+        assert_eq!(Language::of_original("es"), Some(Spanish));
+        assert_eq!(Language::of_original("ja"), Some(Japanese));
+        assert_eq!(Language::of_original("ko"), Some(Other(*b"kor")));
+        for bad in ["", "xx", "eng", "EN", "e1", "es-419"] {
+            assert_eq!(Language::of_original(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
     fn every_code_round_trips() {
-        for language in [SpanishLatam, SpanishSpain, Spanish, English, Other] {
+        for language in [
+            SpanishLatam,
+            SpanishSpain,
+            Spanish,
+            English,
+            Japanese,
+            Language::OTHER,
+        ] {
             assert_eq!(Language::from_code(language.code()), Some(language));
         }
         assert_eq!(Language::from_code("fr"), None);

@@ -365,7 +365,7 @@ fn run(api: Arc<Api>, shared: Arc<Shared>, started: mpsc::Sender<Result<(), Stri
     // una vez cargado.
     let mut subtitles = SubtitleQueue::default();
     // `alang` de las cargas siguientes: cambiarlo no toca lo que ya suena.
-    let mut alang = "";
+    let mut alang = String::new();
     loop {
         let (commands, render, events) = {
             let mut signal = lock(&shared.signal);
@@ -387,7 +387,7 @@ fn run(api: Arc<Api>, shared: Arc<Shared>, started: mpsc::Sender<Result<(), Stri
             match command {
                 Command::Quit => return,
                 Command::PreferAudio(language) => alang = audio_languages(language),
-                command => apply(&core, &shared, command, &mut subtitles, alang),
+                command => apply(&core, &shared, command, &mut subtitles, &alang),
             }
         }
         if events && drain_events(&core, &shared) {
@@ -473,13 +473,15 @@ fn warn_control_error(result: Result<(), String>) {
 }
 
 /// Valor de `alang` de mpv: idiomas por orden de preferencia, vacío sin preferencia.
-fn audio_languages(language: Option<Language>) -> &'static str {
+fn audio_languages(language: Option<Language>) -> String {
     match language {
-        Some(Language::SpanishLatam) => "es-419,es-MX,es,spa",
-        Some(Language::SpanishSpain) => "es-ES,es,spa",
-        Some(Language::Spanish) => "es,spa",
-        Some(Language::English) => "en,eng",
-        Some(Language::Other) | None => "",
+        Some(Language::SpanishLatam) => "es-419,es-MX,es,spa".into(),
+        Some(Language::SpanishSpain) => "es-ES,es,spa".into(),
+        Some(Language::Spanish) => "es,spa".into(),
+        Some(Language::English) => "en,eng".into(),
+        Some(Language::Japanese) => "ja,jpn".into(),
+        Some(other @ Language::Other(_)) => other.iso_codes(),
+        None => String::new(),
     }
 }
 
