@@ -4,7 +4,7 @@ use crate::input::{self, Spot};
 use crate::player::progress::PlaybackProgress;
 use crate::player::view::{PROGRAMS_NOTICE, PlayerAction, PlayerView};
 use crate::screens::movie::{Controls, Detail, Show, back_link};
-use crate::screens::sources::{self, StreamsState, describe_error};
+use crate::screens::sources::{self, StreamsState};
 use crate::torrent_panel::{Engine, TorrentPanel, category};
 use crate::widgets::{add_to_panel::AddToPanel, button::primary_button};
 use application::{

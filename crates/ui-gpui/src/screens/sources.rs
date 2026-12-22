@@ -4,7 +4,7 @@ use crate::input::{self, Spot};
 use crate::movie_view::MovieView;
 use crate::theme;
 use crate::widgets::button::button;
-use application::{Connection, StreamError, StreamsReport};
+use application::{Connection, StreamsReport};
 use domain::{Stream, StreamSource};
 use gpui::{Context, Div, FontWeight, ScrollHandle, div, prelude::*, px, relative};
 
@@ -317,11 +317,4 @@ fn connection_line(report: &StreamsReport) -> String {
         "Conexión {kind} ({speed}): se espera hasta {} s a cada addon.",
         report.connection.addon_wait().as_secs()
     )
-}
-
-pub(crate) fn describe_error(error: &StreamError) -> String {
-    match error {
-        StreamError::TimedOut => "no respondió a tiempo; se dejó de esperar".into(),
-        other => format!("falló: {other}"),
-    }
 }
