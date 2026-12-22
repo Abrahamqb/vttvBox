@@ -218,7 +218,7 @@ mod tests {
     fn new_database_has_the_current_version_and_no_profiles() {
         with_temp_db("profile-schema", |path| {
             let store = Arc::new(SqliteStore::open(path).unwrap());
-            assert_eq!(schema_version(&store.conn().unwrap()), 12);
+            assert_eq!(schema_version(&store.conn().unwrap()), 13);
             assert!(ManageProfiles::new(store).list().unwrap().is_empty());
         });
     }
@@ -238,7 +238,7 @@ mod tests {
 
             for _ in 0..2 {
                 let store = SqliteStore::open(path).unwrap();
-                assert_eq!(schema_version(&store.conn().unwrap()), 12);
+                assert_eq!(schema_version(&store.conn().unwrap()), 13);
                 assert_eq!(
                     store.list().unwrap(),
                     [
@@ -257,15 +257,15 @@ mod tests {
             store
                 .conn()
                 .unwrap()
-                .pragma_update(None, "user_version", 13)
+                .pragma_update(None, "user_version", 14)
                 .unwrap();
             drop(store);
 
             assert!(matches!(
                 SqliteStore::open(path),
-                Err(AddonError::NewerDatabase(13))
+                Err(AddonError::NewerDatabase(14))
             ));
-            assert_eq!(schema_version(&Connection::open(path).unwrap()), 13);
+            assert_eq!(schema_version(&Connection::open(path).unwrap()), 14);
         });
     }
 

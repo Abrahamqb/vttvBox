@@ -2,7 +2,7 @@
 //! prueba quiere y la memoria de SQLite.
 
 use super::*;
-use application::{ManageSettings, TrackInfo, Tracks};
+use application::{ManageSettings, SourceCodes, TrackInfo, Tracks};
 use infra_store::SqliteStore;
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -237,7 +237,10 @@ fn the_five_best_seeded_unknown_sources_are_checked_once(cx: &mut TestAppContext
             file_index: None,
             trackers: vec![],
         },
-        &["jpn".into()],
+        &SourceCodes {
+            audio: vec!["jpn".into()],
+            subtitles: None,
+        },
     )
     .unwrap();
     let mut streams = seven();
@@ -305,9 +308,15 @@ fn results_are_shown_and_remembered_and_a_failure_can_be_retried(cx: &mut TestAp
             trackers: vec![],
         })
         .collect();
+    let audio = |codes: &[&str]| {
+        Some(SourceCodes {
+            audio: codes.iter().map(|code| (*code).into()).collect(),
+            subtitles: Some(vec![]),
+        })
+    };
     assert_eq!(
         application::LanguageMemory::codes(&*t.store, &files).unwrap(),
-        [Some(vec!["es-419".to_owned()]), Some(vec![]), None]
+        [audio(&["es-419"]), audio(&[]), None]
     );
 
     t.engine.answers.lock().unwrap().remove(&hash('c'));
@@ -474,6 +483,17 @@ fn the_tracks_of_a_played_torrent_are_remembered(cx: &mut TestAppContext) {
     t.open(LATINO, seven());
     click("sources/row/0-0", t.cx);
     t.cx.run_until_parked();
+    // Del video, ni el forzado ni el subtítulo externo cuentan.
+    let subtitle = |lang: &str, external, forced| application::Track {
+        external,
+        forced,
+        ..audio_track(1, lang, false)
+    };
+    t.player.info.lock().unwrap().subtitle_tracks = vec![
+        subtitle("spa", false, false),
+        subtitle("eng", true, false),
+        subtitle("fre", false, true),
+    ];
     playing(&t.player, vec![audio_track(1, "jpn", true)], t.cx);
     let file = TorrentFile {
         info_hash: hash('a'),
@@ -482,6 +502,9 @@ fn the_tracks_of_a_played_torrent_are_remembered(cx: &mut TestAppContext) {
     };
     assert_eq!(
         application::LanguageMemory::codes(&*t.store, &[file]).unwrap(),
-        [Some(vec!["jpn".to_owned()])]
+        [Some(SourceCodes {
+            audio: vec!["jpn".into()],
+            subtitles: Some(vec!["spa".into()]),
+        })]
     );
 }
