@@ -159,9 +159,22 @@ const HINT_LAYER: usize = usize::MAX - 1;
 /// debajo del control (o encima si no cabe); con `beside`, a su derecha.
 pub(crate) fn focus_hint(key: &str, name: SharedString, beside: bool) -> impl IntoElement + use<> {
     let key = SharedString::from(key.to_owned());
+    hint_while(
+        move |window, cx| input::is_focused(&key, window, cx),
+        name,
+        beside,
+    )
+}
+
+/// `focus_hint` para un control cuyo foco no lleva `Spot`.
+pub(crate) fn hint_while<F: Fn(&mut Window, &mut App) -> bool + 'static>(
+    focused: F,
+    name: SharedString,
+    beside: bool,
+) -> impl IntoElement + use<F> {
     canvas(
         move |bounds, window, cx| {
-            if !input::ring_visible(cx) || !input::is_focused(&key, window, cx) {
+            if !input::ring_visible(cx) || !focused(window, cx) {
                 return;
             }
             let selector = name.clone();

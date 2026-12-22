@@ -1,14 +1,16 @@
 use super::view::PlayerView;
 use crate::input::actions::Activate;
 use crate::theme;
-use crate::widgets::button::{icon_button, icon_text_button, named, square};
+use crate::widgets::button::{hint_while, icon_button, icon_text_button, named, square};
+use crate::widgets::help::{Button, help};
 use crate::widgets::icon::{self, glyph};
 use application::PlaybackState;
 use gpui::{
-    ClickEvent, Context, Div, FontWeight, KeyBinding, MouseButton, SharedString, Stateful, Window,
-    accesskit::Role, actions, canvas, deferred, div, prelude::*, px, relative, rems,
+    Animation, AnimationExt, ClickEvent, Context, Div, FontWeight, KeyBinding, MouseButton,
+    SharedString, Stateful, Window, accesskit::Role, actions, canvas, deferred, div, prelude::*,
+    px, relative, rems,
 };
-use std::{cell::Cell, rc::Rc};
+use std::{cell::Cell, rc::Rc, time::Duration};
 
 pub(super) const CONTEXT: &str = "Player";
 pub(super) const TRACKS_DIALOG: &str = "player/tracks";
@@ -99,6 +101,7 @@ pub(super) fn header(
                     Command::Back,
                     cx,
                 ))
+                .child(help(Button::Back, cx))
                 .child(
                     div()
                         .min_w_0()
@@ -178,10 +181,35 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
         (icon::MAXIMIZE, "Pantalla completa")
     };
     let muted = view.muted();
-    let (mute_icon, mute) = if muted {
-        (icon::VOLUME_OFF, "Activar sonido")
+    let mute_icon = if muted || volume == 0. {
+        icon::VOLUME_OFF
     } else {
-        (icon::VOLUME, "Silenciar")
+        icon::VOLUME
+    };
+    let mute = if muted { "Activar sonido" } else { "Silenciar" };
+    // El botón se llama por lo que hace al verlo y dice cuánto suena a un lector de pantalla.
+    let level = format!(
+        "Volumen, {:.0} %{}",
+        100. * volume,
+        if muted { ", silenciado" } else { "" }
+    );
+    // Su hueco está siempre: nada de la banda se mueve al aparecer.
+    let bar = div().w(px(84.)).flex_none().ml_2();
+    let bar = if view.volume_shown() {
+        bar.child(div().when(muted, |bar| bar.opacity(0.4)).child(slider(
+            Slider::Volume,
+            volume,
+            true,
+            cx,
+        )))
+        .with_animation(
+            "player-volume-fade",
+            Animation::new(Duration::from_millis(120)),
+            |bar, shown| bar.opacity(shown),
+        )
+        .into_any_element()
+    } else {
+        bar.h(px(28.)).into_any_element()
     };
 
     let body = div()
@@ -213,29 +241,20 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
                 .justify_between()
                 .gap_2()
                 .child(
+                    // Icono, ayuda y barra son una sola zona, sin huecos para el puntero.
                     div()
+                        .id("player-volume-control")
                         .flex()
                         .items_center()
-                        .gap_2()
-                        .child(icon_control(
-                            "player-mute",
-                            mute_icon,
-                            mute,
-                            Command::Mute,
-                            cx,
-                        ))
+                        .on_hover(cx.listener(|view, over: &bool, _, cx| {
+                            view.point_volume(*over, cx);
+                        }))
                         .child(
-                            div()
-                                .w(px(84.))
-                                .when(muted, |bar| bar.opacity(0.4))
-                                .child(slider(Slider::Volume, volume, true, cx)),
+                            icon_control("player-mute", mute_icon, mute, Command::Mute, cx)
+                                .aria_label(level),
                         )
-                        // El hueco se conserva para que nada se mueva al silenciar.
-                        .child(div().w(rems(3.)).text_sm().children((!muted).then(|| {
-                            div()
-                                .debug_selector(|| "player-volume-percent".to_owned())
-                                .child(format!("{:.0} %", 100. * volume))
-                        }))),
+                        .child(help(Button::Mute, cx))
+                        .child(bar),
                 )
                 .child(
                     div()
@@ -250,6 +269,7 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
                             cx,
                         ))
                         .child(pause)
+                        .child(help(Button::Pause, cx))
                         .child(jump(
                             "player-forward-10",
                             icon::ROTATE_CW,
@@ -264,20 +284,24 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
                         .items_center()
                         .gap_2()
                         .when(view.has_tracks(), |row| {
-                            let button = icon_text_button(
+                            let name = "Audio y subtítulos";
+                            let focus = view.tracks_focus.clone();
+                            let button = icon_control(
                                 "player-tracks",
                                 icon::CAPTIONS,
-                                "Audio y subtítulos",
-                                theme::surface_2(),
-                                theme::text(),
+                                name,
+                                Command::Tracks,
+                                cx,
                             )
-                            .role(Role::Button)
-                            .aria_label("Audio y subtítulos")
-                            .h(rems(2.75));
+                            .track_focus(&view.tracks_focus)
+                            .child(hint_while(
+                                move |window, _| focus.is_focused(window),
+                                name.into(),
+                                false,
+                            ));
                             let shown = crate::input::ring_visible(cx);
-                            let button = control(button, "player-tracks", Command::Tracks, cx)
-                                .track_focus(&view.tracks_focus);
                             row.child(crate::input::focus_ring(button, shown))
+                                .child(help(Button::Tracks, cx))
                         })
                         .child(icon_control(
                             "player-fullscreen",
@@ -285,7 +309,8 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
                             fullscreen,
                             Command::Fullscreen,
                             cx,
-                        )),
+                        ))
+                        .child(help(Button::Fullscreen, cx)),
                 ),
         );
     // El panel de pistas va sobre la banda en el mismo contenedor: sigue su altura si la banda

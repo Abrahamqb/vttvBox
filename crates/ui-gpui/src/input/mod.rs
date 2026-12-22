@@ -18,6 +18,14 @@ use nav::{Dir, Rect};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+/// Familia del mando: decide qué botones muestran las ayudas (AD-94).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Family {
+    Xbox,
+    PlayStation,
+    Generic,
+}
+
 type Listener = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 /// Lo que hace falta para enfocar un elemento sin seguir prestando `Nav`.
@@ -147,6 +155,10 @@ struct Nav {
     moves: u64,
     /// Lo último que se usó fue el teclado o el mando: el anillo de foco se ve (CA-50.8).
     keyboard: bool,
+    /// Mando que fue lo último usado aparte del ratón; `None` si fue el teclado.
+    pad: Option<Family>,
+    /// Mando cuya acción se está despachando: sus acciones son las mismas que las del teclado.
+    from_pad: Option<Family>,
     /// Última posición conocida del puntero, para no tomar un aviso repetido por movimiento.
     pointer: Option<Point<Pixels>>,
 }
@@ -167,6 +179,8 @@ impl Default for Nav {
             meanwhile: 0,
             moves: 0,
             keyboard: true,
+            pad: None,
+            from_pad: None,
             pointer: None,
         }
     }
@@ -451,10 +465,31 @@ pub(crate) fn ring_visible(cx: &mut App) -> bool {
 /// El único punto que cambia la marca; repinta solo si cambia.
 fn set_keyboard(keyboard: bool, window: &mut Window, cx: &mut App) {
     let nav = cx.default_global::<Nav>();
-    if nav.keyboard != keyboard {
-        nav.keyboard = keyboard;
+    // El ratón no borra qué se usó antes: las ayudas guardan su hueco (CA-55.1).
+    let pad = if keyboard { nav.from_pad } else { nav.pad };
+    if (nav.keyboard, nav.pad) != (keyboard, pad) {
+        (nav.keyboard, nav.pad) = (keyboard, pad);
         window.refresh();
     }
+}
+
+/// Se llama antes de despachar la acción de un mando: la anota y evita que la captura de la
+/// acción la tome por una tecla. La marca dura hasta que termina el despacho, que es diferido.
+pub(crate) fn pad_used(family: Family, window: &mut Window, cx: &mut App) {
+    cx.default_global::<Nav>().from_pad = Some(family);
+    set_keyboard(true, window, cx);
+}
+
+/// Se llama después de `dispatch_action`, que encola el despacho antes que este cierre.
+pub(crate) fn pad_done(cx: &mut App) {
+    cx.defer(|cx| cx.default_global::<Nav>().from_pad = None);
+}
+
+/// Lo que deben mostrar las ayudas: el mando en uso (`None`, el teclado) y si se ven, que con
+/// el ratón no.
+pub(crate) fn help_state(cx: &mut App) -> (Option<Family>, bool) {
+    let nav = cx.default_global::<Nav>();
+    (nav.pad, nav.keyboard)
 }
 
 /// Anota el teclado y el mando. Las teclas con atajo llegan como acción y no como tecla, y el
@@ -763,9 +798,10 @@ pub fn forget_screen(cx: &mut App) {
 pub fn reset(cx: &mut App) {
     // El ratón o el teclado no dejan de ser lo último que se usó por cambiar de pantalla.
     let nav = cx.default_global::<Nav>();
-    let (keyboard, pointer) = (nav.keyboard, nav.pointer);
+    let (keyboard, pad, pointer) = (nav.keyboard, nav.pad, nav.pointer);
     cx.set_global(Nav {
         keyboard,
+        pad,
         pointer,
         ..Nav::default()
     });

@@ -7,6 +7,7 @@ use crate::theme;
 use crate::torrent_panel::Engine;
 use crate::widgets::button::button;
 use crate::widgets::button::icon_button;
+use crate::widgets::help::{Button, help};
 use crate::widgets::icon::{self, glyph};
 use application::{Connection, StreamsReport};
 use domain::{Stream, StreamSource};
@@ -286,9 +287,11 @@ impl Panel<'_> {
                     .border_t_1()
                     .border_color(theme::border())
                     .pt_2()
-                    .child(shortcut("↑ ↓", "Navegar"))
-                    .child(shortcut("Enter", "Elegir"))
-                    .child(shortcut("Esc", "Cerrar")),
+                    // Con el ratón el pie entero calla sin ceder su hueco.
+                    .when(!input::help_state(cx).1, |footer| footer.invisible())
+                    .child(hint(Button::Navigate, "Navegar", cx))
+                    .child(hint(Button::Choose, "Elegir", cx))
+                    .child(hint(Button::Back, "Cerrar", cx)),
             );
         input::dialog(
             DIALOG,
@@ -746,19 +749,13 @@ fn secondary() -> Div {
     div().text_sm().text_color(theme::text_secondary())
 }
 
-fn shortcut(key: &'static str, label: &'static str) -> Div {
+/// Una entrada del pie: la tecla o el botón y lo que hace.
+fn hint(button: Button, label: &'static str, cx: &mut Context<MovieView>) -> Div {
     div()
         .flex()
         .items_center()
         .gap_2()
-        .child(
-            div()
-                .px_2()
-                .rounded_md()
-                .border_1()
-                .border_color(theme::border())
-                .child(key),
-        )
+        .child(help(button, cx))
         .child(label)
 }
 

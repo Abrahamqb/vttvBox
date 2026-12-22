@@ -20,6 +20,8 @@ use std::{
 const HIDE_AFTER: Duration = Duration::from_secs(4);
 const NOTICE_TIME: Duration = Duration::from_secs(6);
 const DAMAGED_SOURCE: &str = "A esta fuente le faltan algunas partes. Puede haber saltos.";
+/// Cuánto se enseña la barra de volumen tras cambiarlo sin el ratón.
+const VOLUME_FLASH: Duration = Duration::from_millis(1500);
 const REFRESH_INFO: Duration = Duration::from_millis(200);
 /// Mantener izquierda o derecha repite la acción cada 120 ms: con saltos de 10 s serían 80 s por
 /// segundo. Entre dos saltos de teclado o mando hace falta esta pausa; los botones no la usan.
@@ -75,6 +77,9 @@ pub(crate) struct PlayerView {
     drag: Option<Drag>,
     volume_target: Option<f64>,
     muted_target: Option<bool>,
+    /// El puntero está sobre el control de volumen: se ve su barra.
+    volume_hover: bool,
+    volume_flash: Option<Task<()>>,
     _frames: Task<()>,
     _status: Task<()>,
 }
@@ -131,6 +136,8 @@ impl PlayerView {
             drag: None,
             volume_target: None,
             muted_target: None,
+            volume_hover: false,
+            volume_flash: None,
             _frames: frame_task,
             _status: status_task,
         };
@@ -351,6 +358,8 @@ impl PlayerView {
         }
         self.visible = false;
         self.hide = None;
+        // La banda deja de pintarse y el aviso de que el puntero salió no llegaría.
+        self.volume_hover = false;
         cx.notify();
         None
     }
@@ -378,12 +387,15 @@ impl PlayerView {
                     self.player.seek_by(offset);
                 }
             }
-            Command::Volume(offset) => self.set_volume(self.volume() + offset),
-            Command::Mute => {
-                let muted = !self.muted();
-                self.player.set_muted(muted);
-                self.muted_target = Some(muted);
+            Command::Volume(offset) => {
+                // Subir pide oírlo; bajar en silencio no lo rompe.
+                if offset > 0. {
+                    self.unmute();
+                }
+                self.set_volume(self.volume() + offset);
+                self.flash_volume(cx);
             }
+            Command::Mute => self.set_mute(!self.muted()),
             Command::Fullscreen => window.toggle_fullscreen(),
             Command::Tracks if self.has_tracks() => {
                 self.tracks_from_button = self.tracks_focus.is_focused(window);
@@ -484,6 +496,37 @@ impl PlayerView {
         self.muted_target.unwrap_or(self.info.muted)
     }
 
+    fn set_mute(&mut self, muted: bool) {
+        self.player.set_muted(muted);
+        self.muted_target = Some(muted);
+    }
+
+    fn unmute(&mut self) {
+        if self.muted() {
+            self.set_mute(false);
+        }
+    }
+
+    fn flash_volume(&mut self, cx: &mut Context<Self>) {
+        self.volume_flash = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(VOLUME_FLASH).await;
+            this.update(cx, |view, cx| {
+                view.volume_flash = None;
+                cx.notify();
+            })
+            .ok();
+        }));
+    }
+
+    pub(super) fn point_volume(&mut self, over: bool, cx: &mut Context<Self>) {
+        self.volume_hover = over;
+        cx.notify();
+    }
+
+    pub(super) fn volume_shown(&self) -> bool {
+        self.volume_hover || self.volume_flash.is_some() || self.preview(Slider::Volume).is_some()
+    }
+
     fn set_volume(&mut self, percent: f64) {
         let target = percent.clamp(0., 100.);
         self.player.set_volume(target);
@@ -533,7 +576,10 @@ impl PlayerView {
                         self.player.seek_to(duration * drag.value);
                     }
                 }
-                Slider::Volume => self.set_volume(100. * drag.value),
+                Slider::Volume => {
+                    self.unmute();
+                    self.set_volume(100. * drag.value);
+                }
             }
             cx.notify();
         }

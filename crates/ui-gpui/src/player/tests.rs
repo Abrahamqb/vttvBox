@@ -581,13 +581,54 @@ fn the_gamepad_mutes_and_toggles_fullscreen(cx: &mut TestAppContext) {
     cx.update(|window, _| assert!(window.is_fullscreen()));
 }
 
-/// CA-50.5: en silencio no se muestra un porcentaje.
 #[gpui::test]
-fn muting_hides_the_volume_percentage(cx: &mut TestAppContext) {
+fn raising_the_volume_unmutes_and_lowering_it_does_not(cx: &mut TestAppContext) {
+    let (_, player, cx) = open(cx);
+    cx.simulate_keystrokes("m down up");
+    assert_eq!(
+        *player.calls.lock().unwrap(),
+        [
+            Call::Mute(true),
+            Call::Volume(75.),
+            Call::Mute(false),
+            Call::Volume(80.),
+        ]
+    );
+}
+
+/// La barra de volumen se ve al pasar el ratón y un momento tras cambiarlo, sin mover la banda.
+#[gpui::test]
+fn the_volume_bar_appears_without_moving_the_band(cx: &mut TestAppContext) {
     let (_, _, cx) = open(cx);
-    assert!(cx.debug_bounds("player-volume-percent").is_some());
-    cx.simulate_keystrokes("m");
-    assert!(cx.debug_bounds("player-volume-percent").is_none());
+    let measure = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        [
+            "player-band",
+            "player-mute",
+            "player-pause",
+            "player-fullscreen",
+        ]
+        .map(|key| cx.debug_bounds(key).unwrap())
+    };
+    let resting = measure(cx);
+    assert!(cx.debug_bounds("player-volume").is_none());
+
+    cx.simulate_mouse_move(resting[1].center(), None, Modifiers::default());
+    assert_eq!(measure(cx), resting);
+    let bar = cx.debug_bounds("player-volume").unwrap();
+    cx.simulate_mouse_move(bar.center(), None, Modifiers::default());
+    assert_eq!(measure(cx), resting);
+    assert!(cx.debug_bounds("player-volume").is_some(), "sobre la barra");
+    cx.simulate_mouse_move(resting[2].center(), None, Modifiers::default());
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("player-volume").is_none());
+
+    cx.simulate_keystrokes("up");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("player-volume").is_some());
+    cx.executor().advance_clock(VOLUME_FLASH);
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("player-volume").is_none());
 }
 
 /// CA-50.4: un diálogo que abre con el foco en un botón de solo icono muestra su nombre.

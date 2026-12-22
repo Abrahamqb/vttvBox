@@ -1,6 +1,7 @@
 //! Sondeo nativo del mando y traducción a las acciones de navegación (AD-41).
 #![cfg(target_os = "windows")]
 
+use super::Family;
 use super::actions::{Activate, GoBack, MoveDown, MoveLeft, MoveRight, MoveUp};
 use futures::{StreamExt, channel::mpsc};
 use gpui::{Action, App, Window};
@@ -26,6 +27,11 @@ const REPEAT_INTERVAL: Duration = Duration::from_millis(120);
 /// A, B, X, Y y Menú en WinMM. Aceptar y volver están verificados con un mando (AD-41); Y y
 /// Menú suponen el orden más común (A, B, X, Y, LB, RB, Atrás, Menú), sin verificar.
 const WINMM_BUTTONS: [u32; 5] = [1, 2, 4, 8, 128];
+/// Fabricante de Sony en `JOYCAPSW::wMid`.
+const SONY: u16 = 0x054C;
+/// Los mismos cinco en un DualShock o DualSense: cruz, círculo, cuadrado, triángulo y Options.
+/// Sale del orden conocido de sus botones, sin verificar con un mando (AD-94).
+const SONY_BUTTONS: [u32; 5] = [2, 4, 1, 8, 512];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Command {
@@ -59,6 +65,16 @@ impl Command {
 }
 
 type Commands = [Option<Command>; 6];
+/// Una muestra viaja con la familia del mando que la dio.
+type Sample = (Family, Commands);
+
+fn winmm_family(caps: &JOYCAPSW) -> Family {
+    if caps.wMid == SONY {
+        Family::PlayStation
+    } else {
+        Family::Generic
+    }
+}
 
 pub(crate) fn start(window: &Window, cx: &App) {
     // Un único emisor tiene una ranura reservada. Cada muestra viaja como un lote.
@@ -72,14 +88,16 @@ pub(crate) fn start(window: &Window, cx: &App) {
     }
 }
 
-fn listen(window: &Window, cx: &App, mut receiver: mpsc::Receiver<Commands>) {
+fn listen(window: &Window, cx: &App, mut receiver: mpsc::Receiver<Sample>) {
     let mut task = Some(window.spawn(cx, async move |cx| {
-        while let Some(commands) = receiver.next().await {
+        while let Some((family, commands)) = receiver.next().await {
             for command in commands.into_iter().flatten() {
                 if cx
                     .update(|window, cx| {
                         if window.is_window_active() {
+                            super::pad_used(family, window, cx);
                             window.dispatch_action(command.action(), cx);
+                            super::pad_done(cx);
                         }
                     })
                     .is_err()
@@ -110,12 +128,12 @@ pub(crate) fn connect_for_test(
     move |command, cx| {
         let mut sample = [None; 6];
         sample[0] = Some(command);
-        sender.try_send(sample).unwrap();
+        sender.try_send((Family::Xbox, sample)).unwrap();
         cx.run_until_parked();
     }
 }
 
-fn poll(mut sender: mpsc::Sender<Commands>) {
+fn poll(mut sender: mpsc::Sender<Sample>) {
     let mut input = Input::default();
     let mut winmm = WinMm::default();
     let mut pending = [None; 6];
@@ -124,21 +142,27 @@ fn poll(mut sender: mpsc::Sender<Commands>) {
             Slot::XInput(id) => xinput(id),
             Slot::WinMm(id) => winmm.read(id),
         });
-        pending = send_sample(&mut sender, commands, pending);
+        let family = match (input.slot, &winmm.caps) {
+            (Some(Slot::XInput(_)), _) => Family::Xbox,
+            (Some(Slot::WinMm(_)), Some((_, caps))) => winmm_family(caps),
+            _ => Family::Generic,
+        };
+        pending = send_sample(&mut sender, family, commands, pending);
         thread::sleep(if input.slot.is_some() { POLL } else { SEARCH });
     }
 }
 
 fn send_sample(
-    sender: &mut mpsc::Sender<Commands>,
+    sender: &mut mpsc::Sender<Sample>,
+    family: Family,
     sample: Commands,
     pending: Commands,
 ) -> Commands {
     let commands = std::array::from_fn(|i| sample[i].or(pending[i]));
     if commands.iter().any(Option::is_some)
-        && let Err(error) = sender.try_send(commands)
+        && let Err(error) = sender.try_send((family, commands))
     {
-        return error.into_inner();
+        return error.into_inner().1;
     }
     [None; 6]
 }
@@ -306,7 +330,11 @@ impl WinMm {
 }
 
 fn winmm_pad(caps: &JOYCAPSW, state: JOYINFOEX) -> XINPUT_GAMEPAD {
-    let [activate, back, tracks, mute, fullscreen] = WINMM_BUTTONS;
+    let map = match winmm_family(caps) {
+        Family::PlayStation => SONY_BUTTONS,
+        _ => WINMM_BUTTONS,
+    };
+    let [activate, back, tracks, mute, fullscreen] = map;
     let mut buttons = 0;
     if state.dwButtons & activate != 0 {
         buttons |= XINPUT_GAMEPAD_A;
@@ -505,21 +533,28 @@ mod tests {
             None,
             None,
         ];
-        assert_eq!(send_sample(&mut sender, right, [None; 6]), [None; 6]);
-        let pending = send_sample(&mut sender, activate, [None; 6]);
+        let pad = Family::Xbox;
+        assert_eq!(send_sample(&mut sender, pad, right, [None; 6]), [None; 6]);
+        let pending = send_sample(&mut sender, pad, activate, [None; 6]);
         assert_eq!(pending, activate);
-        assert_eq!(receiver.try_recv(), Ok(right));
-        assert_eq!(send_sample(&mut sender, left_and_back, pending), [None; 6]);
+        assert_eq!(receiver.try_recv(), Ok((pad, right)));
+        assert_eq!(
+            send_sample(&mut sender, pad, left_and_back, pending),
+            [None; 6]
+        );
         assert_eq!(
             receiver.try_recv(),
-            Ok([
-                Some(Command::Left),
-                Some(Command::Activate),
-                Some(Command::Back),
-                None,
-                None,
-                None
-            ])
+            Ok((
+                pad,
+                [
+                    Some(Command::Left),
+                    Some(Command::Activate),
+                    Some(Command::Back),
+                    None,
+                    None,
+                    None
+                ]
+            ))
         );
     }
 
@@ -672,9 +707,8 @@ mod tests {
             wButtons: XINPUT_GAMEPAD_DPAD_RIGHT,
             ..Default::default()
         };
-        sender
-            .try_send(Input::default().commands(pad, Instant::now()))
-            .unwrap();
+        let sample = Input::default().commands(pad, Instant::now());
+        sender.try_send((Family::Xbox, sample)).unwrap();
         cx.run_until_parked();
         cx.update(|window, cx| assert!(input::is_focused("second", window, cx)));
     }
@@ -690,16 +724,77 @@ mod tests {
         });
         cx.deactivate_window();
         let right = [Some(Command::Right), None, None, None, None, None];
-        sender.try_send(right).unwrap();
+        sender.try_send((Family::Xbox, right)).unwrap();
         cx.run_until_parked();
         cx.update(|window, cx| {
             assert!(!window.is_window_active());
             assert!(input::is_focused("first", window, cx));
             window.activate_window();
         });
-        sender.try_send(right).unwrap();
+        sender.try_send((Family::Xbox, right)).unwrap();
         cx.run_until_parked();
         cx.update(|window, cx| assert!(input::is_focused("second", window, cx)));
+    }
+
+    /// CA-55.3: en un DualShock o DualSense cruz acepta y círculo vuelve; el genérico no cambia.
+    #[test]
+    fn a_sony_pad_has_its_own_map_and_family() {
+        let sony = JOYCAPSW {
+            wMid: SONY,
+            ..Default::default()
+        };
+        let generic = JOYCAPSW::default();
+        assert_eq!(winmm_family(&sony), Family::PlayStation);
+        assert_eq!(winmm_family(&generic), Family::Generic);
+        let press = |caps: &JOYCAPSW, dw: u32| {
+            let state = JOYINFOEX {
+                dwButtons: dw,
+                ..Default::default()
+            };
+            winmm_pad(caps, state).wButtons
+        };
+        for (sony_bit, generic_bit, expected) in [
+            (2, 1, XINPUT_GAMEPAD_A),
+            (4, 2, XINPUT_GAMEPAD_B),
+            (1, 4, XINPUT_GAMEPAD_X),
+            (8, 8, XINPUT_GAMEPAD_Y),
+            (512, 128, XINPUT_GAMEPAD_START),
+        ] {
+            assert_eq!(press(&sony, sony_bit), expected, "Sony {sony_bit}");
+            assert_eq!(press(&generic, generic_bit), expected, "{generic_bit}");
+        }
+    }
+
+    /// CA-55.1 y CA-55.5: las ayudas siguen a lo último que se usó, aunque mando y teclado
+    /// den las mismas acciones.
+    #[gpui::test]
+    fn the_help_follows_the_last_device_used(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(actions::bindings()));
+        let (_, cx) = cx.add_window_view(|_, _| Pair);
+        let (mut sender, receiver) = mpsc::channel(0);
+        cx.update(|window, cx| {
+            window.activate_window();
+            listen(window, cx, receiver);
+        });
+        let mut pad = |family, cx: &mut gpui::VisualTestContext| {
+            let right = [Some(Command::Right), None, None, None, None, None];
+            sender.try_send((family, right)).unwrap();
+            cx.run_until_parked();
+            cx.update(|_, cx| input::help_state(cx))
+        };
+        for family in [Family::PlayStation, Family::Xbox, Family::Generic] {
+            assert_eq!(pad(family, cx), (Some(family), true));
+        }
+        cx.simulate_keystrokes("left");
+        assert_eq!(cx.update(|_, cx| input::help_state(cx)), (None, true));
+        assert_eq!(pad(Family::Xbox, cx), (Some(Family::Xbox), true));
+        for x in [1., 9.] {
+            cx.simulate_mouse_move(gpui::point(px(x), px(1.)), None, Default::default());
+        }
+        assert_eq!(
+            cx.update(|_, cx| input::help_state(cx)),
+            (Some(Family::Xbox), false)
+        );
     }
 
     #[gpui::test]
