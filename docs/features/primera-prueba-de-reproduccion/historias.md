@@ -30,7 +30,7 @@ Cubre: RF-03.1, RF-12.1, RNF-02.1
 **Criterios de aceptación.**
 
 1. CA-02.1: En una instalación nueva (sin datos previos de la aplicación), la lista de addons está vacía.
-2. CA-02.2: Una búsqueda de direcciones de addons en el código fuente y en los archivos de configuración por defecto no encuentra ninguna.
+2. CA-02.2: Una búsqueda de direcciones de addons en el código fuente y en los archivos de configuración por defecto no encuentra ninguna, salvo la del servicio interno de subtítulos de respaldo (AD-74).
 3. CA-02.3: Al ingresar la dirección del manifiesto de un addon válido y aceptar el aviso, con la aplicación ya compilada y sin recompilarla, el addon aparece en la lista con su nombre.
 4. CA-02.4: Al ingresar una dirección que no corresponde a un addon, se muestra un mensaje de error y la lista no cambia.
 5. CA-02.5: Tras cerrar y volver a abrir la aplicación, el addon agregado sigue en la lista.

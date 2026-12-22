@@ -207,7 +207,7 @@ Fuente: declaración del usuario (compatible con cualquier sistema operativo, ha
 
 Característica ISO/IEC 25010: adecuación funcional (corrección). Es una restricción legal sin característica directa en la norma; se clasifica por el comportamiento observable de una instalación nueva (aprobado por el usuario el 2026-12-18).
 
-Una instalación nueva debe tener 0 addons instalados, 0 direcciones de addons preconfiguradas en el código y en la configuración por defecto, y el motor de torrents apagado: sin conexiones a redes de torrents ni datos de torrents en disco. Excepción pedida por el usuario el 2026-12-21: la dirección del servicio de subtítulos de respaldo (AD-74), que no es un addon instalado.
+Una instalación nueva debe tener 0 addons instalados, 0 direcciones de addons preconfiguradas en el código y en la configuración por defecto, y el motor de torrents apagado: sin conexiones a redes de torrents ni datos de torrents en disco. Única excepción, aprobada por el usuario el 2026-12-21 (AD-74): la dirección del servicio interno de subtítulos de respaldo, encendido por defecto, que no es un addon instalado ni entrega video.
 Fuente: declaración del usuario (agregador neutral, contenido solo por extensiones externas) y regla legal de `AGENTS.md`.
 
 ### RNF-03: Mantenibilidad verificable

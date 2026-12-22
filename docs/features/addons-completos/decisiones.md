@@ -55,9 +55,13 @@
 
 **Consecuencias.** Excepción a RNF-02, limitada a esta dirección. Al usarse el respaldo, el servicio recibe el identificador de IMDb del título (con temporada y episodio) y la dirección IP del usuario; no hay ajuste para apagarlo. Es un servicio de terceros sin garantía de disponibilidad, y sus condiciones de uso no se han revisado: hay que hacerlo antes de distribuir la aplicación. HU-36 sigue como propuesta.
 
-**Pregunta abierta.** Si `AGENTS.md` §6 y RNF-02 deben cambiar su texto para recoger esta excepción.
+**Resolución del usuario (2026-12-21).** OpenSubtitles v3 se queda como servicio interno de subtítulos de respaldo, encendido por defecto y como único servicio de subtítulos integrado. El código no cambia. `AGENTS.md` §6, RNF-02, RNF-02.1 y CA-02.2 recogen la excepción.
 
-**Estado** Activa.
+**Datos que salen hacia el servicio.** La dirección IP del usuario, el identificador de IMDb del título y, en un episodio, la temporada y el episodio. El nombre de la fuente solo se usa en el equipo para ordenar los resultados.
+
+**Pendiente.** Configuración → Privacidad debe decir esos datos en una línea de texto (CA-41.5). No se añadió todavía porque otro agente estaba cambiando `settings/`.
+
+**Estado** Aprobada por el usuario el 2026-12-21.
 
 ## AD-76: Lista de fuentes por semillas, sin errores por addon y solo a quien declara streams
 

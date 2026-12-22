@@ -402,7 +402,7 @@ Cubre: RF-03.2, RF-12.1, RNF-02.2. Mockup: 12.
 6. CA-28.6: Cancelar vacía el campo y desmarca la casilla.
 7. CA-28.7: Sin addons, la lista muestra "Aún no tienes addons instalados."
 8. CA-28.8: Cada addon instalado tiene un control para quitarlo (CA-02.6).
-9. CA-28.9: El ejemplo del campo es un dominio reservado `.invalid` y ninguna dirección real está en el código ni en la configuración por defecto (CA-02.2).
+9. CA-28.9: El ejemplo del campo es un dominio reservado `.invalid` y ninguna dirección real está en el código ni en la configuración por defecto (CA-02.2, con su excepción de AD-74).
 10. CA-28.10: Funciona con teclado, ratón y mando, y en televisión se escribe la dirección con el teclado en pantalla.
 11. CA-28.11: Cada addon instalado muestra la versión, los recursos y los tipos globales que declara el manifiesto. Las instalaciones migradas conservan su fila y muestran estos datos cuando se vuelve a instalar la misma dirección.
 

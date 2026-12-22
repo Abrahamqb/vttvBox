@@ -94,5 +94,6 @@ Cubre: RF-25.2, RF-07. Pedida por el usuario el 2026-12-21.
 2. CA-41.2: Si el addon o el video ya traen subtítulos, no se consulta el servicio.
 3. CA-41.3: Un fallo del servicio no retrasa ni detiene el video y no muestra ningún error.
 4. CA-41.4: Ningún subtítulo se activa solo: lo elige el usuario, como hoy.
+5. CA-41.5: Configuración → Privacidad dice en una línea que el servicio de subtítulos de respaldo recibe la dirección IP, el identificador de IMDb y, en un episodio, la temporada y el episodio (AD-74).
 
 **Estado.** en progreso (2026-12-21): implementada según AD-74, con pruebas automáticas. Falta la observación en la aplicación (ver `docs/04-calidad.md`).

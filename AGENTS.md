@@ -98,7 +98,7 @@ cargo audit
 
 La defensa del proyecto se basa en ser un intermediario tecnológico pasivo con uso sustancial no infractor. Para no perderla por inducción:
 
-- La aplicación se distribuye **sin ningún addon preinstalado** y sin listas ni enlaces a repositorios de addons (AD-35). Antes de instalar un addon avisa al usuario de que los addons externos no están asociados al proyecto, pueden ser peligrosos y se usan bajo su responsabilidad.
+- La aplicación se distribuye **sin ningún addon preinstalado** y sin listas ni enlaces a repositorios de addons (AD-35). Única excepción, aprobada por el usuario el 2026-12-21 (AD-74): un servicio interno de subtítulos de respaldo (OpenSubtitles v3), encendido por defecto y el único integrado. No es un addon: no entrega vídeo ni aparece como instalado. Antes de instalar un addon avisa al usuario de que los addons externos no están asociados al proyecto, pueden ser peligrosos y se usan bajo su responsabilidad.
 - Ni el código, ni la documentación, ni el marketing, ni las capturas promocionan contenido protegido ni su obtención sin autorización.
 - El proyecto no aloja, cachea en servidores propios ni hace proxy de streams de terceros. El motor de torrents viene integrado en la aplicación y apagado por defecto: solo se activa con el consentimiento explícito del usuario, corre en su dispositivo dentro del mismo proceso y no abre puertos de escucha (AD-34).
 - Se incluyen términos de uso, política de retiro de contenido y un contacto, antes de cualquier distribución pública.
