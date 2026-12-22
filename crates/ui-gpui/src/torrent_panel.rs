@@ -61,7 +61,7 @@ impl TorrentPanel {
         cx.notify();
     }
 
-    fn accept(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn accept(&mut self, cx: &mut Context<Self>) {
         let Ok(service) = self.service.clone() else {
             return;
         };
@@ -184,11 +184,48 @@ impl TorrentPanel {
                 move |panel, _: &ClickEvent, _, cx| panel.choose_space(gb, cx),
             )
         });
-        panel.child(
-            group("Espacio para streaming")
-                .child(div().flex().flex_wrap().gap_2().children(choices))
-                .child(note().child("Lo que ya viste se borra solo para no pasar de este límite.")),
-        )
+        let automatic = service.auto_check();
+        let switch =
+            [(true, "on", "Activado"), (false, "off", "Desactivado")].map(|(value, key, label)| {
+                input::clickable(
+                    selectable(
+                        format!("torrents-check-{key}"),
+                        label.to_owned(),
+                        value == automatic,
+                    )
+                    .role(gpui::accesskit::Role::Button)
+                    .aria_label(format!("Comprobar automáticamente: {label}"))
+                    .aria_selected(value == automatic),
+                    Spot::new(format!("torrents/check/{key}")),
+                    cx,
+                    move |panel, _: &ClickEvent, _, cx| panel.choose_check(value, cx),
+                )
+            });
+        panel
+            .child(
+                group("Espacio para streaming")
+                    .child(div().flex().flex_wrap().gap_2().children(choices))
+                    .child(
+                        note().child("Lo que ya viste se borra solo para no pasar de este límite."),
+                    ),
+            )
+            .child(
+                group("Idioma de las fuentes")
+                    .child(div().text_sm().child("Comprobar automáticamente"))
+                    .child(div().flex().gap_2().children(switch))
+                    .child(note().child(
+                        "Al abrir «Elegir fuente», comprueba el idioma de las 5 con más semillas que no lo dicen.",
+                    )),
+            )
+    }
+
+    fn choose_check(&mut self, on: bool, cx: &mut Context<Self>) {
+        if let Ok(service) = &self.service
+            && let Err(error) = service.set_auto_check(on)
+        {
+            tracing::warn!(%error, "no se pudo guardar la comprobación automática");
+        }
+        cx.notify();
     }
 
     fn choose_space(&mut self, gb: u32, cx: &mut Context<Self>) {
@@ -262,6 +299,53 @@ pub(crate) fn category(error: &TorrentError) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use application::{ManageSettings, MediaSource, TorrentEngine};
+    use domain::TorrentFile;
+    use std::sync::Arc;
+
+    struct Off;
+
+    impl TorrentEngine for Off {
+        fn is_on(&self) -> bool {
+            false
+        }
+        fn turn_on(&self) -> Result<(), TorrentError> {
+            Ok(())
+        }
+        fn turn_off(&self) {}
+        fn open(&self, _: &TorrentFile) -> Result<Box<dyn MediaSource>, TorrentError> {
+            Err(TorrentError::Off)
+        }
+    }
+
+    struct Privacy(gpui::Entity<TorrentPanel>);
+
+    impl Render for Privacy {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let control = self.0.update(cx, |panel, cx| panel.control(cx));
+            input::root(div().size_full().child(control), cx)
+        }
+    }
+
+    /// CA-59.8: la comprobación automática empieza encendida y se apaga desde Privacidad.
+    #[gpui::test]
+    fn the_automatic_check_is_switched_off_and_on_in_privacy(cx: &mut gpui::TestAppContext) {
+        let store = infra_store::SqliteStore::open(std::path::Path::new(":memory:")).unwrap();
+        let settings = ManageSettings::new(Arc::new(store));
+        let torrents = Torrents::new(Arc::new(Off)).remembering(settings.clone());
+        let (_, cx) = cx.add_window_view(|_, cx| {
+            let panel = cx.new(|_| TorrentPanel::new(Ok(torrents)));
+            cx.observe(&panel, |_, _, cx| cx.notify()).detach();
+            Privacy(panel)
+        });
+        cx.run_until_parked();
+        assert_eq!(settings.check_languages(), Ok(true));
+        for (key, on) in [("torrents/check/off", false), ("torrents/check/on", true)] {
+            let at = cx.update(|_, cx| input::center_for_test(key, cx));
+            cx.simulate_click(at, gpui::Modifiers::default());
+            assert_eq!(settings.check_languages(), Ok(on));
+        }
+    }
 
     #[test]
     fn the_status_says_whether_the_engine_is_on() {

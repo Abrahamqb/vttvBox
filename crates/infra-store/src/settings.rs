@@ -8,6 +8,7 @@ use rusqlite::types::ValueRef;
 const DISPLAY_MODE: &str = "display_mode";
 const CACHE_GB: &str = "torrent_cache_gb";
 const IMAGE_MB: &str = "image_cache_mb";
+const CHECK_LANGUAGES: &str = "check_source_languages";
 
 fn error(e: impl std::fmt::Display) -> SettingsError {
     SettingsError::Storage(e.to_string())
@@ -56,6 +57,14 @@ impl SettingsStore for SqliteStore {
 
     fn set_image_mb(&self, mb: u32) -> Result<(), SettingsError> {
         self.save_setting(IMAGE_MB, &mb.to_string())
+    }
+
+    fn check_languages(&self) -> Result<Option<bool>, SettingsError> {
+        Ok(self.number(CHECK_LANGUAGES)?.map(|value| value != 0))
+    }
+
+    fn set_check_languages(&self, on: bool) -> Result<(), SettingsError> {
+        self.save_setting(CHECK_LANGUAGES, if on { "1" } else { "0" })
     }
 }
 
@@ -185,6 +194,7 @@ mod tests {
                      ALTER TABLE addons DROP COLUMN resources;
                      ALTER TABLE addons DROP COLUMN types;
                      ALTER TABLE profiles DROP COLUMN language;
+                     DROP TABLE source_languages;
                      PRAGMA user_version = 2;",
                 )
                 .unwrap();
@@ -192,7 +202,7 @@ mod tests {
             drop(store);
 
             let store = Arc::new(SqliteStore::open(path).unwrap());
-            assert_eq!(schema_version(&store.conn().unwrap()), 10);
+            assert_eq!(schema_version(&store.conn().unwrap()), 11);
             assert_eq!(
                 ManageProfiles::new(store.clone()).list().unwrap(),
                 expected_profiles

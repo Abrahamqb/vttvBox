@@ -129,6 +129,7 @@ fn services() -> (
             addons: ManageAddons::new(Arc::new(infra_addons::StremioAddons), store.clone()),
             profiles,
             progress: progress.clone(),
+            languages: store.clone(),
             settings: ManageSettings::new(store),
             streams: Ok(streams),
         }),

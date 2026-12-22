@@ -31,6 +31,10 @@ const SEEK_COOLDOWN: Duration = Duration::from_millis(500);
 pub(crate) enum PlayerAction {
     Back,
     Replay,
+    /// Volver a «Elegir fuente» porque esta no trae el idioma (CA-58.7).
+    ChooseSource,
+    /// Ya se conocen las pistas de audio del medio (CA-59.6).
+    Heard,
 }
 
 impl EventEmitter<PlayerAction> for PlayerView {}
@@ -56,7 +60,7 @@ pub(crate) struct PlayerView {
     title: SharedString,
     player: Arc<dyn Player>,
     frame: Option<Arc<RenderImage>>,
-    pub(super) info: PlaybackInfo,
+    pub(crate) info: PlaybackInfo,
     progress: Option<PlaybackProgress>,
     waiting_for_source: bool,
     /// Cuándo empezó la carga en curso, para contar lo que lleva.
@@ -68,6 +72,10 @@ pub(crate) struct PlayerView {
     language: Option<Language>,
     /// El audio de este medio ya se decidió, por el perfil o por la persona.
     audio_settled: bool,
+    /// La fuente no trae el idioma del perfil: el panel de pistas ofrece cambiar (CA-58.7).
+    pub(super) lacks_language: bool,
+    /// Ya se avisó de las pistas de este medio.
+    heard: bool,
     focus: FocusHandle,
     /// Botón «Pistas»: recibe el foco al cerrar el panel que abrió.
     pub(super) tracks_focus: FocusHandle,
@@ -133,6 +141,8 @@ impl PlayerView {
             notices: Vec::new(),
             language: None,
             audio_settled: false,
+            lacks_language: false,
+            heard: false,
             focus,
             tracks_focus: cx.focus_handle(),
             tracks_from_button: false,
@@ -236,6 +246,14 @@ impl PlayerView {
             }
         }
         self.settle_audio(cx);
+        let playing = matches!(
+            self.info.state,
+            PlaybackState::Playing | PlaybackState::Paused
+        );
+        if !self.heard && playing && !self.info.audio_tracks.is_empty() {
+            self.heard = true;
+            cx.emit(PlayerAction::Heard);
+        }
     }
 
     pub(crate) fn prefer_language(&mut self, language: Option<Language>) {
@@ -258,13 +276,20 @@ impl PlayerView {
         self.audio_settled = true;
         match preferred_audio(&self.info.audio_tracks, language) {
             PreferredAudio::Switch(id) => self.pick_audio(id, cx),
-            PreferredAudio::Unavailable => self.notify(
-                match language {
-                    Language::English => "Esta fuente no trae audio en inglés.",
-                    _ => "Esta fuente no trae audio en español.",
-                },
-                cx,
-            ),
+            PreferredAudio::Unavailable => {
+                self.lacks_language = true;
+                self.notify(
+                    match language {
+                        Language::English => {
+                            "Esta fuente no trae audio en inglés. Puedes elegir otra en Audio y subtítulos."
+                        }
+                        _ => {
+                            "Esta fuente no trae audio en español. Puedes elegir otra en Audio y subtítulos."
+                        }
+                    },
+                    cx,
+                );
+            }
             PreferredAudio::Playing | PreferredAudio::Unknown => {}
         }
     }
@@ -278,6 +303,8 @@ impl PlayerView {
         self.message = None;
         self.notices.clear();
         self.audio_settled = false;
+        self.lacks_language = false;
+        self.heard = false;
         self.since = cx.background_executor().now();
         self.tracks.reset();
         self.drag = None;
@@ -328,6 +355,16 @@ impl PlayerView {
             std::future::ready(())
         })
         .detach();
+    }
+
+    /// Se detiene para cambiar de fuente: guarda el avance y dice dónde retomarlo.
+    pub(crate) fn resume_point(&mut self) -> Option<f64> {
+        self.finish_progress();
+        self.progress.as_ref().and_then(PlaybackProgress::position)
+    }
+
+    pub(super) fn choose_source(&mut self, cx: &mut Context<Self>) {
+        cx.emit(PlayerAction::ChooseSource);
     }
 
     pub(crate) fn finish_progress(&mut self) {

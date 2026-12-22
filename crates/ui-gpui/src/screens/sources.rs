@@ -3,9 +3,10 @@
 
 use crate::input::{self, Spot};
 use crate::movie_view::MovieView;
+use crate::movie_view::checks::{self, Check, FileKey};
 use crate::theme;
 use crate::torrent_panel::Engine;
-use crate::widgets::button::{RING_ROOM, button};
+use crate::widgets::button::{RING_ROOM, button, icon_button};
 use crate::widgets::icon::{self, glyph};
 use crate::widgets::selectable::chip;
 use crate::widgets::side_panel::SidePanel;
@@ -17,6 +18,7 @@ use gpui::{
     Window, div, point, prelude::*, px, rems,
 };
 use std::cell::Cell;
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -27,13 +29,26 @@ const BY_LANGUAGE: &str = "sources/order/language";
 const BY_SEEDS: &str = "sources/order/seeds";
 
 /// Tras moverse las filas, cuánto se ignora un clic que no caiga en la fila bajo el puntero.
-const CLICK_GRACE: Duration = Duration::from_millis(500);
+pub(crate) const CLICK_GRACE: Duration = Duration::from_millis(500);
 
 /// Posición del addon y del stream dentro de su respuesta: identifica una fila aunque se mueva.
 pub(crate) type RowId = (usize, usize);
 
 pub(crate) fn row_key((addon, stream): RowId) -> String {
     format!("sources/row/{addon}-{stream}")
+}
+
+/// Botón «Comprobar idioma» de una fila.
+pub(crate) fn check_key((addon, stream): RowId) -> String {
+    format!("sources/check/{addon}-{stream}")
+}
+
+/// Si la fila lleva el botón de comprobar (CA-59.2).
+pub(crate) fn checkable(engine_on: bool, stream: &Stream, state: Option<&Check>) -> bool {
+    engine_on
+        && matches!(stream.source, StreamSource::Torrent(_))
+        && stream.languages().is_empty()
+        && !matches!(state, Some(Check::Known(_)))
 }
 
 /// Lo que la lista pintó la última vez, para que no salte al llegar más fuentes (AD-80).
@@ -113,10 +128,16 @@ impl Listing {
             })
             .flatten();
         self.touched |= hovered.is_some() || offset != px(0.) || input::moves(cx) != self.moves;
+        // El foco en el botón de una fila cuenta como el de la fila, y como haberla tocado.
+        let on_check = old
+            .clone()
+            .find(|&i| input::is_focused(&check_key(self.rows[i]), window, cx));
+        self.touched |= on_check.is_some();
         let anchor = if self.touched {
-            let focused = old
-                .clone()
-                .find(|&i| input::is_focused(&row_key(self.rows[i]), window, cx));
+            let focused = on_check.or_else(|| {
+                old.clone()
+                    .find(|&i| input::is_focused(&row_key(self.rows[i]), window, cx))
+            });
             // Un foco que se dejó fuera de la vista no manda: se queda quieta la primera que se ve.
             let visible = |i: usize| {
                 on_screen(i)
@@ -185,6 +206,8 @@ pub(crate) struct Panel<'a> {
     /// Las fuentes de `state` ya ordenadas, una vez por pintado.
     pub ranked: &'a [(RowId, &'a Stream)],
     pub order: Order<'a>,
+    /// Lo comprobado y lo que se está comprobando (HU-59).
+    pub checks: &'a HashMap<FileKey, Check>,
     /// Idioma del perfil; `None` no pinta fichas ni aviso.
     pub language: Option<Language>,
     pub scroll: &'a ScrollHandle,
@@ -246,28 +269,17 @@ impl Panel<'_> {
         );
         content.push(body);
         if fixed {
-            // Los huecos están siempre, para que nada mueva la lista.
-            content.push(
-                secondary()
-                    .h(rems(1.25))
-                    .flex_shrink_0()
-                    .when(self.searching && rows, |slot| {
-                        slot.child(
-                            div()
-                                .debug_selector(|| "sources-more".into())
-                                .child("Buscando más fuentes…"),
-                        )
-                    })
-                    .children(self.undeclared().map(|language| {
-                        div()
-                            .debug_selector(|| "sources-no-language".into())
-                            .child(format!(
-                                "Ninguna fuente dice que tenga audio en {}.",
-                                spoken(language)
-                            ))
-                    }))
-                    .into_any_element(),
-            );
+            // Sin idioma no hay franja de fichas: el estado va en un hueco propio. Está siempre,
+            // para que nada mueva la lista.
+            if self.language.is_none() {
+                content.push(
+                    secondary()
+                        .h(rems(1.25))
+                        .flex_shrink_0()
+                        .children(self.status())
+                        .into_any_element(),
+                );
+            }
             content.push(self.detail(cx).into_any_element());
         }
         SidePanel {
@@ -277,6 +289,25 @@ impl Panel<'_> {
             close_key: "sources/close",
         }
         .render(content, |view, cx| view.dismiss_sources(cx), cx)
+    }
+
+    /// Que faltan addons o que ninguna fuente trae el idioma; nunca las dos a la vez.
+    fn status(&self) -> Option<Div> {
+        if self.searching && !self.ranked.is_empty() {
+            return Some(
+                div()
+                    .debug_selector(|| "sources-more".into())
+                    .child("Buscando más fuentes…"),
+            );
+        }
+        self.undeclared().map(|language| {
+            div()
+                .debug_selector(|| "sources-no-language".into())
+                .child(format!(
+                    "Ninguna fuente dice que tenga audio en {}.",
+                    spoken(language)
+                ))
+        })
     }
 
     /// El idioma del perfil si, ya con todas las respuestas, ninguna fuente dice traerlo
@@ -319,6 +350,16 @@ impl Panel<'_> {
             .h(rems(2.75))
             .mx(px(-RING_ROOM))
             .children(chips)
+            // A la derecha y en el alto de las fichas: caben dos líneas y nada se mueve.
+            .child(
+                secondary()
+                    .flex_1()
+                    .min_w_0()
+                    .pr(px(RING_ROOM))
+                    .text_xs()
+                    .text_right()
+                    .children(self.status()),
+            )
     }
 
     /// Un solo aviso del motor apagado en la cabecera, con su botón; de alto fijo porque el
@@ -381,7 +422,8 @@ impl Panel<'_> {
             .id("sources-detail")
             .debug_selector(|| "sources-detail".into())
             .flex_shrink_0()
-            .h(rems(6.))
+            // Tres líneas; el resto del texto se alcanza desplazando.
+            .h(rems(3.75))
             .overflow_y_scroll()
             .text_xs()
             .children(text.map(SharedString::from))
@@ -418,6 +460,7 @@ impl Panel<'_> {
         let room = self.touched.then(|| self.scroll.bounds().size.height);
         let list = div()
             .id("sources-list")
+            .debug_selector(|| "sources-list".into())
             .track_scroll(self.scroll)
             .flex_1()
             .min_h_0()
@@ -436,20 +479,45 @@ impl Panel<'_> {
                             .in_dialog(DIALOG)
                             .in_list(self.scroll, i + lead(report));
                         let chosen = stream.clone();
+                        let engine_on = self.engine == Engine::On;
+                        let state = checks::state(self.checks, stream);
                         let audio = audio_label(audio(&self.order, stream), self.language);
-                        let row = row(id, stream, self.engine == Engine::On, audio).on_hover(
-                            cx.listener(move |view, hovered: &bool, _, cx| {
+                        // Sin idioma que decir, en su sitio va cómo va la comprobación.
+                        let note = state.filter(|_| audio.is_none()).map(check_note);
+                        let check = self.check_button(id, stream, state).map(|button| {
+                            let spot = Spot::new(check_key(id))
+                                .in_dialog(DIALOG)
+                                .in_list(self.scroll, i + lead(report));
+                            let file = match &stream.source {
+                                StreamSource::Torrent(file) => Some(file.clone()),
+                                StreamSource::Url(_) => None,
+                            };
+                            input::clickable(button, spot, cx, move |view, event, _, cx| {
+                                // Pulsarlo no reproduce.
+                                cx.stop_propagation();
+                                let now = cx.background_executor().now();
+                                if !view.listing.stale_click(event, id, now)
+                                    && let Some(file) = file.clone()
+                                {
+                                    view.check(file, cx);
+                                }
+                            })
+                        });
+                        let row = row(id, stream, engine_on, audio, note)
+                            .children(check)
+                            .on_hover(cx.listener(move |view, hovered: &bool, _, cx| {
                                 view.listing.point(id, *hovered);
                                 cx.notify();
-                            }),
-                        );
+                            }));
                         let row = input::clickable(
                             row,
                             if i == 0 { spot.initial() } else { spot },
                             cx,
                             move |view, event, window, cx| {
                                 let now = cx.background_executor().now();
-                                if !view.listing.stale_click(event, id, now) {
+                                if !view.listing.stale_click(event, id, now)
+                                    && !view.checks.just_settled(&chosen, event, now)
+                                {
                                     view.play(&chosen, window, cx);
                                 }
                             },
@@ -482,6 +550,30 @@ impl Panel<'_> {
             .into_any_element(),
             None => list.into_any_element(),
         }
+    }
+
+    fn check_button(
+        &self,
+        id: RowId,
+        stream: &Stream,
+        state: Option<&Check>,
+    ) -> Option<gpui::Stateful<Div>> {
+        checkable(self.engine == Engine::On, stream, state).then(|| {
+            let key = check_key(id);
+            let tint = if state == Some(&Check::Checking) {
+                theme::border()
+            } else {
+                theme::text_secondary()
+            };
+            icon_button(
+                SharedString::from(key.clone()),
+                icon::VOLUME_SEARCH,
+                "Comprobar idioma",
+                Some(&key),
+                tint,
+            )
+            .debug_selector(move || key.clone())
+        })
     }
 
     /// Sin ninguna fuente: un solo mensaje, que distingue entre que no las haya y que no
@@ -612,6 +704,7 @@ fn row(
     stream: &Stream,
     engine_on: bool,
     audio: Option<String>,
+    note: Option<&'static str>,
 ) -> gpui::Stateful<Div> {
     let torrent = matches!(stream.source, StreamSource::Torrent(_));
     let version = version_of(stream);
@@ -624,7 +717,7 @@ fn row(
             .child(glyph(data, theme::text_secondary()).size_3p5())
             .child(text)
     };
-    let name = accessible_name(stream, engine_on, audio.as_deref());
+    let name = accessible_name(stream, engine_on, audio.as_deref(), note);
     let facts = div()
         .flex()
         .items_center()
@@ -643,6 +736,11 @@ fn row(
         }))
         .children(audio.map(|audio| {
             fact(icon::VOLUME, audio).debug_selector(move || format!("source-audio-{addon}-{n}"))
+        }))
+        .children(note.map(|note| {
+            fact(icon::VOLUME, note.to_owned())
+                .text_color(theme::text_secondary())
+                .debug_selector(move || format!("source-check-{addon}-{n}"))
         }))
         .when(!stream.subtitles.is_empty(), |line| {
             line.child(
@@ -686,13 +784,18 @@ fn row(
                 .children(resolution_label(stream.resolution())),
         )
         .child(
-            div().flex_1().min_w_0().child(facts).child(
-                div()
-                    .text_sm()
-                    .text_color(theme::text_secondary())
-                    .truncate()
-                    .child(version),
-            ),
+            div()
+                .flex_1()
+                .min_w_0()
+                .overflow_hidden()
+                .child(facts)
+                .child(
+                    div()
+                        .text_sm()
+                        .text_color(theme::text_secondary())
+                        .truncate()
+                        .child(version),
+                ),
         )
 }
 
@@ -720,7 +823,12 @@ fn seeds_text(seeders: u32) -> String {
 }
 
 /// Lo que oye un lector de pantalla: los mismos datos que se ven en la fila.
-fn accessible_name(stream: &Stream, engine_on: bool, audio: Option<&str>) -> String {
+fn accessible_name(
+    stream: &Stream,
+    engine_on: bool,
+    audio: Option<&str>,
+    note: Option<&str>,
+) -> String {
     let torrent = matches!(stream.source, StreamSource::Torrent(_));
     let action = if torrent && !engine_on {
         "Activar motor para ver"
@@ -733,6 +841,7 @@ fn accessible_name(stream: &Stream, engine_on: bool, audio: Option<&str>) -> Str
         stream.size().map(video_size),
         stream.seeders().filter(|_| torrent).map(seeds_text),
         audio.map(|audio| format!("audio {}", audio.to_lowercase())),
+        note.map(str::to_lowercase),
         Some(stream.addon.clone()),
         (!stream.subtitles.is_empty()).then(|| format!("subtítulos {}", languages(stream))),
         Some(version_of(stream)),
@@ -749,6 +858,15 @@ fn audio(order: &Order<'_>, stream: &Stream) -> Vec<Language> {
     (order.known)(stream)
         .filter(|found| !found.is_empty())
         .unwrap_or_else(|| stream.languages())
+}
+
+/// Lo que dice la fila de una comprobación sin idioma que mostrar (CA-59.3).
+fn check_note(check: &Check) -> &'static str {
+    match check {
+        Check::Checking => "Comprobando…",
+        Check::Failed => "No se pudo comprobar",
+        Check::Known(_) => "Idioma sin indicar",
+    }
 }
 
 /// Como mucho dos, primero el del perfil; «Otro idioma» solo si no se sabe de ninguno más.
@@ -880,18 +998,22 @@ mod tests {
             }),
             subtitles: vec![],
         };
+        assert!(
+            accessible_name(&stream, true, None, Some("Idioma sin indicar"))
+                .contains("idioma sin indicar, Prueba")
+        );
         assert_eq!(
-            accessible_name(&stream, false, None),
+            accessible_name(&stream, false, None, None),
             "Activar motor para ver, 4K, 2.1 GB, 45 semillas, Prueba, Versión.larga.mkv"
         );
         assert!(
-            accessible_name(&stream, true, Some("Latino · Inglés"))
+            accessible_name(&stream, true, Some("Latino · Inglés"), None)
                 .contains("audio latino · inglés, Prueba")
         );
         stream.description = String::new();
         stream.name = String::new();
         assert_eq!(
-            accessible_name(&stream, true, None),
+            accessible_name(&stream, true, None, None),
             "Reproducir, Prueba, Fuente sin nombre"
         );
     }

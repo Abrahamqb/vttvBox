@@ -97,6 +97,13 @@ impl PlaybackProgress {
         self.save();
     }
 
+    /// Por dónde va, aunque aún no se haya llegado a saltar ahí.
+    pub fn position(&self) -> Option<f64> {
+        self.resume
+            .or_else(|| self.pending_seek.as_ref().map(|seek| seek.target))
+            .or_else(|| Some(self.entry.position_secs).filter(|position| *position > 0.))
+    }
+
     pub fn restart(&mut self, now: Instant) {
         self.resume = None;
         self.pending_seek = None;

@@ -1,5 +1,7 @@
 //! Fuentes de una película (HU-03) o de un episodio (HU-06, AD-33).
 
+pub(crate) mod checks;
+
 use crate::input::{self, Spot};
 use crate::player::progress::PlaybackProgress;
 use crate::player::view::{PlayerAction, PlayerView};
@@ -130,6 +132,7 @@ pub struct MovieView {
     /// Addons de `query` que aún no han respondido.
     unanswered: Vec<usize>,
     pub(crate) listing: sources::Listing,
+    pub(crate) checks: checks::Checks,
     /// En las pruebas, cuánto tarda cada addon según el reloj simulado.
     #[cfg(test)]
     delays: Vec<Duration>,
@@ -178,6 +181,7 @@ impl MovieView {
             query: None,
             unanswered: Vec::new(),
             listing: sources::Listing::default(),
+            checks: checks::Checks::default(),
             #[cfg(test)]
             delays: Vec::new(),
             sources_open: false,
@@ -244,6 +248,8 @@ impl MovieView {
         self.query = None;
         self.unanswered.clear();
         self.listing = sources::Listing::default();
+        // Soltar lo de antes cancela sus comprobaciones.
+        self.checks = checks::Checks::default();
         self.streams = match self.service.clone() {
             Ok(service) => {
                 let wanted = self.watch.clone();
@@ -270,14 +276,6 @@ impl MovieView {
             },
         };
         cx.notify();
-    }
-
-    /// El orden de la lista. Los idiomas comprobados (HU-59) entran aquí, en `known`.
-    fn order(&self) -> Order<'static> {
-        Order {
-            language: self.language.filter(|_| !self.by_seeds),
-            ..Order::default()
-        }
     }
 
     /// Cambia el orden y vuelve arriba; el elegido ya no hace nada (CA-58.3).
@@ -342,6 +340,9 @@ impl MovieView {
         result: Result<Vec<Stream>, StreamError>,
         cx: &mut Context<Self>,
     ) {
+        if let Ok(streams) = &result {
+            self.recall(streams, cx);
+        }
         let StreamsState::Ready(report) = &mut self.streams else {
             return;
         };
@@ -362,6 +363,7 @@ impl MovieView {
         {
             service.record(report);
         }
+        self.auto_check(cx);
         cx.notify();
     }
 
@@ -374,6 +376,8 @@ impl MovieView {
     fn close_sources(&mut self, cx: &mut Context<Self>) {
         input::close_dialog(sources::DIALOG, cx);
         self.sources_open = false;
+        // Reproducir o cerrar el panel (CA-59.7).
+        self.cancel_checks();
         self.lookup.clear();
         self.waiting = None;
         self.message = None;
@@ -405,11 +409,15 @@ impl MovieView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if *panel.read(cx).engine() != Engine::On {
+            self.cancel_checks();
+        }
         match panel.read(cx).engine() {
             Engine::On => {
                 if let Some(stream) = self.waiting.take() {
                     self.play(&stream, window, cx);
                 }
+                self.auto_check(cx);
             }
             Engine::Asking | Engine::Starting | Engine::Stopping => {}
             Engine::Off => {
@@ -518,6 +526,8 @@ impl MovieView {
             window,
             move |movie, view, action, window, cx| match action {
                 PlayerAction::Back => movie.leave_player(window, cx),
+                PlayerAction::ChooseSource => movie.choose_another(window, cx),
+                PlayerAction::Heard => movie.remember_tracks(&stream, view, cx),
                 PlayerAction::Replay => {
                     view.update(cx, |view, _| view.finish_progress());
                     movie.play(&stream, window, cx);
@@ -789,12 +799,27 @@ impl MovieView {
         if self.from_library || matches!(self.watch, Watch::Episode(..)) {
             cx.emit(Back);
         } else {
-            input::restore_dialog(sources::DIALOG, sources::TRIGGER, cx);
-            self.sources_open = true;
-            // Elegir canceló lo que faltaba: al volver a la lista se pide otra vez.
-            self.ask_unanswered(cx);
-            cx.notify();
+            self.reopen_sources(cx);
         }
+    }
+
+    /// Cierra el reproductor y vuelve a «Elegir fuente» del mismo título (CA-58.7), que retoma
+    /// donde iba.
+    fn choose_another(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(view) = &self.playing {
+            self.resume = view.update(cx, |view, _| view.resume_point());
+        }
+        self.stop(window, cx);
+        self.reopen_sources(cx);
+    }
+
+    fn reopen_sources(&mut self, cx: &mut Context<Self>) {
+        input::restore_dialog(sources::DIALOG, sources::TRIGGER, cx);
+        self.sources_open = true;
+        // Elegir canceló lo que faltaba: al volver a la lista se pide otra vez.
+        self.ask_unanswered(cx);
+        self.auto_check(cx);
+        cx.notify();
     }
 
     fn stop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -825,7 +850,13 @@ impl Render for MovieView {
             }
             Watch::Episode(..) => (None, None),
         };
-        let order = self.order();
+        // Lo comprobado vale más que el texto al ordenar (CA-59.5).
+        let states = &self.checks.states;
+        let known = |stream: &Stream| checks::known(states, stream);
+        let order = Order {
+            language: self.language.filter(|_| !self.by_seeds),
+            known: &known,
+        };
         let ranked: Vec<_> = match &self.streams {
             StreamsState::Ready(report) if self.sources_open => report.ranked(&order).collect(),
             _ => Vec::new(),
@@ -840,10 +871,19 @@ impl Render for MovieView {
             ),
             _ => None,
         };
-        let focused = ranked
-            .iter()
-            .map(|&(id, _)| id)
-            .find(|&id| input::is_focused(&sources::row_key(id), window, cx));
+        let engine_on = *self.torrents.read(cx).engine() == Engine::On;
+        let mut focused = None;
+        for &(id, stream) in &ranked {
+            if input::is_focused(&sources::row_key(id), window, cx) {
+                focused = Some(id);
+            } else if input::is_focused(&sources::check_key(id), window, cx) {
+                focused = Some(id);
+                // Si el resultado quitó el botón enfocado, el foco va a su fila.
+                if !sources::checkable(engine_on, stream, checks::state(states, stream)) {
+                    input::refocus(sources::row_key(id), cx);
+                }
+            }
+        }
         let dialog = self.sources_open.then(|| {
             sources::Panel {
                 title: self.watch.heading(),
@@ -851,6 +891,7 @@ impl Render for MovieView {
                 state: &self.streams,
                 ranked: &ranked,
                 order,
+                checks: states,
                 language: self.language,
                 scroll: &self.streams_scroll,
                 searching: !self.unanswered.is_empty(),

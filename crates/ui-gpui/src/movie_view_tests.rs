@@ -104,6 +104,13 @@ fn movie_page_with(
     cx: &mut TestAppContext,
     engine: TestEngine,
 ) -> (Entity<MoviePage>, &mut VisualTestContext, Arc<FakePlayer>) {
+    movie_page_on(cx, Torrents::new(Arc::new(engine)))
+}
+
+fn movie_page_on(
+    cx: &mut TestAppContext,
+    torrents: Torrents,
+) -> (Entity<MoviePage>, &mut VisualTestContext, Arc<FakePlayer>) {
     let player = Arc::new(FakePlayer::default());
     cx.update(|cx| {
         cx.bind_keys(input::actions::bindings());
@@ -118,7 +125,7 @@ fn movie_page_with(
             synopsis: String::new(),
             poster: None,
         });
-        let torrents = cx.new(|_| TorrentPanel::new(Ok(Torrents::new(Arc::new(engine)))));
+        let torrents = cx.new(|_| TorrentPanel::new(Ok(torrents)));
         let movie = cx.new(|cx| {
             MovieView::new(
                 watch,
@@ -393,6 +400,62 @@ fn six_sources_fit_without_scrolling_at_1280_by_720(cx: &mut TestAppContext) {
     assert!(sixth.bottom() <= detail.top(), "{sixth:?} {detail:?}");
 }
 
+/// Filas enteras con idioma, en el peor caso: pie del mando y aviso de que ninguna fuente lo
+/// dice. `height` es el alto del panel, que en la aplicación ocupa toda la ventana.
+fn rows_with_a_language(
+    cx: &mut TestAppContext,
+    (width, height, rem): (f32, f32, f32),
+    engine_on: bool,
+) -> usize {
+    let engine = TestEngine(Default::default(), engine_on);
+    let (page, cx, _) = movie_page_with(cx, engine);
+    cx.simulate_resize(gpui::size(px(width), px(height)));
+    cx.update(|window, _| window.set_rem_size(px(rem)));
+    speaks(Some(Language::SpanishLatam), cx);
+    if engine_on {
+        let torrents = page.read_with(cx, |page, cx| page.movie.read(cx).torrents.clone());
+        torrents.update(cx, |panel, cx| {
+            panel.ask(cx);
+            panel.accept(cx);
+        });
+        cx.run_until_parked();
+    }
+    cx.simulate_keystrokes("enter");
+    update_sources(&page, ready(vec![torrent_stream(); 9]), cx);
+    // La página de prueba tiene encima su botón: la ventana crece lo que él ocupa.
+    let panel = cx.debug_bounds("sources-panel").unwrap();
+    cx.simulate_resize(gpui::size(px(width), px(2. * height) - panel.size.height));
+    cx.run_until_parked();
+    let panel = cx.debug_bounds("sources-panel").unwrap();
+    assert_eq!(panel.size.height, px(height));
+    assert!(cx.debug_bounds("sources-no-language").is_some());
+    let list = cx.debug_bounds("sources-list").unwrap();
+    (0..9)
+        .filter_map(|n| cx.debug_bounds(format!("source-0-{n}").leak()))
+        .filter(|row| row.top() >= list.top() && row.bottom() <= list.bottom())
+        .count()
+}
+
+/// CA-58.3: tres filas en Televisión a 1600 × 900 y escala de 125 % con el motor apagado.
+#[gpui::test]
+fn three_sources_fit_on_television_with_a_language(cx: &mut TestAppContext) {
+    let rows = rows_with_a_language(cx, (1266., 682., 20.), false);
+    assert!(rows >= 3, "{rows}");
+}
+
+#[gpui::test]
+fn four_sources_fit_on_television_with_the_engine_on(cx: &mut TestAppContext) {
+    let rows = rows_with_a_language(cx, (1266., 682., 20.), true);
+    assert!(rows >= 4, "{rows}");
+}
+
+/// CA-52.3, también con idioma.
+#[gpui::test]
+fn six_sources_fit_on_desktop_with_a_language(cx: &mut TestAppContext) {
+    let rows = rows_with_a_language(cx, (1280., 720., 16.), false);
+    assert!(rows >= 6, "{rows}");
+}
+
 fn torrent_stream() -> Stream {
     stream(StreamSource::Torrent(TorrentFile {
         info_hash: "a".repeat(40),
@@ -615,6 +678,9 @@ fn a_long_synopsis_is_cut_and_read_more_shows_it_whole(cx: &mut TestAppContext) 
 
 #[path = "movie_view_lookup_tests.rs"]
 mod lookup;
+
+#[path = "movie_view_check_tests.rs"]
+mod check;
 
 /// Proveedor de una ficha sin recomendaciones propias, como Cinemeta.
 struct Sheet(usize);
@@ -1078,6 +1144,56 @@ fn a_source_without_the_language_says_so_without_stopping(cx: &mut TestAppContex
         .advance_clock(std::time::Duration::from_secs(7));
     cx.run_until_parked();
     assert!(cx.debug_bounds("player-notice").is_none());
+}
+
+/// Reproduce con un perfil en inglés una fuente con audio `lang` y abre el panel de pistas.
+fn tracks_of<'a>(
+    cx: &'a mut TestAppContext,
+    from_library: bool,
+    lang: &str,
+) -> (
+    Entity<MoviePage>,
+    &'a mut VisualTestContext,
+    Arc<FakePlayer>,
+) {
+    let (page, cx, player) = movie_page(cx);
+    let movie = page.read_with(cx, |page, _| page.movie.clone());
+    movie.update(cx, |movie, _| movie.from_library = from_library);
+    play_first(&page, Some(Language::English), cx);
+    playing(&player, vec![audio_track(1, lang, true)], cx);
+    cx.simulate_keystrokes("t");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("player-tracks-panel").is_some());
+    (page, cx, player)
+}
+
+/// CA-58.7: la última acción del panel de pistas vuelve a la lista sin salir del título.
+fn choose_another_returns_to_the_list(cx: &mut TestAppContext, from_library: bool) {
+    let (page, cx, player) = tracks_of(cx, from_library, "spa");
+    click("player/tracks/other", cx);
+    cx.run_until_parked();
+    let movie = page.read_with(cx, |page, _| page.movie.clone());
+    assert!(movie.read_with(cx, |movie, _| movie.playing.is_none() && movie.sources_open));
+    assert!(cx.debug_bounds("sources-panel").is_some());
+    assert!(player.calls.lock().unwrap().contains(&Call::Stop));
+    assert!(!page.read_with(cx, |page, _| page.went_back));
+    focus_is("sources/row/0-0", cx);
+}
+
+#[gpui::test]
+fn a_source_without_the_language_offers_another_one(cx: &mut TestAppContext) {
+    choose_another_returns_to_the_list(cx, false);
+}
+
+#[gpui::test]
+fn choosing_another_source_from_the_library_stays_in_the_title(cx: &mut TestAppContext) {
+    choose_another_returns_to_the_list(cx, true);
+}
+
+#[gpui::test]
+fn a_source_with_the_language_does_not_offer_another(cx: &mut TestAppContext) {
+    let (_, cx, _) = tracks_of(cx, false, "eng");
+    assert!(cx.debug_bounds("player-other-source").is_none());
 }
 
 #[gpui::test]

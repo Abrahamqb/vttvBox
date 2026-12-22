@@ -77,6 +77,14 @@ const MIGRATIONS: &[&str] = &[
     );",
     // Idioma de audio del perfil (AD-99).
     "ALTER TABLE profiles ADD COLUMN language TEXT;",
+    // Idiomas comprobados de cada torrent y archivo (AD-100). Vacío: comprobado sin idioma.
+    "CREATE TABLE source_languages (
+        info_hash TEXT NOT NULL,
+        file_index INTEGER,
+        languages TEXT NOT NULL
+    );
+    CREATE UNIQUE INDEX source_languages_file
+        ON source_languages (info_hash, coalesce(file_index, -1));",
 ];
 
 pub(super) fn migrate(conn: &mut Connection) -> Result<(), AddonError> {
@@ -167,7 +175,7 @@ mod tests {
 
                 let store = SqliteStore::open(path).unwrap();
                 let conn = store.conn().unwrap();
-                assert_eq!(schema_version(&conn), 10);
+                assert_eq!(schema_version(&conn), 11);
                 assert_eq!(
                     rows(&conn, "SELECT language FROM profiles"),
                     [[Value::Null], [Value::Null]]
@@ -204,6 +212,40 @@ mod tests {
                 );
             });
         }
+    }
+
+    #[test]
+    fn upgrading_from_10_keeps_the_profile_language() {
+        with_temp_db("languages-upgrade", |path| {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let legacy = Connection::open(path).unwrap();
+            register_name_collation(&legacy).unwrap();
+            for sql in &MIGRATIONS[..10] {
+                legacy.execute_batch(sql).unwrap();
+            }
+            legacy
+                .execute_batch(
+                    "INSERT INTO profiles VALUES (3, 'Ana', 'es-419');
+                     INSERT INTO settings VALUES ('torrent_cache_gb', '8');",
+                )
+                .unwrap();
+            legacy.pragma_update(None, "user_version", 10).unwrap();
+            drop(legacy);
+
+            let store = SqliteStore::open(path).unwrap();
+            let conn = store.conn().unwrap();
+            assert_eq!(schema_version(&conn), 11);
+            assert_eq!(
+                rows(&conn, "SELECT * FROM profiles"),
+                [[
+                    Value::Integer(3),
+                    Value::Text("Ana".into()),
+                    Value::Text("es-419".into())
+                ]]
+            );
+            assert_eq!(rows(&conn, "SELECT * FROM settings").len(), 1);
+            assert!(rows(&conn, "SELECT * FROM source_languages").is_empty());
+        });
     }
 
     #[test]

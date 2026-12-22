@@ -7,7 +7,7 @@ use crate::theme;
 use crate::widgets::button::{RING_ROOM, button};
 use crate::widgets::collection_name::{actions, card, scrim};
 use crate::widgets::icon::{self, glyph};
-use crate::widgets::selectable::chip;
+use crate::widgets::selectable::narrow_chip;
 use crate::widgets::text_field::{Submit, TextField};
 use application::ManageProfiles;
 #[cfg(test)]
@@ -28,12 +28,12 @@ const LANGUAGES: [(&str, Option<Language>, &str); 4] = [
     (
         "profiles/language/latino",
         Some(Language::SpanishLatam),
-        "Español latino",
+        "Latino",
     ),
     (
         "profiles/language/spain",
         Some(Language::SpanishSpain),
-        "Español de España",
+        "Castellano",
     ),
     (
         "profiles/language/english",
@@ -454,7 +454,7 @@ impl ProfilesView {
     fn language_choice(&self, cx: &mut Context<Self>) -> Div {
         let chips = LANGUAGES.map(|(key, language, label)| {
             input::clickable(
-                chip(key, label.into(), self.language == language),
+                narrow_chip(key, label.into(), self.language == language),
                 self.spot(key),
                 cx,
                 move |this, _: &ClickEvent, _, cx| {
@@ -926,7 +926,7 @@ mod tests {
         assert!(focused("profiles/field", cx));
         assert_eq!(view.read_with(cx, |v, _| v.language), None);
         // Las flechas bajan del nombre a las fichas.
-        cx.simulate_keystrokes("l u i s down left");
+        cx.simulate_keystrokes("l u i s down left left");
         assert!(focused("profiles/language/latino", cx));
         cx.simulate_keystrokes("enter");
         click("profiles/save", cx);
@@ -948,6 +948,20 @@ mod tests {
         click("profiles/language/none", cx);
         click("profiles/save", cx);
         assert_eq!(languages(&store)[1], ("luis".into(), None));
+    }
+
+    /// Las cuatro fichas caben en una línea en los dos modos.
+    #[gpui::test]
+    fn the_language_chips_fit_in_one_line(cx: &mut TestAppContext) {
+        let (_, cx) = open_store(Arc::new(Memory::default()), cx);
+        for rem in [16., 20.] {
+            cx.update(|window, _| window.set_rem_size(gpui::px(rem)));
+            cx.run_until_parked();
+            let tops: Vec<_> = LANGUAGES
+                .map(|(key, ..)| cx.update(|_, cx| input::center_for_test(key, cx).y))
+                .to_vec();
+            assert!(tops.iter().all(|&top| top == tops[0]), "{rem}: {tops:?}");
+        }
     }
 
     #[gpui::test]
