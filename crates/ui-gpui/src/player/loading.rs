@@ -174,7 +174,7 @@ pub(super) fn stall() -> Stateful<Div> {
         .flex()
         .items_center()
         .justify_center()
-        .child(waves(SMALL, false))
+        .child(waves(SMALL, true))
 }
 
 /// La pantalla de apertura, sin «volver»: la foto velada, las ondas, el título y su estado.
@@ -198,6 +198,8 @@ pub(super) fn screen(
                 .object_fit(ObjectFit::Cover)
                 .into_any_element(),
             div()
+                .size_full()
+                .debug_selector(|| "player-loading-veil".into())
                 .bg(gpui::Rgba {
                     a: 0.62,
                     ..theme::video_bg()
@@ -255,6 +257,7 @@ pub(super) fn screen(
                 .child(
                     div()
                         .id("player-status")
+                        .debug_selector(|| "player-status".into())
                         .role(Role::Status)
                         // Sin la velocidad, que cambia a cada segundo (CA-63.7).
                         .aria_label(SharedString::from(status.text))

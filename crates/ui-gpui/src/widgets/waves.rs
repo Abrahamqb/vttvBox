@@ -10,8 +10,9 @@ use std::time::{Duration, Instant};
 
 const WITH_DATA: Duration = Duration::from_millis(2400);
 const WITHOUT_DATA: Duration = Duration::from_millis(4800);
-/// Lo que tarda el tercer círculo en aparecer o irse, para que no salte.
-const THIRD: Duration = Duration::from_millis(600);
+/// Lo que tarda el tercer círculo en aparecer o irse, para que no salte. Más corto, el segundo
+/// retrocedería al recolocarse.
+const THIRD: Duration = Duration::from_millis(1200);
 /// Sin pintarse durante este tiempo, la siguiente espera empieza desde el punto.
 const GAP: Duration = Duration::from_millis(500);
 const STROKE: f32 = 1.75;
@@ -45,9 +46,14 @@ struct Running(Option<Clock>);
 
 impl Global for Running {}
 
-/// Escala (del diámetro) y opacidad del círculo `i`; `None` si aún no ha salido.
-fn ring(beat: f32, i: u8) -> Option<(f32, f32)> {
-    let p = beat - f32::from(i) / 3.;
+/// Escala (del diámetro) y opacidad del círculo `i`; `None` si aún no ha salido. Con el peso
+/// `third` a 0 quedan dos, repartidos por igual.
+fn ring(beat: f32, i: u8, third: f32) -> Option<(f32, f32)> {
+    let offset = match i {
+        1 => 0.5 - third / 6.,
+        _ => f32::from(i) / 3.,
+    };
+    let p = beat - offset;
     if p < 0. {
         return None;
     }
@@ -112,7 +118,7 @@ pub fn waves(side: f32, fast: bool) -> Div {
             };
             let light = |a: f32| Rgba { a, ..theme::text() };
             for i in 0..3 {
-                let Some((scale, alpha)) = ring(clock.beat, i) else {
+                let Some((scale, alpha)) = ring(clock.beat, i, clock.third) else {
                     continue;
                 };
                 let alpha = if i == 2 { alpha * clock.third } else { alpha };
@@ -142,9 +148,11 @@ mod tests {
 
     #[test]
     fn rings_leave_one_third_apart_and_a_change_of_pace_does_not_jump() {
-        assert!(ring(0., 0).is_some());
-        assert_eq!(ring(0.3, 1), None);
-        assert!(ring(0.34, 1).is_some());
+        assert!(ring(0., 0, 1.).is_some());
+        assert_eq!(ring(0.3, 1, 1.), None);
+        assert!(ring(0.34, 1, 1.).is_some());
+        // Sin datos son dos, a medio periodo.
+        assert_eq!(ring(1.75, 1, 0.), ring(1.25, 0, 0.));
 
         let start = Instant::now();
         let mut clock = Clock {
@@ -156,8 +164,8 @@ mod tests {
         assert!((clock.beat - 0.5).abs() < 1e-3);
         // Sin datos sigue desde donde iba, a la mitad de ritmo, y el tercero se va poco a poco.
         let half = start + WITH_DATA / 2;
-        clock.advance(half + Duration::from_millis(150), false);
-        assert!((clock.beat - (0.5 + 150. / 4800.)).abs() < 1e-3);
+        clock.advance(half + Duration::from_millis(300), false);
+        assert!((clock.beat - (0.5 + 300. / 4800.)).abs() < 1e-3);
         assert!((clock.third - 0.75).abs() < 1e-3);
     }
 }

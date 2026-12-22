@@ -730,31 +730,53 @@ fn a_late_source_offers_another_one_until_data_arrives(cx: &mut TestAppContext) 
     assert!(player.calls.lock().unwrap().is_empty());
 }
 
+/// En los dos modos: el de televisión escala un 25 %.
 #[gpui::test]
-fn the_opening_screen_fits_the_smallest_window_with_a_long_title(cx: &mut TestAppContext) {
+fn the_opening_screen_fits_the_smallest_window_with_a_long_title_and_a_photo(
+    cx: &mut TestAppContext,
+) {
     let (view, player, cx) = opening(cx);
     let window = size(px(960.), px(600.));
     cx.simulate_resize(window);
     player.info.lock().unwrap().state = PlaybackState::Loading;
+    let photo = image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+        64,
+        36,
+        image::Rgb([255, 255, 255]),
+    ));
+    let mut jpeg = std::io::Cursor::new(Vec::new());
+    photo.write_to(&mut jpeg, image::ImageFormat::Jpeg).unwrap();
     view.update(cx, |view, _| {
         view.describe(loading::Cover {
             title: "Un título larguísimo que no acaba nunca ".repeat(4).into(),
             detail: Some("Temporada 1 · Episodio 1".into()),
-            art: None,
+            art: Some(Arc::new(crate::widgets::picture(jpeg.into_inner()))),
             episode: true,
         });
     });
     cx.executor().advance_clock(Duration::from_secs(20));
-    for selector in ["player-loading-title", "player-choose", "player-back"] {
-        assert!(shown(selector, cx), "{selector}");
-        let bounds = cx.debug_bounds(selector).unwrap();
-        assert!(
-            bounds.left() >= px(0.)
-                && bounds.top() >= px(0.)
-                && bounds.right() <= window.width
-                && bounds.bottom() <= window.height,
-            "{selector}: {bounds:?}"
-        );
+    for scale in [1., 1.25] {
+        cx.update(|window, _| window.set_rem_size(px(crate::theme::BASE_REM * scale)));
+        cx.update(|window, _| window.refresh());
+        assert!(shown("player-loading-veil", cx), "{scale}");
+        let veil = cx.debug_bounds("player-loading-veil").unwrap();
+        assert_eq!(veil.size, window, "el velo cubre la foto entera");
+        for selector in [
+            "player-loading-title",
+            "player-status",
+            "player-choose",
+            "player-back",
+        ] {
+            assert!(shown(selector, cx), "{selector}");
+            let bounds = cx.debug_bounds(selector).unwrap();
+            assert!(
+                bounds.left() >= px(0.)
+                    && bounds.top() >= px(0.)
+                    && bounds.right() <= window.width
+                    && bounds.bottom() <= window.height,
+                "{scale} {selector}: {bounds:?}"
+            );
+        }
     }
 }
 
