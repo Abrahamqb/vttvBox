@@ -36,3 +36,7 @@ El servicio redirige entre `v3-cinemeta.strem.io`, `cinemeta-catalogs.strem.io` 
 No hay dependencias nuevas. La clave usa el almacén de credenciales que ya trae GPUI (en Windows, la entrada `zed:url=vttvBox/metadata/tmdb`; el prefijo lo pone GPUI), sin `unsafe` propio. `wiremock` y `tokio`, ya usadas en el repositorio, pasan a ser dependencias de prueba de `ui-gpui`.
 
 Antes de distribuir queda pendiente revisar las condiciones y atribuciones de Cinemeta y MetaHub.
+
+### Géneros en español (2026-12-21)
+
+El usuario aprobó traducir los géneros de Cinemeta. Sustituye lo dicho arriba sobre géneros en inglés: las sinopsis y los títulos siguen en inglés, y los géneros se ven en español con los nombres que da TMDB en `es-ES` cuando hay equivalente. La traducción es solo de presentación: a Cinemeta se le pide cada género por su nombre original y los identificadores no cambian.
