@@ -343,9 +343,9 @@ fn media_track<R: Read + Seek>(
                             let data = scan.read(body, len.min(24 + 256))?;
                             subtitle = match data.get(8..12) {
                                 Some(b"soun") => Some(false),
-                                // shortcut: los capítulos de QuickTime también son «text»;
-                                // distinguirlos (`tref`/`chap`) pide leer más cajas.
-                                Some(b"sbtl" | b"subt" | b"text" | b"clcp") => Some(true),
+                                // «text» no: en MP4 suele ser la lista de capítulos, y más vale
+                                // callar unos subtítulos que inventarlos.
+                                Some(b"sbtl" | b"subt" | b"clcp") => Some(true),
                                 _ => None,
                             };
                             handler = data.get(24..).and_then(handler_name);
@@ -624,14 +624,14 @@ mod tests {
 
     #[test]
     fn mp4_reads_every_kind_of_subtitle_handler() {
-        let moov: Vec<u8> = [b"sbtl", b"subt", b"text", b"clcp", b"vide"]
+        let moov: Vec<u8> = [b"sbtl", b"subt", b"clcp", b"text", b"vide"]
             .iter()
             .flat_map(|handler| trak(handler, "eng", "", 0))
             .collect();
         let data = [mp4box(b"ftyp", b"isom"), mp4box(b"moov", &moov)].concat();
         let found = read_all(&data).unwrap();
         assert!(found.audio.is_empty());
-        assert_eq!(found.subtitles, vec![track(Some("eng"), None); 4]);
+        assert_eq!(found.subtitles, vec![track(Some("eng"), None); 3]);
         assert_eq!(read_all(&mp4(b"")).unwrap().subtitles.len(), 1);
         assert_eq!(read_all(&mkv(b"")).unwrap().subtitles.len(), 1);
     }
