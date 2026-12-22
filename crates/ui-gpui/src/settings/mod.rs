@@ -197,7 +197,7 @@ pub fn screen<V: 'static>(
                 metadata.read(cx).source == application::MetadataSource::Cinemeta,
                 |view| view.child(group("Fotos del reparto").child(note("Las fotos del reparto se piden a Wikidata y Wikimedia Commons. Reciben tu dirección IP y qué ficha abres."))),
             ),
-        Section::Metadata => div().size_full().child(metadata.clone()),
+        Section::Metadata => div().w_full().child(metadata.clone()),
         Section::About => div()
             .flex()
             .flex_col()

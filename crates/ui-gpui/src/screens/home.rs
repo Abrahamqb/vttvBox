@@ -178,12 +178,19 @@ const WIDE: f32 = 1500.;
 
 /// Tamaño (rem) del título de la portada: el de siempre, o menor si así cabe entero (CA-57.2).
 pub(super) fn hero_title_size(name: &str, window: &Window, cx: &gpui::App) -> f32 {
-    let rem = window.rem_size();
-    let width = window.viewport_size().width;
-    let column = (width * theme::text_edge(window) - theme::content_left(window).to_pixels(rem))
-        .min(rems(TITLE_WIDTH).to_pixels(rem));
-    let big = if f32::from(width) >= WIDE { 4.5 } else { 3. };
-    theme::title_size(name, big, column, window, cx)
+    let width = hero_column(window).min(rems(TITLE_WIDTH).to_pixels(window.rem_size()));
+    let big = if f32::from(window.viewport_size().width) >= WIDE {
+        4.5
+    } else {
+        3.
+    };
+    theme::title_size(name, big, width, window, cx)
+}
+
+/// Ancho de la columna de texto de la portada: la parte densa del oscurecido menos el margen.
+fn hero_column(window: &Window) -> Pixels {
+    window.viewport_size().width * theme::text_edge(window)
+        - theme::content_left(window).to_pixels(window.rem_size())
 }
 
 impl CatalogView {
@@ -314,8 +321,9 @@ impl CatalogView {
                         let (add, dialog) = self.add_to.render(&title, cx, |view| &mut view.add_to);
                         add_dialog = dialog;
                         let big = hero_title_size(&title.name, window, cx);
+                        let column = (hero_column(window), window.rem_size());
                         Some(
-                            self.hero(&title, (left, edge), height, (wide, big), add, cx)
+                            self.hero(&title, (left, edge, column), height, (wide, big), add, cx)
                                 .into_any_element(),
                         )
                     }
@@ -801,7 +809,7 @@ impl CatalogView {
     fn hero(
         &self,
         title: &Title,
-        (left, edge): (gpui::Rems, f32),
+        (left, edge, (column, rem)): (gpui::Rems, f32, (Pixels, Pixels)),
         height: gpui::Pixels,
         (wide, big): (bool, f32),
         add: gpui::Stateful<Div>,
@@ -872,7 +880,9 @@ impl CatalogView {
                     .child(
                         div()
                             .debug_selector(|| "home-title".into())
-                            .max_w(rems(TITLE_WIDTH))
+                            // Con ancho propio: con solo un máximo el texto se mide más ancho que
+                            // la columna y se corta (CA-57.2).
+                            .w(column.min(rems(TITLE_WIDTH).to_pixels(rem)))
                             .line_clamp(2)
                             .text_size(rems(big))
                             .line_height(gpui::relative(1.1))
@@ -881,12 +891,13 @@ impl CatalogView {
                             .font_weight(FontWeight::BOLD)
                             .child(SharedString::from(title.name.clone())),
                     )
-                    .children((!facts.is_empty()).then(|| div().child(facts)))
+                    .children((!facts.is_empty()).then(|| div().w(column).child(facts)))
                     .child(
                         div()
                             .debug_selector(|| "home-synopsis".into())
-                            .max_w(rems(if wide { 40. } else { 34. }))
+                            .w(column.min(rems(if wide { 40. } else { 34. }).to_pixels(rem)))
                             .line_clamp(3)
+                            .text_ellipsis()
                             .child(summary(&title.synopsis)),
                     )
                     .child(
