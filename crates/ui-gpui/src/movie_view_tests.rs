@@ -1,6 +1,7 @@
 use super::*;
 use crate::input::actions::GoBack;
 use crate::player::view::tests::{Call, FakePlayer};
+use crate::screens::library::LibrarySession;
 use crate::theme;
 use crate::torrent_panel;
 use crate::widgets::button::button;
@@ -859,4 +860,153 @@ fn a_late_cast_is_dropped_and_a_current_one_keeps_the_focus(cx: &mut TestAppCont
     assert_eq!(cast_names(&movie, cx).len(), 2);
     assert_eq!(cx.debug_bounds("sheet-title"), synopsis);
     focus_is(sources::TRIGGER, cx);
+}
+
+/// Sesión de un perfil con idioma de audio (HU-58); se lee al abrir las fuentes.
+fn speaks(language: Option<Language>, cx: &mut VisualTestContext) {
+    cx.update(|_, cx| {
+        cx.set_global(ActiveLibrary(Some(LibrarySession {
+            profile: domain::ProfileId(1),
+            language,
+            service: Err("sin listas".into()),
+            collections: Err("sin colecciones".into()),
+            catalog: None,
+        })));
+    });
+}
+
+fn seeded(description: &str) -> Stream {
+    let mut stream = torrent_stream();
+    stream.description = description.into();
+    stream
+}
+
+/// La primera tiene más semillas y es en inglés; la segunda, en latino.
+fn two_languages() -> Vec<Stream> {
+    vec![seeded("👤 90 English"), seeded("👤 5 Latino")]
+}
+
+fn addons(first: Vec<Stream>, second: Vec<Stream>) -> StreamsState {
+    report(
+        [first, second]
+            .into_iter()
+            .map(|streams| AddonStreams {
+                addon: "Prueba".into(),
+                result: Ok(streams),
+            })
+            .collect(),
+    )
+}
+
+#[track_caller]
+fn above(first: &'static str, second: &'static str, cx: &mut VisualTestContext) {
+    let top = |selector, cx: &mut VisualTestContext| cx.debug_bounds(selector).unwrap().top();
+    assert!(top(first, cx) < top(second, cx), "{first} va antes que {second}");
+}
+
+#[gpui::test]
+fn the_order_chips_keep_the_focus_and_the_list_returns_to_the_top(cx: &mut TestAppContext) {
+    let (page, cx, player) = movie_page(cx);
+    speaks(Some(Language::SpanishLatam), cx);
+    click(sources::TRIGGER, cx);
+    update_sources(&page, StreamsState::Loading, cx);
+    let strip = cx.debug_bounds("sources-order").expect("desde la carga");
+
+    let mut streams = two_languages();
+    streams.extend(vec![seeded("👤 1"); 20]);
+    update_sources(&page, addons(streams.clone(), vec![]), cx);
+    assert_eq!(cx.debug_bounds("sources-order").unwrap(), strip);
+    above("source-0-1", "source-0-0", cx);
+    focus_is("sources/row/0-1", cx);
+
+    let scroll = page.read_with(cx, |page, cx| page.movie.read(cx).streams_scroll.clone());
+    scroll.set_offset(point(px(0.), px(-200.)));
+    click("sources/order/seeds", cx);
+    focus_is("sources/order/seeds", cx);
+    assert_eq!(scroll.offset(), point(px(0.), px(0.)));
+    above("source-0-0", "source-0-1", cx);
+    assert!(player.calls.lock().unwrap().is_empty());
+
+    // Otro addon responde con una fuente que va arriba: el foco no salta.
+    update_sources(&page, addons(streams, vec![seeded("👤 500")]), cx);
+    focus_is("sources/order/seeds", cx);
+    above("source-1-0", "source-0-0", cx);
+
+    // El ya elegido no hace nada.
+    scroll.set_offset(point(px(0.), px(-200.)));
+    click("sources/order/seeds", cx);
+    assert_eq!(scroll.offset(), point(px(0.), px(-200.)));
+
+    cx.simulate_keystrokes("left enter");
+    focus_is("sources/order/language", cx);
+    above("source-0-1", "source-1-0", cx);
+}
+
+#[gpui::test]
+fn a_chip_pressed_while_loading_keeps_the_focus_when_sources_arrive(cx: &mut TestAppContext) {
+    let (page, cx, _) = movie_page(cx);
+    speaks(Some(Language::SpanishSpain), cx);
+    click(sources::TRIGGER, cx);
+    update_sources(&page, StreamsState::Loading, cx);
+    click("sources/order/seeds", cx);
+    update_sources(&page, ready(two_languages()), cx);
+    focus_is("sources/order/seeds", cx);
+    above("source-0-0", "source-0-1", cx);
+}
+
+#[gpui::test]
+fn without_a_language_the_panel_has_no_strip_and_keeps_its_order(cx: &mut TestAppContext) {
+    let (page, cx, _) = movie_page(cx);
+    speaks(None, cx);
+    click(sources::TRIGGER, cx);
+    update_sources(&page, StreamsState::Loading, cx);
+    assert!(cx.debug_bounds("sources-order").is_none());
+    update_sources(&page, ready(two_languages()), cx);
+    assert!(cx.debug_bounds("sources-order").is_none());
+    assert!(cx.debug_bounds("sources-no-language").is_none());
+    above("source-0-0", "source-0-1", cx);
+    focus_is("sources/row/0-0", cx);
+    // La fila sí dice lo que declara la fuente (CA-58.4).
+    assert!(cx.debug_bounds("source-audio-0-1").is_some());
+}
+
+#[gpui::test]
+fn it_says_when_no_source_declares_the_language_once_all_answered(cx: &mut TestAppContext) {
+    let (page, cx, _) = movie_page(cx);
+    speaks(Some(Language::SpanishLatam), cx);
+    click(sources::TRIGGER, cx);
+    let movie = page.read_with(cx, |page, _| page.movie.clone());
+    movie.update(cx, |movie, _| movie.unanswered = vec![1]);
+    let english = vec![seeded("👤 9 English"), seeded("👤 1 Sub Latino")];
+    update_sources(&page, addons(english.clone(), vec![]), cx);
+    assert!(cx.debug_bounds("sources-no-language").is_none());
+    assert!(cx.debug_bounds("source-audio-0-1").is_none(), "subtítulos");
+    let row = cx.debug_bounds("source-0-0").unwrap();
+
+    movie.update(cx, |movie, _| movie.unanswered.clear());
+    update_sources(&page, addons(english.clone(), vec![]), cx);
+    assert!(cx.debug_bounds("sources-no-language").is_some());
+    assert_eq!(cx.debug_bounds("source-0-0").unwrap(), row);
+
+    update_sources(&page, addons(english, vec![seeded("👤 2 Castellano")]), cx);
+    assert!(cx.debug_bounds("sources-no-language").is_none());
+}
+
+#[gpui::test]
+fn the_fullest_row_keeps_its_language_at_960_wide(cx: &mut TestAppContext) {
+    let (page, cx, _) = movie_page(cx);
+    cx.simulate_resize(gpui::size(px(960.), px(640.)));
+    speaks(Some(Language::SpanishSpain), cx);
+    click(sources::TRIGGER, cx);
+    let mut full = seeded("👤 12345 💾 88.8 GB Latino Castellano");
+    full.addon = "Un addon de nombre larguísimo que no cabe en la fila".into();
+    full.subtitles.push(Subtitle {
+        url: "http://127.0.0.1/prueba.srt".into(),
+        lang: "spa".into(),
+    });
+    update_sources(&page, ready(vec![full]), cx);
+    let row = cx.debug_bounds("source-0-0").unwrap();
+    let audio = cx.debug_bounds("source-audio-0-0").unwrap();
+    assert_eq!(row.size.height, px(56.));
+    assert!(audio.right() <= row.right(), "{audio:?} {row:?}");
 }

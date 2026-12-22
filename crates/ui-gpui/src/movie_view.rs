@@ -3,6 +3,7 @@
 use crate::input::{self, Spot};
 use crate::player::progress::PlaybackProgress;
 use crate::player::view::{PlayerAction, PlayerView};
+use crate::screens::library::ActiveLibrary;
 use crate::screens::movie::{Controls, Detail, Show, back_link};
 use crate::screens::sources::{self, StreamsState};
 use crate::torrent_panel::{Engine, TorrentPanel, category};
@@ -11,7 +12,9 @@ use application::{
     BrowseCatalog, Connection, ExternalSubtitle, ListStreams, ManageProgress, Order, PlaybackState,
     Player, ProgressEntry, StreamError, StreamsError, StreamsQuery, Torrents,
 };
-use domain::{Episode, ProfileId, Stream, StreamSource, Subtitle, Title, TitleKind, TorrentFile};
+use domain::{
+    Episode, Language, ProfileId, Stream, StreamSource, Subtitle, Title, TitleKind, TorrentFile,
+};
 use gpui::{
     ClickEvent, Context, Entity, EventEmitter, Pixels, ScrollHandle, Task, Window, div, prelude::*,
 };
@@ -131,6 +134,10 @@ pub struct MovieView {
     #[cfg(test)]
     delays: Vec<Duration>,
     sources_open: bool,
+    /// Idioma del audio del perfil, leído al abrir las fuentes (HU-58).
+    language: Option<Language>,
+    /// Se eligió «Más semillas» en lugar del idioma primero.
+    by_seeds: bool,
     add_to: AddToPanel,
     detail: Detail,
     streams_scroll: ScrollHandle,
@@ -174,6 +181,8 @@ impl MovieView {
             #[cfg(test)]
             delays: Vec::new(),
             sources_open: false,
+            language: None,
+            by_seeds: false,
             add_to: AddToPanel::default(),
             detail: Detail::new(),
             streams_scroll: ScrollHandle::new(),
@@ -228,6 +237,8 @@ impl MovieView {
     pub(crate) fn open_sources(&mut self, cx: &mut Context<Self>) {
         input::open_dialog(sources::DIALOG, cx);
         self.sources_open = true;
+        self.language = ActiveLibrary::language(cx);
+        self.by_seeds = false;
         self.streams_scroll = ScrollHandle::new();
         self.lookup.clear();
         self.query = None;
@@ -258,6 +269,25 @@ impl MovieView {
                 retryable: false,
             },
         };
+        cx.notify();
+    }
+
+    /// El orden de la lista. Los idiomas comprobados (HU-59) entran aquí, en `known`.
+    fn order(&self) -> Order<'static> {
+        Order {
+            language: self.language.filter(|_| !self.by_seeds),
+            ..Order::default()
+        }
+    }
+
+    /// Cambia el orden y vuelve arriba; el elegido ya no hace nada (CA-58.3).
+    pub(crate) fn order_by_seeds(&mut self, by_seeds: bool, cx: &mut Context<Self>) {
+        if self.by_seeds == by_seeds {
+            return;
+        }
+        self.by_seeds = by_seeds;
+        self.listing.reorder(cx.background_executor().now());
+        self.streams_scroll.set_offset(Default::default());
         cx.notify();
     }
 
@@ -792,9 +822,14 @@ impl Render for MovieView {
             }
             Watch::Episode(..) => (None, None),
         };
+        let order = self.order();
+        let ranked: Vec<_> = match &self.streams {
+            StreamsState::Ready(report) if self.sources_open => report.ranked(&order).collect(),
+            _ => Vec::new(),
+        };
         let anchor = match &self.streams {
             StreamsState::Ready(report) if self.sources_open => self.listing.sync(
-                report.ranked(&Order::default()).map(|(id, _)| id).collect(),
+                ranked.iter().map(|&(id, _)| id).collect(),
                 sources::lead(report),
                 &self.streams_scroll,
                 window,
@@ -802,18 +837,18 @@ impl Render for MovieView {
             ),
             _ => None,
         };
-        let focused = match &self.streams {
-            StreamsState::Ready(report) if self.sources_open => report
-                .ranked(&Order::default())
-                .map(|(id, _)| id)
-                .find(|&id| input::is_focused(&sources::row_key(id), window, cx)),
-            _ => None,
-        };
+        let focused = ranked
+            .iter()
+            .map(|&(id, _)| id)
+            .find(|&id| input::is_focused(&sources::row_key(id), window, cx));
         let dialog = self.sources_open.then(|| {
             sources::Panel {
                 title: self.watch.heading(),
                 subject: self.watch.this(),
                 state: &self.streams,
+                ranked: &ranked,
+                order,
+                language: self.language,
                 scroll: &self.streams_scroll,
                 searching: !self.unanswered.is_empty(),
                 anchor,
