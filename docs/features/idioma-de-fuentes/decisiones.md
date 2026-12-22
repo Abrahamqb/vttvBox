@@ -88,6 +88,6 @@
 - **Números.** HU-58, HU-59 y AD-99 a AD-101 son de la versión que se publicó antes. Las de la otra pasaron a HU-64, HU-65 y AD-105 a AD-107; sus commits conservan los números viejos.
 - **Base de datos.** Las dos usaban la versión 10 con contenido distinto. Se conserva la publicada, y las propias van detrás. Una base de la otra versión se reconoce porque le falta la columna de la publicada: se añade y se sigue desde la versión siguiente.
 
-**Consecuencias.** Sustituye a AD-99 en qué oculta el filtro y en el orden ascendente, a AD-101 en cómo se pregunta y a AD-107 en los idiomas ofrecidos. CA-58.3 a CA-58.8 y CA-64.3 se leen con CA-66.1 a CA-66.6. Falta el acuerdo de quien hizo la primera versión sobre lo que se retira.
+**Consecuencias.** Sustituye a AD-99 en qué oculta el filtro y en el orden ascendente, a AD-101 en cómo se pregunta y a AD-107 en los idiomas ofrecidos. CA-58.3 a CA-58.8 y CA-64.3 se leen con CA-66.1 a CA-66.6. El usuario confirmó el 2026-12-22 que lo habló con quien hizo la primera versión.
 
 **Estado** Activa.
