@@ -15,8 +15,8 @@ use crate::widgets::{
     selectable::chip,
 };
 use application::{
-    BrowseCatalog, LibraryList, ManageCollections, ManageLibrary, ManageProgress, ProgressEntry,
-    SavedTitle,
+    BrowseCatalog, LibraryList, ManageCollections, ManageLibrary, ManageProgress, ManageSettings,
+    ProgressEntry, SavedTitle, SourcePrefs,
 };
 pub(super) use collections::DIALOG as COLLECTION_DIALOG;
 use domain::{Preferences, ProfileId, Title};
@@ -36,6 +36,8 @@ pub(crate) struct LibrarySession {
     pub service: Result<ManageLibrary, String>,
     pub collections: Result<ManageCollections, String>,
     pub catalog: Option<BrowseCatalog>,
+    /// Donde se guarda lo que el perfil eligió en «Elegir fuente» (HU-66).
+    pub settings: Option<ManageSettings>,
 }
 
 impl Global for ActiveLibrary {}
@@ -69,6 +71,28 @@ impl ActiveLibrary {
         Self::session(cx)
             .filter(|_| Languages::on(cx))
             .map_or_else(Preferences::default, |session| session.preferences)
+    }
+
+    /// Si no se puede leer, rige el audio del perfil.
+    pub(crate) fn source_prefs(cx: &App) -> SourcePrefs {
+        let saved = Self::session(cx).and_then(|session| {
+            let settings = session.settings.as_ref()?;
+            settings
+                .source_prefs(session.profile)
+                .inspect_err(|error| tracing::warn!(%error, "no se pudo leer la pestaña"))
+                .ok()?
+        });
+        saved.unwrap_or_default()
+    }
+
+    /// Si no se puede guardar, rige mientras el panel siga abierto.
+    pub(crate) fn set_source_prefs(prefs: SourcePrefs, cx: &App) {
+        if let Some(session) = Self::session(cx)
+            && let Some(settings) = &session.settings
+            && let Err(error) = settings.set_source_prefs(session.profile, prefs)
+        {
+            tracing::warn!(%error, "no se pudo guardar la pestaña");
+        }
     }
 
     fn session(cx: &App) -> Option<&LibrarySession> {

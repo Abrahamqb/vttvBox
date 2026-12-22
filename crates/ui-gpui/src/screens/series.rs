@@ -531,6 +531,7 @@ impl SeriesView {
                 subject: self.series.name.clone(),
                 title: "Temporadas",
                 close_key: "series/seasons/close",
+                note: None,
             }
             .render(
                 vec![fading_list(&self.seasons_scroll, list, cx).into_any_element()],

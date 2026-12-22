@@ -337,10 +337,26 @@ fn the_original_language_comes_from_the_sheet_before_the_list(cx: &mut TestAppCo
     let japanese = Some(Language::Japanese);
     let mut it = open_as(cx, &[(1, Some(1))], original_audio(), japanese);
     it.advance(1);
-    assert!(it.painted("sources-order"));
+    assert!(it.painted("sources/tab/ja"));
     assert!(it.painted("sources-no-language"));
     assert_eq!(*it.fakes.sheets.lock().unwrap(), 1);
     assert_eq!(preferred_on_play(&mut it), japanese);
+}
+
+/// Sin pedir el idioma original en el perfil, la ficha se pide una vez para las etiquetas y la
+/// lista no la espera.
+#[gpui::test]
+fn the_original_language_is_also_asked_to_label_the_sources(cx: &mut TestAppContext) {
+    let english = Some(Language::English);
+    let mut it = open_as(cx, &[(1, Some(1))], Default::default(), english);
+    it.advance(1);
+    assert_eq!(*it.fakes.sheets.lock().unwrap(), 1);
+    let movie = it.page.read_with(it.cx, |page, _| page.movie.clone());
+    movie.read_with(it.cx, |movie, _| {
+        assert_eq!(movie.title_language, english);
+        assert_eq!(movie.language, None);
+    });
+    assert!(it.painted("source-0-0"));
 }
 
 /// Con la ficha ya en pantalla no se pide otra, tampoco para saber que no lo da.
@@ -361,7 +377,7 @@ fn a_sheet_that_already_arrived_is_not_asked_again(cx: &mut TestAppContext) {
     it.advance(1);
     assert_eq!(*it.fakes.sheets.lock().unwrap(), asked);
     assert!(it.painted("source-0-0"));
-    assert!(!it.painted("sources-order"));
+    assert!(!it.painted("sources-no-language"));
 }
 
 /// CA-60.2: Cinemeta no lo da, así que no hay preferencia.
@@ -370,7 +386,6 @@ fn without_an_original_language_there_is_no_preference(cx: &mut TestAppContext) 
     let mut it = open_as(cx, &[(1, Some(1))], original_audio(), None);
     it.advance(1);
     assert!(it.painted("source-0-0"));
-    assert!(!it.painted("sources-order"));
     assert!(!it.painted("sources-no-language"));
     assert_eq!(preferred_on_play(&mut it), None);
 }

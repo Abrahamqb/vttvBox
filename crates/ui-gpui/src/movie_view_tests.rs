@@ -184,12 +184,13 @@ fn http() -> Stream {
 }
 
 fn report(addons: Vec<AddonStreams>) -> StreamsState {
-    StreamsState::Ready(StreamsReport {
+    let report = StreamsReport {
         installed: addons.len(),
         addons,
         connection: Connection::Stable,
         mbps: None,
-    })
+    };
+    StreamsState::Ready(report.into())
 }
 
 fn ready(streams: Vec<Stream>) -> StreamsState {
@@ -949,6 +950,7 @@ fn prefers(preferences: domain::Preferences, cx: &mut VisualTestContext) {
             service: Err("sin listas".into()),
             collections: Err("sin colecciones".into()),
             catalog: None,
+            settings: None,
         })));
     });
 }
@@ -985,65 +987,107 @@ fn above(first: &'static str, second: &'static str, cx: &mut VisualTestContext) 
     );
 }
 
+#[track_caller]
+fn left_of(first: &'static str, second: &'static str, cx: &mut VisualTestContext) {
+    let left = |selector, cx: &mut VisualTestContext| cx.debug_bounds(selector).unwrap().left();
+    assert!(
+        left(first, cx) < left(second, cx),
+        "{first} va antes que {second}"
+    );
+}
+
+/// La pestaña en marfil es `key`.
+#[track_caller]
+fn chosen_tab(key: &'static str, cx: &mut VisualTestContext) {
+    let tab = cx.debug_bounds(key).unwrap();
+    let on = cx.debug_bounds("chip-on").unwrap();
+    assert!(tab.contains(&on.center()), "elegida {key}: {tab:?} {on:?}");
+}
+
+const LATINO_TAB: &str = "sources/tab/es-419";
+const ALL_TAB: &str = "sources/tab/all";
+const ENGLISH_TAB: &str = "sources/tab/en";
+
 #[gpui::test]
-fn the_order_chips_keep_the_focus_and_the_list_returns_to_the_top(cx: &mut TestAppContext) {
+fn choosing_a_tab_keeps_the_focus_and_the_list_returns_to_the_top(cx: &mut TestAppContext) {
     let (page, cx, player) = movie_page(cx);
     speaks(Some(Language::SpanishLatam), cx);
     click(sources::TRIGGER, cx);
     update_sources(&page, StreamsState::Loading, cx);
-    let strip = cx.debug_bounds("sources-order").expect("desde la carga");
+    let strip = cx.debug_bounds("sources-tabs").expect("desde la carga");
+    left_of(LATINO_TAB, ALL_TAB, cx);
 
     let mut streams = two_languages();
     streams.extend(vec![seeded("👤 1"); 20]);
     update_sources(&page, addons(streams.clone(), vec![]), cx);
-    assert_eq!(cx.debug_bounds("sources-order").unwrap(), strip);
-    above("source-0-1", "source-0-0", cx);
+    assert_eq!(cx.debug_bounds("sources-tabs").unwrap(), strip);
+    left_of(ALL_TAB, ENGLISH_TAB, cx);
+    chosen_tab(LATINO_TAB, cx);
+    // La de latino y, debajo, las que no lo dicen; la de inglés no.
+    above("source-0-1", "sources-unknown", cx);
+    above("sources-unknown", "source-0-2", cx);
+    assert!(cx.debug_bounds("source-0-0").is_none());
     focus_is("sources/row/0-1", cx);
+
+    // Arriba vuelve a la pestaña elegida y abajo, a la primera fila, también desde otra.
+    cx.simulate_keystrokes("up");
+    focus_is(LATINO_TAB, cx);
+    cx.simulate_keystrokes("right right");
+    focus_is(ENGLISH_TAB, cx);
+    cx.simulate_keystrokes("down");
+    focus_is("sources/row/0-1", cx);
+    cx.simulate_keystrokes("up");
+    focus_is(LATINO_TAB, cx);
 
     let scroll = page.read_with(cx, |page, cx| page.movie.read(cx).streams_scroll.clone());
     scroll.set_offset(point(px(0.), px(-200.)));
-    click("sources/order/seeds", cx);
-    focus_is("sources/order/seeds", cx);
+    click(ALL_TAB, cx);
+    focus_is(ALL_TAB, cx);
+    chosen_tab(ALL_TAB, cx);
     assert_eq!(scroll.offset(), point(px(0.), px(0.)));
     above("source-0-0", "source-0-1", cx);
+    assert!(cx.debug_bounds("sources-unknown").is_none());
     assert!(player.calls.lock().unwrap().is_empty());
 
-    // Otro addon responde con una fuente que va arriba: el foco no salta.
-    update_sources(&page, addons(streams, vec![seeded("👤 500")]), cx);
-    focus_is("sources/order/seeds", cx);
+    // Otro addon trae un idioma nuevo: las pestañas no cambian de sitio, va al final, y el foco
+    // no se mueve aunque llegue una fuente que va arriba.
+    let places = [LATINO_TAB, ALL_TAB, ENGLISH_TAB].map(|key| cx.debug_bounds(key).unwrap().left());
+    let french = vec![seeded("👤 500 French"), seeded("👤 400 French")];
+    update_sources(&page, addons(streams, french), cx);
+    focus_is(ALL_TAB, cx);
+    assert_eq!(
+        [LATINO_TAB, ALL_TAB, ENGLISH_TAB].map(|key| cx.debug_bounds(key).unwrap().left()),
+        places
+    );
+    left_of(ENGLISH_TAB, "sources/tab/fr", cx);
     above("source-1-0", "source-0-0", cx);
 
-    // El ya elegido no hace nada.
-    scroll.set_offset(point(px(0.), px(-200.)));
-    click("sources/order/seeds", cx);
-    assert_eq!(scroll.offset(), point(px(0.), px(-200.)));
-
-    cx.simulate_keystrokes("left enter");
-    focus_is("sources/order/language", cx);
-    above("source-0-1", "source-1-0", cx);
+    // La ya elegida no mueve la lista.
+    scroll.set_offset(point(px(0.), px(-100.)));
+    click(ALL_TAB, cx);
+    assert_eq!(scroll.offset(), point(px(0.), px(-100.)));
 }
 
 #[gpui::test]
-fn a_chip_pressed_while_loading_keeps_the_focus_when_sources_arrive(cx: &mut TestAppContext) {
+fn a_tab_pressed_while_loading_keeps_the_focus_when_sources_arrive(cx: &mut TestAppContext) {
     let (page, cx, _) = movie_page(cx);
     speaks(Some(Language::SpanishSpain), cx);
     click(sources::TRIGGER, cx);
     update_sources(&page, StreamsState::Loading, cx);
-    click("sources/order/seeds", cx);
+    click(ALL_TAB, cx);
     update_sources(&page, ready(two_languages()), cx);
-    focus_is("sources/order/seeds", cx);
+    focus_is(ALL_TAB, cx);
     above("source-0-0", "source-0-1", cx);
 }
 
 #[gpui::test]
-fn without_a_language_the_panel_has_no_strip_and_keeps_its_order(cx: &mut TestAppContext) {
+fn without_a_language_the_first_tab_is_all_and_the_order_is_the_classic(cx: &mut TestAppContext) {
     let (page, cx, _) = movie_page(cx);
     speaks(None, cx);
     click(sources::TRIGGER, cx);
-    update_sources(&page, StreamsState::Loading, cx);
-    assert!(cx.debug_bounds("sources-order").is_none());
     update_sources(&page, ready(two_languages()), cx);
-    assert!(cx.debug_bounds("sources-order").is_none());
+    chosen_tab(ALL_TAB, cx);
+    left_of(ALL_TAB, ENGLISH_TAB, cx);
     assert!(cx.debug_bounds("sources-no-language").is_none());
     above("source-0-0", "source-0-1", cx);
     focus_is("sources/row/0-0", cx);
@@ -1051,35 +1095,99 @@ fn without_a_language_the_panel_has_no_strip_and_keeps_its_order(cx: &mut TestAp
     assert!(cx.debug_bounds("source-audio-0-1").is_some());
 }
 
+/// CA-66.4: la del perfil sale aunque no haya ninguna, y lo dice cuando ya respondieron todos
+/// sin mover la fila que se mira.
 #[gpui::test]
-fn it_says_when_no_source_declares_the_language_once_all_answered(cx: &mut TestAppContext) {
+fn the_profile_tab_shows_with_nothing_and_says_so_once_all_answered(cx: &mut TestAppContext) {
     let (page, cx, _) = movie_page(cx);
     speaks(Some(Language::SpanishLatam), cx);
     click(sources::TRIGGER, cx);
     let movie = page.read_with(cx, |page, _| page.movie.clone());
     movie.update(cx, |movie, _| movie.unanswered = vec![1]);
-    let english = vec![seeded("👤 9 English"), seeded("👤 1 Sub Latino")];
+    let english = vec![
+        seeded("👤 9 English"),
+        seeded("👤 2 Sub Latino"),
+        seeded("👤 1"),
+    ];
     update_sources(&page, addons(english.clone(), vec![]), cx);
+    assert!(cx.debug_bounds(LATINO_TAB).is_some());
     assert!(cx.debug_bounds("sources-no-language").is_none());
+    assert!(cx.debug_bounds("source-0-0").is_none(), "en inglés");
     assert!(cx.debug_bounds("source-audio-0-1").is_none(), "subtítulos");
-    let row = cx.debug_bounds("source-0-0").unwrap();
+    assert!(cx.debug_bounds("sources-more").unwrap().bottom() <= px(200.));
+    cx.simulate_keystrokes("down");
+    focus_is("sources/row/0-2", cx);
+    let row = cx.debug_bounds("source-0-2").unwrap();
 
     movie.update(cx, |movie, _| movie.unanswered.clear());
-    update_sources(&page, addons(english.clone(), vec![]), cx);
-    assert!(cx.debug_bounds("sources-no-language").is_some());
-    assert_eq!(cx.debug_bounds("source-0-0").unwrap(), row);
-
-    update_sources(&page, addons(english, vec![seeded("👤 2 Castellano")]), cx);
-    assert!(cx.debug_bounds("sources-no-language").is_none());
+    update_sources(&page, addons(english, vec![]), cx);
+    assert!(cx.debug_bounds("sources-more").is_none());
+    above("sources-no-language", "sources-unknown", cx);
+    assert_eq!(cx.debug_bounds("source-0-2").unwrap(), row);
+    focus_is("sources/row/0-2", cx);
 }
 
+/// CA-66.6: la pestaña se recuerda por perfil, también si el título no la trae.
 #[gpui::test]
-fn the_fullest_row_keeps_its_language_at_960_wide(cx: &mut TestAppContext) {
+fn the_chosen_tab_is_remembered_for_each_profile(cx: &mut TestAppContext) {
+    let store = Arc::new(infra_store::SqliteStore::open(std::path::Path::new(":memory:")).unwrap());
+    let profiles = application::ManageProfiles::new(store.clone());
+    let ids = ["Ana", "Luis"].map(|name| profiles.create(name).unwrap().id);
     let (page, cx, _) = movie_page(cx);
-    cx.simulate_resize(gpui::size(px(960.), px(640.)));
-    speaks(Some(Language::SpanishSpain), cx);
-    click(sources::TRIGGER, cx);
-    let mut full = seeded("👤 12345 💾 88.8 GB Latino Castellano");
+    let open = |profile, streams, cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            cx.set_global(ActiveLibrary(Some(LibrarySession {
+                profile,
+                preferences: domain::Preferences {
+                    audio: Some(domain::AudioPreference::Language(Language::SpanishLatam)),
+                    subtitles: None,
+                },
+                service: Err("sin listas".into()),
+                collections: Err("sin colecciones".into()),
+                catalog: None,
+                settings: Some(application::ManageSettings::new(store.clone())),
+            })));
+        });
+        click(sources::TRIGGER, cx);
+        update_sources(&page, ready(streams), cx);
+    };
+    open(ids[0], two_languages(), cx);
+    click(ENGLISH_TAB, cx);
+    cx.simulate_keystrokes("escape");
+    open(ids[0], two_languages(), cx);
+    chosen_tab(ENGLISH_TAB, cx);
+    focus_is("sources/row/0-0", cx);
+    cx.simulate_keystrokes("escape");
+    open(ids[1], two_languages(), cx);
+    chosen_tab(LATINO_TAB, cx);
+    cx.simulate_keystrokes("escape");
+    open(ids[0], vec![seeded("👤 1 Latino")], cx);
+    chosen_tab(ENGLISH_TAB, cx);
+}
+
+/// CA-66.10: con todo lo que puede decir una fila, en Televisión a 1600 × 900 y 125 % lo único
+/// que se recorta es el nombre del addon. La letra de las pruebas es más ancha que la real.
+fn the_fullest_row_fits(cx: &mut TestAppContext, engine_on: bool) {
+    let engine = TestEngine(Default::default(), engine_on);
+    let (page, cx, _) = movie_page_with(cx, engine);
+    cx.simulate_resize(gpui::size(px(1266.), px(682.)));
+    cx.update(|window, _| window.set_rem_size(px(20.)));
+    speaks(Some(Language::SpanishLatam), cx);
+    if engine_on {
+        let torrents = page.read_with(cx, |page, cx| page.movie.read(cx).torrents.clone());
+        torrents.update(cx, |panel, cx| {
+            panel.ask(cx);
+            panel.accept(cx);
+        });
+        cx.run_until_parked();
+    }
+    let movie = page.read_with(cx, |page, _| page.movie.clone());
+    cx.simulate_keystrokes("enter");
+    movie.update(cx, |movie, _| {
+        movie.title_language = Some(Language::English)
+    });
+    // «Multi audio» deja además el botón de comprobar.
+    let mut full = seeded("👤 886 💾 8.8 GB Multi Audio Latino");
     full.addon = "Un addon de nombre larguísimo que no cabe en la fila".into();
     full.subtitles.push(Subtitle {
         url: "http://127.0.0.1/prueba.srt".into(),
@@ -1087,11 +1195,29 @@ fn the_fullest_row_keeps_its_language_at_960_wide(cx: &mut TestAppContext) {
     });
     update_sources(&page, ready(vec![full]), cx);
     let row = cx.debug_bounds("source-0-0").unwrap();
-    let audio = cx.debug_bounds("source-audio-0-0").unwrap();
-    assert_eq!(row.size.height, px(56.));
-    let subtitles = cx.debug_bounds("source-subtitles-0-0").unwrap();
-    assert!(audio.right() <= row.right(), "{audio:?} {row:?}");
-    assert!(subtitles.right() <= row.right(), "{subtitles:?} {row:?}");
+    assert_eq!(row.size.height, px(70.));
+    let edge = match cx.debug_bounds("sources/check/0-0") {
+        Some(check) => check.left(),
+        None => row.right(),
+    };
+    assert_eq!(cx.debug_bounds("sources/check/0-0").is_some(), engine_on);
+    let last = if engine_on {
+        "source-subtitles-0-0"
+    } else {
+        "source-torrent-0-0"
+    };
+    let last = cx.debug_bounds(last).unwrap();
+    assert!(last.right() <= edge, "{last:?} {row:?} {edge:?}");
+}
+
+#[gpui::test]
+fn the_fullest_row_fits_on_television_with_the_engine_off(cx: &mut TestAppContext) {
+    the_fullest_row_fits(cx, false);
+}
+
+#[gpui::test]
+fn the_fullest_row_fits_on_television_with_the_engine_on(cx: &mut TestAppContext) {
+    the_fullest_row_fits(cx, true);
 }
 
 fn audio_track(id: u32, lang: &str, selected: bool) -> application::Track {
