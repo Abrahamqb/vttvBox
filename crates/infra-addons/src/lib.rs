@@ -75,7 +75,7 @@ impl AddonSource for StremioAddons {
 /// Acepta solo `http(s)://…/manifest.json`, la forma que `stremio-core` necesita
 /// después para pedir recursos al addon.
 fn parse_manifest_url(input: &str) -> Result<Url, AddonError> {
-    let invalid = |why: &str| AddonError::NotAnAddon(why.into());
+    let invalid = |why: &str| AddonError::InvalidAddress(why.into());
     let url = Url::parse(input.trim()).map_err(|_| invalid("la dirección no es válida"))?;
     if !matches!(url.scheme(), "http" | "https") {
         return Err(invalid("la dirección debe empezar por http:// o https://"));
@@ -541,7 +541,7 @@ mod tests {
             "file:///C:/manifest.json",
         ] {
             assert!(
-                matches!(parse_manifest_url(bad), Err(AddonError::NotAnAddon(_))),
+                matches!(parse_manifest_url(bad), Err(AddonError::InvalidAddress(_))),
                 "{bad}"
             );
         }

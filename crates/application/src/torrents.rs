@@ -22,6 +22,12 @@ pub enum TorrentError {
     Start(String),
     #[error("no se pudo abrir el torrent: {0}")]
     Open(String),
+    #[error("no se encontró el torrent a tiempo")]
+    NotFound,
+    #[error("el torrent no tiene video")]
+    NoVideo,
+    #[error("no hay espacio para la ventana de caché")]
+    NoSpace,
 }
 
 /// Puerto del motor de torrents. Apagado al crearse (CA-07.5).

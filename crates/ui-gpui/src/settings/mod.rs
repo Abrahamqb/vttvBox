@@ -19,8 +19,7 @@ pub(crate) const TMDB_NOTICE: &str =
 
 /// Texto provisional de los apartados legales: AGENTS.md §6 exige los definitivos antes de
 /// cualquier distribución pública.
-const LEGAL_PENDING: &str =
-    "Pendiente: texto provisional, a redactar antes de la distribución pública.";
+const LEGAL_PENDING: &str = "Este texto todavía no está disponible.";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Section {

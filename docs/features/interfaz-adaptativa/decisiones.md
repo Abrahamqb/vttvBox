@@ -578,3 +578,7 @@ Medido en el mismo equipo, sin ventana (libmpv real y un consumidor que recoge l
 | H.264 1080p, 24 fps | 23 a 45 | 30 a 52 (mismo tamaño y código; es la dispersión del equipo) |
 
 Consecuencias: los subtítulos se dibujan al tamaño del video, así que en un video de poca resolución se amplían con él y se ven menos nítidos; y en un video más ancho que 16:9 caen sobre la imagen y no en una banda negra [inferido, sin observar en la ventana].
+
+## AD-79: Vocabulario y avisos de la interfaz
+
+Usar fuente, Agregar, Quitar, Eliminar, Biblioteca, Audio y subtítulos, video, ← Volver y Activar o Desactivar según la acción. Los errores visibles se eligen por tipo en la UI. Un aviso solo aparece si cambia lo que la persona ve o puede hacer. Esta regla sustituye el aviso de programas de AD-77 y conserva la notificación por partes omitidas y los consentimientos obligatorios.

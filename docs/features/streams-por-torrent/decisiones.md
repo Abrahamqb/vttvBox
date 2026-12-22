@@ -113,6 +113,8 @@ Status: active
 
 ## AD-77: Los avisos que no piden decidir no detienen la reproducción
 
+AD-79 retira el aviso sobre programas. Se conserva la notificación cuando se omiten partes de la fuente.
+
 Date: 2026-12-21
 Context: con programas en el torrent, la reproducción esperaba en pausa a que el usuario pulsara «Reanudar» (AD-72). El usuario pidió que la película arranque sola: "estoy harto de tener que pulsar Reanudar".
 Alternatives considered:

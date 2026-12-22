@@ -20,7 +20,7 @@ pub(super) enum RequestError {
 impl From<RequestError> for MetadataError {
     fn from(error: RequestError) -> Self {
         match error {
-            RequestError::Offline(reason) => Self::Unavailable(reason),
+            RequestError::Offline(reason) => Self::Offline(reason),
             RequestError::Metadata(error) => error,
         }
     }

@@ -79,7 +79,7 @@ pub(super) fn migrate(conn: &mut Connection) -> Result<(), AddonError> {
     let current = usize::try_from(version).map_err(|_| unsupported(version))?;
     let pending = MIGRATIONS
         .get(current..)
-        .ok_or_else(|| unsupported(version))?;
+        .ok_or(AddonError::NewerDatabase(version))?;
     for (offset, sql) in pending.iter().enumerate() {
         tx.execute_batch(sql).map_err(storage)?;
         tx.pragma_update(None, "user_version", (current + offset + 1) as i32)

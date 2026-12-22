@@ -6,6 +6,8 @@ use domain::{Episode, Season, Title, TitleDetails, TitleKind};
 pub enum MetadataError {
     #[error("el proveedor de metadatos rechazó la clave de acceso")]
     Unauthorized,
+    #[error("sin conexión con el proveedor de metadatos: {0}")]
+    Offline(String),
     #[error("no se pudo contactar al proveedor de metadatos: {0}")]
     Unavailable(String),
     #[error("respuesta inválida del proveedor de metadatos: {0}")]

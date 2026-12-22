@@ -19,9 +19,7 @@ use std::{
 
 const HIDE_AFTER: Duration = Duration::from_secs(4);
 const NOTICE_TIME: Duration = Duration::from_secs(6);
-pub(crate) const PROGRAMS_NOTICE: &str = "Este torrent trae programas; solo se reproduce el video";
-const DAMAGED_SOURCE: &str = "La fuente que elegiste no es confiable: envió datos dañados. Se \
-descartan por seguridad, así que algunas escenas pueden cortarse o saltarse.";
+const DAMAGED_SOURCE: &str = "A esta fuente le faltan algunas partes. Puede haber saltos.";
 const REFRESH_INFO: Duration = Duration::from_millis(200);
 /// Mantener izquierda o derecha repite la acción cada 120 ms: con saltos de 10 s serían 80 s por
 /// segundo. Entre dos saltos de teclado o mando hace falta esta pausa; los botones no la usan.
@@ -179,7 +177,7 @@ impl PlayerView {
             (Some(message), PlaybackState::Loading) => Some(elapsed(message)),
             (Some(message), _) => Some(message.clone()),
             (None, PlaybackState::Idle | PlaybackState::Loading) => Some(elapsed("Cargando…")),
-            (None, PlaybackState::Failed(error)) => Some(error.clone()),
+            (None, PlaybackState::Failed(_)) => Some(crate::messages::PLAY.into()),
             (None, _) => None,
         }
     }
@@ -255,8 +253,8 @@ impl PlayerView {
                 self.set_message(None, cx);
             }
             Err(message) => {
-                self.info.state = PlaybackState::Failed(message);
-                self.set_message(None, cx);
+                self.info.state = PlaybackState::Failed(String::new());
+                self.set_message(Some(message), cx);
             }
         }
     }
@@ -644,7 +642,6 @@ impl Render for PlayerView {
                     .gap_2()
                     .children(self.notices.iter().map(|(text, _)| {
                         let selector = match *text {
-                            PROGRAMS_NOTICE => "player-programs-notice",
                             DAMAGED_SOURCE => "player-damaged-source",
                             _ => "player-notice",
                         };

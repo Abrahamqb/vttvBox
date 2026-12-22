@@ -120,15 +120,6 @@ fn names(kind: TitleKind) -> (&'static str, &'static str) {
     }
 }
 
-fn describe(error: &MetadataError) -> String {
-    match error {
-        MetadataError::Unavailable(_) => {
-            "Sin conexión con TMDB. Revisa tu red e inténtalo de nuevo.".into()
-        }
-        other => format!("No se pudo cargar el catálogo: {other}"),
-    }
-}
-
 /// «Reintentar»: vuelve a pedir la página que falló.
 fn retry_button(kind: TitleKind, cx: &mut Context<CatalogView>) -> impl IntoElement {
     let (id, _) = names(kind);
@@ -266,7 +257,9 @@ impl CatalogView {
             }
             Err(error) => {
                 tracing::warn!(%error, "no se pudo cargar una página del catálogo");
-                browse.status = Status::Failed(describe(&error));
+                browse.status = Status::Failed(
+                    crate::messages::metadata(&error, crate::messages::TITLES).into(),
+                );
             }
         }
         cx.notify();

@@ -256,9 +256,10 @@ mod tests {
                 .unwrap();
             drop(store);
 
-            assert!(
-                matches!(SqliteStore::open(path), Err(AddonError::Storage(message)) if message.contains("no compatible: 9"))
-            );
+            assert!(matches!(
+                SqliteStore::open(path),
+                Err(AddonError::NewerDatabase(9))
+            ));
             assert_eq!(schema_version(&Connection::open(path).unwrap()), 9);
         });
     }

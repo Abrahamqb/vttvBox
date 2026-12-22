@@ -1,0 +1,172 @@
+//! Mensajes visibles para errores tipados. El detalle técnico se registra en el punto de fallo.
+
+use application::{
+    AddonError, MetadataError, PlayerError, ProfileError, StreamsError, TorrentError,
+};
+use infra_meta::ConfigError;
+
+pub const OFFLINE: &str = "No hay conexión. Revisa tu red e inténtalo de nuevo.";
+pub const TITLES: &str = "No se pudieron cargar los títulos. Inténtalo de nuevo en unos minutos.";
+pub const PLAY: &str = "No se pudo reproducir esta fuente. Prueba con otra.";
+pub const START_TORRENTS: &str = "No se pudo activar el motor de torrents. Inténtalo de nuevo.";
+pub const STORE: &str =
+    "No se pudieron abrir tus datos. Cierra otras ventanas de vttvBox e inténtalo de nuevo.";
+const TMDB: &str = "Define la variable de entorno TMDB_API_KEY (o ponla en un archivo .env) y vuelve a abrir la aplicación.";
+
+pub fn metadata(error: &MetadataError, unavailable: &'static str) -> &'static str {
+    match error {
+        MetadataError::Offline(_) => OFFLINE,
+        MetadataError::Unauthorized => TMDB,
+        MetadataError::Unavailable(_) | MetadataError::InvalidResponse(_) => unavailable,
+    }
+}
+
+pub fn metadata_config(error: &ConfigError) -> &'static str {
+    match error {
+        ConfigError::MissingKey => TMDB,
+        _ => TITLES,
+    }
+}
+
+pub fn player(error: &PlayerError) -> &'static str {
+    tracing::warn!(kind = ?std::mem::discriminant(error), "fallo del reproductor");
+    PLAY
+}
+
+pub fn player_start(error: &PlayerError) -> &'static str {
+    match error {
+        PlayerError::MissingLibrary => {
+            "Falta el reproductor. Copia libmpv-2.dll junto a vttvbox.exe y vuelve a abrir la app."
+        }
+        _ => PLAY,
+    }
+}
+
+pub fn torrent(error: &TorrentError) -> &'static str {
+    match error {
+        TorrentError::NotFound => {
+            "No se encontró a nadie compartiendo esta fuente. Prueba con una que tenga más semillas."
+        }
+        TorrentError::NoVideo => "Esta fuente no trae ningún video. Prueba con otra.",
+        TorrentError::NoSpace => {
+            "No hay espacio suficiente en el disco para reproducir. Libera espacio e inténtalo de nuevo."
+        }
+        TorrentError::Start(_) => START_TORRENTS,
+        TorrentError::Off | TorrentError::Open(_) => PLAY,
+    }
+}
+
+pub fn streams(error: &StreamsError) -> &'static str {
+    match error {
+        StreamsError::Metadata(error) => metadata(error, SOURCES),
+        StreamsError::NoImdbId => "Los addons no reconocen este título. Prueba con otro.",
+        _ => SOURCES,
+    }
+}
+
+const SOURCES: &str = "No se pudieron cargar las fuentes. Inténtalo de nuevo en unos minutos.";
+
+pub fn addon(error: &AddonError, installing: bool) -> &'static str {
+    if !installing {
+        return "No se pudo quitar el addon. Inténtalo de nuevo.";
+    }
+    match error {
+        AddonError::InvalidAddress(_) => {
+            "Escribe una dirección completa que termine en /manifest.json."
+        }
+        AddonError::Unavailable(_) => {
+            "El addon no responde. Revisa la dirección o inténtalo más tarde."
+        }
+        AddonError::NotAnAddon(_) => "Esta dirección no es de un addon. Revisa que esté completa.",
+        AddonError::WarningNotAccepted => "Marca «Entiendo los riesgos» para instalar.",
+        _ => "No se pudo instalar el addon. Inténtalo de nuevo.",
+    }
+}
+
+pub fn store(error: &AddonError) -> &'static str {
+    match error {
+        AddonError::NewerDatabase(_) => {
+            "Estos datos son de una versión más nueva de vttvBox. Actualiza la app para abrirlos."
+        }
+        _ => STORE,
+    }
+}
+
+pub fn profile(error: &ProfileError) -> String {
+    match error {
+        ProfileError::EmptyName => "El nombre del perfil está vacío.".into(),
+        ProfileError::InvalidName => "Escribe un nombre sin caracteres de control.".into(),
+        ProfileError::NameTooLong => format!(
+            "El nombre del perfil admite hasta {} caracteres.",
+            domain::NAME_MAX_CHARS
+        ),
+        ProfileError::DuplicateName => "Ya existe un perfil con ese nombre.".into(),
+        ProfileError::NotFound => "El perfil no existe.".into(),
+        ProfileError::Storage(_) => {
+            tracing::warn!(%error, "fallo al leer o guardar un perfil");
+            "No se pudo leer o guardar el perfil. Inténtalo de nuevo.".into()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn messages_depend_on_the_error_type_and_do_not_expose_details() {
+        let detail = "HTTP 503 https://example.invalid/C:/private/video".to_owned();
+        let cases = [
+            (
+                metadata(&MetadataError::Offline(detail.clone()), TITLES),
+                OFFLINE,
+            ),
+            (
+                metadata(&MetadataError::Unavailable(detail.clone()), TITLES),
+                TITLES,
+            ),
+            (metadata(&MetadataError::Unauthorized, TITLES), TMDB),
+            (player(&PlayerError::Rejected(detail.clone())), PLAY),
+            (torrent(&TorrentError::Open(detail.clone())), PLAY),
+            (
+                torrent(&TorrentError::NotFound),
+                "No se encontró a nadie compartiendo esta fuente. Prueba con una que tenga más semillas.",
+            ),
+            (
+                torrent(&TorrentError::NoVideo),
+                "Esta fuente no trae ningún video. Prueba con otra.",
+            ),
+            (
+                torrent(&TorrentError::NoSpace),
+                "No hay espacio suficiente en el disco para reproducir. Libera espacio e inténtalo de nuevo.",
+            ),
+            (
+                addon(&AddonError::InvalidAddress(detail.clone()), true),
+                "Escribe una dirección completa que termine en /manifest.json.",
+            ),
+            (
+                addon(&AddonError::Unavailable(detail.clone()), true),
+                "El addon no responde. Revisa la dirección o inténtalo más tarde.",
+            ),
+            (
+                addon(&AddonError::NotAnAddon(detail.clone()), true),
+                "Esta dirección no es de un addon. Revisa que esté completa.",
+            ),
+            (
+                addon(&AddonError::Storage(detail.clone()), false),
+                "No se pudo quitar el addon. Inténtalo de nuevo.",
+            ),
+            (store(&AddonError::Storage(detail)), STORE),
+            (
+                store(&AddonError::NewerDatabase(9)),
+                "Estos datos son de una versión más nueva de vttvBox. Actualiza la app para abrirlos.",
+            ),
+        ];
+        for (message, expected) in cases {
+            assert_eq!(message, expected);
+            for technical in ["http", "503", "C:/", "private"] {
+                assert!(!message.to_lowercase().contains(technical));
+            }
+        }
+    }
+}

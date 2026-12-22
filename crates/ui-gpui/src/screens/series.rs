@@ -7,7 +7,7 @@
 
 use crate::input::actions::GoBack;
 use crate::input::{self, Spot};
-use crate::movie_view::{Back, MovieView, OpenTitle, PlaybackChanged, Watch};
+use crate::movie_view::{Back, MovieView, OpenAddons, OpenTitle, PlaybackChanged, Watch};
 use crate::player::view::PlayerView;
 use crate::screens::movie::{Controls, Detail, Show, back_link, runtime};
 use crate::theme;
@@ -27,6 +27,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 impl EventEmitter<Back> for SeriesView {}
+impl EventEmitter<OpenAddons> for SeriesView {}
 impl EventEmitter<PlaybackChanged> for SeriesView {}
 impl EventEmitter<OpenTitle> for SeriesView {}
 
@@ -76,6 +77,10 @@ pub struct SeriesView {
 }
 
 impl SeriesView {
+    pub(crate) fn has_episode(&self) -> bool {
+        self.episode.is_some()
+    }
+
     pub fn new(
         series: Title,
         catalog: BrowseCatalog,
@@ -245,9 +250,7 @@ impl SeriesView {
                 }
                 Load::Ready(seasons)
             }
-            (Err(error), _) => {
-                Load::Failed(format!("No se pudieron cargar las temporadas: {error}"))
-            }
+            (Err(message), _) => Load::Failed(message),
             (Ok(()), None) => Load::Ready(vec![]),
         };
         cx.notify();
@@ -282,7 +285,7 @@ impl SeriesView {
                     }
                     Err(error) => {
                         tracing::warn!(%error, "no se pudieron cargar los episodios");
-                        Load::Failed(format!("No se pudieron cargar los episodios: {error}"))
+                        Load::Failed(crate::messages::metadata(&error, "No se pudieron cargar los episodios. Inténtalo de nuevo en unos minutos.").into())
                     }
                 };
                 if view.following {
@@ -343,6 +346,8 @@ impl SeriesView {
             cx.notify();
         })
         .detach();
+        cx.subscribe(&view, |_, _, _: &OpenAddons, cx| cx.emit(OpenAddons))
+            .detach();
         cx.subscribe(&view, |_, _, _: &PlaybackChanged, cx| {
             cx.emit(PlaybackChanged)
         })
@@ -377,7 +382,30 @@ impl SeriesView {
     fn season_picker(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
         let seasons = match &self.seasons {
             Load::Loading => return div().child("Cargando temporadas…").into_any_element(),
-            Load::Failed(message) => return error_box(message.clone()),
+            Load::Failed(message) => {
+                return error_box(message.clone())
+                    .child(input::clickable(
+                        crate::widgets::button::button(
+                            "seasons-retry",
+                            "Reintentar",
+                            theme::surface_2(),
+                        ),
+                        Spot::new("series/seasons-retry"),
+                        cx,
+                        |view, _, _, cx| {
+                            view.seasons = Load::Loading;
+                            view.detail.load(
+                                view.catalog.clone(),
+                                (view.series.kind, view.series.id),
+                                cx,
+                                |view| &mut view.detail,
+                                Self::details_loaded,
+                            );
+                            cx.notify();
+                        },
+                    ))
+                    .into_any_element();
+            }
             Load::Ready(seasons) if seasons.is_empty() => {
                 return div()
                     .child("Esta serie no tiene temporadas con episodios.")
@@ -560,12 +588,25 @@ impl SeriesView {
     }
 
     fn episodes_row(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
-        if self.season.is_none() {
+        let Some(season) = self.season else {
             return div().into_any_element();
-        }
+        };
         let episodes = match &self.episodes {
             Load::Loading => return div().child("Cargando episodios…").into_any_element(),
-            Load::Failed(message) => return error_box(message.clone()),
+            Load::Failed(message) => {
+                return error_box(message.clone())
+                    .child(input::clickable(
+                        crate::widgets::button::button(
+                            "episodes-retry",
+                            "Reintentar",
+                            theme::surface_2(),
+                        ),
+                        Spot::new("series/episodes-retry"),
+                        cx,
+                        move |view, _, _, cx| view.pick_season(season, cx),
+                    ))
+                    .into_any_element();
+            }
             Load::Ready(episodes) if episodes.is_empty() => {
                 return div()
                     .child("Esta temporada no tiene episodios.")
@@ -772,15 +813,18 @@ fn episode_label(episode: &Episode) -> String {
     format!("{}. {}", episode.number, episode.name)
 }
 
-fn error_box(message: String) -> gpui::AnyElement {
+fn error_box(message: String) -> gpui::Div {
     div()
         .p_3()
         .rounded_md()
         .bg(theme::surface_2())
         .border_1()
         .border_color(theme::error())
+        .flex()
+        .flex_col()
+        .items_start()
+        .gap_3()
         .child(message)
-        .into_any_element()
 }
 
 #[cfg(test)]

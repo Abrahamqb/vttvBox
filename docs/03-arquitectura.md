@@ -134,3 +134,5 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-77](features/streams-por-torrent/decisiones.md#ad-77-los-avisos-que-no-piden-decidir-no-detienen-la-reproducción) Los avisos que no piden decidir no detienen la reproducción
 - [AD-75](features/streams-por-torrent/decisiones.md#ad-75-saltar-con-ceros-los-trozos-dañados-que-no-llegan-bien-a-tiempo) Saltar con ceros los trozos dañados que no llegan bien a tiempo
 - [AD-78](features/streams-por-torrent/decisiones.md#ad-78-ventana-de-caché-librqbit-parcheado-en-vendor-y-almacenamiento-en-anillo) Ventana de caché de torrents: `librqbit` parcheado en `vendor/` y almacenamiento en anillo
+
+- [AD-79](features/interfaz-adaptativa/decisiones.md#ad-79-vocabulario-y-avisos-de-la-interfaz) Vocabulario y avisos de la interfaz

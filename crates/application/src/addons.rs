@@ -18,6 +18,10 @@ pub enum AddonError {
     Unavailable(String),
     #[error("no se pudo leer o guardar la lista de addons: {0}")]
     Storage(String),
+    #[error("dirección de addon no válida: {0}")]
+    InvalidAddress(String),
+    #[error("versión de base de datos más nueva: {0}")]
+    NewerDatabase(i32),
 }
 
 /// Puerto del protocolo de addons: lee el manifiesto de una dirección (AD-12).

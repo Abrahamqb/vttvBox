@@ -2,7 +2,7 @@
 
 use crate::input::{self, Spot};
 use crate::player::progress::PlaybackProgress;
-use crate::player::view::{PROGRAMS_NOTICE, PlayerAction, PlayerView};
+use crate::player::view::{PlayerAction, PlayerView};
 use crate::screens::movie::{Controls, Detail, Show, back_link};
 use crate::screens::sources::{self, StreamsState};
 use crate::torrent_panel::{Engine, TorrentPanel, category};
@@ -105,6 +105,9 @@ fn title_heading(title: &Title) -> String {
 }
 
 impl EventEmitter<Back> for MovieView {}
+
+pub(crate) struct OpenAddons;
+impl EventEmitter<OpenAddons> for MovieView {}
 
 pub(crate) struct PlaybackChanged;
 
@@ -245,9 +248,7 @@ impl MovieView {
                             }
                             Err(error) => {
                                 tracing::warn!(%error, "no se pudieron pedir los streams");
-                                StreamsState::Failed(format!(
-                                    "No se pudieron pedir los streams: {error}"
-                                ))
+                                StreamsState::Failed(crate::messages::streams(&error).into())
                             }
                         };
                         cx.notify();
@@ -303,7 +304,7 @@ impl MovieView {
             }
             Engine::Failed(why) => {
                 if self.waiting.take().is_some() {
-                    self.message = Some(format!("No se pudo activar el motor de torrents: {why}"));
+                    self.message = Some(why.clone());
                 }
             }
         }
@@ -315,10 +316,7 @@ impl MovieView {
         let player = match &self.player {
             Ok(player) => player,
             Err(why) => {
-                self.message = Some(format!(
-                    "No se puede reproducir: {why}. Pon libmpv-2.dll junto a vttvbox.exe o \
-                     define VTTVBOX_LIBMPV con su ruta."
-                ));
+                self.message = Some(why.clone());
                 cx.notify();
                 return;
             }
@@ -332,7 +330,7 @@ impl MovieView {
                     self.fetch_subtitles(stream, cx);
                 }
                 Err(error) => {
-                    let message = format!("No se pudo reproducir: {error}");
+                    let message = crate::messages::player(&error).to_owned();
                     if self.playing.is_some() {
                         self.playback_message(Some(message), cx);
                     } else {
@@ -349,7 +347,7 @@ impl MovieView {
                         self.open_torrent(torrents, file.clone(), stream.clone(), player, cx);
                     }
                     (Engine::Stopping, _) => {
-                        self.message = Some("El motor de torrents se está apagando. Inténtalo de nuevo en unos instantes.".into());
+                        self.message = Some("El motor de torrents se está desactivando. Inténtalo de nuevo en unos instantes.".into());
                     }
                     (_, None) => {
                         self.message = Some("El motor de torrents no está disponible.".into());
@@ -453,16 +451,12 @@ impl MovieView {
                     else {
                         return result.ok();
                     };
-                    // El motor solo avisa cuando el torrent trae programas (HU-08).
-                    let programs = result
-                        .as_ref()
-                        .is_ok_and(|source| source.warning().is_some());
                     let result = match result {
                         Ok(source) => {
                             view.watch_damage(source.damage_probe(), cx);
                             player
                                 .load_source(source)
-                                .map_err(|error| format!("No se pudo reproducir: {error}"))
+                                .map_err(|error| crate::messages::player(&error).to_owned())
                         }
                         Err(error) => {
                             // El texto del motor puede traer nombres o direcciones: solo la categoría.
@@ -470,20 +464,14 @@ impl MovieView {
                                 category = category(&error),
                                 "no se pudo abrir un torrent"
                             );
-                            Err(error.to_string())
+                            Err(crate::messages::torrent(&error).into())
                         }
                     };
                     // Cargar un medio vacía la cola de subtítulos.
                     if result.is_ok() {
                         view.fetch_subtitles(&stream, cx);
                     }
-                    playback.update(cx, |player, cx| {
-                        let loaded = result.is_ok();
-                        player.source_ready(result, cx);
-                        if programs && loaded {
-                            player.notify(PROGRAMS_NOTICE, cx);
-                        }
-                    });
+                    playback.update(cx, |player, cx| player.source_ready(result, cx));
                     None
                 })
                 .ok()

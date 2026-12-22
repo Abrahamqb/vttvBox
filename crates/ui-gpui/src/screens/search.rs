@@ -134,12 +134,16 @@ impl Search {
         self.state = match result {
             Ok(SearchResult::Matches(titles)) => State::Done(titles),
             Ok(SearchResult::EmptyQuery) => State::Idle,
-            Err(SearchError::Offline) => {
-                State::Failed("Sin conexión con TMDB. Revisa tu red e inténtalo de nuevo.".into())
-            }
+            Err(SearchError::Offline) => State::Failed(crate::messages::OFFLINE.into()),
             Err(SearchError::Provider(error)) => {
                 tracing::warn!(%error, "no se pudo buscar");
-                State::Failed(format!("No se pudo buscar: {error}"))
+                State::Failed(
+                    crate::messages::metadata(
+                        &error,
+                        "No se pudo completar la búsqueda. Inténtalo de nuevo en unos minutos.",
+                    )
+                    .into(),
+                )
             }
         };
         self.scroll.set_offset(point(px(0.), px(0.)));

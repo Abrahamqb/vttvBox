@@ -7,7 +7,7 @@ mod home;
 use self::browse::Browse;
 use crate::compose::Services;
 use crate::input::{self, actions::GoBack};
-use crate::movie_view::{Back, MovieView, OpenTitle, PlaybackChanged, Watch};
+use crate::movie_view::{Back, MovieView, OpenAddons, OpenTitle, PlaybackChanged, Watch};
 use crate::screens::library::{self, Library};
 use crate::screens::search::Search;
 use crate::screens::series::SeriesView;
@@ -257,6 +257,8 @@ impl CatalogView {
                     series.track_progress(self.library.progress());
                     series
                 });
+                cx.subscribe(&series, |this, _, _: &OpenAddons, cx| this.open_addons(cx))
+                    .detach();
                 cx.subscribe(&series, |this, _, _: &Back, cx| this.close(cx))
                     .detach();
                 cx.subscribe(&series, |_, _, _: &PlaybackChanged, cx| cx.notify())
@@ -291,6 +293,8 @@ impl CatalogView {
             movie.track_progress(self.library.progress(), resume);
             movie
         });
+        cx.subscribe(&movie, |this, _, _: &OpenAddons, cx| this.open_addons(cx))
+            .detach();
         cx.subscribe(&movie, |this, _, _: &Back, cx| this.close(cx))
             .detach();
         cx.subscribe(&movie, |_, _, _: &PlaybackChanged, cx| cx.notify())
@@ -343,6 +347,16 @@ impl CatalogView {
         }
     }
 
+    fn open_addons(&mut self, cx: &mut Context<Self>) {
+        // Si venimos de un episodio, también queda su ficha en la pila de foco.
+        if matches!(&self.opened, Some(Opened::Series(series)) if series.read(cx).has_episode()) {
+            input::forget_screen(cx);
+        }
+        self.section = Section::Addons;
+        self.go(Destination::Settings, cx);
+        input::focus_initial(cx);
+    }
+
     fn close(&mut self, cx: &mut Context<Self>) {
         input::close_screen(cx);
         self.opened = self.trail.pop();
@@ -389,7 +403,7 @@ impl CatalogView {
             }
             Err(error) => {
                 tracing::error!(%error, "no se pudieron cargar las listas");
-                State::Failed(format!("No se pudieron cargar los títulos: {error}"))
+                State::Failed(crate::messages::metadata(&error, crate::messages::TITLES).into())
             }
         };
         cx.notify();
@@ -941,6 +955,13 @@ mod tests {
         cx.update(|_, cx| assert_eq!(input::top_dialog(cx), Some("addons")));
     }
 
+    struct EmptyLink;
+    impl application::LinkProbe for EmptyLink {
+        fn sample(&self, _: &str) -> Result<application::SpeedSample, application::MetadataError> {
+            Err(application::MetadataError::Unauthorized)
+        }
+    }
+
     /// Catálogo con un almacén en memoria; `settings` es el mismo en cada apertura.
     fn catalog_with(
         settings: &ManageSettings,
@@ -956,9 +977,14 @@ mod tests {
                 ),
                 profiles: crate::screens::profiles::service(&[]),
                 collections: application::ManageCollections::new(database.clone()),
-                progress: application::ManageProgress::new(database),
+                progress: application::ManageProgress::new(database.clone()),
                 settings,
-                streams: Err("sin fuentes".into()),
+                streams: Ok(ListStreams::new(
+                    fake::Fake::new(0),
+                    database,
+                    Arc::new(infra_addons::StremioAddons),
+                    Arc::new(application::ConnectionMonitor::new(Arc::new(EmptyLink))),
+                )),
             };
             let services = Services {
                 catalog: Err("sin catálogo".into()),
@@ -973,6 +999,32 @@ mod tests {
                 name: "Ana".into(),
             };
             CatalogView::new(services, profile, cx)
+        }
+    }
+
+    #[gpui::test]
+    fn an_empty_sources_panel_opens_addons_with_mouse_and_keyboard(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let database =
+            Arc::new(infra_store::SqliteStore::open(std::path::Path::new(":memory:")).unwrap());
+        let (catalog, cx) = cx.add_window_view(catalog_with(&ManageSettings::new(database)));
+
+        for keyboard in [false, true] {
+            catalog.update_in(cx, |catalog, window, cx| catalog.open(title(1), window, cx));
+            click(crate::screens::sources::TRIGGER, cx);
+            cx.run_until_parked();
+            assert!(cx.debug_bounds("sources-empty").is_some());
+            if keyboard {
+                cx.update(|window, cx| input::focus_for_test("sources/addons", window, cx));
+                cx.simulate_keystrokes("enter");
+            } else {
+                click("sources/addons", cx);
+            }
+            assert_eq!(section(&catalog, cx), Section::Addons);
+            catalog.read_with(cx, |view, _| {
+                assert_eq!(view.destination, Destination::Settings);
+                assert!(view.opened.is_none());
+            });
         }
     }
 

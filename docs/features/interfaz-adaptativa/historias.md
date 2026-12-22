@@ -182,7 +182,7 @@ Cubre: RF-04.2, RF-11.2, RNF-02.2, RNF-04.1. Mockup: 03.
 1. CA-17.1: Reproducir abre un diálogo "Elegir fuente" con nombre y año del título.
 2. CA-17.2: Hay una fila por stream con el nombre del addon que lo ofrece y el nombre del stream.
 3. CA-17.3: Resolución, HDR, idiomas y subtítulos aparecen en una fila solo si el addon o el stream los declaran. Con el addon de prueba sin esos datos, la fila no muestra etiquetas vacías.
-4. CA-17.4: Con 0 addons instalados, el diálogo muestra el mensaje de que no hay fuentes y ningún nombre de proveedor (RNF-02.2).
+4. CA-17.4: Con 0 addons instalados, el diálogo muestra «Aún no tienes addons» y «Ir a Addons», sin nombres de proveedores (RNF-02.2).
 5. CA-17.5: Con un addon de prueba lento, se muestra un indicador de espera y se respetan los tiempos de CA-03.5 y CA-03.6.
 6. CA-17.6: Con el motor de torrents apagado, los streams de torrent aparecen marcados como que necesitan el motor y ofrecen activarlo (CA-08.2, CA-08.3).
 7. CA-17.7: Las flechas recorren las filas, Enter reproduce y Esc cierra. El mando ofrece las acciones equivalentes. Con el ratón se puede elegir una fila y cerrar el diálogo con el control visible. El pie del diálogo muestra los atajos de teclado.
@@ -476,3 +476,11 @@ Observados en la prueba con addons externos del 2026-12-21 (`docs/04-calidad.md`
 2. D-02 (HU-11): mientras se ve "Pidiendo streams a los addons…", el foco está en "Activar" de la cabecera del motor de torrents, y Enter allí abre el consentimiento (AD-34). Esperado: el foco no cae en un control de consentimiento mientras la lista no ha llegado; Enter no abre el consentimiento por accidente.
 
 **Estado.** D-01 y D-02 corregidos con pruebas de regresión y observados por un agente independiente en `c905afa` (cierre de la fase A, `docs/04-calidad.md`): la lista de una ficha nueva abre arriba y, mientras se piden streams, el foco está en "Volver".
+
+## HU-44: Entender qué pasó y cómo continuar
+
+Como espectador, quiero mensajes claros y acciones accesibles para saber cómo continuar.
+
+1. CA-44.1: Los errores muestran acciones según el tipo de fallo y mantienen el detalle técnico en el registro.
+2. CA-44.2: Sin addons, «Ir a Addons» abre Configuración → Addons con teclado y ratón.
+3. CA-44.3: El botón «Audio y subtítulos» es legible a 1100 y 360 px.

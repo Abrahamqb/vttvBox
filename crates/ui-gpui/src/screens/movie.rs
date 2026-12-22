@@ -134,7 +134,10 @@ impl Detail {
                     tracing::warn!(%error, "no se pudo cargar la ficha del título");
                     this.update(cx, |view, cx| {
                         me(view).tint = Some(theme::bg());
-                        done(view, Err(error.to_string()), cx)
+                        done(view, Err(crate::messages::metadata(&error, match kind {
+                            TitleKind::Series => "No se pudieron cargar las temporadas. Inténtalo de nuevo en unos minutos.",
+                            TitleKind::Movie => "No se pudo cargar este título. Inténtalo de nuevo en unos minutos.",
+                        }).into()), cx)
                     })
                     .ok();
                     return;

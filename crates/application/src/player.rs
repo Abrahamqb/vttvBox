@@ -5,6 +5,8 @@
 pub enum PlayerError {
     #[error("el reproductor no está disponible: {0}")]
     Unavailable(String),
+    #[error("no se encontró la biblioteca del reproductor")]
+    MissingLibrary,
     #[error("dirección no admitida: {0}")]
     UnsupportedUrl(String),
     #[error("el reproductor rechazó la orden: {0}")]
@@ -97,10 +99,6 @@ pub trait MediaSource: Send {
     }
     /// Función que, llamada desde otro hilo, hace que una lectura en espera termine con error.
     fn canceller(&self) -> Box<dyn Fn() + Send + Sync>;
-    /// Por qué el usuario debería desconfiar de este medio. Se avisa sin detener la reproducción.
-    fn warning(&self) -> Option<String> {
-        None
-    }
 }
 
 /// Reproductor de un stream a la vez. Los métodos no bloquean.

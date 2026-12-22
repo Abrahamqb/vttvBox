@@ -4,6 +4,7 @@
 mod app;
 mod compose;
 mod input;
+mod messages;
 mod movie_view;
 mod player;
 mod screens;

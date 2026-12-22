@@ -84,14 +84,12 @@ impl AddonsPanel {
                     }
                     Err(error) => {
                         tracing::warn!(%error, "operación de addons fallida");
-                        panel.message = Some(if installing {
-                            format!("No se pudo instalar: {error}. Revisa la dirección e inténtalo de nuevo.")
-                        } else {
-                            format!("No se pudo completar: {error}")
-                        });
+                        panel.message = Some(crate::messages::addon(&error, installing).into());
                     }
                 }
-                panel.url.update(cx, |url, _| url.invalid = panel.message.is_some() && installing);
+                panel.url.update(cx, |url, _| {
+                    url.invalid = panel.message.is_some() && installing
+                });
                 cx.notify();
             })
             .ok();

@@ -29,7 +29,7 @@ pub struct Services {
 pub fn compose() -> (Services, Result<ManageLibrary, String>, OpenStore) {
     let metadata = TmdbClient::from_env().map(Arc::new).map_err(|error| {
         tracing::error!(%error, "TMDB sin configurar");
-        error.to_string()
+        crate::messages::metadata_config(&error).into()
     });
     let catalog = metadata
         .clone()
@@ -41,14 +41,12 @@ pub fn compose() -> (Services, Result<ManageLibrary, String>, OpenStore) {
         .clone()
         .map(|metadata| metadata as Arc<dyn SearchProvider>);
     let open_store: OpenStore = Arc::new(move || {
-        let store = infra_store::default_database_path()
-            .ok_or_else(|| "no se encontró el directorio de datos del usuario".to_owned())
-            .and_then(|path| SqliteStore::open(&path).map_err(|error| error.to_string()))
-            .map(Arc::new)
-            .map_err(|error| {
-                tracing::error!(%error, "no se pudo abrir el almacén local");
-                format!("No se pudo abrir el almacén local: {error}")
-            })?;
+        let path = infra_store::default_database_path()
+            .ok_or_else(|| crate::messages::STORE.to_owned())?;
+        let store = SqliteStore::open(&path).map(Arc::new).map_err(|error| {
+            tracing::error!(%error, "no se pudo abrir el almacén local");
+            crate::messages::store(&error).to_owned()
+        })?;
         let library = ManageLibrary::new(store.clone());
         let services = StoreServices {
             addons: ManageAddons::new(Arc::new(StremioAddons), store.clone()),
@@ -69,7 +67,7 @@ pub fn compose() -> (Services, Result<ManageLibrary, String>, OpenStore) {
         .map(|player| Arc::new(player) as Arc<dyn Player>)
         .map_err(|error| {
             tracing::warn!(%error, "el reproductor no está disponible");
-            error.to_string()
+            crate::messages::player_start(&error).into()
         });
     // Carpeta solo del motor, que se borra al arrancar y al apagarlo (AD-34).
     let torrents = infra_store::default_database_path()

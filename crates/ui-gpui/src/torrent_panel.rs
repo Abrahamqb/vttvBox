@@ -79,7 +79,7 @@ impl TorrentPanel {
                             category = category(&error),
                             "no se pudo activar el motor de torrents"
                         );
-                        Engine::Failed(error.to_string())
+                        Engine::Failed(crate::messages::START_TORRENTS.into())
                     }
                 };
                 cx.notify();
@@ -263,6 +263,9 @@ impl Render for TorrentPanel {
 /// Lo único que se registra de un fallo de torrent: su texto puede traer nombres o direcciones.
 pub(crate) fn category(error: &TorrentError) -> &'static str {
     match error {
+        TorrentError::NotFound => "plazo agotado",
+        TorrentError::NoVideo => "sin video",
+        TorrentError::NoSpace => "sin espacio",
         TorrentError::Off => "motor apagado",
         TorrentError::Start(_) => "arranque",
         TorrentError::Open(_) => "apertura",

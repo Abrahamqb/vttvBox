@@ -40,7 +40,14 @@ impl Panel<'_> {
                 .debug_selector(|| "sources-loading".into())
                 .child("Pidiendo fuentes a los addons…")
                 .into_any_element(),
-            StreamsState::Failed(message) => error_box(message).into_any_element(),
+            StreamsState::Failed(message) => div()
+                .flex()
+                .flex_col()
+                .items_start()
+                .gap_3()
+                .child(error_box(message))
+                .child(retry(cx))
+                .into_any_element(),
             StreamsState::Ready(report) => self.list(report, cx).into_any_element(),
         };
         let panel = div()
@@ -119,7 +126,25 @@ impl Panel<'_> {
             return div()
                 .id("sources-list")
                 .debug_selector(|| "sources-empty".into())
-                .child("No hay fuentes. No hay addons instalados.");
+                .flex()
+                .flex_col()
+                .items_start()
+                .gap_3()
+                .child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child("Aún no tienes addons"),
+                )
+                .child("Las fuentes para ver títulos vienen de los addons que instales.")
+                .child(input::clickable(
+                    button("sources-addons", "Ir a Addons", theme::selection_fill()),
+                    Spot::new("sources/addons").in_dialog(DIALOG).initial(),
+                    cx,
+                    |view, _, _, cx| {
+                        view.dismiss_sources(cx);
+                        cx.emit(crate::movie_view::OpenAddons);
+                    },
+                ));
         }
         div()
             .id("sources-list")
@@ -162,20 +187,23 @@ impl Panel<'_> {
                 format!("No hay fuentes para {}.", self.subject),
             )
         };
-        let retry = input::clickable(
-            button("sources-retry", "Reintentar", theme::surface_2()),
-            Spot::new("sources/retry").in_dialog(DIALOG).initial(),
-            cx,
-            |view, _, _, cx| view.retry_sources(cx),
-        );
         div()
             .flex()
             .flex_col()
             .items_start()
             .gap_3()
             .child(div().debug_selector(|| selector.into()).child(message))
-            .child(retry)
+            .child(retry(cx))
     }
+}
+
+fn retry(cx: &mut Context<MovieView>) -> gpui::Stateful<Div> {
+    input::clickable(
+        button("sources-retry", "Reintentar", theme::surface_2()),
+        Spot::new("sources/retry").in_dialog(DIALOG).initial(),
+        cx,
+        |view, _, _, cx| view.retry_sources(cx),
+    )
 }
 
 fn row(index: usize, stream: &Stream, engine_on: bool) -> gpui::Stateful<Div> {

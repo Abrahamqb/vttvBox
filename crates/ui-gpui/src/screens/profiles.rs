@@ -6,7 +6,9 @@ use crate::input::{self, Spot, actions::GoBack};
 use crate::theme;
 use crate::widgets::button::button;
 use crate::widgets::text_field::{Submit, TextField};
-use application::{ManageProfiles, ProfileError};
+use application::ManageProfiles;
+#[cfg(test)]
+use application::ProfileError;
 use domain::Profile;
 use gpui::{
     ClickEvent, Context, Div, Entity, EventEmitter, FontWeight, ScrollHandle, Window, div,
@@ -46,14 +48,7 @@ pub struct ProfilesView {
     scroll: ScrollHandle,
 }
 
-/// Mensaje del caso de uso, con mayúscula inicial y punto.
-fn describe(error: &ProfileError) -> String {
-    let text = error.to_string();
-    let mut chars = text.chars();
-    chars.next().map_or_else(String::new, |first| {
-        format!("{}{}.", first.to_uppercase(), chars.as_str())
-    })
-}
+use crate::messages::profile as describe;
 
 pub(crate) fn initial(name: &str) -> String {
     name.chars()

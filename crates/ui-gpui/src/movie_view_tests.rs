@@ -16,9 +16,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 struct TestEngine(Arc<AtomicUsize>, bool);
 
 /// Un torrent que además trae programas.
-struct WithPrograms;
+struct TestMedia;
 
-impl MediaSource for WithPrograms {
+impl MediaSource for TestMedia {
     fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
         Ok(0)
     }
@@ -30,9 +30,6 @@ impl MediaSource for WithPrograms {
     }
     fn canceller(&self) -> Box<dyn Fn() + Send + Sync> {
         Box::new(|| {})
-    }
-    fn warning(&self) -> Option<String> {
-        Some("programas".into())
     }
 }
 
@@ -50,7 +47,7 @@ impl TorrentEngine for TestEngine {
 
     fn open(&self, _: &TorrentFile) -> Result<Box<dyn MediaSource>, TorrentError> {
         if self.1 {
-            return Ok(Box::new(WithPrograms));
+            return Ok(Box::new(TestMedia));
         }
         Err(TorrentError::Off)
     }
@@ -392,33 +389,6 @@ fn accepting_the_consent_starts_the_chosen_torrent(cx: &mut TestAppContext) {
         assert!(movie.waiting.is_none());
     });
     assert!(cx.debug_bounds("player-back").is_some());
-}
-
-/// Regresión (AD-77): con programas en el torrent la película esperaba a «Reanudar».
-#[gpui::test]
-fn a_torrent_with_programs_starts_on_its_own_and_says_so_briefly(cx: &mut TestAppContext) {
-    let (page, cx, player) = movie_page_with(cx, TestEngine(Arc::default(), true));
-    click(sources::TRIGGER, cx);
-    update_sources(&page, ready(vec![torrent_stream()]), cx);
-    click("sources/row/0", cx);
-    cx.run_until_parked();
-    click("torrents/accept", cx);
-    cx.run_until_parked();
-    assert_eq!(*player.calls.lock().unwrap(), [Call::Load]);
-    assert!(cx.debug_bounds("player-programs-notice").is_some());
-    // No roba el foco: el teclado sigue en el reproductor.
-    player.info.lock().unwrap().state = application::PlaybackState::Playing;
-    cx.executor()
-        .advance_clock(std::time::Duration::from_millis(200));
-    cx.simulate_keystrokes("space");
-    assert_eq!(
-        player.calls.lock().unwrap().last(),
-        Some(&Call::Pause(true))
-    );
-    cx.executor()
-        .advance_clock(std::time::Duration::from_secs(6));
-    cx.run_until_parked();
-    assert!(cx.debug_bounds("player-programs-notice").is_none());
 }
 
 #[gpui::test]
