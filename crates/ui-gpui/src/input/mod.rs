@@ -97,14 +97,14 @@ fn focus(target: Target, window: &mut Window, cx: &mut App) {
 }
 
 /// Desplaza la página lo justo para que `rect` se vea con `air` de margen (el título de su
-/// sección). Lo que cabe sin desplazar deja la página arriba del todo.
+/// sección). Lo que ya se ve entero arriba del todo deja la página allí (CA-57.3).
 fn reveal(page: &ScrollHandle, rect: Rect, air: f32) {
     let view = page.bounds();
     let height = f32::from(view.size.height);
     let scrolled = -f32::from(page.offset().y);
     let top = rect.y - f32::from(view.origin.y) + scrolled;
     let bottom = top + rect.h;
-    let wanted = if bottom + air <= height {
+    let wanted = if bottom <= height {
         0.
     } else {
         // Si no cabe entero manda el borde de arriba.
@@ -1207,6 +1207,36 @@ mod tests {
         }
         assert_eq!(scroll.offset().y, px(0.));
         visible_bar(cx);
+    }
+
+    struct Sheet(ScrollHandle);
+
+    impl Render for Sheet {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let play = div().id("play").h(px(40.)).w(px(100.)).flex_shrink_0();
+            let play = clickable(play, Spot::new("play").initial(), cx, |_, _, _, _| {});
+            let list = div()
+                .id("sheet")
+                .h(px(300.))
+                .flex()
+                .flex_col()
+                .overflow_y_scroll();
+            let list = page(list, &self.0, |el| {
+                // El botón se ve entero, pero a menos de tres rem del borde de abajo.
+                el.child(div().h(px(250.)).flex_shrink_0())
+                    .child(play)
+                    .child(div().h(px(500.)).flex_shrink_0())
+            });
+            root(div().size_full().child(list), cx)
+        }
+    }
+
+    #[gpui::test]
+    fn a_page_stays_at_the_top_when_its_first_focus_is_already_whole(cx: &mut TestAppContext) {
+        let (view, cx) = cx.add_window_view(|_, _| Sheet(ScrollHandle::new()));
+        cx.run_until_parked();
+        cx.update(|window, cx| assert!(is_focused("play", window, cx)));
+        view.read_with(cx, |v, _| assert_eq!(v.0.offset().y, px(0.)));
     }
 
     fn visible_bar(cx: &mut gpui::VisualTestContext) {

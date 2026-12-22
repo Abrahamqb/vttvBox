@@ -2,6 +2,7 @@
 //! antes de activarlo. Sin lógica de negocio: llama al caso de uso `Torrents`.
 
 use crate::input::{self, Spot};
+use crate::settings::group;
 use crate::theme;
 use crate::widgets::button::button;
 use crate::widgets::collection_name::{actions, card, scrim};
@@ -136,6 +137,7 @@ impl TorrentPanel {
             .flex()
             .items_center()
             .gap_2()
+            .text_sm()
             .child(SharedString::from(status(&self.engine)));
         let line = match (&self.service, &self.engine) {
             (Err(_), _) => line.child(
@@ -157,7 +159,15 @@ impl TorrentPanel {
             )),
             _ => line,
         };
-        let panel = div().flex().flex_col().gap_2().text_sm().child(line);
+        let note = || div().text_sm().text_color(theme::text_secondary());
+        let panel = div().flex().flex_col().gap_6().child(
+            group("Torrents")
+                .child(
+                    note()
+                        .child("Reproduce fuentes de torrent. Está apagado hasta que lo actives."),
+                )
+                .child(line),
+        );
         let Ok(service) = &self.service else {
             return panel;
         };
@@ -174,20 +184,11 @@ impl TorrentPanel {
                 move |panel, _: &ClickEvent, _, cx| panel.choose_space(gb, cx),
             )
         });
-        panel
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child("Espacio para streaming")
-                    .children(choices),
-            )
-            .child(
-                div()
-                    .text_color(theme::text_secondary())
-                    .child("Lo que ya viste se borra solo para no pasar de este límite."),
-            )
+        panel.child(
+            group("Espacio para streaming")
+                .child(div().flex().flex_wrap().gap_2().children(choices))
+                .child(note().child("Lo que ya viste se borra solo para no pasar de este límite.")),
+        )
     }
 
     fn choose_space(&mut self, gb: u32, cx: &mut Context<Self>) {

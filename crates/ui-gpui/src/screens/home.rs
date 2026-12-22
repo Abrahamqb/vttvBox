@@ -16,8 +16,8 @@ use crate::widgets::skeleton;
 use application::CatalogEntry;
 use domain::{Title, TitleDetails, TitleKind};
 use gpui::{
-    AnyElement, ClickEvent, Context, Div, FontWeight, Image, ObjectFit, Pixels, ScrollHandle,
-    SharedString, Window, canvas, div, img, prelude::*, px, rems,
+    AnyElement, ClickEvent, Context, Div, FontWeight, Image, Pixels, ScrollHandle, SharedString,
+    Window, canvas, div, prelude::*, px, rems,
 };
 use std::collections::HashMap;
 use std::ops::Range;
@@ -31,6 +31,8 @@ pub(super) type Art = HashMap<(TitleKind, u64), Option<TitleDetails>>;
 // shortcut: cada foto de 1280 px decodificada pesa unos 3,6 MB; reducir el tamaño si hacen falta más.
 const RESUME_ART: usize = 8;
 /// Lo que la portada espera a su foto antes de salir sin ella (CA-54.2).
+/// Ancho máximo del título sobre la foto (rem).
+const TITLE_WIDTH: f32 = 48.;
 const HERO_WAIT: Duration = Duration::from_secs(4);
 /// Alto de un renglón respecto a su letra: el que pone GPUI por defecto.
 const LINE: f32 = 1.62;
@@ -171,6 +173,26 @@ fn hero_blocks(left: gpui::Rems, height: Pixels, wide: bool) -> Div {
         )
 }
 
+/// Ancho desde el que la portada usa las letras grandes (px).
+const WIDE: f32 = 1500.;
+
+/// Tamaño (rem) del título de la portada: el de siempre, o menor si así cabe entero (CA-57.2).
+pub(super) fn hero_title_size(name: &str, window: &Window, cx: &gpui::App) -> f32 {
+    let width = hero_column(window).min(rems(TITLE_WIDTH).to_pixels(window.rem_size()));
+    let big = if f32::from(window.viewport_size().width) >= WIDE {
+        4.5
+    } else {
+        3.
+    };
+    theme::title_size(name, big, width, window, cx)
+}
+
+/// Ancho de la columna de texto de la portada: la parte densa del oscurecido menos el margen.
+fn hero_column(window: &Window) -> Pixels {
+    window.viewport_size().width * theme::text_edge(window)
+        - theme::content_left(window).to_pixels(window.rem_size())
+}
+
 impl CatalogView {
     pub(super) fn home(
         &mut self,
@@ -195,7 +217,7 @@ impl CatalogView {
         // Unas cuatro tarjetas apaisadas y el asomo de la siguiente.
         let width = rems(((f32::from(viewport.width) / rem - 8.) / 4.4).clamp(14., 24.));
         let height = px(f32::from(viewport.height) * theme::HERO_HEIGHT);
-        let wide = f32::from(viewport.width) >= 1500.;
+        let wide = f32::from(viewport.width) >= WIDE;
         // «Continuar viendo» es local: también se ve sin conexión. Mientras carga son bloques.
         let waiting_art = matches!(self.state, State::Ready(_)) && self.service.is_some();
         let (art, images, no_photo) = (&self.art, &self.posters, &self.no_photo);
@@ -298,8 +320,10 @@ impl CatalogView {
                         let edge = theme::text_edge(window);
                         let (add, dialog) = self.add_to.render(&title, cx, |view| &mut view.add_to);
                         add_dialog = dialog;
+                        let big = hero_title_size(&title.name, window, cx);
+                        let column = (hero_column(window), window.rem_size());
                         Some(
-                            self.hero(&title, (left, edge), height, wide, add, cx)
+                            self.hero(&title, (left, edge, column), height, (wide, big), add, cx)
                                 .into_any_element(),
                         )
                     }
@@ -321,16 +345,7 @@ impl CatalogView {
         if self.art_ready {
             self.fetch_posters(wanted, cx);
         }
-        body = body.child(
-            div()
-                .absolute()
-                .top_0()
-                .left_0()
-                .w_full()
-                .px_6()
-                .pt_4()
-                .child(header),
-        );
+        body = body.child(div().absolute().top_0().left_0().w_full().child(header));
         let page = div().id("home").size_full().overflow_y_scroll();
         div()
             .size_full()
@@ -552,6 +567,7 @@ impl CatalogView {
                         genre: None,
                         image: self.picture_of(title.poster.as_ref()),
                         focused: input::is_focused(&key, window, cx),
+                        width: poster_card::WIDTH,
                     },
                     if first && i == 0 {
                         spot.initial()
@@ -793,9 +809,9 @@ impl CatalogView {
     fn hero(
         &self,
         title: &Title,
-        (left, edge): (gpui::Rems, f32),
+        (left, edge, (column, rem)): (gpui::Rems, f32, (Pixels, Pixels)),
         height: gpui::Pixels,
-        wide: bool,
+        (wide, big): (bool, f32),
         add: gpui::Stateful<Div>,
         cx: &mut Context<Self>,
     ) -> Div {
@@ -827,20 +843,13 @@ impl CatalogView {
             .and_then(Option::as_ref);
         let facts = facts(title.year, details);
         let photo = backdrop(&self.art, &self.posters, title.kind, title.id).map(|image| {
-            div()
-                .absolute()
-                .inset_0()
-                .child(img(image).size_full().object_fit(ObjectFit::Cover))
-                .children(theme::photo_shade(
-                    details
-                        .and_then(|details| details.backdrop.as_ref())
-                        .and_then(|url| self.tints.get(url).copied())
-                        .unwrap_or_else(theme::bg),
-                    edge,
-                ))
+            let tint = details
+                .and_then(|details| details.backdrop.as_ref())
+                .and_then(|url| self.tints.get(url).copied())
+                .unwrap_or_else(theme::bg);
+            theme::photo(image, tint, edge)
         });
         let text = if wide { rems(1.25) } else { rems(1.) };
-        let big = if wide { 4.5 } else { 3. };
         // `line_clamp` recorta a la caja, más baja que las letras: el relleno deja ver los
         // descendentes y el margen negativo lo descuenta de la disposición.
         let descent = rems(big * 0.2);
@@ -871,7 +880,9 @@ impl CatalogView {
                     .child(
                         div()
                             .debug_selector(|| "home-title".into())
-                            .max_w(rems(48.))
+                            // Con ancho propio: con solo un máximo el texto se mide más ancho que
+                            // la columna y se corta (CA-57.2).
+                            .w(column.min(rems(TITLE_WIDTH).to_pixels(rem)))
                             .line_clamp(2)
                             .text_size(rems(big))
                             .line_height(gpui::relative(1.1))
@@ -880,12 +891,13 @@ impl CatalogView {
                             .font_weight(FontWeight::BOLD)
                             .child(SharedString::from(title.name.clone())),
                     )
-                    .children((!facts.is_empty()).then(|| div().child(facts)))
+                    .children((!facts.is_empty()).then(|| div().w(column).child(facts)))
                     .child(
                         div()
                             .debug_selector(|| "home-synopsis".into())
-                            .max_w(rems(if wide { 40. } else { 34. }))
+                            .w(column.min(rems(if wide { 40. } else { 34. }).to_pixels(rem)))
                             .line_clamp(3)
+                            .text_ellipsis()
                             .child(summary(&title.synopsis)),
                     )
                     .child(

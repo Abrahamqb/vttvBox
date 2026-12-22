@@ -17,6 +17,8 @@ pub enum Key {
     Layout,
 }
 
+/// Ancho del teclado (rem): nueve teclas, sus separaciones y el aire del marco.
+pub const WIDTH: f32 = 25.75;
 const LETTERS: [&str; 3] = ["ABCDEFGHI", "JKLMNÑOPQ", "RSTUVWXYZ"];
 const DIGITS: [&str; 2] = ["12345", "67890"];
 

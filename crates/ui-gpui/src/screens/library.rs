@@ -9,7 +9,11 @@ use crate::widgets::button::icon_button;
 use crate::widgets::collection_name::{actions, card, scrim};
 use crate::widgets::icon;
 use crate::widgets::poster_card::Picture;
-use crate::widgets::{button::button, continue_row, selectable::selectable};
+use crate::widgets::{
+    button::{RING_ROOM, button},
+    continue_row,
+    selectable::chip,
+};
 use application::{
     BrowseCatalog, LibraryList, ManageCollections, ManageLibrary, ManageProgress, ProgressEntry,
     SavedTitle,
@@ -18,7 +22,7 @@ pub(super) use collections::DIALOG as COLLECTION_DIALOG;
 use domain::{ProfileId, Title};
 use gpui::{
     App, Context, Div, FontWeight, Global, Image, ObjectFit, ScrollHandle, Window, accesskit::Role,
-    div, img, prelude::*, rems,
+    div, img, prelude::*, px, rems,
 };
 use std::{collections::HashMap, sync::Arc};
 
@@ -277,11 +281,9 @@ impl Library {
             .chain([Tab::Collections, Tab::History])
             .map(|tab| {
                 input::clickable(
-                    selectable(tab.key(), tab.label().into(), self.tab == tab)
+                    chip(tab.key(), tab.label().into(), self.tab == tab)
                         .role(Role::Tab)
-                        .aria_selected(self.tab == tab)
-                        .px_4()
-                        .py_2(),
+                        .aria_selected(self.tab == tab),
                     Spot::new(format!("library/{}", tab.key())),
                     cx,
                     move |view, _, _, cx| {
@@ -351,13 +353,8 @@ impl Library {
             .flex()
             .flex_col()
             .gap_4()
-            .child(
-                div()
-                    .text_3xl()
-                    .font_weight(FontWeight::BOLD)
-                    .child("Biblioteca"),
-            )
-            .child(div().flex().flex_wrap().gap_2().children(tabs))
+            .child(theme::screen_title("Biblioteca"))
+            .child(div().flex().flex_wrap().ml(px(-RING_ROOM)).children(tabs))
             .child(body)
             .children(self.removal.as_ref().map(|entry| self.confirm(entry, cx)))
             .children(self.collection_dialog(cx))

@@ -35,6 +35,9 @@ const MAX_MORE: usize = 12;
 const MAX_CAST: usize = 6;
 /// Líneas de sinopsis antes de «Leer más», y su ancho máximo en rem.
 const SYNOPSIS_LINES: usize = 4;
+/// Tamaño del nombre en la ficha y ancho mínimo de una columna del reparto (rem).
+const SHEET_TITLE: f32 = 4.;
+const CAST_WIDTH: f32 = 16.;
 const SYNOPSIS_WIDTH: f32 = 40.;
 
 /// Acción de abrir otro título de «Más como esta».
@@ -409,7 +412,10 @@ impl Detail {
             header_blocks(controls.back)
         } else {
             let synopsis = self.synopsis(&title.synopsis, window, cx);
-            header(title, details, synopsis, controls)
+            let column = window.viewport_size().width * theme::text_edge(window)
+                - theme::content_left(window).to_pixels(window.rem_size());
+            let size = theme::title_size(&title.name, SHEET_TITLE, column, window, cx);
+            header((title, size), details, synopsis, controls)
         };
         let hero = self.hero(header, window, waiting);
         let rows = div()
@@ -424,7 +430,7 @@ impl Detail {
             .pb_6();
         let cast = details
             .filter(|_| matches!(show, Show::All | Show::Cast))
-            .and_then(|details| self.cast(details, headed, cx, me));
+            .and_then(|details| self.cast(details, headed, window, cx, me));
         let more = details
             .filter(|_| !waiting && matches!(show, Show::All | Show::More))
             .and_then(|details| self.more(details, headed, window, cx, open));
@@ -447,12 +453,8 @@ impl Detail {
     /// La banda con la foto, bajo el oscurecido, y la cabecera del título encima.
     fn hero(&self, header: Div, window: &Window, waiting: bool) -> Div {
         let edge = theme::text_edge(window);
-        let full = || div().absolute().top_0().left_0().size_full();
-        let photo = self.backdrop.clone().filter(|_| !waiting).map(|image| {
-            full()
-                .child(img(image).size_full().object_fit(ObjectFit::Cover))
-                .children(theme::photo_shade(self.tint, edge))
-        });
+        let photo = (self.backdrop.clone().filter(|_| !waiting))
+            .map(|image| theme::photo(image, self.tint, edge));
         div()
             .debug_selector(|| "sheet-hero".into())
             .relative()
@@ -542,6 +544,7 @@ impl Detail {
         &self,
         details: &TitleDetails,
         headed: bool,
+        window: &Window,
         cx: &mut Context<V>,
         me: fn(&mut V) -> &mut Detail,
     ) -> Option<Div> {
@@ -574,8 +577,8 @@ impl Detail {
                 });
             let character = member.character.clone().filter(|c| !c.is_empty());
             div()
-                .w(rems(16.))
-                .flex_none()
+                .debug_selector(|| "cast-member".into())
+                .min_w_0()
                 .flex()
                 .items_center()
                 .gap_3()
@@ -586,11 +589,13 @@ impl Detail {
                         .min_w_0()
                         .child(
                             div()
-                                .truncate()
+                                .line_clamp(2)
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child(SharedString::from(member.name.clone())),
                         )
-                        .children(character.map(|c| div().truncate().child(SharedString::from(c)))),
+                        .children(
+                            character.map(|c| div().line_clamp(2).child(SharedString::from(c))),
+                        ),
                 )
         });
         let credits = (!self.photo_credits.is_empty()).then(|| {
@@ -611,10 +616,22 @@ impl Detail {
                 },
             )
         });
+        // Las columnas se reparten todo el ancho de la fila (CA-57.5).
+        let width = f32::from(window.viewport_size().width) / f32::from(window.rem_size())
+            - theme::left_rems(window.rem_size())
+            - theme::EDGE;
+        let (columns, _) = theme::columns(width, CAST_WIDTH, 1.);
         Some(
             section("movie-cast", headed.then_some("Reparto"))
                 .items_start()
-                .child(div().w_full().flex().flex_wrap().gap_4().children(people))
+                .child(
+                    div()
+                        .w_full()
+                        .grid()
+                        .grid_cols(columns as u16)
+                        .gap_4()
+                        .children(people),
+                )
                 .children(credits),
         )
     }
@@ -748,6 +765,7 @@ impl Detail {
                         genre: None,
                         image: self.picture_of(title.poster.as_ref()),
                         focused: input::is_focused(&key, window, cx),
+                        width: crate::widgets::poster_card::WIDTH,
                     },
                     Spot::new(key).in_list(&self.more, i),
                     cx,
@@ -845,6 +863,8 @@ fn row_blocks() -> impl IntoElement {
 /// «Volver» discreto, sin caja, con su flecha.
 pub(crate) fn back_link() -> Stateful<Div> {
     theme::pointer(div().id("back"))
+        // El dibujo empieza en el borde de la columna, con el título (CA-57.8).
+        .ml(rems(-0.5))
         .px_2()
         .py_1()
         .rounded_md()
@@ -869,7 +889,7 @@ fn cut_at(text: &str, end: Option<usize>) -> Option<String> {
 }
 
 fn header(
-    title: &Title,
+    (title, size): (&Title, f32),
     details: Option<&TitleDetails>,
     synopsis: Option<Div>,
     controls: Controls,
@@ -895,7 +915,7 @@ fn header(
         .child(
             div()
                 .debug_selector(|| "sheet-title".into())
-                .text_size(rems(4.))
+                .text_size(rems(size))
                 .line_height(relative(1.1))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(SharedString::from(title.name.clone())),

@@ -1,10 +1,12 @@
 use crate::theme;
+use crate::widgets::button::RING_ROOM;
 use crate::widgets::icon::{self, glyph};
 use gpui::{
     SharedString,
     accesskit::{Role, Toggled},
     div,
     prelude::*,
+    px,
 };
 
 /// Fila elegible con la marca de selección delante (CA-19.2): la elegida no depende solo del
@@ -35,6 +37,52 @@ pub fn marked(
         })
         .children(mark)
         .child(SharedString::from(label))
+}
+
+const CHIP: &str = "chip";
+
+/// Filtro o pestaña de una fila: el elegido va en marfil, que se distingue por luminosidad y no
+/// solo por el tono, y no cambia de ancho (CA-19.2). El aire de alrededor es el del anillo de
+/// foco, que sobre el marfil no se vería; quien lo alinee lo compensa con `RING_ROOM`.
+pub fn chip(
+    id: impl Into<gpui::ElementId>,
+    label: String,
+    selected: bool,
+) -> gpui::Stateful<gpui::Div> {
+    let face = div()
+        .flex_1()
+        .flex()
+        .justify_center()
+        .px_4()
+        .py_2()
+        .rounded_md()
+        .map(|face| {
+            if selected {
+                face.debug_selector(|| "chip-on".into())
+                    .bg(theme::ivory())
+                    .text_color(theme::on_ivory())
+            } else {
+                face.bg(theme::surface_color())
+                    .group_hover(CHIP, |face| face.bg(theme::hover()))
+            }
+        })
+        .child(SharedString::from(label.clone()));
+    div()
+        .id(id)
+        .flex()
+        .p(px(RING_ROOM))
+        .rounded_lg()
+        .group(CHIP)
+        .cursor_pointer()
+        .text_sm()
+        .role(Role::Button)
+        .aria_label(label)
+        .aria_toggled(if selected {
+            Toggled::True
+        } else {
+            Toggled::False
+        })
+        .child(face)
 }
 
 /// Fila elegible de una lista: resaltada si es la que está en uso.

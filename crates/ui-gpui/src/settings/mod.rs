@@ -123,6 +123,16 @@ fn entry(section: Section, current: bool) -> Stateful<Div> {
     }
 }
 
+/// Un grupo de ajustes con su título. Entre grupos se deja `gap_6`, el triple que dentro.
+pub(crate) fn group(title: &'static str) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .items_start()
+        .gap_2()
+        .child(div().font_weight(FontWeight::BOLD).child(title))
+}
+
 fn note(text: &'static str) -> Div {
     div()
         .text_sm()
@@ -180,17 +190,14 @@ pub fn screen<V: 'static>(
         Section::Privacy => div()
             .flex()
             .flex_col()
-            .gap_2()
-            .child(note(
-                "Reproduce fuentes de torrent. Está apagado hasta que lo actives.",
-            ))
+            .gap_6()
             .child(torrents.update(cx, |panel, cx| panel.control(cx)))
-            .child(note("Si una fuente no trae subtítulos, vttvBox los busca en OpenSubtitles. El servicio recibe tu dirección IP y el título o episodio."))
+            .child(group("Subtítulos").child(note("Si una fuente no trae subtítulos, vttvBox los busca en OpenSubtitles. El servicio recibe tu dirección IP y el título o episodio.")))
             .when(
                 metadata.read(cx).source == application::MetadataSource::Cinemeta,
-                |view| view.child(note("Las fotos del reparto se piden a Wikidata y Wikimedia Commons. Reciben tu dirección IP y qué ficha abres.")),
+                |view| view.child(group("Fotos del reparto").child(note("Las fotos del reparto se piden a Wikidata y Wikimedia Commons. Reciben tu dirección IP y qué ficha abres."))),
             ),
-        Section::Metadata => div().size_full().child(metadata.clone()),
+        Section::Metadata => div().w_full().child(metadata.clone()),
         Section::About => div()
             .flex()
             .flex_col()
@@ -265,15 +272,16 @@ pub fn screen<V: 'static>(
                 .flex()
                 .flex_col()
                 .gap_1()
+                .child(theme::screen_title("Configuración").pb_2())
+                // El icono de cada entrada empieza en el borde del título (CA-57.8).
                 .child(
                     div()
-                        .px_3()
-                        .pb_2()
-                        .text_xl()
-                        .font_weight(FontWeight::BOLD)
-                        .child("Configuración"),
-                )
-                .children(menu),
+                        .ml(rems(-0.75))
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .children(menu),
+                ),
         )
         .child(
             div()
@@ -347,5 +355,20 @@ mod tests {
         focused("settings/switch-profile", cx);
         cx.simulate_keystrokes("left");
         focused("settings/profiles", cx);
+    }
+
+    /// Lo que no cabe en una sección se alcanza desplazando (CA-57.2).
+    #[gpui::test]
+    fn the_catalog_section_scrolls_when_it_does_not_fit(cx: &mut TestAppContext) {
+        let (_, cx) = cx.add_window_view(|_, cx| Host {
+            section: Section::Metadata,
+            addons: cx.new(|cx| AddonsPanel::new(Err("sin almacén".into()), cx)),
+            metadata: cx.new(|cx| metadata::MetadataPanel::new(None, cx)),
+            torrents: cx.new(|_| TorrentPanel::new(Err("sin motor".into()))),
+        });
+        cx.simulate_resize(gpui::size(gpui::px(700.), gpui::px(300.)));
+        cx.run_until_parked();
+        let max = cx.update(|_, cx| cx.default_global::<Scroll>().1.max_offset().y);
+        assert!(max > gpui::px(0.), "no se desplaza");
     }
 }

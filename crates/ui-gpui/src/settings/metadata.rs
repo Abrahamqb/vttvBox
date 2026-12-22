@@ -193,19 +193,8 @@ impl MetadataPanel {
                 move |this, _, _, cx| this.choose_space(mb, cx),
             )
         });
-        div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap_2()
-                    .child("Espacio para portadas e imágenes")
-                    .children(choices),
-            )
+        super::group("Espacio para imágenes")
+            .child(div().flex().flex_wrap().gap_2().children(choices))
             .child(super::note(
                 "Se guardan para no descargarlas cada vez. Al llegar al límite se borran primero \
                  las que llevas más tiempo sin ver.",
@@ -250,12 +239,8 @@ impl Render for MetadataPanel {
                  pega la nueva y pulsa «Cambiar clave». Si la quitas, vuelves a Cinemeta.",
             ),
         };
-        div()
-            .flex()
-            .flex_col()
-            .items_start()
-            .gap_3()
-            .child(format!("En uso: {active}"))
+        let provider = super::group("Proveedor en uso")
+            .child(active)
             .child(super::note(if tmdb {
                 "Cinemeta no necesita clave y muestra los títulos y las sinopsis en inglés."
             } else {
@@ -268,7 +253,9 @@ impl Render for MetadataPanel {
                     Action::Cinemeta,
                     cx,
                 ))
-            })
+            });
+        let key = super::group("Clave de TMDB")
+            .w_full()
             .child(super::note(key_note))
             .child(div().w_full().child(self.field.clone()))
             .child(
@@ -286,8 +273,15 @@ impl Render for MetadataPanel {
                         ))
                     }),
             )
+            .child(super::note(self.note));
+        div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap_6()
+            .child(provider)
+            .child(key)
             .children(self.image_mb.map(|mb| self.image_space(mb, cx)))
-            .child(super::note(self.note))
     }
 }
 

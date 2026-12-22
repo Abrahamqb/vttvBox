@@ -513,7 +513,8 @@ fn home_shows_continue_watching_only_with_progress_and_play_opens_the_sources(
         });
         cx.run_until_parked();
         let height = f32::from(cx.debug_bounds("home-title").unwrap().size.height);
-        let size = 48.;
+        // Un título largo puede encogerse para caber sin recortarse (CA-57.2).
+        let size = 16. * cx.update(|window, cx| super::home::hero_title_size(name, window, cx));
         let lines = ((height - size * 0.2) / (size * 1.1)).round();
         assert!(
             height >= size * (1.1 * (lines - 1.) + 1.215),

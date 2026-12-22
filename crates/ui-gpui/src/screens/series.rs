@@ -568,6 +568,8 @@ impl SeriesView {
                     .flex_col()
                     .gap_1()
                     .text_lg()
+                    // El texto de la primera empieza en el borde de la columna (CA-57.8).
+                    .when(ix == 0, |el| el.ml(rems(-0.5)))
                     .when(on, |el| el.font_weight(FontWeight::SEMIBOLD))
                     .child(label)
                     .child(

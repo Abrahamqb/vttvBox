@@ -14,11 +14,19 @@ use std::sync::Arc;
 
 /// Medidas en rem, para que el modo televisión (AD-63) las escale con la interfaz.
 pub const WIDTH: f32 = 10.;
-pub const POSTER_HEIGHT: f32 = WIDTH * 1.5;
 const CAPTION_HEIGHT: f32 = 2.5;
 /// Alto total: póster, pie, el relleno de 0,25 rem por lado que deja ver el anillo de foco
 /// y la separación de 0,25 rem entre ambos.
-pub const HEIGHT: f32 = POSTER_HEIGHT + CAPTION_HEIGHT + 0.75;
+pub const HEIGHT: f32 = height(WIDTH);
+
+/// Alto del póster 2:3 y alto total de una tarjeta de `width` rem; las rejillas la ensanchan
+/// para llenar su ancho.
+pub const fn poster_height(width: f32) -> f32 {
+    width * 1.5
+}
+pub const fn height(width: f32) -> f32 {
+    poster_height(width) + CAPTION_HEIGHT + 0.75
+}
 
 /// Imagen de una tarjeta: lista, por llegar o sin ella (no la hay o falló).
 #[derive(Clone)]
@@ -35,6 +43,8 @@ pub struct Card<'a> {
     pub genre: Option<&'a str>,
     pub image: Picture,
     pub focused: bool,
+    /// Ancho de la tarjeta en rem, `WIDTH` salvo en las rejillas.
+    pub width: f32,
 }
 
 pub fn poster_card<V: 'static>(
@@ -49,6 +59,7 @@ pub fn poster_card<V: 'static>(
         genre,
         image,
         focused,
+        width,
     } = card;
     let pending = matches!(image, Picture::Pending);
     let picture = match image {
@@ -83,8 +94,8 @@ pub fn poster_card<V: 'static>(
         .role(gpui::accesskit::Role::Button)
         .aria_label(name.clone())
         .when(focused, |card| card.bg(theme::hover()))
-        .w(rems(WIDTH))
-        .h(rems(HEIGHT))
+        .w(rems(width))
+        .h(rems(height(width)))
         .flex_none()
         .p_1()
         .flex()
@@ -94,7 +105,7 @@ pub fn poster_card<V: 'static>(
         .child(
             div()
                 .w_full()
-                .h(rems(POSTER_HEIGHT))
+                .h(rems(poster_height(width)))
                 .flex_none()
                 .rounded_md()
                 .overflow_hidden()

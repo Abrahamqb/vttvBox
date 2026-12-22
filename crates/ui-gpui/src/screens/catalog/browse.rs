@@ -6,16 +6,16 @@
 use super::CatalogView;
 use crate::input::{self, Spot};
 use crate::theme;
-use crate::widgets::button::button;
+use crate::widgets::button::{RING_ROOM, button};
 use crate::widgets::poster_card::{self, Card, Picture, poster_card};
 use crate::widgets::row::scroll_row;
-use crate::widgets::selectable::marked;
+use crate::widgets::selectable::chip;
 use crate::widgets::skeleton;
 use application::{CatalogEntry, CatalogPage, Genre, MetadataError};
 use domain::TitleKind;
 use gpui::{
-    AnyElement, ClickEvent, Context, FontWeight, ScrollHandle, Size, Window, canvas, div, point,
-    prelude::*, px, rems,
+    AnyElement, ClickEvent, Context, ScrollHandle, Size, Window, canvas, div, point, prelude::*,
+    px, rems,
 };
 use std::collections::HashSet;
 use std::num::NonZeroU16;
@@ -95,24 +95,27 @@ struct Layout {
     last: usize,
     row_h: f32,
     gap: f32,
+    /// Ancho de la tarjeta (rem): el que hace que las columnas llenen la rejilla.
+    card: f32,
 }
 
 fn measure(scroll: &ScrollHandle, viewport: Size<gpui::Pixels>, rem: f32, len: usize) -> Layout {
-    let (card_w, gap) = (poster_card::WIDTH * rem, rem);
+    let gap = rem;
     let bounds = scroll.bounds().size;
     // Antes del primer fotograma no hay medidas: se estima con la ventana y se corrige al pintar.
     let width = if bounds.width > px(0.) {
         f32::from(bounds.width)
     } else {
-        f32::from(viewport.width) - 8. * rem
+        // El margen de la pantalla menos el aire de las tarjetas, que sobresale a los lados.
+        f32::from(viewport.width) - (theme::left_rems(px(rem)) + theme::EDGE - 0.5) * rem
     };
     let height = if bounds.height > px(0.) {
         f32::from(bounds.height)
     } else {
         f32::from(viewport.height)
     };
-    let cols = (((width + gap) / (card_w + gap)).floor() as usize).max(1);
-    let row_h = poster_card::HEIGHT * rem + gap;
+    let (cols, card) = theme::columns(width / rem, poster_card::WIDTH, gap / rem);
+    let row_h = poster_card::height(card) * rem + gap;
     let rows = len.div_ceil(cols);
     let top = (-f32::from(scroll.offset().y)).max(0.);
     let first = (((top / row_h).floor() as usize).saturating_sub(OVERDRAW)).min(rows);
@@ -123,6 +126,7 @@ fn measure(scroll: &ScrollHandle, viewport: Size<gpui::Pixels>, rem: f32, len: u
         last,
         row_h,
         gap,
+        card,
     }
 }
 
@@ -384,7 +388,7 @@ impl CatalogView {
             let on = browse.genre == genre;
             let key = genre.map_or_else(|| "all".to_owned(), |genre| genre.to_string());
             input::clickable(
-                marked(("genre", ix), name, on, false),
+                chip(("genre", ix), name, on),
                 Spot::new(format!("catalog/{id}/genre/{key}")).in_list(&browse.chips, ix),
                 cx,
                 move |this, _: &ClickEvent, _, cx| this.pick_genre(kind, genre, cx),
@@ -393,19 +397,20 @@ impl CatalogView {
             .max_w_full()
             // «Todo» queda bajo la primera tarjeta, a la que lleva la flecha Arriba.
             .min_w(rems(5.))
-            .flex()
-            .justify_center()
             .into_any_element()
         });
         let row = match kind {
             TitleKind::Movie => "movie-genres",
             TitleKind::Series => "series-genres",
         };
-        scroll_row(row, &browse.chips, chips).into_any_element()
+        div()
+            .ml(px(-RING_ROOM))
+            .child(scroll_row(row, &browse.chips, chips))
+            .into_any_element()
     }
 
     /// Mensaje en lugar de la rejilla: carga, error con reintento o vacío con salida.
-    fn browse_message(&self, kind: TitleKind, cx: &mut Context<Self>) -> AnyElement {
+    fn browse_message(&self, kind: TitleKind, card: f32, cx: &mut Context<Self>) -> AnyElement {
         let (id, _) = names(kind);
         let browse = self.browse_ref(kind);
         let panel = div().flex().flex_col().items_start().gap_3();
@@ -444,7 +449,9 @@ impl CatalogView {
                 .min_h_0()
                 .overflow_hidden()
                 .content_start()
-                .children((0..GRID_BLOCKS).map(|_| skeleton::poster()))
+                .mx(rems(-0.25))
+                // Un pelo menos, para que el redondeo no baje la última columna.
+                .children((0..GRID_BLOCKS).map(|_| skeleton::poster_sized(card - 0.05)))
                 .into_any_element(),
         }
     }
@@ -468,6 +475,7 @@ impl CatalogView {
             last,
             row_h,
             gap,
+            card,
         } = layout;
         let rows = len.div_ceil(cols);
 
@@ -503,6 +511,7 @@ impl CatalogView {
                             genre,
                             image,
                             focused,
+                            width: card,
                         },
                         Spot::new(key).in_list(&browse.scroll, row),
                         cx,
@@ -531,7 +540,7 @@ impl CatalogView {
                     .flex_none()
                     .gap(px(gap))
                     .h(px(row_h))
-                    .children((0..cols).map(|_| skeleton::poster()))
+                    .children((0..cols).map(|_| skeleton::poster_sized(card)))
                     .into_any_element(),
             ),
             Status::Failed(message) if len > 0 => Some(
@@ -565,7 +574,7 @@ impl CatalogView {
         .absolute()
         .size_0();
         let body = if len == 0 {
-            self.browse_message(kind, cx)
+            self.browse_message(kind, card, cx)
         } else {
             div()
                 .id(match kind {
@@ -578,6 +587,8 @@ impl CatalogView {
                 .overflow_y_scroll()
                 .flex()
                 .flex_col()
+                // El relleno de la tarjeta queda fuera: los pósters llegan a los bordes.
+                .mx(rems(-0.25))
                 .children(children)
                 .children(footer)
                 .child(watch)
@@ -597,12 +608,7 @@ impl CatalogView {
             .flex()
             .flex_col()
             .gap_3()
-            .child(
-                div()
-                    .text_2xl()
-                    .font_weight(FontWeight::BOLD)
-                    .child(heading),
-            )
+            .child(theme::screen_title(heading))
             .child(chips)
             .child(body)
             .into_any_element()
@@ -822,6 +828,28 @@ mod tests {
         // Una lista corta se pinta entera y una vacía no pinta filas.
         assert_eq!(measure(&scroll, viewport, 16., 3).last, 1);
         assert_eq!(measure(&scroll, viewport, 16., 0).last, 0);
+    }
+
+    #[gpui::test]
+    fn the_grid_fills_the_width_from_the_title_to_the_right_margin(cx: &mut TestAppContext) {
+        let fake = Fake::new(100);
+        let (catalog, cx) = open(&fake, cx);
+        for (width, height) in [(1920., 1080.), (1137., 700.), (960., 600.)] {
+            cx.simulate_resize(size(px(width), px(height)));
+            cx.run_until_parked();
+            settle(cx);
+            let count = cols(&catalog, cx);
+            let x = |ix: usize, cx: &mut Cx| {
+                let key = format!("catalog/movie/{ix}");
+                f32::from(cx.update(|_, cx| input::center_for_test(&key, cx)).x)
+            };
+            // Simétricas respecto a los dos márgenes: 7,5 rem a la izquierda y 1,5 a la derecha.
+            let sum = x(0, cx) + x(count - 1, cx);
+            assert!(
+                (sum - (width + 120. - 24.)).abs() < 1.,
+                "{width}: {sum} con {count} columnas"
+            );
+        }
     }
 
     #[gpui::test]
