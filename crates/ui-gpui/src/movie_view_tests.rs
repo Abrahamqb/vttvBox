@@ -190,6 +190,17 @@ fn ready(streams: Vec<Stream>) -> StreamsState {
     }])
 }
 
+/// Sin addons no vuelve a llegar nada: el foco va a «Ir a Addons» y no a la X.
+#[gpui::test]
+fn without_addons_the_focus_goes_to_the_way_to_add_one(cx: &mut TestAppContext) {
+    let (page, cx, _) = movie_page(cx);
+    click(sources::TRIGGER, cx);
+    update_sources(&page, StreamsState::Loading, cx);
+    update_sources(&page, report(vec![]), cx);
+    assert!(cx.debug_bounds("sources-empty").is_some());
+    focus_is("sources/addons", cx);
+}
+
 #[gpui::test]
 fn loading_empty_and_failed_render_inside_the_modal(cx: &mut TestAppContext) {
     let (page, cx, _) = movie_page(cx);
@@ -202,8 +213,6 @@ fn loading_empty_and_failed_render_inside_the_modal(cx: &mut TestAppContext) {
         assert!(!page.consent_requested);
         assert_eq!(page.movie.read(cx).torrents.read(cx).engine(), &Engine::Off);
     });
-    update_sources(&page, report(vec![]), cx);
-    assert!(cx.debug_bounds("sources-empty").is_some());
     update_sources(&page, ready(vec![]), cx);
     assert!(cx.debug_bounds("sources-unavailable").is_some());
     update_sources(

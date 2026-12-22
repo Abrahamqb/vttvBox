@@ -333,7 +333,7 @@ impl Panel<'_> {
                     button("sources-addons", "Ir a Addons", theme::selection_fill())
                         .role(gpui::accesskit::Role::Button)
                         .aria_label("Ir a Addons"),
-                    Spot::new("sources/addons").in_dialog(DIALOG),
+                    Spot::new("sources/addons").in_dialog(DIALOG).initial(),
                     cx,
                     |view, _, _, cx| view.go_to_addons(cx),
                 ))

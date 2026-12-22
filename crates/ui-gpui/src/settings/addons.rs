@@ -284,7 +284,8 @@ impl AddonsPanel {
         let view = window.viewport_size();
         input::dialog(
             DIALOG,
-            div().child(
+            // Fuera del flujo, para no empujar la página al abrirse.
+            div().absolute().child(
                 anchored().position(point(px(0.), px(0.))).child(
                     scrim()
                         .relative()
@@ -616,7 +617,13 @@ mod tests {
         click("addons/install", cx);
         assert!(painted("addons/remove/https://addon.invalid/m", cx));
 
+        let place = |cx: &mut gpui::VisualTestContext| {
+            cx.update(|_, cx| input::center_for_test("addons/remove/https://addon.invalid/m", cx))
+        };
+        let before = place(cx);
         click("addons/remove/https://addon.invalid/m", cx);
+        // Abrirlo no mueve la página.
+        assert_eq!(place(cx), before);
         // El velo tapa la ventana entera aunque el diálogo cuelgue de la página.
         let window = cx.update(|window, _| window.viewport_size());
         let scrim = cx.debug_bounds("dialog-scrim").expect("el velo");
