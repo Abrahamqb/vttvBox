@@ -522,3 +522,15 @@ Observado en Televisión a 1600 × 900 (125 %) con una copia de los datos y un v
 | HU-60 | CA-60.7 y CA-60.8: Audio en español y «Ninguno». | blocked | 2026-12-22 | Solo con pruebas. |
 | HU-61 | CA-61.1 y CA-61.2: Interruptor y vuelta a lo de antes. | blocked | 2026-12-22 | Observados General, Privacidad sin el ajuste y la lista por semillas, sin botones ni idiomas. El formulario, con prueba. No observado el arranque de un vídeo. |
 | HU-61 | CA-61.3: Se conserva lo elegido. | blocked | 2026-12-22 | Con prueba: `with_languages_off_the_form_hides_them_and_keeps_the_choice`. |
+
+## Carga del reproductor (HU-63, AD-104)
+
+Observado en Televisión a 1600 × 900 (125 %) con un corto libre por torrent y un torrent inexistente.
+
+| HU | Criterio | Resultado | Fecha | Evidencia |
+| --- | --- | --- | --- | --- |
+| HU-63 | CA-63.1 a CA-63.3: Pantalla, textos y ritmo. | blocked | 2026-12-22 | Observados foto, «Conectando» y «Descargando la película». La velocidad, los episodios, los enlaces directos y la falta de foto, con pruebas. |
+| HU-63 | CA-63.4: Aviso a los 20 segundos. | blocked | 2026-12-22 | Observados el aviso y el botón con teclado. Falta un mando. |
+| HU-63 | CA-63.5: Fundido con el vídeo. | blocked | 2026-12-22 | Observado el paso al vídeo, no el fundido en movimiento. |
+| HU-63 | CA-63.6: Saltos. | blocked | 2026-12-22 | Un salto de siete minutos tardó menos de medio segundo y no mostró nada. Las ondas en un corte, con pruebas. |
+| HU-63 | CA-63.7: Lector de pantalla y consumo. | blocked | 2026-12-22 | Con prueba; sin lector de pantalla ni medida de consumo. |

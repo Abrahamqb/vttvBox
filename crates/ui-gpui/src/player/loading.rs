@@ -201,7 +201,7 @@ pub(super) fn screen(
                 .size_full()
                 .debug_selector(|| "player-loading-veil".into())
                 .bg(gpui::Rgba {
-                    a: 0.62,
+                    a: 0.72,
                     ..theme::video_bg()
                 })
                 .into_any_element(),

@@ -664,4 +664,4 @@ Cubre: RNF-06.1. Pedida por el usuario el 2026-12-22 sobre una captura: 33 segun
 6. CA-63.6: Al saltar o quedarse sin datos, el fotograma se queda y salen las ondas pequeñas en el centro, sin texto, solo si la espera pasa de 300 ms. Varios saltos seguidos son una sola espera, sin parpadeo.
 7. CA-63.7: Un lector de pantalla recibe el estado sin la velocidad. La animación no pide fotogramas cuando no se ve.
 
-**Estado.** en progreso (2026-12-22). Decisión [AD-104](decisiones.md#ad-104-ondas-y-foto-del-título-mientras-carga-el-vídeo).
+**Estado.** implementada (2026-12-22), revisada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-104](decisiones.md#ad-104-ondas-y-foto-del-título-mientras-carga-el-vídeo).
