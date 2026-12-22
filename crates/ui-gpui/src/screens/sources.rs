@@ -784,13 +784,18 @@ fn row(
                 .children(resolution_label(stream.resolution())),
         )
         .child(
-            div().flex_1().min_w_0().child(facts).child(
-                div()
-                    .text_sm()
-                    .text_color(theme::text_secondary())
-                    .truncate()
-                    .child(version),
-            ),
+            div()
+                .flex_1()
+                .min_w_0()
+                .overflow_hidden()
+                .child(facts)
+                .child(
+                    div()
+                        .text_sm()
+                        .text_color(theme::text_secondary())
+                        .truncate()
+                        .child(version),
+                ),
         )
 }
 
