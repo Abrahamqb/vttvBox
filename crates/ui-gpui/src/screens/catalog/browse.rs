@@ -601,7 +601,7 @@ pub(super) mod fake {
         ) -> Result<CatalogPage, MetadataError> {
             self.calls.lock().unwrap().push((genre, page.get()));
             if self.offline.load(Ordering::SeqCst) {
-                return Err(MetadataError::Unavailable("sin red".into()));
+                return Err(MetadataError::Offline("sin red".into()));
             }
             let count = match genre {
                 None => self.total,
@@ -1057,7 +1057,7 @@ mod tests {
             Status::Failed(message) => message.clone(),
             _ => String::new(),
         });
-        assert!(message.starts_with("Sin conexión"), "{message}");
+        assert_eq!(message, crate::messages::OFFLINE);
         assert!(painted("catalog/movie/retry", cx) && painted("shell/home", cx));
         assert!(!painted("catalog/movie/0", cx));
 

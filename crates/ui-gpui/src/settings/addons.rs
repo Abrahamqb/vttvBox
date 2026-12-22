@@ -518,7 +518,10 @@ mod tests {
                 p.url.read(cx).invalid,
             )
         });
-        assert!(message.starts_with("No se pudo instalar"), "{message}");
+        assert_eq!(
+            message,
+            "Esta dirección no es de un addon. Revisa que esté completa."
+        );
         assert!(invalid);
         // La casilla sigue marcada: corregir la dirección basta para reintentar.
         assert!(panel.read_with(cx, |p, _| p.accepted));
