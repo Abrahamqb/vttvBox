@@ -4,7 +4,7 @@
 use crate::input::{self, Spot};
 use crate::theme;
 use crate::widgets::button::button;
-use application::{TORRENT_WARNING, Torrents};
+use application::{TORRENT_WARNING, TorrentError, Torrents};
 use gpui::{ClickEvent, Context, Div, FontWeight, SharedString, Window, div, prelude::*, px};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,7 +74,10 @@ impl TorrentPanel {
                 panel.engine = match result {
                     Ok(()) => Engine::On,
                     Err(error) => {
-                        tracing::warn!(%error, "no se pudo activar el motor de torrents");
+                        tracing::warn!(
+                            category = category(&error),
+                            "no se pudo activar el motor de torrents"
+                        );
                         Engine::Failed(error.to_string())
                     }
                 };
@@ -215,6 +218,15 @@ impl Render for TorrentPanel {
             .bg(theme::scrim())
             .child(warning);
         input::dialog(DIALOG, overlay, cx)
+    }
+}
+
+/// Lo único que se registra de un fallo de torrent: su texto puede traer nombres o direcciones.
+pub(crate) fn category(error: &TorrentError) -> &'static str {
+    match error {
+        TorrentError::Off => "motor apagado",
+        TorrentError::Start(_) => "arranque",
+        TorrentError::Open(_) => "apertura",
     }
 }
 

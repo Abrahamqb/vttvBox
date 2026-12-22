@@ -5,7 +5,7 @@ use crate::player::progress::PlaybackProgress;
 use crate::player::view::{PlayerAction, PlayerView};
 use crate::screens::movie::{Controls, Detail, Show, back_link};
 use crate::screens::sources::{self, StreamsState, describe_error};
-use crate::torrent_panel::{Engine, TorrentPanel};
+use crate::torrent_panel::{Engine, TorrentPanel, category};
 use crate::widgets::{add_to_panel::AddToPanel, button::primary_button};
 use application::{
     BrowseCatalog, Connection, ExternalSubtitle, ListStreams, ManageProgress, PlaybackState,
@@ -461,7 +461,11 @@ impl MovieView {
                                 .map_err(|error| format!("No se pudo reproducir: {error}"))
                         }
                         Err(error) => {
-                            tracing::warn!(%error, "no se pudo abrir un torrent");
+                            // El texto del motor puede traer nombres o direcciones: solo la categoría.
+                            tracing::warn!(
+                                category = category(&error),
+                                "no se pudo abrir un torrent"
+                            );
                             Err(error.to_string())
                         }
                     };

@@ -16,12 +16,26 @@ mod widgets;
 use app::AppRoot;
 use compose::compose;
 use gpui::{App, AppContext, Bounds, TitlebarOptions, WindowBounds, WindowOptions, px, size};
+use tracing_subscriber::filter::filter_fn;
+use tracing_subscriber::fmt;
+use tracing_subscriber::layer::{Layer, SubscriberExt};
+use tracing_subscriber::util::SubscriberInitExt;
+
+/// El registro de la aplicación. Máximo INFO: dependencias de red registran URIs en DEBUG, y la
+/// clave v3 va en la URL (AD-18). No lee `RUST_LOG`. Nada de `librqbit`: anota nombres de
+/// torrents y archivos, y URL de rastreadores que a veces llevan clave (AGENTS.md §3).
+fn log_to<W>(writer: W) -> impl tracing::Subscriber + Send + Sync
+where
+    W: for<'a> fmt::MakeWriter<'a> + Send + Sync + 'static,
+{
+    let ours = filter_fn(|meta| {
+        *meta.level() <= tracing::Level::INFO && !meta.target().starts_with("librqbit")
+    });
+    tracing_subscriber::registry().with(fmt::layer().with_writer(writer).with_filter(ours))
+}
 
 fn main() {
-    // Máximo INFO: dependencias de red registran URIs en DEBUG, y la clave v3 va en la URL (AD-18).
-    tracing_subscriber::fmt()
-        .with_max_level(tracing::Level::INFO)
-        .init();
+    log_to(std::io::stdout).init();
     // Una variable ya definida en el entorno gana sobre `.env`. Nunca se registra su contenido (AD-18).
     if let Err(error) = dotenvy::dotenv()
         && !error.not_found()
@@ -62,4 +76,41 @@ fn main() {
         .detach();
         cx.activate(true);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    #[derive(Clone, Default)]
+    struct Buffer(Arc<Mutex<Vec<u8>>>);
+
+    impl std::io::Write for Buffer {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn torrent_names_and_tracker_addresses_never_reach_the_log() {
+        let buffer = Buffer::default();
+        let writer = buffer.clone();
+        tracing::subscriber::with_default(super::log_to(move || writer.clone()), || {
+            tracing::info!(target: "librqbit::session", name = "Nombre.Privado", "added torrent");
+            tracing::error!(target: "librqbit_tracker_comms", url = "clave-privada", "fallo");
+            let span = tracing::info_span!(target: "librqbit", "rastreador", url = "clave-en-span");
+            let _inside = span.enter();
+            tracing::debug!(uri = "clave-en-debug", "petición");
+            tracing::info!("aviso propio");
+        });
+        let log = String::from_utf8(buffer.0.lock().unwrap().clone()).unwrap();
+        assert!(log.contains("aviso propio"), "{log}");
+        for secret in ["Nombre.Privado", "clave"] {
+            assert!(!log.contains(secret), "{log}");
+        }
+    }
 }
