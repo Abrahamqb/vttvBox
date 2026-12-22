@@ -445,7 +445,7 @@ fn history_retains_watched_on_rewatch_and_both_tabs_confirm_removal(cx: &mut Tes
     cx.update(|_, cx| {
         cx.set_global(ActiveLibrary(Some(LibrarySession {
             profile,
-            language: None,
+            preferences: Default::default(),
             service: Err("sin listas".into()),
             collections: Err("sin colecciones".into()),
             catalog: Some(BrowseCatalog::new(Arc::new(Sources))),

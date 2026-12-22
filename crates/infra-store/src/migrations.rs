@@ -85,6 +85,8 @@ const MIGRATIONS: &[&str] = &[
     );
     CREATE UNIQUE INDEX source_languages_file
         ON source_languages (info_hash, coalesce(file_index, -1));",
+    // Idioma de los subtítulos del perfil (AD-101). `language` pasa a admitir «original».
+    "ALTER TABLE profiles ADD COLUMN subtitles TEXT;",
 ];
 
 pub(super) fn migrate(conn: &mut Connection) -> Result<(), AddonError> {
@@ -175,7 +177,7 @@ mod tests {
 
                 let store = SqliteStore::open(path).unwrap();
                 let conn = store.conn().unwrap();
-                assert_eq!(schema_version(&conn), 11);
+                assert_eq!(schema_version(&conn), 12);
                 assert_eq!(
                     rows(&conn, "SELECT language FROM profiles"),
                     [[Value::Null], [Value::Null]]
@@ -234,17 +236,49 @@ mod tests {
 
             let store = SqliteStore::open(path).unwrap();
             let conn = store.conn().unwrap();
-            assert_eq!(schema_version(&conn), 11);
+            assert_eq!(schema_version(&conn), 12);
             assert_eq!(
                 rows(&conn, "SELECT * FROM profiles"),
                 [[
                     Value::Integer(3),
                     Value::Text("Ana".into()),
-                    Value::Text("es-419".into())
+                    Value::Text("es-419".into()),
+                    Value::Null
                 ]]
             );
             assert_eq!(rows(&conn, "SELECT * FROM settings").len(), 1);
             assert!(rows(&conn, "SELECT * FROM source_languages").is_empty());
+        });
+    }
+
+    /// Un perfil de antes queda con su audio y sin subtítulos (CA-60.1).
+    #[test]
+    fn upgrading_from_11_adds_no_subtitles_to_the_existing_profiles() {
+        with_temp_db("subtitles-upgrade", |path| {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let legacy = Connection::open(path).unwrap();
+            register_name_collation(&legacy).unwrap();
+            for sql in &MIGRATIONS[..11] {
+                legacy.execute_batch(sql).unwrap();
+            }
+            legacy
+                .execute_batch(
+                    "INSERT INTO profiles VALUES (3, 'Ana', 'es-419'), (9, 'Luis', NULL);
+                     INSERT INTO source_languages VALUES ('abc', 0, 'jpn');",
+                )
+                .unwrap();
+            legacy.pragma_update(None, "user_version", 11).unwrap();
+            drop(legacy);
+
+            let store = SqliteStore::open(path).unwrap();
+            let profiles = application::ProfileStore::list(&store).unwrap();
+            let audio = domain::AudioPreference::Language(domain::Language::SpanishLatam);
+            assert_eq!(profiles[0].preferences.audio, Some(audio));
+            assert_eq!(profiles[0].preferences.subtitles, None);
+            assert_eq!(profiles[1].preferences, domain::Preferences::default());
+            let conn = store.conn().unwrap();
+            assert_eq!(schema_version(&conn), 12);
+            assert_eq!(rows(&conn, "SELECT * FROM source_languages").len(), 1);
         });
     }
 

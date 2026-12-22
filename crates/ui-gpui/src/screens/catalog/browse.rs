@@ -756,7 +756,7 @@ mod tests {
             let profile = Profile {
                 id: domain::ProfileId(1),
                 name: "Ana".into(),
-                language: None,
+                preferences: Default::default(),
             };
             CatalogView::new(services, profile, cx)
         });

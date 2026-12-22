@@ -2,7 +2,7 @@
 
 use crate::SqliteStore;
 use application::{ProfileError, ProfileStore};
-use domain::{Language, Profile, ProfileId};
+use domain::{AudioPreference, Language, Preferences, Profile, ProfileId};
 use rusqlite::{Connection, Error, OptionalExtension, Row, ffi::SQLITE_CONSTRAINT_UNIQUE};
 use unicase::UniCase;
 
@@ -16,7 +16,7 @@ impl ProfileStore for SqliteStore {
     fn list(&self) -> Result<Vec<Profile>, ProfileError> {
         let conn = self.conn().map_err(storage)?;
         let mut stmt = conn
-            .prepare("SELECT id, name, language FROM profiles ORDER BY id")
+            .prepare("SELECT id, name, language, subtitles FROM profiles ORDER BY id")
             .map_err(sql_error)?;
         let rows = stmt.query_map([], read_profile).map_err(sql_error)?;
         rows.collect::<Result<_, _>>().map_err(sql_error)
@@ -26,7 +26,7 @@ impl ProfileStore for SqliteStore {
         self.conn()
             .map_err(storage)?
             .query_row(
-                "INSERT INTO profiles (name) VALUES (?1) RETURNING id, name, language",
+                "INSERT INTO profiles (name) VALUES (?1) RETURNING id, name, language, subtitles",
                 [name],
                 read_profile,
             )
@@ -37,7 +37,8 @@ impl ProfileStore for SqliteStore {
         self.conn()
             .map_err(storage)?
             .query_row(
-                "UPDATE profiles SET name = ?1 WHERE id = ?2 RETURNING id, name, language",
+                "UPDATE profiles SET name = ?1 WHERE id = ?2
+                 RETURNING id, name, language, subtitles",
                 (name, id.0),
                 read_profile,
             )
@@ -46,16 +47,21 @@ impl ProfileStore for SqliteStore {
             .ok_or(ProfileError::NotFound)
     }
 
-    fn set_language(
+    fn set_preferences(
         &self,
         id: ProfileId,
-        language: Option<Language>,
+        preferences: Preferences,
     ) -> Result<Profile, ProfileError> {
+        let audio = preferences.audio.map(|audio| match audio {
+            AudioPreference::Original => ORIGINAL,
+            AudioPreference::Language(language) => language.code(),
+        });
         self.conn()
             .map_err(storage)?
             .query_row(
-                "UPDATE profiles SET language = ?1 WHERE id = ?2 RETURNING id, name, language",
-                (language.map(Language::code), id.0),
+                "UPDATE profiles SET language = ?1, subtitles = ?2 WHERE id = ?3
+                 RETURNING id, name, language, subtitles",
+                (audio, preferences.subtitles.map(Language::code), id.0),
                 read_profile,
             )
             .optional()
@@ -81,11 +87,25 @@ fn read_profile(row: &Row<'_>) -> rusqlite::Result<Profile> {
         id: ProfileId(row.get(0)?),
         name: row.get(1)?,
         // Un código que esta versión no conoce cuenta como sin preferencia.
-        language: row
-            .get::<_, Option<String>>(2)?
-            .as_deref()
-            .and_then(Language::from_code),
+        preferences: Preferences {
+            audio: row
+                .get::<_, Option<String>>(2)?
+                .and_then(|code| match code.as_str() {
+                    ORIGINAL => Some(AudioPreference::Original),
+                    code => offered(code, &Language::AUDIO_CHOICES).map(AudioPreference::Language),
+                }),
+            subtitles: row
+                .get::<_, Option<String>>(3)?
+                .and_then(|code| offered(&code, &Language::SUBTITLE_CHOICES)),
+        },
     })
+}
+
+/// Lo que guarda `language` con el audio en el idioma original.
+const ORIGINAL: &str = "original";
+
+fn offered(code: &str, choices: &[Language]) -> Option<Language> {
+    Language::from_code(code).filter(|language| choices.contains(language))
 }
 
 fn storage(error: impl std::fmt::Display) -> ProfileError {

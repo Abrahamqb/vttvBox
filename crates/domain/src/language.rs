@@ -72,8 +72,15 @@ const ALIASES: [(&str, &str); 6] = [
 ];
 
 impl Language {
-    /// Los que se ofrecen en un perfil.
-    pub const CHOICES: [Self; 3] = [Self::SpanishLatam, Self::SpanishSpain, Self::English];
+    /// Audios que se ofrecen en un perfil, además del original y de ninguno.
+    pub const AUDIO_CHOICES: [Self; 4] = [
+        Self::SpanishLatam,
+        Self::SpanishSpain,
+        Self::English,
+        Self::Japanese,
+    ];
+    /// Subtítulos que se ofrecen en un perfil.
+    pub const SUBTITLE_CHOICES: [Self; 3] = [Self::SpanishLatam, Self::SpanishSpain, Self::English];
 
     /// Un idioma que no se sabe cuál es: no coincide con ninguno, ni consigo mismo.
     pub const OTHER: Self = Self::Other(*b"und");

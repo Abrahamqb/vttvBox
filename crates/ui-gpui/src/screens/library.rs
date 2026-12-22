@@ -19,7 +19,7 @@ use application::{
     SavedTitle,
 };
 pub(super) use collections::DIALOG as COLLECTION_DIALOG;
-use domain::{Language, ProfileId, Title};
+use domain::{Preferences, ProfileId, Title};
 use gpui::{
     App, Context, Div, FontWeight, Global, Image, ObjectFit, ScrollHandle, Window, accesskit::Role,
     div, img, prelude::*, px, rems,
@@ -31,8 +31,8 @@ pub(crate) struct ActiveLibrary(pub Option<LibrarySession>);
 
 pub(crate) struct LibrarySession {
     pub profile: ProfileId,
-    /// Idioma del audio del perfil (HU-58).
-    pub language: Option<Language>,
+    /// Audio y subtítulos del perfil (HU-58, HU-60).
+    pub preferences: Preferences,
     pub service: Result<ManageLibrary, String>,
     pub collections: Result<ManageCollections, String>,
     pub catalog: Option<BrowseCatalog>,
@@ -53,8 +53,8 @@ impl ActiveLibrary {
         Ok((session.profile, session.collections.clone()?))
     }
 
-    pub(crate) fn language(cx: &App) -> Option<Language> {
-        Self::session(cx)?.language
+    pub(crate) fn preferences(cx: &App) -> Preferences {
+        Self::session(cx).map_or_else(Preferences::default, |session| session.preferences)
     }
 
     fn session(cx: &App) -> Option<&LibrarySession> {

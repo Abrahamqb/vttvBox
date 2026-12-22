@@ -15,7 +15,8 @@ use application::{
     Player, ProgressEntry, StreamError, StreamsError, StreamsQuery, Torrents,
 };
 use domain::{
-    Episode, Language, ProfileId, Stream, StreamSource, Subtitle, Title, TitleKind, TorrentFile,
+    AudioPreference, Episode, Language, ProfileId, Stream, StreamSource, Subtitle, Title,
+    TitleKind, TorrentFile,
 };
 use gpui::{
     ClickEvent, Context, Entity, EventEmitter, Pixels, ScrollHandle, Task, Window, div, prelude::*,
@@ -241,7 +242,10 @@ impl MovieView {
     pub(crate) fn open_sources(&mut self, cx: &mut Context<Self>) {
         input::open_dialog(sources::DIALOG, cx);
         self.sources_open = true;
-        self.language = ActiveLibrary::language(cx);
+        self.language = match ActiveLibrary::preferences(cx).audio {
+            Some(AudioPreference::Language(language)) => Some(language),
+            Some(AudioPreference::Original) | None => None,
+        };
         self.by_seeds = false;
         self.streams_scroll = ScrollHandle::new();
         self.lookup.clear();

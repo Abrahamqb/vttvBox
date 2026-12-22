@@ -933,7 +933,10 @@ fn speaks(language: Option<Language>, cx: &mut VisualTestContext) {
     cx.update(|_, cx| {
         cx.set_global(ActiveLibrary(Some(LibrarySession {
             profile: domain::ProfileId(1),
-            language,
+            preferences: domain::Preferences {
+                audio: language.map(domain::AudioPreference::Language),
+                subtitles: None,
+            },
             service: Err("sin listas".into()),
             collections: Err("sin colecciones".into()),
             catalog: None,

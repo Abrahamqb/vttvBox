@@ -9,7 +9,10 @@ mod stream_text;
 
 pub use language::{Language, is_commentary};
 pub use media::{is_known_non_media, is_video_file};
-pub use profiles::{NAME_MAX_CHARS, Profile, ProfileId, ProfileNameError, validate_profile_name};
+pub use profiles::{
+    AudioPreference, NAME_MAX_CHARS, Preferences, Profile, ProfileId, ProfileNameError,
+    validate_profile_name,
+};
 
 /// Tipo de título del catálogo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

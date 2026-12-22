@@ -105,7 +105,7 @@ fn open_holding<'a>(
         let profile = Profile {
             id: domain::ProfileId(1),
             name: "Ana".into(),
-            language: None,
+            preferences: Default::default(),
         };
         let mut view = CatalogView::new(services, profile, cx);
         if let Some(id) = held {
