@@ -153,3 +153,5 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-93](features/interfaz-adaptativa/decisiones.md#ad-93-bloques-de-carga-con-la-forma-del-contenido) Bloques de carga con la forma del contenido
 - [AD-94](features/interfaz-adaptativa/decisiones.md#ad-94-ayudas-según-teclado-xbox-o-playstation) Ayudas según teclado, Xbox o PlayStation
 - [AD-95](features/interfaz-adaptativa/decisiones.md#ad-95-clics-sobre-el-vídeo) Clics sobre el vídeo
+- [AD-96](features/interfaz-adaptativa/decisiones.md#ad-96-un-solo-panel-lateral-para-elegir) Un solo panel lateral para elegir
+- [AD-97](features/interfaz-adaptativa/decisiones.md#ad-97-posición-fija-de-la-navegación-y-tamaño-mínimo) Posición fija de la navegación y tamaño mínimo

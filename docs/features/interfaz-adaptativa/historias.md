@@ -606,3 +606,42 @@ Cubre: RNF-06.1. Petición del usuario del 2026-12-22.
 5. CA-55.5: Cambiar de mando con la aplicación abierta cambia las ayudas sin reiniciar. Un lector de pantalla recibe el nombre del botón, no el dibujo.
 
 **Estado.** implementada (2026-12-22), revisada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-94](decisiones.md#ad-94-ayudas-según-teclado-xbox-o-playstation). Los criterios con mando quedan `blocked` hasta probarlos con uno físico de cada tipo.
+
+## HU-56: Elegir temporada y lista en un panel lateral
+
+Cubre: RNF-06.1. Petición del usuario del 2026-12-22: «Temporadas» y «Agregar a» con la misma filosofía que «Elegir fuente». Sustituye la presentación de los dos diálogos; lo que hacen no cambia. La parte de CA-52.7 que habla de «Agregar a» queda cubierta aquí.
+
+**Historia.** Como espectador, quiero que los paneles de la ficha se abran y se manejen igual, para no aprender cada uno.
+
+**Criterios de aceptación.**
+
+1. CA-56.1: «Temporadas» y «Agregar a» son paneles a la derecha, de alto completo, con el mismo velo, ancho, cabecera, cierre y pie de ayudas que «Elegir fuente». La cabecera lleva el título de la obra en pequeño y el del panel en grande.
+2. CA-56.2: En «Temporadas», al abrir se ve la temporada actual, marcada y con el foco. Cada fila dice cuántos episodios tiene, si se sabe.
+3. CA-56.3: En «Agregar a», cada fila es una casilla: marcada o sin marcar se distingue sin depender del color, y pulsarla no cierra el panel. «Nueva colección» se distingue de las casillas y siempre está a la vista, por larga que sea la lista.
+4. CA-56.4: Si la lista no cabe, se nota: una fila asoma cortada o el borde se difumina.
+5. CA-56.5: Esc, el botón de volver del mando y el clic en el velo cierran, y el foco vuelve a quien abrió.
+6. CA-56.6: El nombre de un botón no se queda encima del panel o diálogo que abrió.
+
+**Estado.** aprobada, sin empezar. Decisión [AD-96](decisiones.md#ad-96-un-solo-panel-lateral-para-elegir).
+
+## HU-57: Una disposición que no salta ni se corta
+
+Cubre: RNF-06.1. Revisión de disposición de toda la aplicación, aprobada por el usuario el 2026-12-22.
+
+**Historia.** Como espectador, quiero que cada cosa esté siempre en su sitio y se lea entera, para moverme sin buscar.
+
+**Criterios de aceptación.**
+
+1. CA-57.1: La marca, la barra de navegación y el avatar están en la misma posición en todas las pantallas de un mismo modo.
+2. CA-57.2: La ventana tiene un tamaño mínimo. A ese tamaño, en los dos modos, ningún control ni título queda cortado o fuera de alcance; en Buscar, los resultados pasan debajo del teclado si no caben al lado.
+3. CA-57.3: Una ficha se abre arriba del todo, con la navegación a la vista, si «Reproducir» ya se ve sin desplazar.
+4. CA-57.4: Películas, Series y Buscar reparten el ancho entre las columnas, sin una franja vacía a la derecha, y los pósteres se pierden en el borde inferior de la ventana.
+5. CA-57.5: El reparto usa el ancho disponible: un personaje no se recorta si queda sitio a la derecha.
+6. CA-57.6: Al desplazar Inicio o una ficha no se ve ninguna línea de la foto bajo el degradado.
+7. CA-57.7: En Configuración, cada grupo de ajustes lleva su título y queda separado del siguiente. Las tarjetas de modo bajan de línea si no caben.
+8. CA-57.8: Los elementos de una misma columna empiezan en el mismo borde: «Volver» y las pestañas de la ficha, el título de Configuración y los filtros de Buscar. Los títulos de pantalla miden lo mismo.
+9. CA-57.9: Dentro de una colección, «Volver» y el nombre van a la izquierda y las acciones a la derecha, con «Eliminar» separado. Colecciones vacía dice qué hacer.
+10. CA-57.10: En los diálogos, los botones se alinean con los bordes del campo; «Eliminar perfil» queda apartado de «Guardar» y «Cancelar».
+11. CA-57.11: El selector de perfiles mide lo mismo al abrir la aplicación que al llegar desde Configuración.
+
+**Estado.** aprobada, sin empezar. Decisión [AD-97](decisiones.md#ad-97-posición-fija-de-la-navegación-y-tamaño-mínimo).

@@ -736,3 +736,27 @@ Usar fuente, Agregar, Quitar, Eliminar, Biblioteca, Audio y subtítulos, video, 
 **Consecuencias.** El doble clic no cambia a pantalla completa, que sigue en su botón y en F.
 
 **Estado** Activa.
+
+## AD-96: Un solo panel lateral para elegir
+
+**Fecha** 2026-12-22
+
+**Contexto.** «Elegir fuente» es un panel lateral (AD-90), mientras «Temporadas» y «Agregar a» eran diálogos centrados con otro ancho, otra cabecera y otro cierre. El usuario pidió la misma filosofía en los tres.
+
+**Decisión.** Un componente común pone velo, panel, cabecera, cuerpo y pie de ayudas, y los tres lo usan. Los formularios cortos y las confirmaciones siguen centrados: piden una respuesta, no elegir de una lista.
+
+**Consecuencias.** Un cambio de aspecto se hace en un solo sitio. Sustituye la presentación de los diálogos de temporadas y de «Agregar a».
+
+**Estado** Activa.
+
+## AD-97: Posición fija de la navegación y tamaño mínimo
+
+**Fecha** 2026-12-22
+
+**Contexto.** En Escritorio la barra lateral se centraba en la portada en Inicio y en la ventana en lo demás, así que bajaba unos 100 px al cambiar de pantalla. La ventana podía estrecharse hasta cortar la navegación.
+
+**Decisión.** La navegación ocupa la misma posición en todas las pantallas, la que tenía en Inicio. La ventana tiene un tamaño mínimo, elegido midiendo desde dónde cabe todo en Televisión, y por encima de él cada pantalla se adapta.
+
+**Consecuencias.** No se diseña para ventanas más pequeñas que ese mínimo.
+
+**Estado** Activa.
