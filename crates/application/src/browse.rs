@@ -205,6 +205,7 @@ mod tests {
 
     fn title(name: &str, synopsis: &str, poster: Option<&str>) -> Title {
         Title {
+            original_language: None,
             id: 1,
             kind: TitleKind::Movie,
             name: name.into(),

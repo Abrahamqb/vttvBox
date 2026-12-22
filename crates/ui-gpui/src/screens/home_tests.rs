@@ -20,6 +20,7 @@ struct Covers {
 
 fn title(id: u64) -> Title {
     Title {
+        original_language: None,
         id,
         kind: TitleKind::Movie,
         name: format!("Destacada {id}"),

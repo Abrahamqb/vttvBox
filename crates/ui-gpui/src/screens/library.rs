@@ -585,6 +585,7 @@ impl Library {
 
 fn openable(title: &SavedTitle) -> Title {
     Title {
+        original_language: None,
         kind: title.kind,
         id: title.id,
         name: title.name.clone(),

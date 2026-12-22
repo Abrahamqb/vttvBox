@@ -118,6 +118,7 @@ fn movie_page_on(
     });
     let (page, cx) = cx.add_window_view(|window, cx| {
         let watch = Watch::Movie(Title {
+            original_language: None,
             id: 1,
             kind: domain::TitleKind::Movie,
             name: "Película de prueba".into(),
@@ -556,6 +557,7 @@ fn gamepad_chooses_a_source_and_backs_out_of_the_player(cx: &mut TestAppContext)
 /// Ficha con `cast` personas y `more` recomendaciones.
 pub(crate) fn sample_details(cast: usize, more: u64) -> domain::TitleDetails {
     let title = |id: u64| Title {
+        original_language: None,
         id,
         kind: domain::TitleKind::Movie,
         name: format!("Recomendada {id}"),
@@ -930,13 +932,20 @@ fn a_late_cast_is_dropped_and_a_current_one_keeps_the_focus(cx: &mut TestAppCont
 
 /// Sesión de un perfil con idioma de audio (HU-58); se lee al abrir las fuentes.
 fn speaks(language: Option<Language>, cx: &mut VisualTestContext) {
+    prefers(
+        domain::Preferences {
+            audio: language.map(domain::AudioPreference::Language),
+            subtitles: None,
+        },
+        cx,
+    );
+}
+
+fn prefers(preferences: domain::Preferences, cx: &mut VisualTestContext) {
     cx.update(|_, cx| {
         cx.set_global(ActiveLibrary(Some(LibrarySession {
             profile: domain::ProfileId(1),
-            preferences: domain::Preferences {
-                audio: language.map(domain::AudioPreference::Language),
-                subtitles: None,
-            },
+            preferences,
             service: Err("sin listas".into()),
             collections: Err("sin colecciones".into()),
             catalog: None,

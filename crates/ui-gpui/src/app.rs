@@ -210,6 +210,7 @@ mod tests {
         impl MetadataProvider for Metadata {
             fn list(&self, kind: TitleKind) -> Result<Vec<Title>, MetadataError> {
                 Ok(vec![Title {
+                    original_language: None,
                     id: 1,
                     kind,
                     name: "Título de prueba".into(),
@@ -351,6 +352,7 @@ mod tests {
         impl MetadataProvider for Named {
             fn list(&self, kind: TitleKind) -> Result<Vec<Title>, MetadataError> {
                 Ok(vec![Title {
+                    original_language: None,
                     id: 1,
                     kind,
                     name: self.0.into(),

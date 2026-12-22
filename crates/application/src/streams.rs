@@ -339,6 +339,15 @@ impl ListStreams {
         self
     }
 
+    /// El idioma original de `title` o, si llegó sin él (biblioteca, progreso), el de su
+    /// ficha. `None` si el proveedor no lo da (CA-60.2).
+    pub fn original_language(&self, title: &Title) -> Option<Language> {
+        title.original_language.or_else(|| {
+            let details = self.metadata.details(title.kind, title.id);
+            details.ok()?.title.original_language
+        })
+    }
+
     /// Subtítulos del servicio de respaldo para `title`, o para `episode` si es una serie
     /// (HU-41), con los más parecidos a la fuente `release` primero. Vacío si no hay servicio o el título no tiene id de IMDb.
     pub fn fallback_subtitles(
@@ -612,6 +621,7 @@ mod tests {
 
     fn movie() -> Title {
         Title {
+            original_language: None,
             id: 7,
             kind: TitleKind::Movie,
             name: "Película".into(),

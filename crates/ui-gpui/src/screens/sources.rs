@@ -210,6 +210,8 @@ pub(crate) struct Panel<'a> {
     pub checks: &'a HashMap<FileKey, Check>,
     /// Idioma del perfil; `None` no pinta fichas ni aviso.
     pub language: Option<Language>,
+    /// `language` es el original del título (CA-60.2).
+    pub original: bool,
     pub scroll: &'a ScrollHandle,
     /// Falta algún addon por responder.
     pub searching: bool,
@@ -326,6 +328,7 @@ impl Panel<'_> {
     fn order_chips(&self, language: Language, cx: &mut Context<MovieView>) -> Div {
         let by_seeds = self.order.language.is_none();
         let first = match language {
+            _ if self.original => "Idioma original primero",
             Language::SpanishSpain => "Castellano primero",
             Language::English => "Inglés primero",
             Language::Japanese => "Japonés primero",

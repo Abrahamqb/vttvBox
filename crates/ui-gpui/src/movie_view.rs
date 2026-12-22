@@ -50,6 +50,7 @@ impl Watch {
             poster: entry.title.poster.clone(),
             year: None,
             synopsis: String::new(),
+            original_language: None,
         };
         Some(match title.kind {
             TitleKind::Movie => Self::Movie(title),
@@ -138,8 +139,11 @@ pub struct MovieView {
     #[cfg(test)]
     delays: Vec<Duration>,
     sources_open: bool,
-    /// Idioma del audio del perfil, leído al abrir las fuentes (HU-58).
+    /// Idioma del audio del perfil, leído al abrir las fuentes (HU-58). Con «Idioma original»
+    /// es el del título, y sigue vacío si no se sabe.
     language: Option<Language>,
+    /// El perfil pide el idioma original (CA-60.2).
+    original: bool,
     /// Se eligió «Más semillas» en lugar del idioma primero.
     by_seeds: bool,
     add_to: AddToPanel,
@@ -187,6 +191,7 @@ impl MovieView {
             delays: Vec::new(),
             sources_open: false,
             language: None,
+            original: false,
             by_seeds: false,
             add_to: AddToPanel::default(),
             detail: Detail::new(),
@@ -242,9 +247,12 @@ impl MovieView {
     pub(crate) fn open_sources(&mut self, cx: &mut Context<Self>) {
         input::open_dialog(sources::DIALOG, cx);
         self.sources_open = true;
-        self.language = match ActiveLibrary::preferences(cx).audio {
+        let audio = ActiveLibrary::preferences(cx).audio;
+        self.original = audio == Some(AudioPreference::Original);
+        self.language = match audio {
             Some(AudioPreference::Language(language)) => Some(language),
-            Some(AudioPreference::Original) | None => None,
+            Some(AudioPreference::Original) => self.watch.title().original_language,
+            None => None,
         };
         self.by_seeds = false;
         self.streams_scroll = ScrollHandle::new();
@@ -257,20 +265,30 @@ impl MovieView {
         self.streams = match self.service.clone() {
             Ok(service) => {
                 let wanted = self.watch.clone();
+                // Se resuelve antes de pintar ninguna fila, para que la lista no salte después.
+                let unknown = self.original && self.language.is_none();
                 self.lookup.push(cx.spawn(async move |this, cx| {
                     // Antes de preguntar se mide la conexión, que decide cuánto esperar (AD-25).
-                    let query = cx
+                    let (original, query) = cx
                         .background_executor()
                         .spawn(async move {
-                            match &wanted {
+                            let original = unknown
+                                .then(|| service.original_language(wanted.title()))
+                                .flatten();
+                            let query = match &wanted {
                                 Watch::Movie(movie) => service.prepare(movie, None),
                                 Watch::Episode(series, episode) => {
                                     service.prepare(series, Some(episode))
                                 }
-                            }
+                            };
+                            (original, query)
                         })
                         .await;
-                    this.update(cx, |view, cx| view.prepared(query, cx)).ok();
+                    this.update(cx, |view, cx| {
+                        view.language = view.language.or(original);
+                        view.prepared(query, cx);
+                    })
+                    .ok();
                 }));
                 StreamsState::Loading
             }
@@ -897,6 +915,7 @@ impl Render for MovieView {
                 order,
                 checks: states,
                 language: self.language,
+                original: self.original,
                 scroll: &self.streams_scroll,
                 searching: !self.unanswered.is_empty(),
                 anchor,

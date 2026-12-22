@@ -685,6 +685,7 @@ mod tests {
 
     fn title(id: u64) -> Title {
         Title {
+            original_language: None,
             id,
             kind: TitleKind::Movie,
             name: format!("Película de prueba {id}"),

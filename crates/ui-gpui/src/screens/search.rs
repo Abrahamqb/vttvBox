@@ -479,6 +479,7 @@ mod tests {
 
     fn title(id: u64, kind: TitleKind, query: &str) -> Title {
         Title {
+            original_language: None,
             id,
             kind,
             name: format!("{query} {id}"),

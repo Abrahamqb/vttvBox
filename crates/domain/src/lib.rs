@@ -33,6 +33,8 @@ pub struct Title {
     pub synopsis: String,
     /// Dirección de la imagen del póster, si el proveedor la tiene.
     pub poster: Option<String>,
+    /// Idioma en que se hizo, si el proveedor lo da (CA-60.2). No se guarda en el dispositivo.
+    pub original_language: Option<Language>,
 }
 
 /// Metadatos de una ficha de película o serie (RF-01.2, RF-08.2).

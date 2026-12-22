@@ -1030,6 +1030,7 @@ mod tests {
     fn the_facts_show_only_what_is_known() {
         let mut details = TitleDetails {
             title: Title {
+                original_language: None,
                 id: 1,
                 kind: TitleKind::Movie,
                 name: "A".into(),

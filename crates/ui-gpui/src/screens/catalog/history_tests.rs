@@ -181,6 +181,7 @@ fn sample(player: &FakePlayer, state: PlaybackState, position: f64, duration: f6
 
 fn movie(id: u64) -> Title {
     Title {
+        original_language: None,
         id,
         kind: TitleKind::Movie,
         name: format!("Película de prueba {id}"),

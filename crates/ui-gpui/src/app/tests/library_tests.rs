@@ -93,6 +93,7 @@ struct Metadata;
 impl MetadataProvider for Metadata {
     fn list(&self, kind: TitleKind) -> Result<Vec<Title>, MetadataError> {
         Ok(vec![Title {
+            original_language: None,
             id: 1,
             kind,
             name: match kind {
