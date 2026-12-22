@@ -26,6 +26,7 @@ use tokio::sync::{Notify, watch};
 mod cache;
 mod damaged;
 mod storage;
+mod tracks;
 #[cfg(test)]
 mod window_tests;
 

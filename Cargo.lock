@@ -3343,6 +3343,7 @@ dependencies = [
  "domain",
  "fs4",
  "librqbit",
+ "proptest",
  "tokio",
  "tracing",
  "url",
