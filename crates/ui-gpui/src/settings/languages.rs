@@ -1,24 +1,25 @@
-//! Orden y filtro de las fuentes, iguales en todos los títulos y sesiones (HU-58, AD-99), y el
-//! selector de idioma preferente que comparten el primer inicio y Configuración.
+//! Orden y filtro de las fuentes, propios de cada perfil e iguales en todos sus títulos y
+//! sesiones (HU-58, AD-101), y el selector de idioma preferente que comparten la primera entrada
+//! y Configuración.
 
 use crate::input::{self, Spot};
 use crate::widgets::selectable::chip;
 use application::{ManageSettings, SourcePrefs};
-use domain::Language;
+use domain::{Language, ProfileId};
 use gpui::{App, Context, Div, Global, div, prelude::*};
 
-/// Lo elegido en esta sesión y dónde se guarda.
+/// Lo elegido por el perfil activo y dónde se guarda.
 #[derive(Default)]
 struct Sources {
-    settings: Option<ManageSettings>,
+    store: Option<(ManageSettings, ProfileId)>,
     prefs: SourcePrefs,
 }
 
 impl Global for Sources {}
 
-/// Lee lo guardado. `true` si nunca se eligió idioma: toca preguntarlo.
-pub(crate) fn install(settings: Option<ManageSettings>, cx: &mut App) -> bool {
-    let saved = settings.as_ref().map(ManageSettings::source_prefs);
+/// Lee lo guardado del perfil que entra. `true` si nunca eligió idioma: toca preguntarlo.
+pub(crate) fn install(store: Option<(ManageSettings, ProfileId)>, cx: &mut App) -> bool {
+    let saved = (store.as_ref()).map(|(settings, profile)| settings.source_prefs(*profile));
     let (prefs, ask) = match saved {
         Some(Ok(Some(prefs))) => (prefs, false),
         Some(Ok(None)) => (SourcePrefs::default(), true),
@@ -28,7 +29,7 @@ pub(crate) fn install(settings: Option<ManageSettings>, cx: &mut App) -> bool {
         }
         None => (SourcePrefs::default(), false),
     };
-    cx.set_global(Sources { settings, prefs });
+    cx.set_global(Sources { store, prefs });
     ask
 }
 
@@ -42,8 +43,8 @@ pub(crate) fn prefs(cx: &App) -> SourcePrefs {
 pub(crate) fn change(edit: impl FnOnce(&mut SourcePrefs), cx: &mut App) {
     let sources = cx.default_global::<Sources>();
     edit(&mut sources.prefs);
-    if let Some(settings) = &sources.settings
-        && let Err(error) = settings.set_source_prefs(&sources.prefs)
+    if let Some((settings, profile)) = &sources.store
+        && let Err(error) = settings.set_source_prefs(*profile, &sources.prefs)
     {
         tracing::warn!(%error, "no se pudo guardar el orden de las fuentes");
     }
@@ -64,7 +65,7 @@ pub(crate) fn preferred<V: 'static>(
             let code = option.map_or("any", Language::code);
             let label = option.map_or("Sin preferencia", Language::name);
             let spot = Spot::new(format!("language/{code}"));
-            // Solo en el primer inicio, cuando nada está elegido, el foco empieza aquí.
+            // Solo en la primera entrada, cuando nada está elegido, el foco empieza aquí.
             let spot = if i == 0 && selected.is_none() {
                 spot.initial()
             } else {

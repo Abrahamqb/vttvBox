@@ -382,7 +382,7 @@ impl Panel<'_> {
             .items_start()
             .gap_4()
             .child(secondary().child(
-                "Se aplica a todos los títulos. Las fuentes que no dicen su idioma solo se ven con «Todos».",
+                "Se aplica a todos los títulos de tu perfil. Las fuentes que no dicen su idioma solo se ven con «Todos».",
             ))
             .child(div().flex().flex_wrap().gap_1().child(all).children(each))
             .child(input::clickable(

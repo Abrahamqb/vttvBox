@@ -110,9 +110,11 @@ fn services() -> (
         })
         .unwrap();
     let settings = ManageSettings::new(store.clone());
-    settings
-        .set_source_prefs(&application::SourcePrefs::default())
-        .unwrap();
+    for id in [profile.id, other] {
+        settings
+            .set_source_prefs(id, &application::SourcePrefs::default())
+            .unwrap();
+    }
     let progress = ManageProgress::new(store.clone());
     let player = Arc::new(FakePlayer::default());
     let sources = Arc::new(Sources);

@@ -75,6 +75,10 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY(kind, title_id),
         UNIQUE(kind, imdb_id)
     );",
+    // Orden y filtro de las fuentes por perfil; antes eran del dispositivo (AD-101).
+    "ALTER TABLE profiles ADD COLUMN source_prefs TEXT;
+    UPDATE profiles SET source_prefs = (SELECT value FROM settings WHERE key = 'source_prefs');
+    DELETE FROM settings WHERE key = 'source_prefs';",
 ];
 
 pub(super) fn migrate(conn: &mut Connection) -> Result<(), AddonError> {
@@ -111,7 +115,7 @@ mod tests {
     fn upgrades_previous_databases_preserving_complete_rows() {
         let queries = [
             "SELECT rowid, manifest_url, name FROM addons ORDER BY rowid",
-            "SELECT * FROM profiles ORDER BY id",
+            "SELECT id, name FROM profiles ORDER BY id",
             "SELECT * FROM settings ORDER BY key",
             "SELECT * FROM library_entries ORDER BY id",
             "SELECT rowid, profile_id, title_kind, title_id, name, poster, season, episode,
@@ -130,7 +134,7 @@ mod tests {
                 legacy.execute_batch(
                     "INSERT INTO addons (manifest_url, name) VALUES ('https://example.com/z', 'Z'),
                                                ('https://example.com/a', 'A');
-                     INSERT INTO profiles VALUES (3, 'Ana'), (9, 'Luis');
+                     INSERT INTO profiles (id, name) VALUES (3, 'Ana'), (9, 'Luis');
                      INSERT INTO settings VALUES ('display_mode', 'television'), ('test_key', 'otro valor');",
                 ).unwrap();
                 if version >= 4 {
@@ -165,7 +169,7 @@ mod tests {
 
                 let store = SqliteStore::open(path).unwrap();
                 let conn = store.conn().unwrap();
-                assert_eq!(schema_version(&conn), 9);
+                assert_eq!(schema_version(&conn), 10);
                 let after: Vec<_> = queries.iter().map(|sql| rows(&conn, sql)).collect();
                 assert_eq!(after, before);
                 if version < 5 {

@@ -158,3 +158,4 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-98](features/interfaz-adaptativa/decisiones.md#ad-98-filtros-en-marfil-y-teclado-en-pantalla-solo-con-mando-en-escritorio) Filtros en marfil y teclado en pantalla solo con mando en Escritorio
 - [AD-99](features/interfaz-adaptativa/decisiones.md#ad-99-idioma-preferente-y-filtro-de-las-fuentes) Idioma preferente y filtro de las fuentes
 - [AD-100](features/interfaz-adaptativa/decisiones.md#ad-100-la-pista-de-audio-se-elige-antes-de-leer-el-medio) La pista de audio se elige antes de leer el medio
+- [AD-101](features/interfaz-adaptativa/decisiones.md#ad-101-las-preferencias-de-fuentes-son-de-cada-perfil) Las preferencias de fuentes son de cada perfil

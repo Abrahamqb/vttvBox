@@ -221,9 +221,13 @@ impl ProviderSetup {
 }
 
 impl Services {
-    /// Prepara el orden de las fuentes; `true` si falta elegir el idioma preferente (HU-58).
-    pub fn install_sources(&self, cx: &mut gpui::App) -> bool {
-        let settings = self.store.as_ref().ok().map(|store| store.settings.clone());
+    /// Prepara el orden de las fuentes de `profile`; `true` si le falta elegir idioma (HU-58).
+    pub fn install_sources(&self, profile: domain::ProfileId, cx: &mut gpui::App) -> bool {
+        let settings = self
+            .store
+            .as_ref()
+            .ok()
+            .map(|store| (store.settings.clone(), profile));
         crate::settings::languages::install(settings, cx)
     }
 

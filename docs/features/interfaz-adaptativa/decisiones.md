@@ -783,7 +783,7 @@ Usar fuente, Agregar, Quitar, Eliminar, Biblioteca, Audio y subtítulos, video, 
 - **Lectura.** `domain` lee banderas, códigos («ENG», «LAT»), códigos con región («es-MX», «pt-BR») y nombres. Un nombre de idioma solo cuenta detrás del año, la resolución o el episodio, porque también sale en títulos. El idioma de unos subtítulos no cuenta como audio.
 - **Palabras del usuario.** «mx», «lat», «es-mx» y «Cinecalidad» indican español latino. «Multiaudio» y «multidub» valen para cualquier idioma, sin mostrarse como uno. «YTS.MX» se excluye: es la firma de un grupo que publica sobre todo en inglés.
 - **Orden.** Idioma preferente, la otra variante del español, y el resto; dentro de cada grupo, el orden de AD-76. De menos a más semillas, las de 0 van primero.
-- **Dónde se guarda.** En los ajustes del dispositivo, como el modo de pantalla, y no por perfil: la pregunta se hace una vez, antes de elegir perfil.
+- **Dónde se guarda.** En los ajustes del dispositivo. Sustituido por AD-101: ahora es de cada perfil.
 
 **Consecuencias.** Una fuente que no declara idioma queda detrás de las preferentes y desaparece al filtrar. Quien ya usaba la aplicación verá la pregunta una vez. Para que sigan cabiendo seis fuentes a 1280 × 720, el texto completo del pie pasa de unas seis líneas a unas cuatro y media; el resto, con la rueda. Amplía AD-76.
 
@@ -800,5 +800,17 @@ Usar fuente, Agregar, Quitar, Eliminar, Biblioteca, Audio y subtítulos, video, 
 **Decisión.** El puerto `Player` recibe el idioma antes de cargar. El adaptador usa el aviso `on_preloaded` de libmpv, que llega con el medio abierto y las pistas aún sin elegir, y decide por el código y el título de cada una.
 
 **Consecuencias.** Vale para direcciones y torrents. Si libmpv no acepta el aviso, se registra y suena la pista del medio. Una pista sin código ni título no se reconoce. `infra-player` pasa a depender de `domain`.
+
+**Estado** Activa.
+
+## AD-101: Las preferencias de fuentes son de cada perfil
+
+**Fecha** 2026-12-22
+
+**Contexto.** AD-99 las guardaba por dispositivo. El usuario pidió que sean de cada perfil, por ejemplo para tener uno de anime en japonés.
+
+**Decisión.** Idioma preferente, orden y filtro van en una columna de la tabla de perfiles, así que se borran con él. Se pregunta la primera vez que entra cada perfil. La migración 10 copia a los perfiles existentes lo que se hubiera elegido por dispositivo.
+
+**Consecuencias.** Sustituye a AD-99 en dónde se guarda y cuándo se pregunta. Una versión anterior de la aplicación no abre una base ya migrada. El modo de pantalla sigue siendo del dispositivo.
 
 **Estado** Activa.

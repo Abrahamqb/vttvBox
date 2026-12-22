@@ -656,16 +656,16 @@ Cubre: RF-04.2, RF-19.2. Petición del usuario del 2026-12-22. Amplía el orden 
 
 **Criterios de aceptación.**
 
-1. CA-58.1: En el primer inicio se pregunta el idioma preferente, antes de elegir perfil, con «Sin preferencia» como opción. No se vuelve a preguntar.
+1. CA-58.1: La primera vez que entra cada perfil se le pregunta su idioma preferente, con «Sin preferencia» como opción. Al elegir no se le vuelve a preguntar; volver sin elegir regresa a los perfiles.
 2. CA-58.2: Configuración, General, permite cambiarlo.
 3. CA-58.3: En «Elegir fuente», las del idioma preferente van primero, aunque tengan menos semillas. Dentro de cada grupo se mantiene el orden de CA-17.10. El español latino y el de España son opciones distintas; la otra variante va detrás de la elegida y antes que los demás idiomas.
 4. CA-58.4: Un control cambia entre más y menos semillas primero. Otro abre un filtro donde se eligen uno o varios idiomas.
-5. CA-58.5: El orden y el filtro se conservan entre títulos y tras cerrar la aplicación.
+5. CA-58.5: El idioma, el orden y el filtro son de cada perfil. Se conservan entre títulos y tras cerrar la aplicación, y se borran con el perfil.
 6. CA-58.6: La fila muestra los idiomas de audio que la fuente declara, y nada si no los declara.
 7. CA-58.7: Si el filtro no deja ninguna fuente, se dice y se ofrece ver todos los idiomas.
 8. CA-58.8: Cambiar el orden o el filtro no quita el foco del control. Volver desde el filtro regresa a la lista sin cerrar el panel.
 
-**Estado.** implementada (2026-12-22); pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-99](decisiones.md#ad-99-idioma-preferente-y-filtro-de-las-fuentes).
+**Estado.** implementada (2026-12-22); pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-99](decisiones.md#ad-99-idioma-preferente-y-filtro-de-las-fuentes) y [AD-101](decisiones.md#ad-101-las-preferencias-de-fuentes-son-de-cada-perfil).
 
 ## HU-59: Empezar en el doblaje de mi idioma
 

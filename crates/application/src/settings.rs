@@ -1,6 +1,6 @@
-//! Preferencias del dispositivo (HU-10).
+//! Preferencias del dispositivo (HU-10) y las de fuentes de cada perfil (HU-58).
 
-use domain::Language;
+use domain::{Language, ProfileId};
 use std::sync::Arc;
 
 /// Modo de pantalla: barra lateral (escritorio) o barra superior (televisión).
@@ -11,7 +11,7 @@ pub enum DisplayMode {
     Television,
 }
 
-/// Orden y filtro de las fuentes, iguales para todos los títulos (HU-58, AD-99).
+/// Orden y filtro de las fuentes, iguales para todos los títulos de un perfil (HU-58, AD-101).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SourcePrefs {
     /// Idioma que va primero; `None` es «Sin preferencia».
@@ -38,9 +38,13 @@ pub trait SettingsStore: Send + Sync {
     /// Disco para las imágenes de catálogo, en MB; `None` si no se ha elegido (HU-49).
     fn image_mb(&self) -> Result<Option<u32>, SettingsError>;
     fn set_image_mb(&self, mb: u32) -> Result<(), SettingsError>;
-    /// `None` si nunca se eligió: toca preguntar el idioma (HU-58).
-    fn source_prefs(&self) -> Result<Option<SourcePrefs>, SettingsError>;
-    fn set_source_prefs(&self, prefs: &SourcePrefs) -> Result<(), SettingsError>;
+    /// `None` si el perfil nunca eligió: toca preguntar el idioma (HU-58).
+    fn source_prefs(&self, profile: ProfileId) -> Result<Option<SourcePrefs>, SettingsError>;
+    fn set_source_prefs(
+        &self,
+        profile: ProfileId,
+        prefs: &SourcePrefs,
+    ) -> Result<(), SettingsError>;
 }
 
 #[derive(Clone)]
@@ -76,12 +80,16 @@ impl ManageSettings {
         self.0.set_image_mb(mb)
     }
 
-    pub fn source_prefs(&self) -> Result<Option<SourcePrefs>, SettingsError> {
-        self.0.source_prefs()
+    pub fn source_prefs(&self, profile: ProfileId) -> Result<Option<SourcePrefs>, SettingsError> {
+        self.0.source_prefs(profile)
     }
 
-    pub fn set_source_prefs(&self, prefs: &SourcePrefs) -> Result<(), SettingsError> {
-        self.0.set_source_prefs(prefs)
+    pub fn set_source_prefs(
+        &self,
+        profile: ProfileId,
+        prefs: &SourcePrefs,
+    ) -> Result<(), SettingsError> {
+        self.0.set_source_prefs(profile, prefs)
     }
 }
 
@@ -95,7 +103,7 @@ mod tests {
         mode: Mutex<Option<DisplayMode>>,
         cache_gb: Mutex<Option<u32>>,
         image_mb: Mutex<Option<u32>>,
-        sources: Mutex<Option<SourcePrefs>>,
+        sources: Mutex<Vec<(ProfileId, SourcePrefs)>>,
         fail: bool,
     }
 
@@ -136,12 +144,22 @@ mod tests {
             Ok(())
         }
 
-        fn source_prefs(&self) -> Result<Option<SourcePrefs>, SettingsError> {
-            Ok(self.sources.lock().unwrap().clone())
+        fn source_prefs(&self, profile: ProfileId) -> Result<Option<SourcePrefs>, SettingsError> {
+            Ok(self
+                .sources
+                .lock()
+                .unwrap()
+                .iter()
+                .rfind(|(id, _)| *id == profile)
+                .map(|(_, prefs)| prefs.clone()))
         }
 
-        fn set_source_prefs(&self, prefs: &SourcePrefs) -> Result<(), SettingsError> {
-            *self.sources.lock().unwrap() = Some(prefs.clone());
+        fn set_source_prefs(
+            &self,
+            profile: ProfileId,
+            prefs: &SourcePrefs,
+        ) -> Result<(), SettingsError> {
+            self.sources.lock().unwrap().push((profile, prefs.clone()));
             Ok(())
         }
     }
@@ -238,10 +256,11 @@ mod tests {
     #[test]
     fn the_source_preferences_are_unset_until_chosen() {
         let settings = ManageSettings::new(Arc::new(MemoryStore::default()));
-        assert_eq!(settings.source_prefs(), Ok(None));
+        assert_eq!(settings.source_prefs(ProfileId(1)), Ok(None));
         let none = SourcePrefs::default();
-        settings.set_source_prefs(&none).unwrap();
-        assert_eq!(settings.source_prefs(), Ok(Some(none)));
+        settings.set_source_prefs(ProfileId(1), &none).unwrap();
+        assert_eq!(settings.source_prefs(ProfileId(1)), Ok(Some(none)));
+        assert_eq!(settings.source_prefs(ProfileId(2)), Ok(None));
     }
 
     #[test]
