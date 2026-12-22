@@ -155,3 +155,4 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-95](features/interfaz-adaptativa/decisiones.md#ad-95-clics-sobre-el-vídeo) Clics sobre el vídeo
 - [AD-96](features/interfaz-adaptativa/decisiones.md#ad-96-un-solo-panel-lateral-para-elegir) Un solo panel lateral para elegir
 - [AD-97](features/interfaz-adaptativa/decisiones.md#ad-97-posición-fija-de-la-navegación-y-tamaño-mínimo) Posición fija de la navegación y tamaño mínimo
+- [AD-98](features/interfaz-adaptativa/decisiones.md#ad-98-filtros-en-marfil-y-teclado-en-pantalla-solo-con-mando-en-escritorio) Filtros en marfil y teclado en pantalla solo con mando en Escritorio

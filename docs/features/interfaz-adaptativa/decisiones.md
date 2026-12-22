@@ -412,7 +412,7 @@ El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal co
 **Decisión.**
 - **Dónde vive.** `screens/search.rs` guarda el estado (`Search`, un campo de `CatalogView`, como `Library`) y pinta la pantalla; `widgets/osk.rs` es el teclado, sin lógica de búsqueda. El texto, el filtro y los resultados viven en `CatalogView`, así que sobreviven a abrir una ficha y a cambiar de destino (CA-22.7). La búsqueda usa `SearchTitles` de B10 (AD-59): `Services.search` lleva el `SearchProvider` (el mismo `TmdbClient`).
 - **Una sola petición por consulta.** El campo se observa y, tras 300 ms sin cambios, se lanza la consulta recortada. Un texto que no cambia la consulta recortada no pide nada, y vaciar el campo invalida la anterior y no llama a la red. Cambiar de chip busca al instante. La respuesta vigente la decide `SearchTitles::accept`; la red no se cancela, como dice AD-59.
-- **Teclado en pantalla.** Letras de la A a la Z y la Ñ, «123» (cambia a 1 a 0 y la tecla pasa a «ABC»), Espacio y Borrar. Cada tecla es un elemento enfocable (`osk/<tecla>`), así que flechas, ratón y mando la recorren con la misma navegación. Escribe en minúsculas, en el cursor del campo (`TextField::insert` y `backspace`, que respetan la selección y el grafema). Está siempre visible, en escritorio y en televisión: la historia permite ocultarlo en escritorio y no se añadió el interruptor.
+- **Teclado en pantalla.** Letras de la A a la Z y la Ñ, «123» (cambia a 1 a 0 y la tecla pasa a «ABC»), Espacio y Borrar. Cada tecla es un elemento enfocable (`osk/<tecla>`), así que flechas, ratón y mando la recorren con la misma navegación. Escribe en minúsculas, en el cursor del campo (`TextField::insert` y `backspace`, que respetan la selección y el grafema). Está siempre visible, en escritorio y en televisión: la historia permite ocultarlo en escritorio y no se añadió el interruptor. Sustituido por [AD-98](#ad-98-filtros-en-marfil-y-teclado-en-pantalla-solo-con-mando-en-escritorio) en Escritorio.
 - **Foco.** Al elegir Buscar, `input::focus_initial` pide el foco de partida y el campo es el elemento inicial (CA-22.1). Esto cambia la prueba de la barra superior, que esperaba el foco en la barra. «✕» vacía el campo y le devuelve el foco.
 - **Resultados.** La tarjeta de HU-21 con «año · Película» o «año · Serie», en una rejilla que se ajusta al ancho con su propio desplazamiento. Los pósters pasan por el mismo cupo de descargas que el catálogo (`fetch_posters`).
 - **Estados.** Vacío («Escribe el nombre…»), «Buscando…», sin resultados con el texto buscado, y error con «Reintentar» (sin conexión o respuesta inválida). La barra sigue operativa en todos.
@@ -758,5 +758,17 @@ Usar fuente, Agregar, Quitar, Eliminar, Biblioteca, Audio y subtítulos, video, 
 **Decisión.** La navegación ocupa la misma posición en todas las pantallas, la que tenía en Inicio. La ventana tiene un tamaño mínimo, elegido midiendo desde dónde cabe todo en Televisión, y por encima de él cada pantalla se adapta.
 
 **Consecuencias.** No se diseña para ventanas más pequeñas que ese mínimo.
+
+**Estado** Activa.
+
+## AD-98: Filtros en marfil y teclado en pantalla solo con mando en Escritorio
+
+**Fecha** 2026-12-22
+
+**Contexto.** Al usuario no le gustaron las marcas de verificación de los filtros, y no entendió ver un teclado en pantalla en Escritorio, donde ya tiene uno físico.
+
+**Decisión.** El filtro elegido usa el mismo relleno marfil que el destino activo de la navegación. En Escritorio, el teclado en pantalla se muestra solo si lo último que se usó fue un mando, que no tiene otra forma de escribir. En Televisión sigue siempre visible.
+
+**Consecuencias.** Sustituye a AD-66 en la visibilidad del teclado. Las listas donde se marca algo (pistas y «Agregar a») conservan su marca.
 
 **Estado** Activa.

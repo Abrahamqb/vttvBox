@@ -281,7 +281,7 @@ Cubre: RF-15.1, RNF-09.1. Mockup: 08.
 **Criterios de aceptación.**
 
 1. CA-22.1: Buscar abre una pantalla con el campo de texto enfocado.
-2. CA-22.2: El texto se escribe con el teclado físico o con un teclado en pantalla (letras de la A a la Z y la Ñ, "123", Espacio y Borrar) operable con ratón, flechas y mando.
+2. CA-22.2: El texto se escribe con el teclado físico o con un teclado en pantalla (letras de la A a la Z y la Ñ, "123", Espacio y Borrar) operable con ratón, flechas y mando. En Escritorio, el teclado en pantalla sale solo con mando (CA-57.13).
 3. CA-22.3: Al escribir, se muestran películas y series de TMDB que coinciden, con póster, tipo y año, sin bloquear la escritura (RNF-09.1).
 4. CA-22.4: Los chips Todo, Películas y Series filtran los resultados. El chip Personas no aparece hasta aprobar HU-31.
 5. CA-22.5: Sin coincidencias, se muestra un mensaje que incluye el texto buscado.
@@ -643,5 +643,7 @@ Cubre: RNF-06.1. Revisión de disposición de toda la aplicación, aprobada por 
 9. CA-57.9: Dentro de una colección, «Volver» y el nombre van a la izquierda y las acciones a la derecha, con «Eliminar» separado. Colecciones vacía dice qué hacer.
 10. CA-57.10: En todos los diálogos centrados, los botones terminan en el borde derecho del contenido, con «Cancelar» antes de la acción; «Eliminar perfil» queda apartado de «Guardar» y «Cancelar».
 11. CA-57.11: El selector de perfiles mide lo mismo al abrir la aplicación que al llegar desde Configuración.
+12. CA-57.12: En los filtros de género, los de Buscar y las pestañas de Biblioteca, el elegido lleva el relleno marfil de la navegación, sin marca de verificación. Elegir otro no mueve los demás.
+13. CA-57.13: En Escritorio, Buscar no muestra el teclado en pantalla y los resultados ocupan todo el ancho; aparece solo si se está usando un mando. En Televisión se ve siempre.
 
 **Estado.** aprobada, sin empezar. Decisión [AD-97](decisiones.md#ad-97-posición-fija-de-la-navegación-y-tamaño-mínimo).
