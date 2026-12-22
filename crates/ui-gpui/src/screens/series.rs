@@ -16,7 +16,7 @@ use crate::widgets::button::primary_button;
 use crate::widgets::continue_row;
 use crate::widgets::icon::{self, glyph};
 use crate::widgets::row::scroll_row;
-use crate::widgets::selectable::marked;
+use crate::widgets::selectable::selectable;
 use crate::widgets::side_panel::{SidePanel, fading_list};
 use crate::widgets::skeleton;
 use application::{BrowseCatalog, ListStreams, ManageProgress, Player, ProgressEntry};
@@ -480,12 +480,19 @@ impl SeriesView {
                     name = format!("{name}, {count}");
                 }
                 input::clickable(
-                    marked(
+                    selectable(
                         ("season", usize::from(number)),
                         season_label(season),
                         chosen,
-                        true,
                     )
+                    .role(gpui::accesskit::Role::Button)
+                    .aria_toggled(if chosen {
+                        gpui::accesskit::Toggled::True
+                    } else {
+                        gpui::accesskit::Toggled::False
+                    })
+                    .flex()
+                    .items_center()
                     .debug_selector(move || format!("season-{number}"))
                     .aria_label(name)
                     .flex_shrink_0()
@@ -526,7 +533,7 @@ impl SeriesView {
                 close_key: "series/seasons/close",
             }
             .render(
-                vec![fading_list(&self.seasons_scroll, list).into_any_element()],
+                vec![fading_list(&self.seasons_scroll, list, cx).into_any_element()],
                 Self::close_seasons,
                 cx,
             ),

@@ -331,7 +331,7 @@ impl Panel {
             .gap_1p5()
             .children(destinations);
         let mut content = vec![
-            fading_list(&self.scroll, list).into_any_element(),
+            fading_list(&self.scroll, list, cx).into_any_element(),
             create.into_any_element(),
         ];
         content.extend(self.error.as_ref().map(|error| {

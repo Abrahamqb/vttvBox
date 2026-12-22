@@ -49,6 +49,7 @@ impl CollectionName {
             title.into(),
             self.field.clone().into_any_element(),
             "Guardar",
+            false,
             self.error.as_deref(),
             submit,
             cancel,
@@ -103,6 +104,7 @@ pub(crate) fn modal<V: 'static>(
     title: String,
     body: AnyElement,
     label: &'static str,
+    deletes: bool,
     error: Option<&str>,
     submit: impl Fn(&mut V, &mut Context<V>) + 'static,
     cancel: impl Fn(&mut V, &mut Context<V>) + Copy + 'static,
@@ -117,7 +119,12 @@ pub(crate) fn modal<V: 'static>(
         move |view, _, _, cx| cancel(view, cx),
     );
     let submit_button = input::clickable(
-        button("collection-submit", label, theme::selection_fill()).role(Role::Button),
+        if deletes {
+            button("collection-submit", label, theme::surface_2()).text_color(theme::error())
+        } else {
+            button("collection-submit", label, theme::selection_fill())
+        }
+        .role(Role::Button),
         Spot::new("collection-dialog/submit").in_dialog(dialog),
         cx,
         move |view, _, _, cx| submit(view, cx),

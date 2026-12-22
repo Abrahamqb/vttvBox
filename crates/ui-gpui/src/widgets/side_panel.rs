@@ -70,23 +70,24 @@ impl SidePanel {
                     ),
             )
             .child(button);
-        let footer = div()
-            .mt_auto()
-            .flex()
-            .flex_wrap()
-            .flex_shrink_0()
-            .gap_x_5()
-            .gap_y_2()
-            .border_t_1()
-            .border_color(theme::border())
-            .pt_2()
-            .text_sm()
-            .text_color(theme::text_secondary())
-            // Con el ratón el pie entero calla sin ceder su hueco.
-            .when(!input::help_state(cx).1, |footer| footer.invisible())
-            .child(hint(Button::Navigate, "Navegar", cx))
-            .child(hint(Button::Choose, "Elegir", cx))
-            .child(hint(Button::Back, "Cerrar", cx));
+        // Con el ratón no hay pie ni hueco: la lista crece por abajo y ninguna fila se mueve.
+        let footer = input::help_state(cx).1.then(|| {
+            div()
+                .mt_auto()
+                .flex()
+                .flex_wrap()
+                .flex_shrink_0()
+                .gap_x_5()
+                .gap_y_2()
+                .border_t_1()
+                .border_color(theme::border())
+                .pt_2()
+                .text_sm()
+                .text_color(theme::text_secondary())
+                .child(hint(Button::Navigate, "Navegar", cx))
+                .child(hint(Button::Choose, "Elegir", cx))
+                .child(hint(Button::Back, "Cerrar", cx))
+        });
         let panel = div()
             .debug_selector(move || format!("{dialog}-panel"))
             // Un clic dentro no llega al velo.
@@ -104,7 +105,7 @@ impl SidePanel {
             .border_color(theme::border())
             .child(header)
             .children(body)
-            .child(footer);
+            .children(footer);
         input::dialog(
             dialog,
             div()
@@ -133,10 +134,12 @@ fn hint(button: Button, label: &'static str, cx: &mut App) -> Div {
 
 /// La lista del panel, con el borde de abajo difuminado mientras quede algo por ver (CA-56.4).
 /// `list` ya lleva `overflow_y_scroll` y `track_scroll(scroll)`.
-pub(crate) fn fading_list(scroll: &ScrollHandle, list: Stateful<Div>) -> Div {
+pub(crate) fn fading_list(scroll: &ScrollHandle, list: Stateful<Div>, cx: &mut App) -> Div {
     let more = |scroll: &ScrollHandle| scroll.max_offset().y + scroll.offset().y > px(1.);
     let shown = more(scroll);
     let surface = theme::surface_color();
+    // Con teclado o mando la fila enfocada queda en este borde: solo se difumina su margen.
+    let height = if input::help_state(cx).1 { 0.5 } else { 1.5 };
     // Las medidas salen del fotograma anterior: si cambian, se pide otro.
     let watch = {
         let scroll = scroll.clone();
@@ -162,8 +165,7 @@ pub(crate) fn fading_list(scroll: &ScrollHandle, list: Stateful<Div>) -> Div {
                 .bottom_0()
                 .left_0()
                 .w_full()
-                // Corto a propósito: la fila enfocada queda en este borde y debe leerse.
-                .h(rems(1.5))
+                .h(rems(height))
                 .bg(linear_gradient(
                     0.,
                     linear_color_stop(surface, 0.),

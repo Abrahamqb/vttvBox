@@ -711,7 +711,7 @@ impl Detail {
             .render(
                 vec![
                     note.into_any_element(),
-                    fading_list(&self.credits_scroll, list).into_any_element(),
+                    fading_list(&self.credits_scroll, list, cx).into_any_element(),
                 ],
                 move |view, cx| {
                     me(view).close_credits(cx);

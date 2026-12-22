@@ -453,6 +453,7 @@ impl Library {
                     .child("Se borra la colección, no sus títulos de Favoritos ni Pendientes. No se puede deshacer.")
                     .into_any_element(),
                 "Eliminar colección",
+                true,
                 error.as_deref(),
                 Self::submit_collection,
                 cancel,
