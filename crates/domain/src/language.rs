@@ -61,6 +61,62 @@ impl Language {
             .min()
             .unwrap_or(3)
     }
+
+    /// Idioma de una pista de audio según su código y su nombre; `None` si no se sabe. El
+    /// nombre solo precisa un español o una pista sin código.
+    pub fn of_track(lang: Option<&str>, title: Option<&str>) -> Option<Self> {
+        let code = lang.unwrap_or_default().trim().to_lowercase();
+        let mut parts = code.split(['-', '_']);
+        let tagged = match parts.next().unwrap_or_default() {
+            "" | "und" | "mis" | "mul" | "zxx" => None,
+            "es" | "spa" | "esp" => Some(match parts.next() {
+                Some("es") => Self::SpanishSpain,
+                Some(region) if AMERICAN_SPANISH.contains(&region) => Self::SpanishLatam,
+                _ => Self::Spanish,
+            }),
+            "en" | "eng" => return Some(Self::English),
+            _ => return Some(Self::Other),
+        };
+        let title = title.unwrap_or_default();
+        if has_word(title, &["latino", "latin", "lat", "latam"]) {
+            Some(Self::SpanishLatam)
+        } else if has_word(
+            title,
+            &["castellano", "castilian", "españa", "spain", "european"],
+        ) {
+            Some(Self::SpanishSpain)
+        } else {
+            tagged
+        }
+    }
+}
+
+/// Regiones de `es-XX` que cuentan como español latino.
+const AMERICAN_SPANISH: [&str; 21] = [
+    "419", "ar", "bo", "cl", "co", "cr", "cu", "do", "ec", "gt", "hn", "mx", "ni", "pa", "pe",
+    "pr", "py", "sv", "us", "uy", "ve",
+];
+
+/// Si el nombre de una pista dice que son comentarios o una audiodescripción.
+pub fn is_commentary(title: &str) -> bool {
+    has_word(
+        title,
+        &[
+            "commentary",
+            "comentario",
+            "comentarios",
+            "descriptive",
+            "audiodescripción",
+            "audiodescripcion",
+        ],
+    )
+}
+
+/// Palabras enteras, sin distinguir mayúsculas: «Platinum» no es «latin».
+fn has_word(text: &str, words: &[&str]) -> bool {
+    text.to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .any(|word| words.contains(&word))
 }
 
 #[cfg(test)]
@@ -79,6 +135,62 @@ mod tests {
             (English, vec![], 3),
         ] {
             assert_eq!(wanted.distance(&found), distance, "{wanted:?} {found:?}");
+        }
+    }
+
+    #[test]
+    fn a_track_is_read_from_its_code_and_its_name() {
+        for (lang, title, expected) in [
+            (Some("spa"), Some("Latino"), Some(SpanishLatam)),
+            (Some("spa"), Some("Español (LAT)"), Some(SpanishLatam)),
+            (None, Some("Audio LATAM 5.1"), Some(SpanishLatam)),
+            (Some("es"), Some("Latin American"), Some(SpanishLatam)),
+            (Some("spa"), Some("Castellano"), Some(SpanishSpain)),
+            (Some("spa"), Some("European Spanish"), Some(SpanishSpain)),
+            (None, Some("ESPAÑA"), Some(SpanishSpain)),
+            (Some("es-419"), None, Some(SpanishLatam)),
+            (Some("es-MX"), None, Some(SpanishLatam)),
+            (Some("ES_ar"), None, Some(SpanishLatam)),
+            (Some("es-ES"), None, Some(SpanishSpain)),
+            (Some("es"), None, Some(Spanish)),
+            (Some("spa"), Some("Platinum flat mix"), Some(Spanish)),
+            (Some("esp"), None, Some(Spanish)),
+            (Some("eng"), Some("Latino"), Some(English)),
+            (Some("en-GB"), None, Some(English)),
+            (Some("fre"), Some("European"), Some(Other)),
+            (Some("und"), None, None),
+            (Some("mis"), None, None),
+            (Some("mul"), None, None),
+            (Some("zxx"), None, None),
+            (Some(" "), Some("Surround"), None),
+            (None, None, None),
+        ] {
+            assert_eq!(
+                Language::of_track(lang, title),
+                expected,
+                "{lang:?} {title:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn commentary_is_told_by_the_name() {
+        for title in [
+            "Director's Commentary",
+            "Comentarios",
+            "Descriptive",
+            "AUDIODESCRIPCIÓN",
+        ] {
+            assert!(super::is_commentary(title), "{title}");
+        }
+        assert!(!super::is_commentary("Castellano 5.1"));
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn any_track_text_is_read_without_panicking(lang in ".*", title in ".*") {
+            Language::of_track(Some(&lang), Some(&title));
+            super::is_commentary(&title);
         }
     }
 
