@@ -4,7 +4,7 @@
 use crate::input::{self, Family};
 use crate::theme;
 use crate::widgets::icon::{self, glyph, lucide};
-use gpui::{App, Div, Stateful, accesskit::Role, div, prelude::*, rems};
+use gpui::{App, Div, Rgba, Stateful, accesskit::Role, div, prelude::*, rems};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Button {
@@ -73,11 +73,11 @@ fn look(pad: Option<Family>, button: Button) -> (Look, &'static str) {
     }
 }
 
-/// Pequeña y en color secundario. Con el ratón no se ve, pero conserva su hueco (CA-55.1).
-pub(crate) fn help(button: Button, cx: &mut App) -> Stateful<Div> {
+/// Pequeña, en color secundario sobre un panel y en el principal sobre el vídeo, donde el
+/// secundario no llega a 4,5:1. Con el ratón no se ve, pero conserva su hueco (CA-55.1).
+pub(crate) fn help(button: Button, tint: Rgba, cx: &mut App) -> Stateful<Div> {
     let (pad, shown) = input::help_state(cx);
     let (look, name) = look(pad, button);
-    let tint = theme::text_secondary();
     let drawing = match look {
         Look::Key(key) => div()
             .px_1p5()

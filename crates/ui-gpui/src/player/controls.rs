@@ -101,7 +101,7 @@ pub(super) fn header(
                     Command::Back,
                     cx,
                 ))
-                .child(help(Button::Back, cx))
+                .child(help(Button::Back, theme::text(), cx))
                 .child(
                     div()
                         .min_w_0()
@@ -253,7 +253,7 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
                             icon_control("player-mute", mute_icon, mute, Command::Mute, cx)
                                 .aria_label(level),
                         )
-                        .child(help(Button::Mute, cx))
+                        .child(help(Button::Mute, theme::text(), cx))
                         .child(bar),
                 )
                 .child(
@@ -269,7 +269,7 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
                             cx,
                         ))
                         .child(pause)
-                        .child(help(Button::Pause, cx))
+                        .child(help(Button::Pause, theme::text(), cx))
                         .child(jump(
                             "player-forward-10",
                             icon::ROTATE_CW,
@@ -301,7 +301,7 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
                             ));
                             let shown = crate::input::ring_visible(cx);
                             row.child(crate::input::focus_ring(button, shown))
-                                .child(help(Button::Tracks, cx))
+                                .child(help(Button::Tracks, theme::text(), cx))
                         })
                         .child(icon_control(
                             "player-fullscreen",
@@ -310,7 +310,7 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
                             Command::Fullscreen,
                             cx,
                         ))
-                        .child(help(Button::Fullscreen, cx)),
+                        .child(help(Button::Fullscreen, theme::text(), cx)),
                 ),
         );
     // El panel de pistas va sobre la banda en el mismo contenedor: sigue su altura si la banda
