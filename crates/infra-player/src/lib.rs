@@ -166,11 +166,14 @@ impl MpvPlayer {
     /// Carga la biblioteca de `default_library_path()`.
     pub fn open_default() -> Result<Self, PlayerError> {
         let path = default_library_path();
-        if path.try_exists().is_ok_and(|exists| !exists) {
-            tracing::warn!(?path, "no se encontró libmpv");
-            return Err(PlayerError::MissingLibrary);
-        }
-        Self::open(&path)
+        Self::open(&path).map_err(|error| {
+            if path.try_exists().is_ok_and(|exists| !exists) {
+                tracing::warn!(?path, %error, "no se encontró libmpv");
+                PlayerError::MissingLibrary
+            } else {
+                error
+            }
+        })
     }
 
     /// Carga libmpv de `library` e inicia el hilo del reproductor. No entra en pánico si la

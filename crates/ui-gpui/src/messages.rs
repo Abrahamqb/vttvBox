@@ -24,7 +24,7 @@ pub fn metadata(error: &MetadataError, unavailable: &'static str) -> &'static st
 pub fn metadata_config(error: &ConfigError) -> &'static str {
     match error {
         ConfigError::MissingKey => TMDB,
-        _ => TITLES,
+        ConfigError::Client(_) => TITLES,
     }
 }
 
@@ -192,7 +192,7 @@ mod tests {
         ];
         for (message, expected) in cases {
             assert_eq!(message, expected);
-            for technical in ["http", "503", "C:/", "private"] {
+            for technical in ["http", "503", "c:/", "private"] {
                 assert!(!message.to_lowercase().contains(technical));
             }
         }
