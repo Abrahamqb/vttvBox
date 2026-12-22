@@ -1,7 +1,8 @@
 //! Raíz de composición: elige los adaptadores concretos de cada puerto.
 
 use application::{
-    AddonStore, CatalogProvider, LinkProbe, MetadataProvider, MetadataSource, MetadataStore,
+    AddonStore, CatalogProvider, ImageSpace, LinkProbe, MetadataProvider, MetadataSource,
+    MetadataStore,
 };
 use application::{
     BrowseCatalog, ConnectionMonitor, DiscoverCatalog, ListStreams, ManageAddons, ManageProfiles,
@@ -11,7 +12,7 @@ use application::{ManageCollections, ManageLibrary, ManageProgress};
 use infra_addons::{FallbackSubtitles, StremioAddons};
 use infra_meta::{CinemetaClient, ConfigError, TmdbClient, WikimediaClient};
 use infra_player::MpvPlayer;
-use infra_store::SqliteStore;
+use infra_store::{DiskImages, SqliteStore};
 use infra_streaming::RqbitEngine;
 use std::sync::Arc;
 
@@ -38,13 +39,18 @@ pub fn compose() -> (Services, Result<ManageLibrary, String>, OpenStore) {
             crate::messages::store(&error).to_owned()
         })?;
         let library = ManageLibrary::new(store.clone());
+        let settings = ManageSettings::new(store.clone());
+        let images = ImageSpace::new(
+            Arc::new(DiskImages::new(path.with_file_name("images"))),
+            settings.clone(),
+        );
         let services = StoreServices {
             addons: ManageAddons::new(Arc::new(StremioAddons), store.clone()),
             profiles: ManageProfiles::new(store.clone()),
             progress: ManageProgress::new(store.clone()),
             collections: ManageCollections::new(store.clone()),
-            settings: ManageSettings::new(store.clone()),
-            setup: Some(ProviderSetup::new(store.clone(), store)),
+            settings,
+            setup: Some(ProviderSetup::new(store.clone(), store).with_images(images)),
             streams: Err(crate::messages::TITLES.into()),
         };
         Ok((services, library))
@@ -109,6 +115,7 @@ pub const CREDENTIAL: &str = "vttvBox/metadata/tmdb";
 pub struct ProviderSetup {
     db: Arc<dyn MetadataStore>,
     addons: Arc<dyn AddonStore>,
+    pub images: Option<ImageSpace>,
     /// Las pruebas lo apuntan a un servidor falso.
     pub(crate) tmdb_api: String,
 }
@@ -127,8 +134,14 @@ impl ProviderSetup {
         Self {
             db,
             addons,
+            images: None,
             tmdb_api: infra_meta::API_BASE.into(),
         }
+    }
+
+    pub fn with_images(mut self, images: ImageSpace) -> Self {
+        self.images = Some(images);
+        self
     }
 
     pub fn source(&self) -> MetadataSource {
@@ -187,9 +200,13 @@ impl ProviderSetup {
         T: MetadataProvider + CatalogProvider + SearchProvider + LinkProbe + 'static,
     {
         let monitor = Arc::new(ConnectionMonitor::new(client.clone()));
+        let mut catalog = BrowseCatalog::new(client.clone());
+        if let Some(images) = &self.images {
+            catalog = catalog.with_images(images.cache());
+        }
         ProviderServices {
             source,
-            catalog: BrowseCatalog::new(client.clone()),
+            catalog,
             discover: DiscoverCatalog::new(client.clone()),
             search: client.clone(),
             streams: ListStreams::new(

@@ -5,10 +5,11 @@ use crate::messages::VAULT;
 use crate::theme;
 use crate::widgets::{
     button::button,
+    selectable::selectable,
     text_field::{Submit, TextField},
 };
-use application::MetadataSource;
-use gpui::{Context, Entity, EventEmitter, Task, Window, div, prelude::*};
+use application::{IMAGE_CHOICES_MB, MetadataSource};
+use gpui::{Context, Div, Entity, EventEmitter, Task, Window, div, prelude::*};
 
 pub struct MetadataPanel {
     setup: Option<ProviderSetup>,
@@ -18,6 +19,9 @@ pub struct MetadataPanel {
     /// Hay una clave en el almacén del sistema. La de `TMDB_API_KEY` no cuenta.
     saved: bool,
     pub source: MetadataSource,
+    /// Espacio para imágenes elegido, en MB. `None` si no hay dónde guardarlas.
+    image_mb: Option<u32>,
+    resizing: Option<Task<()>>,
 }
 
 impl EventEmitter<ProviderServices> for MetadataPanel {}
@@ -52,7 +56,13 @@ impl MetadataPanel {
             }
         })
         .detach();
+        let image_mb = setup
+            .as_ref()
+            .and_then(|setup| setup.images.as_ref())
+            .map(|images| images.mb());
         Self {
+            image_mb,
+            resizing: None,
             saved: false,
             field,
             setup,
@@ -140,6 +150,67 @@ impl MetadataPanel {
         }));
         cx.notify();
     }
+
+    fn choose_space(&mut self, mb: u32, cx: &mut Context<Self>) {
+        let images = self.setup.as_ref().and_then(|setup| setup.images.clone());
+        let (Some(images), None) = (images, &self.resizing) else {
+            return;
+        };
+        self.resizing = Some(cx.spawn(async move |this, cx| {
+            // Bajar el tope borra archivos: fuera del hilo de la interfaz.
+            let result = cx
+                .background_executor()
+                .spawn(async move { images.set_mb(mb) })
+                .await;
+            this.update(cx, |this, cx| {
+                this.resizing = None;
+                match result {
+                    Ok(()) => {
+                        this.image_mb = Some(mb);
+                        this.note = "";
+                    }
+                    Err(error) => {
+                        tracing::warn!(%error, "no se pudo guardar el espacio para imágenes");
+                        this.note = "No se pudo guardar tu elección en este dispositivo.";
+                    }
+                }
+                cx.notify();
+            })
+            .ok();
+        }));
+    }
+
+    fn image_space(&self, chosen: u32, cx: &mut Context<Self>) -> Div {
+        let choices = IMAGE_CHOICES_MB.map(|mb| {
+            let label = match mb {
+                1024.. => format!("{} GB", mb / 1024),
+                _ => format!("{mb} MB"),
+            };
+            input::clickable(
+                selectable(format!("settings-images-{mb}"), label, mb == chosen),
+                Spot::new(format!("settings/images/{mb}")),
+                cx,
+                move |this, _, _, cx| this.choose_space(mb, cx),
+            )
+        });
+        div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_2()
+                    .child("Espacio para portadas e imágenes")
+                    .children(choices),
+            )
+            .child(super::note(
+                "Se guardan para no descargarlas cada vez. Al llegar al límite se borran primero \
+                 las que llevas más tiempo sin ver.",
+            ))
+    }
 }
 
 impl Render for MetadataPanel {
@@ -215,6 +286,7 @@ impl Render for MetadataPanel {
                         ))
                     }),
             )
+            .children(self.image_mb.map(|mb| self.image_space(mb, cx)))
             .child(super::note(self.note))
     }
 }
@@ -235,6 +307,29 @@ mod tests {
         fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
             input::root(div().size_full().child(self.0.clone()), cx)
         }
+    }
+
+    #[gpui::test]
+    fn the_image_space_is_chosen_with_the_keyboard_and_remembered(cx: &mut TestAppContext) {
+        use application::{ImageSpace, ManageSettings};
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let db = Arc::new(SqliteStore::open(std::path::Path::new(":memory:")).unwrap());
+        let settings = ManageSettings::new(db.clone());
+        // Sin imágenes pedidas no se toca la carpeta.
+        let cache = infra_store::DiskImages::new("sin-uso".into());
+        let setup = ProviderSetup::new(db.clone(), db)
+            .with_images(ImageSpace::new(Arc::new(cache), settings.clone()));
+        let (page, cx) =
+            cx.add_window_view(|_, cx| Page(cx.new(|cx| MetadataPanel::new(Some(setup), cx))));
+        cx.run_until_parked();
+        let panel = page.read_with(cx, |page, _| page.0.clone());
+        assert_eq!(panel.read_with(cx, |panel, _| panel.image_mb), Some(512));
+        cx.update(|window, cx| input::focus_for_test("settings/images/1024", window, cx));
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        assert_eq!(panel.read_with(cx, |panel, _| panel.image_mb), Some(1024));
+        assert_eq!(settings.image_mb(), Ok(Some(1024)));
+        cx.update(|window, cx| assert!(input::is_focused("settings/images/1024", window, cx)));
     }
 
     #[gpui::test]

@@ -1,0 +1,56 @@
+//! Imágenes de catálogo guardadas en el dispositivo (HU-49, AD-84).
+
+use crate::{ManageSettings, SettingsError};
+use std::sync::Arc;
+
+/// Espacios que se ofrecen para las imágenes, en MB.
+pub const IMAGE_CHOICES_MB: [u32; 4] = [128, 256, 512, 1024];
+const DEFAULT_IMAGE_MB: u32 = 512;
+
+/// Puerto de las imágenes guardadas. No da errores: sin ella, la imagen se descarga.
+pub trait ImageCache: Send + Sync {
+    fn get(&self, url: &str) -> Option<Vec<u8>>;
+    fn put(&self, url: &str, bytes: &[u8]);
+    /// Cambia el tope y borra en el momento lo que sobre. Puede tardar: toca el disco.
+    fn set_limit(&self, bytes: u64);
+}
+
+/// Espacio elegido para las imágenes, recordado en las preferencias del dispositivo.
+#[derive(Clone)]
+pub struct ImageSpace {
+    cache: Arc<dyn ImageCache>,
+    settings: ManageSettings,
+}
+
+impl ImageSpace {
+    pub fn new(cache: Arc<dyn ImageCache>, settings: ManageSettings) -> Self {
+        let space = Self { cache, settings };
+        space.cache.set_limit(bytes(space.mb()));
+        space
+    }
+
+    pub fn cache(&self) -> Arc<dyn ImageCache> {
+        self.cache.clone()
+    }
+
+    /// El espacio guardado, o el inicial si no hay ninguno que se ofrezca.
+    pub fn mb(&self) -> u32 {
+        self.settings
+            .image_mb()
+            .ok()
+            .flatten()
+            .filter(|mb| IMAGE_CHOICES_MB.contains(mb))
+            .unwrap_or(DEFAULT_IMAGE_MB)
+    }
+
+    /// Si no se puede guardar, no cambia nada.
+    pub fn set_mb(&self, mb: u32) -> Result<(), SettingsError> {
+        self.settings.set_image_mb(mb)?;
+        self.cache.set_limit(bytes(mb));
+        Ok(())
+    }
+}
+
+fn bytes(mb: u32) -> u64 {
+    u64::from(mb) << 20
+}

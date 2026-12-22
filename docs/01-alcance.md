@@ -13,6 +13,7 @@ Objetivo del proyecto:
 - Carga de addons y de subtítulos con el motor de Stremio en Rust: `stremio-core` embebido, y un motor de torrents integrado en el mismo proceso, apagado por defecto, que se activa con el consentimiento del usuario (AD-34).
 - Interfaz en GPUI como interfaz principal, para llegar a todos los dispositivos que sea posible.
 - Metadatos de películas y series desde Cinemeta o TMDB (AD-81).
+- Portadas e imágenes de catálogo guardadas en el dispositivo, con tope de espacio y caducidad (AD-84).
 - Perfiles locales sin inicio de sesión.
 - Proveedores de contenido adicionales, que se agregan más adelante como addons de terceros instalados por el usuario.
 

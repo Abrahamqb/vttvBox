@@ -23,6 +23,9 @@ pub trait SettingsStore: Send + Sync {
     /// Disco para ver torrents, en GB; `None` si no se ha elegido (HU-43).
     fn cache_gb(&self) -> Result<Option<u32>, SettingsError>;
     fn set_cache_gb(&self, gb: u32) -> Result<(), SettingsError>;
+    /// Disco para las imágenes de catálogo, en MB; `None` si no se ha elegido (HU-49).
+    fn image_mb(&self) -> Result<Option<u32>, SettingsError>;
+    fn set_image_mb(&self, mb: u32) -> Result<(), SettingsError>;
 }
 
 #[derive(Clone)]
@@ -49,6 +52,14 @@ impl ManageSettings {
     pub fn set_cache_gb(&self, gb: u32) -> Result<(), SettingsError> {
         self.0.set_cache_gb(gb)
     }
+
+    pub fn image_mb(&self) -> Result<Option<u32>, SettingsError> {
+        self.0.image_mb()
+    }
+
+    pub fn set_image_mb(&self, mb: u32) -> Result<(), SettingsError> {
+        self.0.set_image_mb(mb)
+    }
 }
 
 #[cfg(test)]
@@ -60,6 +71,7 @@ mod tests {
     struct MemoryStore {
         mode: Mutex<Option<DisplayMode>>,
         cache_gb: Mutex<Option<u32>>,
+        image_mb: Mutex<Option<u32>>,
         fail: bool,
     }
 
@@ -87,6 +99,57 @@ mod tests {
             *self.cache_gb.lock().unwrap() = Some(gb);
             Ok(())
         }
+
+        fn image_mb(&self) -> Result<Option<u32>, SettingsError> {
+            Ok(*self.image_mb.lock().unwrap())
+        }
+
+        fn set_image_mb(&self, mb: u32) -> Result<(), SettingsError> {
+            if self.fail {
+                return Err(SettingsError::Storage("sin acceso".into()));
+            }
+            *self.image_mb.lock().unwrap() = Some(mb);
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn the_image_space_starts_at_512_mb_and_is_remembered_and_applied() {
+        use crate::{ImageCache, ImageSpace};
+
+        #[derive(Default)]
+        struct Limits(Mutex<Vec<u64>>);
+        impl ImageCache for Limits {
+            fn get(&self, _: &str) -> Option<Vec<u8>> {
+                None
+            }
+            fn put(&self, _: &str, _: &[u8]) {}
+            fn set_limit(&self, bytes: u64) {
+                self.0.lock().unwrap().push(bytes);
+            }
+        }
+
+        let limits = Arc::new(Limits::default());
+        let settings = ManageSettings::new(Arc::new(MemoryStore::default()));
+        let space = ImageSpace::new(limits.clone(), settings.clone());
+        assert_eq!(space.mb(), 512);
+        space.set_mb(128).unwrap();
+        assert_eq!(ImageSpace::new(limits.clone(), settings.clone()).mb(), 128);
+        assert_eq!(*limits.0.lock().unwrap(), [512 << 20, 128 << 20, 128 << 20]);
+        // Un valor que no se ofrece no se usa.
+        settings.set_image_mb(7).unwrap();
+        assert_eq!(space.mb(), 512);
+
+        let broken = Arc::new(Limits::default());
+        let space = ImageSpace::new(
+            broken.clone(),
+            ManageSettings::new(Arc::new(MemoryStore {
+                fail: true,
+                ..MemoryStore::default()
+            })),
+        );
+        assert!(space.set_mb(128).is_err());
+        assert_eq!(*broken.0.lock().unwrap(), [512 << 20]);
     }
 
     #[test]

@@ -32,3 +32,13 @@ Como espectador con Cinemeta quiero ver quién actúa, con su foto y sabiendo de
 - CA-48.4 La ficha se pinta igual de pronto que antes; el reparto llega después, antes que los relacionados, sin mover el foco ni desplazar lo que ya estaba. Si la persona cambia de ficha, la respuesta tardía no aparece en la otra.
 - CA-48.5 Si Wikidata o Commons fallan, tardan o no dan nada, no hay aviso y la ficha queda como sin ellos.
 - CA-48.6 Con TMDB no se consulta Wikidata ni Commons.
+
+# HU-49 Portadas guardadas en el dispositivo
+
+Como espectador quiero que las portadas que ya vi se guarden, para que no se descarguen otra vez cada vez que abro el programa.
+
+- CA-49.1 Una imagen de catálogo (portada, fondo, miniatura de episodio o retrato de TMDB) queda guardada en el dispositivo en cuanto se descarga para mostrarse. Al cerrar y volver a abrir el programa se lee de ahí y no se vuelve a descargar.
+- CA-49.2 Las imágenes guardadas ocupan como máximo el espacio elegido, 512 MB si no se ha elegido ninguno. Al llegar al tope, las nuevas reemplazan a las que llevan más tiempo sin verse.
+- CA-49.3 Una imagen descargada hace más de 180 días se borra al volver a usar el programa y se descarga de nuevo si hace falta.
+- CA-49.4 Una respuesta que no es una imagen no se guarda. Si no se puede leer o escribir en el disco, las imágenes se descargan como antes, sin aviso.
+- CA-49.5 En Configuración → Catálogo se elige el espacio entre 128 MB, 256 MB, 512 MB y 1 GB, con ratón, teclado y mando. La elección persiste al reabrir, y bajarla libera el espacio en el momento.

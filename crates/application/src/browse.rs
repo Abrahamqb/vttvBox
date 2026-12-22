@@ -1,4 +1,4 @@
-use crate::{MetadataError, MetadataProvider};
+use crate::{ImageCache, MetadataError, MetadataProvider};
 use domain::{Title, TitleKind};
 use std::num::NonZeroU16;
 use std::sync::Arc;
@@ -19,6 +19,7 @@ pub struct BrowseCatalog {
     pub(super) provider: Arc<dyn MetadataProvider>,
     pub(super) related: Option<Arc<crate::extras::Related>>,
     pub(super) portraits: Option<Arc<crate::extras::Portraits>>,
+    images: Option<Arc<dyn ImageCache>>,
 }
 
 impl BrowseCatalog {
@@ -27,7 +28,13 @@ impl BrowseCatalog {
             provider,
             related: None,
             portraits: None,
+            images: None,
         }
+    }
+
+    pub fn with_images(mut self, images: Arc<dyn ImageCache>) -> Self {
+        self.images = Some(images);
+        self
     }
 
     /// Carga ambas listas. Descarta los títulos sin póster, nombre o sinopsis, porque
@@ -54,7 +61,15 @@ impl BrowseCatalog {
     }
 
     pub fn poster(&self, poster: &str) -> Result<Vec<u8>, MetadataError> {
-        self.provider.poster(poster)
+        let Some(images) = &self.images else {
+            return self.provider.poster(poster);
+        };
+        if let Some(bytes) = images.get(poster) {
+            return Ok(bytes);
+        }
+        let bytes = self.provider.poster(poster)?;
+        images.put(poster, &bytes);
+        Ok(bytes)
     }
 
     fn list(&self, kind: TitleKind) -> Result<Vec<Title>, MetadataError> {
@@ -302,6 +317,27 @@ mod tests {
     #[test]
     fn poster_delegates_to_provider() {
         assert_eq!(service(Ok(vec![])).poster("abc").unwrap(), b"abc");
+    }
+
+    #[test]
+    fn a_saved_poster_is_not_downloaded_again() {
+        #[derive(Default)]
+        struct Saved(std::sync::Mutex<std::collections::HashMap<String, Vec<u8>>>);
+        impl ImageCache for Saved {
+            fn get(&self, url: &str) -> Option<Vec<u8>> {
+                self.0.lock().unwrap().get(url).cloned()
+            }
+            fn put(&self, url: &str, bytes: &[u8]) {
+                self.0.lock().unwrap().insert(url.into(), bytes.into());
+            }
+            fn set_limit(&self, _: u64) {}
+        }
+        let saved = Arc::new(Saved::default());
+        saved.put("visto", b"del disco");
+        let catalog = service(Ok(vec![])).with_images(saved.clone());
+        assert_eq!(catalog.poster("visto").unwrap(), b"del disco");
+        assert_eq!(catalog.poster("nuevo").unwrap(), b"nuevo");
+        assert_eq!(saved.get("nuevo").unwrap(), b"nuevo");
     }
 
     #[test]

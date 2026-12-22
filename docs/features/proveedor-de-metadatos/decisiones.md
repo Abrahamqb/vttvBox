@@ -81,3 +81,16 @@ Por título: una consulta a Wikidata, una a Commons y hasta 6 miniaturas, de una
 ### Orden en pantalla
 
 El reparto se aplica de una vez y siempre antes que los relacionados, que van debajo: así nada de lo ya pintado se desplaza. Si Wikimedia tarda, los relacionados esperan como mucho sus reintentos.
+
+# AD-84 Imágenes de catálogo guardadas en disco
+
+Pedida por el usuario el 2026-12-21 (HU-49). El mismo día el usuario pidió poder elegir el tope en Configuración, 512 MB por defecto y reemplazar primero lo que lleva más tiempo sin verse. Las otras opciones (128 MB, 256 MB y 1 GB) son del asistente.
+
+- El puerto `ImageCache` está en `application` y `BrowseCatalog::poster` lo consulta antes que al proveedor. Todas las pantallas piden ahí sus imágenes, así que ninguna cambia. El adaptador `DiskImages` está en `infra-store`.
+- Las imágenes son archivos en la carpeta `images`, junto a la base de datos, y no filas de SQLite; el espacio elegido sí se guarda en `settings` (AD-52): borrar una fila no reduce el archivo de la base, y así la carpeta se puede eliminar sin perder perfiles ni biblioteca.
+- La fecha de modificación es la de descarga y la de acceso, que se escribe a mano, la del último uso. No hace falta un índice. Al pasar del tope se borra hasta el 90 %, para no limpiar con cada imagen nueva. Dos ventanas del programa abiertas a la vez no se ven entre sí y pueden pasarse del tope hasta la siguiente limpieza.
+- Caducan a los 180 días porque los términos de la API de TMDB prohíben guardar lo obtenido de ella más de 6 meses (consultados el 2026-12-21). La limpieza corre con la primera imagen de cada sesión. Se aplica igual a las de MetaHub.
+- Esos términos piden también borrar lo guardado al dejar de usar la API. Quitar la clave no borra todavía las imágenes: queda pendiente antes de distribuir.
+- La caché es del dispositivo, no de cada perfil, y no depende del proveedor: la portada de un título guardado con TMDB que se vio con Cinemeta puede seguir siendo la de MetaHub al volver a TMDB, hasta que caduque.
+- No se guardan en disco las fotos de Wikimedia (AD-83), que siguen en memoria, ni las listas y fichas: abrir el programa sigue necesitando conexión.
+- No contradice la regla de neutralidad de `AGENTS.md` §6: son imágenes de metadatos en el dispositivo del usuario, no streams ni servidores propios.
