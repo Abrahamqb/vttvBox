@@ -75,10 +75,11 @@ pub enum PreferredAudio {
 pub fn preferred_audio(tracks: &[Track], language: Language) -> PreferredAudio {
     let found = |track: &Track| Language::of_track(track.lang.as_deref(), track.title.as_deref());
     let distance = |track: &Track| language.distance(found(track).as_slice());
-    let best = tracks.iter().min_by_key(|&track| {
-        let commentary = track.title.as_deref().is_some_and(is_commentary);
-        (distance(track), commentary, !track.selected)
-    });
+    // Unos comentarios no son la película, aunque estén en el idioma: solo valen si no hay más.
+    let commentary = |track: &Track| track.title.as_deref().is_some_and(is_commentary);
+    let best = tracks
+        .iter()
+        .min_by_key(|&track| (commentary(track), distance(track), !track.selected));
     match best {
         Some(track) if distance(track) < 3 => {
             if track.selected {
@@ -205,14 +206,15 @@ mod tests {
         let spain = ("spa", "Castellano");
         let latin = ("spa", "Latino");
         let commentary = ("spa", "Latino (comentarios)");
-        let cases: [(&[(&str, &str)], Language, _); 12] = [
+        let cases: [(&[(&str, &str)], Language, _); 13] = [
             (&[eng, spain, latin], SpanishLatam, Switch(3)),
             (&[eng, spain, latin], SpanishSpain, Switch(2)),
             (&[eng, spain, latin], English, Playing),
             (&[eng, spain], SpanishLatam, Switch(2)),
             (&[("spa", ""), ("spa", "")], SpanishLatam, Playing),
             (&[eng, commentary, latin], SpanishLatam, Switch(3)),
-            (&[eng, spain, commentary], SpanishLatam, Switch(3)),
+            (&[eng, spain, commentary], SpanishLatam, Switch(2)),
+            (&[eng, commentary], SpanishLatam, Unavailable),
             (&[commentary, latin], SpanishLatam, Switch(2)),
             (&[eng, ("fre", "")], SpanishLatam, Unavailable),
             (&[spain, latin], English, Unavailable),
