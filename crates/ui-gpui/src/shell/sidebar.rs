@@ -71,7 +71,7 @@ pub fn sidebar<V: 'static>(
             .tooltip(tooltip(name.into()))
             .child(face)
             .child(focus_hint(&destination.spot_key(), name.into(), true));
-        super::nav_item(destination, name, item, cx, select.clone())
+        super::nav_item(destination, name, item, on, cx, select.clone())
     });
     div()
         .flex()

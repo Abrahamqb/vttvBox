@@ -4,10 +4,9 @@
 //! cristal) viven en diseno.md y AD-42, y cada historia los añade cuando los necesite.
 
 use gpui::{
-    App, Div, Global, Pixels, Rems, Rgba, Stateful, Window, div, hsla, linear_color_stop,
-    linear_gradient, prelude::*, rems, rgb, rgba,
+    Div, Pixels, Rems, Rgba, Stateful, Window, div, hsla, linear_color_stop, linear_gradient,
+    prelude::*, rems, rgb, rgba,
 };
-use std::time::{Duration, Instant};
 
 /// Tamaño base del rem y factor del modo televisión (HU-10).
 pub const BASE_REM: f32 = 16.;
@@ -68,14 +67,12 @@ fn side_shade(edge: f32) -> [(f32, f32, f32); SHADE_STEPS] {
 }
 /// Abajo la foto se funde con la página: opaco hasta `SHADE_SOLID` y, por encima, capas cada vez
 /// más débiles y más altas (opacidad y dónde queda limpia), para que no empiece en una línea.
+/// Ninguna pasa del 30 % de la banda (AD-88).
 const SHADE_SOLID: f32 = 0.02;
-const SHADE_FOOT: [(f32, f32); 4] = [(1., 0.27), (0.5, 0.36), (0.3, 0.45), (0.2, 0.55)];
+const SHADE_FOOT: [(f32, f32); 4] = [(1., 0.13), (0.6, 0.19), (0.35, 0.245), (0.15, 0.30)];
 
-/// Lo que tarda la página en pasar al tono de otra foto.
-const TINT_FADE: Duration = Duration::from_millis(250);
-
-/// Tono oscuro sacado de la foto, para fundirla con la página (AD-38): el matiz dominante, pesando
-/// más la izquierda y abajo, que es lo que se funde. Sin un matiz claro, el fondo neutro.
+/// Tono oscuro sacado de la foto para su oscurecido lateral (AD-88): el matiz dominante, pesando
+/// más la izquierda y abajo, que es lo que se oscurece. Sin un matiz claro, el fondo neutro.
 pub fn photo_tint(bytes: &[u8]) -> Rgba {
     // Se reduce antes de mirar los píxeles; se llama fuera del hilo de la interfaz.
     image::load_from_memory(bytes).map_or_else(
@@ -138,50 +135,6 @@ fn tint_of(photo: &image::RgbImage) -> Rgba {
     hsla(hue, (saturation / weight).min(0.45), 0.1, 1.).into()
 }
 
-/// Color de la página bajo una foto en el fotograma que se pinta; lo pone la ventana.
-pub struct PageColor(pub Rgba);
-
-impl Global for PageColor {}
-
-pub fn page_color(cx: &App) -> Rgba {
-    cx.try_global::<PageColor>().map_or_else(bg, |page| page.0)
-}
-
-/// Paso corto de un color de página a otro.
-#[derive(Default)]
-pub struct Fade(Option<(Rgba, Rgba, Instant)>);
-
-impl Fade {
-    /// Color de este fotograma camino de `target`; mientras no llega, pide otro. `None` es una
-    /// foto que aún no ha llegado: se sigue con el color que había, sin pasar por el neutro.
-    pub fn toward(&mut self, target: Option<Rgba>, window: &Window) -> Rgba {
-        let (color, running) = self.step(target, Instant::now());
-        if running {
-            window.request_animation_frame();
-        }
-        color
-    }
-
-    fn step(&mut self, target: Option<Rgba>, now: Instant) -> (Rgba, bool) {
-        let target = target.unwrap_or_else(|| self.0.map_or_else(bg, |(_, to, _)| to));
-        let (from, to, since) = self.0.get_or_insert((target, target, now));
-        let t = (now.duration_since(*since).as_secs_f32() / TINT_FADE.as_secs_f32()).min(1.);
-        let mix = |a: f32, b: f32| a + (b - a) * t;
-        let color = Rgba {
-            r: mix(from.r, to.r),
-            g: mix(from.g, to.g),
-            b: mix(from.b, to.b),
-            a: 1.,
-        };
-        if *to != target {
-            // Cambio a medio camino: sigue desde el color que se ve, sin salto.
-            (*from, *to, *since) = (color, target, now);
-            return (color, true);
-        }
-        (color, t < 1. && from != to)
-    }
-}
-
 /// Margen izquierdo del contenido sobre una foto: deja sitio a la barra lateral, que en
 /// televisión no está.
 pub fn content_left(window: &Window) -> Rems {
@@ -200,11 +153,10 @@ pub fn text_edge(window: &Window) -> f32 {
     (f32::from(right) / f32::from(window.viewport_size().width)).min(0.6)
 }
 
-/// Oscurecido funcional sobre una foto (AD-38): denso a la izquierda hasta `edge`, donde va el
-/// texto, y abajo, donde la foto se funde con la página, que es del color `color`.
-pub fn photo_shade(color: Rgba, edge: f32) -> Vec<Div> {
-    let clear = Rgba { a: 0., ..color };
-    let layer = |angle, from: (Rgba, f32), to: (Rgba, f32)| {
+/// Oscurecido funcional sobre una foto (AD-38, AD-88): denso a la izquierda hasta `edge`, donde
+/// va el texto, con el tono `tint` de la foto; y corto abajo, donde termina en el fondo neutro.
+pub fn photo_shade(tint: Rgba, edge: f32) -> Vec<Div> {
+    let layer = |angle, color: Rgba, alpha: f32, from: f32, to: f32| {
         div()
             .debug_selector(|| "photo-shade".into())
             .absolute()
@@ -213,16 +165,14 @@ pub fn photo_shade(color: Rgba, edge: f32) -> Vec<Div> {
             .size_full()
             .bg(linear_gradient(
                 angle,
-                linear_color_stop(from.0, from.1),
-                linear_color_stop(to.0, to.1),
+                linear_color_stop(Rgba { a: alpha, ..color }, from),
+                linear_color_stop(Rgba { a: 0., ..color }, to),
             ))
     };
     side_shade(edge)
-        .map(|(a, start, end)| layer(90., (Rgba { a, ..color }, start), (clear, end)))
+        .map(|(alpha, start, end)| layer(90., tint, alpha, start, end))
         .into_iter()
-        .chain(
-            SHADE_FOOT.map(|(a, end)| layer(0., (Rgba { a, ..color }, SHADE_SOLID), (clear, end))),
-        )
+        .chain(SHADE_FOOT.map(|(alpha, end)| layer(0., bg(), alpha, SHADE_SOLID, end)))
         .collect()
 }
 
@@ -435,9 +385,28 @@ mod tests {
             );
             let onset = shade_alpha(edge, 1., edge) - shade_alpha(edge + 0.03, 1., edge);
             assert!(onset < 0.03, "empieza a aclarar sin quiebro: {onset}");
-            let onset = shade_alpha(1., 0.52, edge) - shade_alpha(1., 0.55, edge);
+            assert!(
+                shade_alpha(1., 0.30, edge) < 1e-4,
+                "el pie no pasa del 30 % de la banda"
+            );
+            let onset = shade_alpha(1., 0.27, edge) - shade_alpha(1., 0.30, edge);
             assert!(onset < 0.02, "el pie empieza sin quiebro: {onset}");
         }
+    }
+
+    #[test]
+    fn the_foot_of_the_photo_ends_in_the_neutral_page_whatever_its_tint() {
+        let tint = rgb(0x300000);
+        let foot = |color: Rgba| {
+            let mut layers = photo_shade(color, 0.5);
+            layers
+                .split_off(SHADE_STEPS)
+                .iter_mut()
+                .map(|layer| layer.style().background.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(foot(tint), foot(bg()));
+        assert_eq!(foot(tint).len(), SHADE_FOOT.len());
     }
 
     #[test]
@@ -500,24 +469,6 @@ mod tests {
         let tint = photo_tint(&jpeg.into_inner());
         assert!(tint.g > tint.r && tint.g > tint.b, "{tint:?}");
         assert_eq!(photo_tint(b"no es una imagen"), bg());
-    }
-
-    #[test]
-    fn the_page_tint_moves_without_jumps_and_stops() {
-        let (dark, green, red) = (rgb(0x000000), rgb(0x001000), rgb(0x100000));
-        let start = Instant::now();
-        let mut fade = Fade::default();
-        assert_eq!(fade.step(Some(dark), start), (dark, false));
-        assert_eq!(fade.step(Some(green), start), (dark, true));
-        let half = start + TINT_FADE / 2;
-        let (middle, running) = fade.step(Some(green), half);
-        assert!(
-            running && (middle.g - green.g / 2.).abs() < 1e-4,
-            "{middle:?}"
-        );
-        assert_eq!(fade.step(Some(red), half), (middle, true));
-        assert_eq!(fade.step(Some(red), half + TINT_FADE), (red, false));
-        assert_eq!(fade.step(None, half + TINT_FADE * 2), (red, false));
     }
 
     #[test]

@@ -28,13 +28,23 @@ use gpui::{
     Context, Div, Entity, EventEmitter, FontWeight, Image, ScrollHandle, Window, div, prelude::*,
     px, rems,
 };
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::rc::Rc;
 use std::sync::Arc;
 
 pub(super) enum State {
     Loading,
     Failed(String),
     Ready(Catalog),
+}
+
+/// Suelta una imagen con su textura.
+fn release(image: Arc<Image>, window: &mut Window, cx: &mut gpui::App) {
+    if let Some(decoded) = image.clone().get_render_image(window, cx) {
+        cx.drop_image(decoded, Some(window));
+    }
+    image.remove_asset(cx);
 }
 
 /// La persona pidió cambiar de perfil desde su avatar (CA-23.5).
@@ -51,9 +61,24 @@ pub struct CatalogView {
     poster_order: VecDeque<String>,
     requested: HashSet<String>,
     inflight: usize,
+    /// Pósters que no se pudieron bajar: su tarjeta muestra el nombre y no un bloque.
+    failed: HashSet<String>,
+    /// Pósters de lo que se ve: el tope de memoria no los retira.
+    pub(super) in_view: HashSet<String>,
+    /// Imágenes retiradas, cuya textura se libera al pintar el siguiente fotograma.
+    stale: Vec<Arc<Image>>,
     /// Destacados de Inicio y el que se muestra (HU-15).
     featured: Vec<Title>,
     featured_at: usize,
+    /// El destacado que se pinta: el elegido, o el anterior mientras llega la foto de aquel.
+    hero_at: Option<usize>,
+    /// Venció la espera de la foto, y número de la espera en curso (CA-54.2).
+    hero_overdue: bool,
+    hero_wait: u64,
+    /// Filas de títulos de Inicio: las dos de populares y una por género (HU-51).
+    home_rows: Vec<(TitleKind, Browse)>,
+    /// Dónde empiezan esas filas dentro de la página, medido al pintar.
+    feed_top: Rc<Cell<f32>>,
     /// Películas y Series: género, títulos cargados y posición (HU-21).
     movies: Browse,
     series: Browse,
@@ -66,7 +91,8 @@ pub struct CatalogView {
     art_ready: bool,
     /// Tono sacado de cada foto de Inicio, por su dirección.
     pub(super) tints: HashMap<String, gpui::Rgba>,
-    fade: theme::Fade,
+    /// Títulos de Inicio cuya foto no hay que esperar: no tienen o falló.
+    no_photo: HashSet<(TitleKind, u64)>,
     movies_scroll: ScrollHandle,
     series_scroll: ScrollHandle,
     streams: Result<ListStreams, String>,
@@ -152,8 +178,16 @@ impl CatalogView {
             poster_order: VecDeque::new(),
             requested: HashSet::new(),
             inflight: 0,
+            failed: HashSet::new(),
+            in_view: HashSet::new(),
+            stale: Vec::new(),
             featured: Vec::new(),
             featured_at: 0,
+            hero_at: None,
+            hero_overdue: false,
+            hero_wait: 0,
+            home_rows: Vec::new(),
+            feed_top: Rc::default(),
             movies: Browse::new(),
             series: Browse::new(),
             discover,
@@ -163,7 +197,7 @@ impl CatalogView {
             art: home::Art::new(),
             art_ready: false,
             tints: HashMap::new(),
-            fade: Default::default(),
+            no_photo: HashSet::new(),
             movies_scroll: ScrollHandle::new(),
             series_scroll: ScrollHandle::new(),
             streams,
@@ -187,7 +221,10 @@ impl CatalogView {
         };
         self.state = State::Loading;
         // Al reintentar se vuelven a pedir las fichas que fallaron.
-        self.art.retain(|_, details| details.is_some());
+        let no_photo = std::mem::take(&mut self.no_photo);
+        self.art
+            .retain(|key, details| details.is_some() && !no_photo.contains(key));
+        self.home_rows.clear();
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
@@ -396,7 +433,6 @@ impl CatalogView {
     /// después la carga de los pósters: medir a la vez que se descargan cuarenta imágenes
     /// daría una velocidad falsa. Al abrir cada película se mide de nuevo.
     fn measure_then_load_posters(&self, catalog: &Catalog, cx: &mut Context<Self>) {
-        let catalog = catalog.clone();
         let streams = self.streams.clone().ok();
         let poster = catalog.movies.first().and_then(|t| t.poster.clone());
         cx.spawn(async move |this, cx| {
@@ -410,7 +446,6 @@ impl CatalogView {
             }
             this.update(cx, |view, cx| {
                 view.art_ready = true;
-                view.load_posters(&catalog, cx);
                 cx.notify();
             })
             .ok();
@@ -424,6 +459,8 @@ impl CatalogView {
                 self.measure_then_load_posters(&popular, cx);
                 self.featured = featured;
                 self.featured_at = 0;
+                self.hero_at = None;
+                self.start_hero_wait(cx);
                 State::Ready(popular)
             }
             Err(error) => {
@@ -432,33 +469,6 @@ impl CatalogView {
             }
         };
         cx.notify();
-    }
-
-    fn load_posters(&self, catalog: &Catalog, cx: &mut Context<Self>) {
-        let Some(service) = &self.service else { return };
-        let urls = catalog.movies.iter().chain(&catalog.series);
-        for url in urls.filter_map(|t| t.poster.clone()) {
-            let service = service.clone();
-            cx.spawn(async move |this, cx| {
-                let fetch_url = url.clone();
-                let result = cx
-                    .background_executor()
-                    .spawn(async move { service.poster(&fetch_url) })
-                    .await;
-                match result {
-                    Ok(bytes) => {
-                        let image = Arc::new(crate::widgets::picture(bytes));
-                        this.update(cx, |view, cx| {
-                            view.posters.insert(url, image);
-                            cx.notify();
-                        })
-                        .ok();
-                    }
-                    Err(error) => tracing::warn!(%error, "no se pudo cargar un póster"),
-                }
-            })
-            .detach();
-        }
     }
 }
 
@@ -528,6 +538,9 @@ impl Render for CatalogView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Televisión escala la interfaz entera con un factor sobre el rem (diseno.md).
         window.set_rem_size(px(theme::BASE_REM * theme::scale(self.mode)));
+        for image in std::mem::take(&mut self.stale) {
+            release(image, window, cx);
+        }
         let tv = self.mode == DisplayMode::Television;
         let playback = match &self.opened {
             Some(Opened::Movie(movie)) => movie.read(cx).playback(),
@@ -575,15 +588,6 @@ impl Render for CatalogView {
             None => None,
         };
         let at_home = self.opened.is_none() && self.destination == Destination::Home;
-        // La página de Inicio y de las fichas toma el tono de su foto; el resto, el fondo neutro.
-        let tint = match &self.opened {
-            Some(Opened::Movie(movie)) => movie.read(cx).tint(),
-            Some(Opened::Series(series)) => series.read(cx).tint(cx),
-            None if at_home => self.featured_tint(),
-            None => Some(theme::bg()),
-        };
-        let color = self.fade.toward(tint, window);
-        cx.set_global(theme::PageColor(color));
         let header = self.header(cx);
         let rail =
             div()
@@ -600,11 +604,7 @@ impl Render for CatalogView {
             .on_action(cx.listener(|this, _: &GoBack, window, cx| this.back(window, cx)))
             .relative()
             .flex()
-            .bg(if at_home || sheet.is_some() {
-                color
-            } else {
-                theme::bg()
-            })
+            .bg(theme::bg())
             .text_color(theme::text());
         let root = if at_home || sheet.is_some() {
             // La foto ocupa la ventana a lo ancho y la barra flota encima de ella.

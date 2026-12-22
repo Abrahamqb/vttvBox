@@ -19,13 +19,14 @@ use crate::widgets::continue_row;
 use crate::widgets::icon::{self, glyph};
 use crate::widgets::row::scroll_row;
 use crate::widgets::selectable::selectable;
+use crate::widgets::skeleton;
 use application::{BrowseCatalog, ListStreams, ManageProgress, Player, ProgressEntry};
 use domain::{Episode, ProfileId, Season, Title};
 use gpui::{
     App, ClickEvent, Context, Entity, EventEmitter, FontWeight, Image, ObjectFit, Pixels,
     ScrollHandle, SharedString, Window, div, img, prelude::*, px, rems,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 impl EventEmitter<Back> for SeriesView {}
@@ -68,6 +69,7 @@ pub struct SeriesView {
     /// La temporada a la vista la eligió el progreso, no la persona.
     following: bool,
     thumbnails: HashMap<String, Arc<Image>>,
+    failed_thumbnails: HashSet<String>,
     tab: Tab,
     /// Fila de episodios; se renueva con cada temporada para empezar por el primero.
     episodes_scroll: ScrollHandle,
@@ -114,6 +116,7 @@ impl SeriesView {
             known: HashMap::new(),
             following: false,
             thumbnails: HashMap::new(),
+            failed_thumbnails: HashSet::new(),
             tab: Tab::Episodes,
             episodes_scroll: ScrollHandle::new(),
             progress: None,
@@ -303,6 +306,11 @@ impl SeriesView {
                     .spawn(async move { service.poster(&wanted) })
                     .await
                 else {
+                    this.update(cx, |view, cx| {
+                        view.failed_thumbnails.insert(url);
+                        cx.notify();
+                    })
+                    .ok();
                     continue;
                 };
                 let image = Arc::new(crate::widgets::picture(bytes));
@@ -361,13 +369,6 @@ impl SeriesView {
         cx.notify();
     }
 
-    pub(crate) fn tint(&self, cx: &App) -> Option<gpui::Rgba> {
-        match &self.episode {
-            Some(episode) => episode.read(cx).tint(),
-            None => self.detail.tint(),
-        }
-    }
-
     pub(crate) fn scroll_y(&self, cx: &App) -> Pixels {
         match &self.episode {
             Some(episode) => episode.read(cx).scroll_y(),
@@ -382,7 +383,11 @@ impl SeriesView {
     /// Selector de temporada: el botón con la elegida abre la lista.
     fn season_picker(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
         let seasons = match &self.seasons {
-            Load::Loading => return div().child("Cargando temporadas…").into_any_element(),
+            Load::Loading => {
+                return skeleton::zone("seasons-loading")
+                    .child(skeleton::pill().w(rems(11.)).h(rems(2.)))
+                    .into_any_element();
+            }
             Load::Failed(message) => {
                 return error_box(message.clone())
                     .child(input::clickable(
@@ -604,7 +609,7 @@ impl SeriesView {
             return div().into_any_element();
         };
         let episodes = match &self.episodes {
-            Load::Loading => return div().child("Cargando episodios…").into_any_element(),
+            Load::Loading => return episode_blocks().into_any_element(),
             Load::Failed(message) => {
                 return error_box(message.clone())
                     .child(input::clickable(
@@ -655,21 +660,28 @@ impl SeriesView {
             .thumbnail
             .as_ref()
             .and_then(|url| self.thumbnails.get(url));
+        let pending = image.is_none()
+            && (episode.thumbnail.as_ref())
+                .is_some_and(|url| !self.failed_thumbnails.contains(url));
         let thumbnail = div()
             .relative()
             .w_full()
             .h(rems(11.25))
             .rounded_md()
             .overflow_hidden()
-            .bg(theme::surface_2())
+            .when(!pending, |card| card.bg(theme::surface_2()))
+            .children(pending.then(|| skeleton::block().size_full()))
             // Sin miniatura (Cinemeta no la da), la tarjeta dice su número en vez de quedar vacía.
-            .when(episode.thumbnail.is_none(), |card| {
-                card.flex()
-                    .items_center()
-                    .justify_center()
-                    .text_2xl()
-                    .child(SharedString::from(episode.number.to_string()))
-            })
+            .when(
+                (episode.thumbnail.as_ref()).is_none_or(|url| self.failed_thumbnails.contains(url)),
+                |card| {
+                    card.flex()
+                        .items_center()
+                        .justify_center()
+                        .text_2xl()
+                        .child(SharedString::from(episode.number.to_string()))
+                },
+            )
             .children(image.map(|image| {
                 img(image.clone())
                     .size_full()
@@ -745,9 +757,11 @@ impl Render for SeriesView {
         // El foco de partida es el botón principal. Mientras no esté, espera en «Volver», que
         // solo se queda con él si ya se sabe que no habrá episodio.
         let loading = matches!(self.seasons, Load::Loading)
+            || self.detail.waiting()
             || (self.season.is_some() && matches!(self.episodes, Load::Loading));
         let back = Spot::new("series/back");
-        let back = match (&target, loading) {
+        let shown = target.is_some() && !self.detail.waiting();
+        let back = match (shown.then_some(()), loading) {
             (Some(_), _) => back,
             (None, true) => back.meanwhile(),
             (None, false) => back.initial(),
@@ -823,6 +837,26 @@ impl Render for SeriesView {
             .children(self.seasons_dialog(cx))
             .children(add_panel)
     }
+}
+
+/// Las miniaturas por venir, con las medidas de `episode_card`.
+fn episode_blocks() -> impl IntoElement {
+    skeleton::zone("episodes-loading")
+        .w_full()
+        .flex()
+        .gap_2()
+        .overflow_hidden()
+        .children((0..6).map(|_| {
+            div()
+                .w(rems(20.5))
+                .flex_none()
+                .p_1()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .child(skeleton::block().w_full().h(rems(11.25)))
+                .child(skeleton::line(14., 1.5))
+        }))
 }
 
 /// Nombre de la temporada según el proveedor, o "Temporada <n>" si no tiene.

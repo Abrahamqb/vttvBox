@@ -4,6 +4,7 @@
 
 use crate::input::{self, Spot};
 use crate::theme;
+use crate::widgets::skeleton;
 use domain::Title;
 use gpui::{
     ClickEvent, Context, Div, FontWeight, Image, ObjectFit, SharedString, Stateful, Window, div,
@@ -13,18 +14,26 @@ use std::sync::Arc;
 
 /// Medidas en rem, para que el modo televisión (AD-63) las escale con la interfaz.
 pub const WIDTH: f32 = 10.;
-const POSTER_HEIGHT: f32 = WIDTH * 1.5;
+pub const POSTER_HEIGHT: f32 = WIDTH * 1.5;
 const CAPTION_HEIGHT: f32 = 2.5;
 /// Alto total: póster, pie, el relleno de 0,25 rem por lado que deja ver el anillo de foco
 /// y la separación de 0,25 rem entre ambos.
 pub const HEIGHT: f32 = POSTER_HEIGHT + CAPTION_HEIGHT + 0.75;
 
-/// Lo que muestra una tarjeta. `image` es `None` mientras el póster se descarga y `focused` dice
-/// si la tarjeta tiene el foco real (`input::is_focused`), que la realza como el puntero.
+/// Imagen de una tarjeta: lista, por llegar o sin ella (no la hay o falló).
+#[derive(Clone)]
+pub enum Picture {
+    Ready(Arc<Image>),
+    Pending,
+    Missing,
+}
+
+/// Lo que muestra una tarjeta. Mientras su póster llega es un bloque sin nombre (CA-54.3) y
+/// `focused` dice si tiene el foco real (`input::is_focused`), que la realza como el puntero.
 pub struct Card<'a> {
     pub title: &'a Title,
     pub genre: Option<&'a str>,
-    pub image: Option<Arc<Image>>,
+    pub image: Picture,
     pub focused: bool,
 }
 
@@ -41,14 +50,16 @@ pub fn poster_card<V: 'static>(
         image,
         focused,
     } = card;
+    let pending = matches!(image, Picture::Pending);
     let picture = match image {
-        Some(image) => img(image)
+        Picture::Ready(image) => img(image)
             .size_full()
             .rounded_md()
             .object_fit(ObjectFit::Cover)
             .into_any_element(),
+        Picture::Pending => skeleton::block().size_full().into_any_element(),
         // Marcador neutro con el nombre, nunca arte inventado (diseno.md, catálogo).
-        None => div()
+        Picture::Missing => div()
             .size_full()
             .p_2()
             .flex()
@@ -66,7 +77,11 @@ pub fn poster_card<V: 'static>(
         (None, Some(genre)) => genre.to_owned(),
         (None, None) => String::new(),
     };
+    // Aunque no se vea, el lector de pantalla y el ratón saben qué título abre.
+    let name = SharedString::from(title.name.clone());
     let card = theme::pointer(div().id(id))
+        .role(gpui::accesskit::Role::Button)
+        .aria_label(name.clone())
         .when(focused, |card| card.bg(theme::hover()))
         .w(rems(WIDTH))
         .h(rems(HEIGHT))
@@ -83,7 +98,7 @@ pub fn poster_card<V: 'static>(
                 .flex_none()
                 .rounded_md()
                 .overflow_hidden()
-                .bg(theme::surface_2())
+                .when(!pending, |frame| frame.bg(theme::surface_2()))
                 .child(picture),
         )
         .child(
@@ -91,20 +106,32 @@ pub fn poster_card<V: 'static>(
                 .h(rems(CAPTION_HEIGHT))
                 .flex_none()
                 .overflow_hidden()
-                .child(
-                    div()
-                        .truncate()
-                        .text_sm()
-                        .font_weight(FontWeight::BOLD)
-                        .child(SharedString::from(title.name.clone())),
-                )
-                .child(
-                    div()
-                        .truncate()
-                        .text_xs()
-                        .text_color(theme::text_secondary())
-                        .child(detail),
-                ),
+                .map(|caption| {
+                    if pending {
+                        caption
+                            .flex()
+                            .flex_col()
+                            .gap_1()
+                            .child(skeleton::line(7., 0.875))
+                            .child(skeleton::line(4., 0.75))
+                    } else {
+                        caption
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_sm()
+                                    .font_weight(FontWeight::BOLD)
+                                    .child(name),
+                            )
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_xs()
+                                    .text_color(theme::text_secondary())
+                                    .child(detail),
+                            )
+                    }
+                }),
         );
     input::clickable(card, spot, cx, on_open)
 }

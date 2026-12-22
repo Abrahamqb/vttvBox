@@ -7,9 +7,10 @@ use super::CatalogView;
 use crate::input::{self, Spot};
 use crate::theme;
 use crate::widgets::button::button;
-use crate::widgets::poster_card::{self, Card, poster_card};
+use crate::widgets::poster_card::{self, Card, Picture, poster_card};
 use crate::widgets::row::scroll_row;
 use crate::widgets::selectable::marked;
+use crate::widgets::skeleton;
 use application::{CatalogEntry, CatalogPage, Genre, MetadataError};
 use domain::TitleKind;
 use gpui::{
@@ -23,11 +24,20 @@ use std::sync::Arc;
 /// Filas pintadas fuera de la vista, por arriba y por abajo, para que las flechas lleguen a
 /// la fila contigua antes de que exista.
 const OVERDRAW: usize = 1;
+/// Bloques mientras llega la primera página.
+const GRID_BLOCKS: usize = 24;
 /// Filas que faltan por ver cuando se pide la página siguiente.
 const PREFETCH: usize = 2;
 /// Descargas de póster a la vez y pósters decodificados que se conservan.
 const MAX_INFLIGHT: usize = 6;
 const MAX_POSTERS: usize = 120;
+
+/// De quién es una página pedida: la rejilla de Películas o Series, o una fila de Inicio.
+#[derive(Clone, Copy)]
+pub(super) enum Feed {
+    Grid(TitleKind),
+    Home(usize),
+}
 
 pub(super) enum Status {
     Idle,
@@ -40,6 +50,8 @@ pub(super) enum Status {
 pub(super) struct Browse {
     pub(super) genres: Vec<Genre>,
     pub(super) genres_asked: bool,
+    /// La consulta de géneros ya respondió, con ellos o con un error.
+    pub(super) genres_done: bool,
     pub(super) genre: Option<u32>,
     pub(super) entries: Vec<CatalogEntry>,
     /// Página que falta por pedir; `None` al llegar al final.
@@ -61,6 +73,7 @@ impl Browse {
         Self {
             genres: Vec::new(),
             genres_asked: false,
+            genres_done: false,
             genre: None,
             entries: Vec::new(),
             next: NonZeroU16::new(1),
@@ -174,7 +187,7 @@ impl CatalogView {
         cx.notify();
     }
 
-    fn ask_genres(&mut self, kind: TitleKind, cx: &mut Context<Self>) {
+    pub(super) fn ask_genres(&mut self, kind: TitleKind, cx: &mut Context<Self>) {
         let Ok(service) = self.discover.clone() else {
             return;
         };
@@ -186,31 +199,43 @@ impl CatalogView {
                 .background_executor()
                 .spawn(async move { service.genres(kind) })
                 .await;
-            this.update(cx, |view, cx| match result {
-                Ok(genres) => {
-                    view.browse_mut(kind).genres = genres;
-                    cx.notify();
+            this.update(cx, |view, cx| {
+                let browse = view.browse_mut(kind);
+                browse.genres_done = true;
+                match result {
+                    Ok(genres) => browse.genres = genres,
+                    // Sin géneros quedan «Todo» y las filas de populares.
+                    Err(error) => tracing::warn!(%error, "no se pudieron cargar los géneros"),
                 }
-                // Sin géneros queda «Todo»: el catálogo sigue siendo útil.
-                Err(error) => tracing::warn!(%error, "no se pudieron cargar los géneros"),
+                cx.notify();
             })
             .ok();
         })
         .detach();
     }
 
-    fn fetch_page(&mut self, kind: TitleKind, cx: &mut Context<Self>) {
-        let browse = self.browse_mut(kind);
+    /// El tipo y la lista paginada de `feed`; una fila de Inicio puede haber dejado de existir.
+    pub(super) fn feed_mut(&mut self, feed: Feed) -> Option<(TitleKind, &mut Browse)> {
+        match feed {
+            Feed::Grid(kind) => Some((kind, self.browse_mut(kind))),
+            Feed::Home(row) => (self.home_rows.get_mut(row)).map(|(kind, browse)| (*kind, browse)),
+        }
+    }
+
+    pub(super) fn fetch_page(&mut self, feed: Feed, cx: &mut Context<Self>) {
+        let service = self.discover.clone();
+        let Some((kind, browse)) = self.feed_mut(feed) else {
+            return;
+        };
         let Some(page) = browse.next else { return };
         let genre = browse.genre;
-        let service = match self.discover.clone() {
+        let service = match service {
             Ok(service) => service,
             Err(message) => {
-                self.browse_mut(kind).status = Status::Failed(message);
+                browse.status = Status::Failed(message);
                 return;
             }
         };
-        let browse = self.browse_mut(kind);
         browse.status = Status::Loading;
         if !browse.pending.insert((genre, page)) {
             return;
@@ -221,8 +246,10 @@ impl CatalogView {
                 .spawn(async move { service.page(kind, genre, page) })
                 .await;
             this.update(cx, |view, cx| {
-                view.browse_mut(kind).pending.remove(&(genre, page));
-                view.page_loaded(kind, genre, page, result, cx)
+                if let Some((_, browse)) = view.feed_mut(feed) {
+                    browse.pending.remove(&(genre, page));
+                }
+                view.page_loaded(feed, genre, page, result, cx)
             })
             .ok();
         })
@@ -231,13 +258,15 @@ impl CatalogView {
 
     fn page_loaded(
         &mut self,
-        kind: TitleKind,
+        feed: Feed,
         genre: Option<u32>,
         asked: NonZeroU16,
         result: Result<CatalogPage, MetadataError>,
         cx: &mut Context<Self>,
     ) {
-        let browse = self.browse_mut(kind);
+        let Some((kind, browse)) = self.feed_mut(feed) else {
+            return;
+        };
         // Una respuesta que ya no es la página esperada (otro género u otra página) se descarta.
         if browse.genre != genre || browse.next != Some(asked) {
             return;
@@ -263,6 +292,18 @@ impl CatalogView {
             }
         }
         cx.notify();
+    }
+
+    /// Cómo pintar el póster de `url` ahora mismo.
+    pub(in crate::screens) fn picture_of(&self, url: Option<&String>) -> Picture {
+        let Some(url) = url else {
+            return Picture::Missing;
+        };
+        match self.posters.get(url) {
+            Some(image) => Picture::Ready(image.clone()),
+            None if self.service.is_none() || self.failed.contains(url) => Picture::Missing,
+            None => Picture::Pending,
+        }
     }
 
     /// Pide los pósters que faltan, sin pasar del tope de descargas a la vez.
@@ -300,6 +341,7 @@ impl CatalogView {
                     // Un póster fallido ocupa un lugar del tope: al salir se puede pedir de nuevo.
                     Err(error) => {
                         tracing::warn!(%error, "no se pudo cargar un póster");
+                        view.failed.insert(url.clone());
                         view.poster_order.push_back(url);
                         view.evict_posters(cx);
                     }
@@ -312,15 +354,22 @@ impl CatalogView {
         .detach();
     }
 
-    /// Libera la imagen decodificada de los pósters más antiguos de la rejilla.
+    /// Libera los pósters más antiguos que no estén a la vista.
     fn evict_posters(&mut self, cx: &mut Context<Self>) {
-        while self.poster_order.len() > MAX_POSTERS {
-            let Some(url) = self.poster_order.pop_front() else {
+        let mut at = 0;
+        while self.poster_order.len() > MAX_POSTERS && at < self.poster_order.len() {
+            if self.in_view.contains(&self.poster_order[at]) {
+                at += 1;
+                continue;
+            }
+            let Some(url) = self.poster_order.remove(at) else {
                 return;
             };
             self.requested.remove(&url);
+            self.failed.remove(&url);
             if let Some(image) = self.posters.remove(&url) {
-                image.remove_asset(cx);
+                self.stale.push(image);
+                cx.notify();
             }
         }
     }
@@ -386,7 +435,17 @@ impl CatalogView {
                 }
                 .into_any_element()
             }
-            _ => div().child("Cargando títulos…").into_any_element(),
+            _ => skeleton::zone("grid-loading")
+                .flex()
+                .flex_wrap()
+                .gap_4()
+                // Lo que cabe en la ventana; el resto queda recortado.
+                .flex_1()
+                .min_h_0()
+                .overflow_hidden()
+                .content_start()
+                .children((0..GRID_BLOCKS).map(|_| skeleton::poster()))
+                .into_any_element(),
         }
     }
 
@@ -412,7 +471,7 @@ impl CatalogView {
         } = layout;
         let rows = len.div_ceil(cols);
 
-        let (mut children, mut focused_row, mut missing) = (Vec::new(), None, Vec::new());
+        let (mut children, mut focused_row, mut wanted) = (Vec::new(), None, Vec::new());
         for row in 0..rows {
             // Fuera de la ventana la fila es un hueco vacío: así el hijo número `row` es siempre
             // la fila `row` (lo que espera `Spot::in_list`) aunque la ventana se desplace.
@@ -429,10 +488,8 @@ impl CatalogView {
                     focused_row = Some(row);
                 }
                 let url = entry.title.poster.clone();
-                let image = url.as_ref().and_then(|url| self.posters.get(url).cloned());
-                if image.is_none() {
-                    missing.extend(url);
-                }
+                let image = self.picture_of(url.as_ref());
+                wanted.extend(url);
                 let genre = entry
                     .primary_genre_id
                     .and_then(|id| browse.genres.iter().find(|genre| genre.id == id))
@@ -468,7 +525,15 @@ impl CatalogView {
             );
         }
         let footer = match &browse.status {
-            Status::Loading if len > 0 => Some(div().child("Cargando más títulos…")),
+            Status::Loading if len > 0 => Some(
+                skeleton::zone("grid-more")
+                    .flex()
+                    .flex_none()
+                    .gap(px(gap))
+                    .h(px(row_h))
+                    .children((0..cols).map(|_| skeleton::poster()))
+                    .into_any_element(),
+            ),
             Status::Failed(message) if len > 0 => Some(
                 div()
                     .flex()
@@ -476,7 +541,8 @@ impl CatalogView {
                     .items_start()
                     .gap_3()
                     .child(message.clone())
-                    .child(retry_button(kind, cx)),
+                    .child(retry_button(kind, cx))
+                    .into_any_element(),
             ),
             _ => None,
         };
@@ -520,9 +586,10 @@ impl CatalogView {
         let chips = self.genre_chips(kind, cx);
         self.browse_mut(kind).focused_row = focused_row;
         if more {
-            self.fetch_page(kind, cx);
+            self.fetch_page(Feed::Grid(kind), cx);
         }
-        self.fetch_posters(missing, cx);
+        self.in_view = wanted.iter().cloned().collect();
+        self.fetch_posters(wanted, cx);
         div()
             .size_full()
             .min_w_0()
@@ -802,7 +869,9 @@ mod tests {
         scroll_to(&catalog, f32::from(scroll.max_offset().y), cx);
 
         assert!(movies(&catalog, cx, |b| b.entries.len()) > loaded);
-        let calls = fake.calls.lock().unwrap().clone();
+        // Inicio pide sus filas por género; aquí importan las de «Todo».
+        let mut calls = fake.calls.lock().unwrap().clone();
+        calls.retain(|(genre, _)| genre.is_none());
         let mut unique = calls.clone();
         unique.dedup();
         assert_eq!(calls, unique, "cada página se pide una vez");
@@ -993,9 +1062,15 @@ mod tests {
         };
         catalog.update(cx, |view, cx| {
             let one = NonZeroU16::new(1).unwrap();
-            view.page_loaded(TitleKind::Movie, None, one, page(&[1, 2, 2, 3], 2), cx);
             view.page_loaded(
-                TitleKind::Movie,
+                Feed::Grid(TitleKind::Movie),
+                None,
+                one,
+                page(&[1, 2, 2, 3], 2),
+                cx,
+            );
+            view.page_loaded(
+                Feed::Grid(TitleKind::Movie),
                 None,
                 NonZeroU16::new(2).unwrap(),
                 page(&[4, 2, 5, 1], 0),
@@ -1012,10 +1087,10 @@ mod tests {
         let (catalog, cx) = open_unparked(&fake, cx);
         // Todo en una sola actualización: la respuesta no llega entre un paso y otro.
         catalog.update(cx, |view, cx| {
-            view.fetch_page(TitleKind::Movie, cx);
+            view.fetch_page(Feed::Grid(TitleKind::Movie), cx);
             view.pick_genre(TitleKind::Movie, Some(28), cx);
             view.pick_genre(TitleKind::Movie, None, cx);
-            view.fetch_page(TitleKind::Movie, cx);
+            view.fetch_page(Feed::Grid(TitleKind::Movie), cx);
         });
         cx.run_until_parked();
         let asked = fake

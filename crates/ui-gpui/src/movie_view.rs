@@ -13,8 +13,7 @@ use application::{
 };
 use domain::{Episode, ProfileId, Stream, StreamSource, Subtitle, Title, TitleKind, TorrentFile};
 use gpui::{
-    ClickEvent, Context, Entity, EventEmitter, Pixels, Rgba, ScrollHandle, Task, Window, div,
-    prelude::*,
+    ClickEvent, Context, Entity, EventEmitter, Pixels, ScrollHandle, Task, Window, div, prelude::*,
 };
 use std::sync::Arc;
 use std::time::Duration;
@@ -215,10 +214,6 @@ impl MovieView {
 
     pub(crate) fn scroll_y(&self) -> Pixels {
         self.detail.scroll_y()
-    }
-
-    pub(crate) fn tint(&self) -> Option<Rgba> {
-        self.detail.tint()
     }
 
     pub(crate) fn borrow_backdrop(&mut self, series: &Detail) {
@@ -820,7 +815,12 @@ impl Render for MovieView {
         let controls = Controls {
             back: input::clickable(
                 back_link(),
-                Spot::new("movie/back"),
+                // Mientras la ficha llega, el foco espera en «Volver» (CA-54.7).
+                if self.detail.waiting() {
+                    Spot::new("movie/back").meanwhile()
+                } else {
+                    Spot::new("movie/back")
+                },
                 cx,
                 |view, _: &ClickEvent, window, cx| view.back(window, cx),
             )

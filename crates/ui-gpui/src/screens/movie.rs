@@ -10,8 +10,9 @@ use crate::widgets::button::RING_ROOM;
 use crate::widgets::button::button;
 use crate::widgets::button::icon_button;
 use crate::widgets::icon::{self, glyph};
-use crate::widgets::poster_card::{Card, poster_card};
+use crate::widgets::poster_card::{Card, Picture, poster_card};
 use crate::widgets::row::scroll_row;
+use crate::widgets::skeleton;
 use application::{BrowseCatalog, CastPhotos, PhotoCredit};
 use domain::{Title, TitleDetails, TitleKind};
 use gpui::{
@@ -20,10 +21,13 @@ use gpui::{
     Window, div, img, prelude::*, px, relative, rems,
 };
 use std::cell::Cell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
+/// Lo que la cabecera espera a la ficha y a su foto antes de salir sin ellas, como en Inicio.
+const SHEET_WAIT: Duration = Duration::from_secs(4);
 /// Diálogo de autor y licencia de las fotos del reparto.
 const CREDITS: &str = "photo-credits";
 
@@ -62,8 +66,17 @@ pub(crate) type Loaded<V> = fn(&mut V, Result<(), String>, &mut Context<V>);
 pub(crate) struct Detail {
     details: Option<TitleDetails>,
     backdrop: Option<Arc<Image>>,
-    /// Tono de la página; `None` mientras no se sabe si habrá foto.
-    tint: Option<Rgba>,
+    /// Tono de la foto, para su oscurecido lateral.
+    tint: Rgba,
+    /// La ficha está pedida y aún no ha respondido.
+    loading: bool,
+    /// La foto falló, o venció la espera: la cabecera se pinta sin ella.
+    photo_failed: bool,
+    overdue: bool,
+    /// GPUI ya decodificó la foto: con solo los bytes aún no se ve.
+    decoded: Cell<bool>,
+    /// Imágenes pequeñas que no llegaron: muestran su sustituto y no un bloque.
+    failed: HashSet<String>,
     /// Pósters de las recomendaciones y retratos del reparto, por su dirección.
     images: HashMap<String, Arc<Image>>,
     more: ScrollHandle,
@@ -85,7 +98,12 @@ impl Detail {
         Self {
             details: None,
             backdrop: None,
-            tint: None,
+            tint: theme::bg(),
+            loading: false,
+            photo_failed: false,
+            overdue: false,
+            decoded: Cell::new(false),
+            failed: HashSet::new(),
             images: HashMap::new(),
             more: ScrollHandle::new(),
             page: ScrollHandle::new(),
@@ -207,8 +225,23 @@ impl Detail {
         self.page.offset().y
     }
 
-    pub(crate) fn tint(&self) -> Option<Rgba> {
-        self.tint
+    /// Todavía no hay con qué pintar la cabecera completa (CA-54.4).
+    pub(crate) fn waiting(&self) -> bool {
+        let photo_due = self.details.as_ref().is_some_and(|d| d.backdrop.is_some())
+            && !self.decoded.get()
+            && !self.photo_failed;
+        !self.overdue && (self.loading || photo_due)
+    }
+
+    fn picture_of(&self, url: Option<&String>) -> Picture {
+        let Some(url) = url else {
+            return Picture::Missing;
+        };
+        match self.images.get(url) {
+            Some(image) => Picture::Ready(image.clone()),
+            None if self.failed.contains(url) => Picture::Missing,
+            None => Picture::Pending,
+        }
     }
 
     /// La foto de la serie, para la vista de uno de sus episodios, que no tiene ficha propia.
@@ -234,7 +267,22 @@ impl Detail {
     ) {
         self.generation += 1;
         self.photo_credits.clear();
+        self.failed.clear();
+        self.decoded.set(false);
+        (self.loading, self.photo_failed, self.overdue) = (true, false, false);
         let generation = self.generation;
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SHEET_WAIT).await;
+            this.update(cx, |view, cx| {
+                let detail = me(view);
+                if detail.generation == generation && detail.waiting() {
+                    detail.overdue = true;
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
         self.suggested = catalog.suggests_related();
         cx.spawn(async move |this, cx| {
             let service = catalog.clone();
@@ -247,7 +295,8 @@ impl Detail {
                 Err(error) => {
                     tracing::warn!(%error, "no se pudo cargar la ficha del título");
                     this.update(cx, |view, cx| {
-                        me(view).tint = Some(theme::bg());
+                        me(view).loading = false;
+                        cx.notify();
                         done(view, Err(crate::messages::metadata(&error, match kind {
                             TitleKind::Series => "No se pudieron cargar las temporadas. Inténtalo de nuevo en unos minutos.",
                             TitleKind::Movie => "No se pudo cargar este título. Inténtalo de nuevo en unos minutos.",
@@ -281,9 +330,7 @@ impl Detail {
                 if me(view).generation != generation {
                     return;
                 }
-                if details.backdrop.is_none() {
-                    me(view).tint = Some(theme::bg());
-                }
+                me(view).loading = false;
                 if catalog.suggests_related() || catalog.shows_portraits() {
                     Self::load_extras(catalog.clone(), details.clone(), generation, cx, me);
                 }
@@ -305,20 +352,23 @@ impl Detail {
                     .await;
                 let Ok((tint, bytes)) = result else {
                     tracing::warn!("no se pudo cargar una imagen de la ficha");
-                    if is_backdrop {
-                        this.update(cx, |view, cx| {
-                            me(view).tint = Some(theme::bg());
-                            cx.notify();
-                        })
-                        .ok();
-                    }
+                    this.update(cx, |view, cx| {
+                        let detail = me(view);
+                        if is_backdrop {
+                            detail.photo_failed = true;
+                        } else {
+                            detail.failed.insert(url);
+                        }
+                        cx.notify();
+                    })
+                    .ok();
                     continue;
                 };
                 let image = Arc::new(crate::widgets::picture(bytes));
                 this.update(cx, |view, cx| {
                     let detail = me(view);
                     match tint {
-                        Some(tint) => (detail.backdrop, detail.tint) = (Some(image), Some(tint)),
+                        Some(tint) => (detail.backdrop, detail.tint) = (Some(image), tint),
                         None => {
                             detail.images.insert(url, image);
                         }
@@ -335,7 +385,7 @@ impl Detail {
         &self,
         title: &Title,
         mut controls: Controls,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<V>,
         open: OpenTitle<V>,
         me: fn(&mut V) -> &mut Detail,
@@ -351,9 +401,18 @@ impl Detail {
             .overflow_y_scroll()
             .flex()
             .flex_col();
-        let synopsis = self.synopsis(&title.synopsis, window, cx);
-        let color = theme::page_color(cx);
-        let hero = self.hero(header(title, details, synopsis, controls), window, color);
+        if let Some(photo) = self.backdrop.clone() {
+            self.decoded
+                .set(photo.get_render_image(window, cx).is_some());
+        }
+        let waiting = self.waiting();
+        let header = if waiting {
+            header_blocks(controls.back)
+        } else {
+            let synopsis = self.synopsis(&title.synopsis, window, cx);
+            header(title, details, synopsis, controls)
+        };
+        let hero = self.hero(header, window, waiting);
         let rows = div()
             .flex()
             .flex_col()
@@ -367,12 +426,15 @@ impl Detail {
         let cast = details
             .filter(|_| matches!(show, Show::All | Show::Cast))
             .and_then(|details| self.cast(details, headed, cx, me));
+        let more = details
+            .filter(|_| !waiting && matches!(show, Show::All | Show::More))
+            .and_then(|details| self.more(details, headed, window, cx, open));
         let page = input::page(page, &self.page, |page| {
-            let rows = rows.children(body).children(cast).children(
-                details
-                    .filter(|_| matches!(show, Show::All | Show::More))
-                    .and_then(|details| self.more(details, headed, window, cx, open)),
-            );
+            let rows = if waiting {
+                rows.child(row_blocks())
+            } else {
+                rows.children(body).children(cast).children(more)
+            };
             page.child(hero).child(rows)
         });
         div()
@@ -384,13 +446,13 @@ impl Detail {
     }
 
     /// La banda con la foto, bajo el oscurecido, y la cabecera del título encima.
-    fn hero(&self, header: Div, window: &Window, color: Rgba) -> Div {
+    fn hero(&self, header: Div, window: &Window, waiting: bool) -> Div {
         let edge = theme::text_edge(window);
         let full = || div().absolute().top_0().left_0().size_full();
-        let photo = self.backdrop.clone().map(|image| {
+        let photo = self.backdrop.clone().filter(|_| !waiting).map(|image| {
             full()
                 .child(img(image).size_full().object_fit(ObjectFit::Cover))
-                .children(theme::photo_shade(color, edge))
+                .children(theme::photo_shade(self.tint, edge))
         });
         div()
             .debug_selector(|| "sheet-hero".into())
@@ -489,15 +551,17 @@ impl Detail {
         }
         let people = details.cast.iter().take(MAX_CAST).map(|member| {
             let portrait = member.portrait.as_ref().and_then(|p| self.images.get(p));
+            let pending = matches!(self.picture_of(member.portrait.as_ref()), Picture::Pending);
             let circle = div()
                 .size(rems(5.5))
                 .flex_none()
                 .rounded_full()
-                .bg(theme::surface_2())
+                .when(!pending, |circle| circle.bg(theme::surface_2()))
                 .flex()
                 .items_center()
                 .justify_center()
                 .map(|circle| match portrait {
+                    None if pending => circle.child(skeleton::pill().size_full()),
                     Some(image) => circle.child(
                         img(image.clone())
                             .size_full()
@@ -719,11 +783,7 @@ impl Detail {
                     Card {
                         title,
                         genre: None,
-                        image: title
-                            .poster
-                            .as_ref()
-                            .and_then(|p| self.images.get(p))
-                            .cloned(),
+                        image: self.picture_of(title.poster.as_ref()),
                         focused: input::is_focused(&key, window, cx),
                     },
                     Spot::new(key).in_list(&self.more, i),
@@ -759,6 +819,13 @@ async fn load_images<V: 'static>(
             .await
         else {
             tracing::warn!("no se pudo cargar una imagen de la ficha");
+            let marked = this.update(cx, |view, cx| {
+                me(view).failed.insert(url);
+                cx.notify();
+            });
+            if marked.is_err() {
+                return;
+            }
             continue;
         };
         let image = Arc::new(crate::widgets::picture(bytes));
@@ -770,6 +837,46 @@ async fn load_images<V: 'static>(
             return;
         }
     }
+}
+
+/// La cabecera por venir, con la forma de la real; «Volver» ya funciona.
+fn header_blocks(back: AnyElement) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap_3()
+        .items_start()
+        .child(back)
+        .child(
+            skeleton::zone("sheet-loading")
+                .flex()
+                .flex_col()
+                .items_start()
+                .gap_3()
+                .child(skeleton::line(20., 4.4))
+                .child(skeleton::line(14., 1.5))
+                .child(skeleton::line(32., 1.))
+                .child(skeleton::line(30., 1.))
+                .child(skeleton::line(24., 1.))
+                .child(skeleton::pill().mt_2().w(rems(9.)).h(rems(2.75))),
+        )
+}
+
+/// La primera fila bajo la cabecera, mientras no se sabe cuál será.
+fn row_blocks() -> impl IntoElement {
+    skeleton::zone("sheet-rows-loading")
+        .w_full()
+        .flex()
+        .flex_col()
+        .gap_3()
+        .overflow_hidden()
+        .child(skeleton::line(8., 1.75))
+        .child(
+            div()
+                .flex()
+                .gap_2()
+                .children((0..8).map(|_| skeleton::poster())),
+        )
 }
 
 /// «Volver» discreto, sin caja, con su flecha.

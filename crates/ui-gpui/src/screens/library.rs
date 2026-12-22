@@ -7,6 +7,7 @@ use crate::input::{self, Spot};
 use crate::theme;
 use crate::widgets::button::icon_button;
 use crate::widgets::icon;
+use crate::widgets::poster_card::Picture;
 use crate::widgets::{button::button, continue_row, selectable::selectable};
 use application::{
     BrowseCatalog, LibraryList, ManageCollections, ManageLibrary, ManageProgress, ProgressEntry,
@@ -312,8 +313,11 @@ impl Library {
                 &self.scroll,
                 // Aquí no se piden fichas: el póster, recortado, hace de imagen apaisada.
                 &|entry| {
-                    let url = entry.title.poster.as_ref()?;
-                    self.posters.get(url)?.clone()
+                    let url = entry.title.poster.as_ref();
+                    match url.and_then(|url| self.posters.get(url)?.clone()) {
+                        Some(image) => Picture::Ready(image),
+                        None => Picture::Missing,
+                    }
                 },
                 rems(18.),
                 window,

@@ -3,19 +3,19 @@
 use crate::input::{self, Spot};
 use crate::screens::movie::runtime;
 use crate::theme;
-use crate::widgets::{button::icon_button, icon, row::scroll_row};
+use crate::widgets::poster_card::Picture;
+use crate::widgets::{button::icon_button, icon, row::scroll_row, skeleton};
 use application::ProgressEntry;
 use gpui::SharedString;
 use gpui::{
-    Context, Div, FontWeight, Image, ObjectFit, Rems, ScrollHandle, Window, div, img, prelude::*,
-    px, relative, rems,
+    Context, Div, FontWeight, ObjectFit, Rems, ScrollHandle, Window, div, img, prelude::*, px,
+    relative, rems,
 };
-use std::sync::Arc;
 
 pub(crate) type EntryAction<V> = fn(&mut V, ProgressEntry, &mut Window, &mut Context<V>);
 
-/// Imagen apaisada de una entrada, si ya se tiene.
-pub(crate) type ArtOf<'a> = &'a dyn Fn(&ProgressEntry) -> Option<Arc<Image>>;
+/// Imagen apaisada de una entrada.
+pub(crate) type ArtOf<'a> = &'a dyn Fn(&ProgressEntry) -> Picture;
 
 pub(crate) fn row<V: 'static>(
     entries: &[ProgressEntry],
@@ -31,16 +31,20 @@ pub(crate) fn row<V: 'static>(
     }
     let cards =
         entries.iter().enumerate().map(|(index, entry)| {
+            let art = art(entry);
+            // Un bloque late sobre el fondo de la página, no sobre otra caja opaca.
+            let pending = matches!(art, Picture::Pending);
             let key = format!("continue/{index}");
             let chosen = entry.clone();
-            let picture = match art(entry) {
-                Some(image) => img(image)
+            let picture = match art {
+                Picture::Ready(image) => img(image)
                     .size_full()
                     .rounded_md()
                     .object_fit(ObjectFit::Cover)
                     .into_any_element(),
+                Picture::Pending => skeleton::block().size_full().into_any_element(),
                 // Marcador neutro con el nombre, nunca arte inventado (diseno.md, catálogo).
-                None => div()
+                Picture::Missing => div()
                     .size_full()
                     .p_3()
                     .flex()
@@ -57,7 +61,7 @@ pub(crate) fn row<V: 'static>(
                 .h(rems(width.0 * 9. / 16.))
                 .rounded_md()
                 .overflow_hidden()
-                .bg(theme::surface_2())
+                .when(!pending, |face| face.bg(theme::surface_2()))
                 .child(picture)
                 .children(
                     bar(entry).map(|bar| div().absolute().left_3().right_3().bottom_2().child(bar)),

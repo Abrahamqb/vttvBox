@@ -312,8 +312,8 @@ mod tests {
             send(Left, cx);
             send(Activate, cx);
             assert_eq!(catalog_of(&app, cx).as_deref(), Some("Ana"));
-            // Sin títulos, el foco de partida es el primer elemento pintado: la cabecera de Inicio.
-            focused("shell/avatar", cx);
+            // Sin títulos no hay elemento de partida: el foco espera en la navegación (CA-54.7).
+            focused("shell/home", cx);
             click("shell/settings", cx);
             click("settings/privacy", cx);
             cx.update(|window, cx| input::focus_for_test("torrents/on", window, cx));

@@ -11,6 +11,7 @@ use crate::widgets::icon;
 use crate::widgets::osk::{Key, osk};
 use crate::widgets::poster_card::{Card, poster_card};
 use crate::widgets::selectable::marked;
+use crate::widgets::skeleton;
 use crate::widgets::text_field::TextField;
 use application::{
     SearchError, SearchFilter, SearchProvider, SearchResponse, SearchResult, SearchTitles,
@@ -180,7 +181,7 @@ impl CatalogView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let mut missing = Vec::new();
+        let mut wanted = Vec::new();
         let search = &self.search;
         let chips = [
             (SearchFilter::All, "all", "Todo"),
@@ -224,7 +225,16 @@ impl CatalogView {
             State::Idle => {
                 note("Escribe el nombre de una película o serie.".into()).into_any_element()
             }
-            State::Loading => note("Buscando…".into()).into_any_element(),
+            State::Loading => skeleton::zone("search-loading")
+                .flex_1()
+                .min_h_0()
+                .overflow_hidden()
+                .flex()
+                .flex_wrap()
+                .content_start()
+                .gap_4()
+                .children((0..12).map(|_| skeleton::poster()))
+                .into_any_element(),
             State::Done(titles) if titles.is_empty() => {
                 note(format!("Sin resultados para «{}».", search.query)).into_any_element()
             }
@@ -253,13 +263,8 @@ impl CatalogView {
                 let cards = titles.iter().enumerate().map(|(i, title)| {
                     let key = format!("search/result/{i}");
                     let focused = input::is_focused(&key, window, cx);
-                    let image = title
-                        .poster
-                        .as_ref()
-                        .and_then(|url| self.posters.get(url).cloned());
-                    if image.is_none() {
-                        missing.extend(title.poster.clone());
-                    }
+                    let image = self.picture_of(title.poster.as_ref());
+                    wanted.extend(title.poster.clone());
                     let kind = match title.kind {
                         TitleKind::Movie => "Película",
                         TitleKind::Series => "Serie",
@@ -345,7 +350,8 @@ impl CatalogView {
                     ),
             )
             .into_any_element();
-        self.fetch_posters(missing, cx);
+        self.in_view = wanted.iter().cloned().collect();
+        self.fetch_posters(wanted, cx);
         screen
     }
 }

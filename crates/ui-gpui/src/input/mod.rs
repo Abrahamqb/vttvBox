@@ -807,6 +807,11 @@ pub fn last_dialog(cx: &mut App) -> Option<&'static str> {
     cx.default_global::<Nav>().dialogs.last().map(|d| d.name)
 }
 
+/// Clave del elemento con el foco: las filas que solo pintan lo cercano conservan la suya.
+pub fn focused(window: &Window, cx: &mut App) -> Option<SharedString> {
+    focused_key(&cx.default_global::<Nav>().handles, window)
+}
+
 /// Si el elemento con esa clave tiene el foco real: lo usan las tarjetas, que muestran su
 /// sinopsis al enfocarlas.
 pub fn is_focused(key: &str, window: &Window, cx: &mut App) -> bool {

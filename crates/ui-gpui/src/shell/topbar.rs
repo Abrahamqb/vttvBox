@@ -56,7 +56,14 @@ pub fn topbar<V: 'static>(
             .when(!on, |item| item.cursor_pointer())
             .text_lg()
             .child(face);
-        super::nav_item(destination, label(destination), item, cx, select.clone())
+        super::nav_item(
+            destination,
+            label(destination),
+            item,
+            on,
+            cx,
+            select.clone(),
+        )
     });
     div()
         .flex()

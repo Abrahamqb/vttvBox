@@ -9,6 +9,7 @@ pub mod osk;
 pub mod poster_card;
 pub mod row;
 pub mod selectable;
+pub mod skeleton;
 pub mod text_field;
 
 /// Imagen descargada, con el formato que dicen sus bytes: MetaHub sirve JPEG y WebP.

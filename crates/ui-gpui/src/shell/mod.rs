@@ -69,12 +69,18 @@ pub(crate) fn nav_item<V: 'static>(
     destination: Destination,
     name: &'static str,
     el: Stateful<Div>,
+    current: bool,
     cx: &mut Context<V>,
     select: impl Fn(&mut V, Destination, &mut Window, &mut Context<V>) + 'static,
 ) -> Stateful<Div> {
     input::clickable(
         el.role(gpui::accesskit::Role::Button).aria_label(name),
-        Spot::new(destination.spot_key()),
+        // Mientras una pantalla carga, el foco espera en el destino elegido (CA-54.7).
+        if current {
+            Spot::new(destination.spot_key()).meanwhile()
+        } else {
+            Spot::new(destination.spot_key())
+        },
         cx,
         move |this, _: &ClickEvent, window, cx| select(this, destination, window, cx),
     )
