@@ -234,6 +234,31 @@ fn lists_and_switches_audio_and_subtitle_tracks() {
     player.stop();
 }
 
+/// HU-59 contra la libmpv real, con el mismo `multi.mkv`: empieza en el doblaje preferente, y
+/// sin preferencia, en la pista del medio.
+#[test]
+#[ignore = "necesita libmpv y VTTVBOX_TEST_STREAM_URLS"]
+fn starts_in_the_preferred_dub() {
+    let video = std::env::var("VTTVBOX_TEST_MULTI_URL").unwrap();
+    let player = MpvPlayer::open_default().unwrap();
+    for (lang, expected) in [(Some(domain::Language::English), 2), (None, 1)] {
+        player.prefer_audio(lang);
+        player.load(&video).unwrap();
+        let info = wait_for(&player, "pista de partida", |i| {
+            i.state == PlaybackState::Playing && i.audio_tracks.iter().any(|t| t.selected)
+        });
+        eprintln!(
+            "{lang:?}: {:?} en {:?}",
+            info.audio_tracks, info.position_secs
+        );
+        let playing = info.audio_tracks.iter().find(|t| t.selected).unwrap();
+        assert_eq!(playing.id, expected);
+        // Regresión: elegir la pista tarde hacía empezar segundos después.
+        assert!(info.position_secs.is_none_or(|at| at < 2.0), "{info:?}");
+    }
+    player.stop();
+}
+
 /// Archivo local leído por partes, como lo entrega el motor de torrents (AD-34).
 struct FileSource(std::fs::File);
 

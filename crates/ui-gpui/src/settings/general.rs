@@ -1,6 +1,8 @@
-//! Sección General (HU-10): selector de modo de pantalla, con una vista previa de cada uno.
+//! Sección General: modo de pantalla (HU-10), con una vista previa de cada uno, e idioma
+//! preferente de las fuentes (HU-58).
 
 use crate::input::{self, Spot};
+use crate::settings::{group, languages, note};
 use crate::theme;
 use application::DisplayMode;
 use gpui::{ClickEvent, Context, Div, FontWeight, Window, div, prelude::*, px};
@@ -77,16 +79,19 @@ pub fn general<V: 'static>(
             move |this, _: &ClickEvent, window, cx| choose(this, option, window, cx),
         )
     });
+    let preferred = languages::prefs(cx).preferred;
     div()
         .flex()
         .flex_col()
-        .gap_2()
+        .gap_6()
+        .child(group("Modo de pantalla").child(div().flex().flex_wrap().gap_3().children(cards)))
         .child(
-            div()
-                .font_weight(FontWeight::BOLD)
-                .child("Modo de pantalla"),
+            group("Idioma preferente")
+                .child(note(
+                    "Las fuentes que dicen estar en este idioma salen primero, y el vídeo empieza en él si lo trae.",
+                ))
+                .child(languages::preferred(Some(preferred), cx, |_, _| {})),
         )
-        .child(div().flex().flex_wrap().gap_3().children(cards))
 }
 
 #[cfg(test)]

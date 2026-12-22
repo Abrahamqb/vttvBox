@@ -4,6 +4,7 @@
 
 pub mod addons;
 pub mod general;
+pub(crate) mod languages;
 pub mod metadata;
 
 use crate::input::{self, Spot};
@@ -60,7 +61,7 @@ impl Section {
 
     fn purpose(self) -> &'static str {
         match self {
-            Self::General => "Elige cómo se organiza la pantalla.",
+            Self::General => "Elige cómo se organiza la pantalla y qué idioma va primero.",
             Self::Metadata => "De dónde salen los títulos, las fichas y las imágenes.",
             Self::Addons => "Los addons aportan fuentes y catálogos de terceros.",
             Self::Profiles => "Cambia de perfil o administra los perfiles.",

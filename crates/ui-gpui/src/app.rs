@@ -6,9 +6,11 @@ use crate::input;
 use crate::screens::catalog::{CatalogView, SwitchProfile};
 use crate::screens::library::{ActiveLibrary, LibrarySession};
 use crate::screens::profiles::{Chosen, ProfilesView, RetryStore};
+use crate::settings::languages;
+use crate::theme;
 use application::ManageLibrary;
 use domain::Profile;
-use gpui::{Context, Entity, Window, div, prelude::*};
+use gpui::{Context, Div, Entity, FontWeight, Window, div, prelude::*, rems};
 
 pub struct AppRoot {
     services: Services,
@@ -16,6 +18,8 @@ pub struct AppRoot {
     profiles: Entity<ProfilesView>,
     /// Catálogo del perfil elegido; sin él se muestra el selector.
     catalog: Option<Entity<CatalogView>>,
+    /// Primer inicio: falta elegir el idioma preferente (HU-58).
+    ask_language: bool,
 }
 
 impl AppRoot {
@@ -42,6 +46,7 @@ impl AppRoot {
                         Ok((store, library)) => (Ok(store), Ok(library)),
                         Err(error) => (Err(error.clone()), Err(error)),
                     };
+                    root.ask_language = root.services.install_sources(cx);
                     let service = root.services.profiles();
                     root.profiles
                         .update(cx, |view, cx| view.set_service(service, cx));
@@ -51,12 +56,48 @@ impl AppRoot {
             .detach();
         })
         .detach();
+        let ask_language = services.install_sources(cx);
         Self {
             services,
             library,
             profiles,
             catalog: None,
+            ask_language,
         }
+    }
+
+    fn language_screen(cx: &mut Context<Self>) -> Div {
+        let options = languages::preferred(None, cx, |root: &mut Self, cx| {
+            root.ask_language = false;
+            input::reset(cx);
+        });
+        input::root(
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap_6()
+                .p_6()
+                .bg(theme::bg())
+                .text_color(theme::text())
+                .child(
+                    div()
+                        .text_3xl()
+                        .text_center()
+                        .font_weight(FontWeight::BOLD)
+                        .child("¿En qué idioma prefieres ver?"),
+                )
+                .child(
+                    div()
+                        .text_center()
+                        .text_color(theme::text_secondary())
+                        .child("Las fuentes en ese idioma saldrán primero, y el vídeo empezará en él si lo trae. Puedes cambiarlo en Configuración."),
+                )
+                .child(options.justify_center().max_w(rems(40.))),
+            cx,
+        )
     }
 
     #[cfg(test)]
@@ -158,7 +199,7 @@ impl AppRoot {
 }
 
 impl Render for AppRoot {
-    fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // El selector de perfiles mide como el resto en el modo guardado (CA-57.11); el catálogo
         // fija el suyo.
         if self.catalog.is_none() {
@@ -169,6 +210,7 @@ impl Render for AppRoot {
         }
         match &self.catalog {
             Some(catalog) => div().size_full().child(catalog.clone()),
+            None if self.ask_language => Self::language_screen(cx),
             None => div().size_full().child(self.profiles.clone()),
         }
     }
@@ -462,13 +504,17 @@ mod tests {
 
     fn store(names: &[&str]) -> StoreServices {
         let database = Arc::new(SqliteStore::open(Path::new(":memory:")).unwrap());
+        let settings = ManageSettings::new(database.clone());
+        settings
+            .set_source_prefs(&application::SourcePrefs::default())
+            .unwrap();
         StoreServices {
             setup: None,
             addons: ManageAddons::new(Arc::new(StremioAddons), database.clone()),
             profiles: service(names),
             progress: application::ManageProgress::new(database.clone()),
             collections: application::ManageCollections::new(database.clone()),
-            settings: ManageSettings::new(database),
+            settings,
             streams: Err("sin fuentes".into()),
         }
     }
@@ -520,6 +566,44 @@ mod tests {
             window.dispatch_event(down.to_platform_input(), cx);
             window.dispatch_event(up.to_platform_input(), cx);
         });
+    }
+
+    /// El idioma se pregunta una sola vez, antes de los perfiles, y se cambia en Configuración.
+    #[gpui::test]
+    fn the_first_start_asks_for_the_language_once(cx: &mut TestAppContext) {
+        use domain::Language;
+        let database = Arc::new(SqliteStore::open(Path::new(":memory:")).unwrap());
+        let settings = ManageSettings::new(database);
+        let fresh = || {
+            let mut services = services(&["Ana"]);
+            services.store.as_mut().unwrap().settings = settings.clone();
+            services
+        };
+        let preferred = || {
+            settings
+                .source_prefs()
+                .unwrap()
+                .map(|prefs| prefs.preferred)
+        };
+        let (_, first) = open(fresh(), cx);
+        first.update(|window, cx| assert!(input::is_focused("language/es-mx", window, cx)));
+        first.simulate_keystrokes("right enter");
+        assert_eq!(preferred(), Some(Some(Language::Spanish)));
+        first.update(|window, cx| {
+            assert!(input::is_focused("profiles/tile/1", window, cx));
+            input::reset(cx);
+        });
+
+        let (app, cx) = open(fresh(), cx);
+        cx.update(|_, cx| assert!(!input::is_painted_for_test("language/es-mx", cx)));
+        cx.update(|window, cx| input::focus_for_test("profiles/tile/1", window, cx));
+        cx.simulate_keystrokes("enter");
+        assert_eq!(catalog_of(&app, cx).as_deref(), Some("Ana"));
+        click("shell/settings", cx);
+        click("language/ja", cx);
+        assert_eq!(preferred(), Some(Some(Language::Japanese)));
+        click("language/any", cx);
+        assert_eq!(preferred(), Some(None));
     }
 
     #[gpui::test]

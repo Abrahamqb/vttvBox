@@ -1,13 +1,15 @@
 //! Adaptador SQLite de las preferencias del dispositivo (AD-52).
 
 use crate::SqliteStore;
-use application::{DisplayMode, SettingsError, SettingsStore};
+use application::{DisplayMode, SettingsError, SettingsStore, SourcePrefs};
+use domain::Language;
 use rusqlite::OptionalExtension;
 use rusqlite::types::ValueRef;
 
 const DISPLAY_MODE: &str = "display_mode";
 const CACHE_GB: &str = "torrent_cache_gb";
 const IMAGE_MB: &str = "image_cache_mb";
+const SOURCES: &str = "source_prefs";
 
 fn error(e: impl std::fmt::Display) -> SettingsError {
     SettingsError::Storage(e.to_string())
@@ -56,6 +58,42 @@ impl SettingsStore for SqliteStore {
 
     fn set_image_mb(&self, mb: u32) -> Result<(), SettingsError> {
         self.save_setting(IMAGE_MB, &mb.to_string())
+    }
+
+    fn source_prefs(&self) -> Result<Option<SourcePrefs>, SettingsError> {
+        let saved: Option<String> = self
+            .conn()
+            .map_err(error)?
+            .query_row(
+                "SELECT value FROM settings WHERE key = ?1 AND typeof(value) = 'text'",
+                [SOURCES],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(error)?;
+        // Un idioma que esta versión no conoce se ignora; un texto dañado cuenta como sin elegir.
+        let saved = saved.and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
+        let language = |value: &serde_json::Value| value.as_str().and_then(Language::from_code);
+        Ok(saved
+            .filter(serde_json::Value::is_object)
+            .map(|saved| SourcePrefs {
+                preferred: language(&saved["preferred"]),
+                only: saved["only"]
+                    .as_array()
+                    .map(|only| only.iter().filter_map(language).collect())
+                    .unwrap_or_default(),
+                fewest_seeds_first: saved["fewest_seeds_first"].as_bool().unwrap_or_default(),
+            }))
+    }
+
+    fn set_source_prefs(&self, prefs: &SourcePrefs) -> Result<(), SettingsError> {
+        let only: Vec<_> = prefs.only.iter().map(|lang| lang.code()).collect();
+        let value = serde_json::json!({
+            "preferred": prefs.preferred.map(Language::code),
+            "only": only,
+            "fewest_seeds_first": prefs.fewest_seeds_first,
+        });
+        self.save_setting(SOURCES, &value.to_string())
     }
 }
 
@@ -114,6 +152,37 @@ mod tests {
             assert_eq!(settings.display_mode(), Ok(DisplayMode::Television));
             assert_eq!(settings.cache_gb(), Ok(Some(8)));
             assert_eq!(settings.image_mb(), Ok(Some(256)));
+        });
+    }
+
+    #[test]
+    fn the_source_preferences_survive_reopening_and_a_damaged_value_counts_as_unset() {
+        with_temp_db("settings-sources", |path| {
+            let chosen = SourcePrefs {
+                preferred: Some(Language::Spanish),
+                only: vec![Language::Spanish, Language::Japanese],
+                fewest_seeds_first: true,
+            };
+            let store = SqliteStore::open(path).unwrap();
+            assert_eq!(store.source_prefs(), Ok(None));
+            store.set_source_prefs(&chosen).unwrap();
+            drop(store);
+            let store = SqliteStore::open(path).unwrap();
+            assert_eq!(store.source_prefs(), Ok(Some(chosen)));
+            store.set_source_prefs(&SourcePrefs::default()).unwrap();
+            assert_eq!(store.source_prefs(), Ok(Some(SourcePrefs::default())));
+            for damaged in ["{", "3", ""] {
+                store.save_setting(SOURCES, damaged).unwrap();
+                assert_eq!(store.source_prefs(), Ok(None), "{damaged}");
+            }
+            store
+                .save_setting(SOURCES, r#"{"preferred":"xx","only":["xx","en",4]}"#)
+                .unwrap();
+            let kept = SourcePrefs {
+                only: vec![Language::English],
+                ..SourcePrefs::default()
+            };
+            assert_eq!(store.source_prefs(), Ok(Some(kept)));
         });
     }
 

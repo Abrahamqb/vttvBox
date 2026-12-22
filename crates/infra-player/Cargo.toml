@@ -6,6 +6,7 @@ publish.workspace = true
 
 [dependencies]
 application.workspace = true
+domain.workspace = true
 libloading.workspace = true
 tracing.workspace = true
 

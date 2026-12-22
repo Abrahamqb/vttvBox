@@ -156,3 +156,5 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-96](features/interfaz-adaptativa/decisiones.md#ad-96-un-solo-panel-lateral-para-elegir) Un solo panel lateral para elegir
 - [AD-97](features/interfaz-adaptativa/decisiones.md#ad-97-posición-fija-de-la-navegación-y-tamaño-mínimo) Posición fija de la navegación y tamaño mínimo
 - [AD-98](features/interfaz-adaptativa/decisiones.md#ad-98-filtros-en-marfil-y-teclado-en-pantalla-solo-con-mando-en-escritorio) Filtros en marfil y teclado en pantalla solo con mando en Escritorio
+- [AD-99](features/interfaz-adaptativa/decisiones.md#ad-99-idioma-preferente-y-filtro-de-las-fuentes) Idioma preferente y filtro de las fuentes
+- [AD-100](features/interfaz-adaptativa/decisiones.md#ad-100-la-pista-de-audio-se-elige-antes-de-leer-el-medio) La pista de audio se elige antes de leer el medio

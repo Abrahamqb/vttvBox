@@ -221,6 +221,12 @@ impl ProviderSetup {
 }
 
 impl Services {
+    /// Prepara el orden de las fuentes; `true` si falta elegir el idioma preferente (HU-58).
+    pub fn install_sources(&self, cx: &mut gpui::App) -> bool {
+        let settings = self.store.as_ref().ok().map(|store| store.settings.clone());
+        crate::settings::languages::install(settings, cx)
+    }
+
     pub fn install(&mut self, provider: Result<ProviderServices, &'static str>) {
         let provider = provider.map_err(str::to_owned);
         self.catalog = provider.clone().map(|p| p.catalog);

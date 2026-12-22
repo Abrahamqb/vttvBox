@@ -1,5 +1,6 @@
 //! Preferencias del dispositivo (HU-10).
 
+use domain::Language;
 use std::sync::Arc;
 
 /// Modo de pantalla: barra lateral (escritorio) o barra superior (televisión).
@@ -8,6 +9,17 @@ pub enum DisplayMode {
     #[default]
     Desktop,
     Television,
+}
+
+/// Orden y filtro de las fuentes, iguales para todos los títulos (HU-58, AD-99).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SourcePrefs {
+    /// Idioma que va primero; `None` es «Sin preferencia».
+    pub preferred: Option<Language>,
+    /// Solo se muestran las fuentes en alguno de estos idiomas; vacío, todas.
+    pub only: Vec<Language>,
+    /// Torrents de menos a más semillas.
+    pub fewest_seeds_first: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -26,6 +38,9 @@ pub trait SettingsStore: Send + Sync {
     /// Disco para las imágenes de catálogo, en MB; `None` si no se ha elegido (HU-49).
     fn image_mb(&self) -> Result<Option<u32>, SettingsError>;
     fn set_image_mb(&self, mb: u32) -> Result<(), SettingsError>;
+    /// `None` si nunca se eligió: toca preguntar el idioma (HU-58).
+    fn source_prefs(&self) -> Result<Option<SourcePrefs>, SettingsError>;
+    fn set_source_prefs(&self, prefs: &SourcePrefs) -> Result<(), SettingsError>;
 }
 
 #[derive(Clone)]
@@ -60,6 +75,14 @@ impl ManageSettings {
     pub fn set_image_mb(&self, mb: u32) -> Result<(), SettingsError> {
         self.0.set_image_mb(mb)
     }
+
+    pub fn source_prefs(&self) -> Result<Option<SourcePrefs>, SettingsError> {
+        self.0.source_prefs()
+    }
+
+    pub fn set_source_prefs(&self, prefs: &SourcePrefs) -> Result<(), SettingsError> {
+        self.0.set_source_prefs(prefs)
+    }
 }
 
 #[cfg(test)]
@@ -72,6 +95,7 @@ mod tests {
         mode: Mutex<Option<DisplayMode>>,
         cache_gb: Mutex<Option<u32>>,
         image_mb: Mutex<Option<u32>>,
+        sources: Mutex<Option<SourcePrefs>>,
         fail: bool,
     }
 
@@ -109,6 +133,15 @@ mod tests {
                 return Err(SettingsError::Storage("sin acceso".into()));
             }
             *self.image_mb.lock().unwrap() = Some(mb);
+            Ok(())
+        }
+
+        fn source_prefs(&self) -> Result<Option<SourcePrefs>, SettingsError> {
+            Ok(self.sources.lock().unwrap().clone())
+        }
+
+        fn set_source_prefs(&self, prefs: &SourcePrefs) -> Result<(), SettingsError> {
+            *self.sources.lock().unwrap() = Some(prefs.clone());
             Ok(())
         }
     }
@@ -200,6 +233,15 @@ mod tests {
         assert_eq!(settings.display_mode(), Ok(DisplayMode::Television));
         settings.set_display_mode(DisplayMode::Desktop).unwrap();
         assert_eq!(settings.display_mode(), Ok(DisplayMode::Desktop));
+    }
+
+    #[test]
+    fn the_source_preferences_are_unset_until_chosen() {
+        let settings = ManageSettings::new(Arc::new(MemoryStore::default()));
+        assert_eq!(settings.source_prefs(), Ok(None));
+        let none = SourcePrefs::default();
+        settings.set_source_prefs(&none).unwrap();
+        assert_eq!(settings.source_prefs(), Ok(Some(none)));
     }
 
     #[test]

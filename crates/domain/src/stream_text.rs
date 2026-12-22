@@ -235,7 +235,7 @@ fn number(text: &str) -> Option<(u32, usize)> {
     Some((value.parse().unwrap_or(u32::MAX), text.len() - rest.len()))
 }
 
-fn resolution(text: &str) -> u16 {
+pub(crate) fn resolution(text: &str) -> u16 {
     text.split(|c: char| !c.is_alphanumeric())
         .filter_map(|word| match word.to_ascii_lowercase().as_str() {
             "8k" | "4320p" => Some(4320),

@@ -400,6 +400,87 @@ fn torrent_stream() -> Stream {
     }))
 }
 
+fn described(text: &str) -> Stream {
+    Stream {
+        description: text.into(),
+        ..torrent_stream()
+    }
+}
+
+/// Filas pintadas, de arriba abajo.
+fn rows(count: usize, cx: &mut VisualTestContext) -> Vec<usize> {
+    const NAMES: [&str; 4] = ["source-0-0", "source-0-1", "source-0-2", "source-0-3"];
+    let mut rows: Vec<_> = (0..count)
+        .filter_map(|i| Some((f32::from(cx.debug_bounds(NAMES[i])?.top()), i)))
+        .collect();
+    rows.sort_by(|a, b| a.0.total_cmp(&b.0));
+    rows.into_iter().map(|(_, i)| i).collect()
+}
+
+/// El idioma preferente va arriba, y el filtro y el orden siguen al volver a abrir (HU-58).
+#[gpui::test]
+fn sources_follow_the_preferred_language_the_filter_and_the_seed_order(cx: &mut TestAppContext) {
+    use domain::Language::{English, Japanese, Spanish};
+    let (page, cx, player) = movie_page(cx);
+    cx.update(|_, cx| languages::change(|prefs| prefs.preferred = Some(Spanish), cx));
+    let streams = || {
+        ready(vec![
+            described("👤 90 ENG"),
+            described("👤 3 ESP"),
+            described("👤 7 ESP"),
+            described("👤 40"),
+        ])
+    };
+    cx.simulate_keystrokes("enter");
+    update_sources(&page, streams(), cx);
+    assert_eq!(rows(4, cx), [2, 1, 0, 3]);
+    assert!(cx.debug_bounds("source-audio-0-0").is_some());
+    assert!(cx.debug_bounds("source-audio-0-3").is_none());
+    focus_is("sources/row/0-2", cx);
+
+    // Con el teclado: el foco se queda en el control al reordenar.
+    cx.update(|window, cx| input::focus_for_test("sources/seeds", window, cx));
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(rows(4, cx), [1, 2, 3, 0]);
+    focus_is("sources/seeds", cx);
+
+    cx.simulate_keystrokes("left enter");
+    cx.run_until_parked();
+    focus_is("sources/language/all", cx);
+    click("sources/language/en", cx);
+    click("sources/language/ja", cx);
+    cx.update(|_, cx| assert_eq!(languages::prefs(cx).only, [English, Japanese]));
+    // Esc cierra solo el filtro.
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    cx.update(|_, cx| assert_eq!(input::top_dialog(cx), Some(sources::DIALOG)));
+    focus_is(sources::LANGUAGES, cx);
+    assert_eq!(rows(4, cx), [0]);
+
+    // Al reabrir sigue puesto; si no deja ninguna, lo dice y ofrece quitarlo.
+    cx.simulate_keystrokes("escape");
+    focus_is(sources::TRIGGER, cx);
+    cx.simulate_keystrokes("enter");
+    update_sources(&page, ready(vec![described("👤 3 ESP")]), cx);
+    assert!(cx.debug_bounds("sources-filtered").is_some());
+    assert!(cx.debug_bounds("sources-unavailable").is_none());
+    focus_is("sources/every-language", cx);
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(rows(1, cx), [0]);
+    focus_is("sources/row/0-0", cx);
+    cx.update(|_, cx| assert!(languages::prefs(cx).only.is_empty()));
+
+    // Al reproducir se pide ese idioma antes de cargar (HU-59).
+    update_sources(&page, ready(vec![http()]), cx);
+    click("sources/row/0-0", cx);
+    assert_eq!(
+        *player.calls.lock().unwrap(),
+        [Call::Prefer(Spanish), Call::Load]
+    );
+}
+
 #[gpui::test]
 fn accepting_the_consent_starts_the_chosen_torrent(cx: &mut TestAppContext) {
     let turned_on = Arc::new(AtomicUsize::new(0));

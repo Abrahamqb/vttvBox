@@ -10,8 +10,9 @@ mod source;
 use api::{Api, Core, Event};
 use application::{
     AudioInfo, ExternalSubtitle, MediaSource, PlaybackInfo, PlaybackState, Player, PlayerError,
-    Track, VideoFrame,
+    Track, VideoFrame, starting_audio,
 };
+use domain::Language;
 use source::Pending;
 use std::collections::VecDeque;
 use std::ffi::c_void;
@@ -92,6 +93,7 @@ enum Command {
     /// Medio leído dentro del proceso (AD-34).
     LoadSource(Box<dyn MediaSource>),
     AddSubtitle(ExternalSubtitle),
+    PreferAudio(Option<Language>),
     SelectAudio(u32),
     SelectSubtitle(Option<u32>),
     Pause(bool),
@@ -249,6 +251,11 @@ impl Player for MpvPlayer {
             .send(|s| s.commands.push_back(Command::AddSubtitle(subtitle)));
     }
 
+    fn prefer_audio(&self, lang: Option<Language>) {
+        self.shared
+            .send(|s| s.commands.push_back(Command::PreferAudio(lang)));
+    }
+
     fn select_audio(&self, id: u32) {
         self.shared
             .send(|s| s.commands.push_back(Command::SelectAudio(id)));
@@ -345,6 +352,9 @@ fn run(api: Arc<Api>, shared: Arc<Shared>, started: mpsc::Sender<Result<(), Stri
             if let Err(why) = core.add_protocol(source::PROTOCOL, pending, source::open) {
                 tracing::warn!(%why, "mpv no aceptó el protocolo propio; los torrents no se reproducirán");
             }
+            if let Err(why) = core.pause_before_tracks() {
+                tracing::warn!(%why, "el vídeo no empezará en el idioma preferente");
+            }
             started.send(Ok(())).ok();
             core
         }
@@ -357,6 +367,7 @@ fn run(api: Arc<Api>, shared: Arc<Shared>, started: mpsc::Sender<Result<(), Stri
     // Subtítulos que llegaron antes de que el medio terminara de cargar, que mpv solo acepta
     // una vez cargado.
     let mut subtitles = SubtitleQueue::default();
+    let mut preferred = None;
     loop {
         let (commands, render, events) = {
             let mut signal = lock(&shared.signal);
@@ -377,10 +388,11 @@ fn run(api: Arc<Api>, shared: Arc<Shared>, started: mpsc::Sender<Result<(), Stri
         for command in commands {
             match command {
                 Command::Quit => return,
+                Command::PreferAudio(lang) => preferred = lang,
                 command => apply(&core, &shared, command, &mut subtitles),
             }
         }
-        if events && drain_events(&core, &shared) {
+        if events && drain_events(&core, &shared, preferred) {
             subtitles.media_loaded(&core);
         }
         if render && core.frame_ready() {
@@ -441,7 +453,8 @@ fn apply(core: &Core, shared: &Shared, command: Command, subtitles: &mut Subtitl
             subtitles.reset();
             core.command(&["stop"])
         }
-        Command::Quit => Ok(()),
+        // `run` las atiende antes de llegar aquí.
+        Command::PreferAudio(_) | Command::Quit => Ok(()),
     };
     if let Err(why) = result {
         tracing::warn!(%why, "mpv rechazó una orden");
@@ -466,12 +479,27 @@ fn load(core: &Core, subtitles: &mut SubtitleQueue, url: &str) -> Result<(), Str
     core.command(&["loadfile", url, "replace"])
 }
 
+/// Con el medio abierto y antes de que mpv lea datos, elige la pista del idioma preferente
+/// (HU-59). Cambiarla después perdería el principio en una fuente que no admite saltos.
+fn start_in(core: &Core, lang: Language) {
+    let (audio, _) = read_tracks(|name| core.property(name));
+    if let Some(id) = starting_audio(&audio, lang) {
+        warn_control_error(core.set_property("aid", &id.to_string()));
+    }
+}
+
 /// Vacía la cola de eventos; `true` si el medio acaba de cargarse.
-fn drain_events(core: &Core, shared: &Shared) -> bool {
+fn drain_events(core: &Core, shared: &Shared, preferred: Option<Language>) -> bool {
     let mut loaded = false;
     loop {
         match core.next_event() {
             Event::None | Event::Shutdown => return loaded,
+            Event::Opened(id) => {
+                if let Some(lang) = preferred {
+                    start_in(core, lang);
+                }
+                core.resume_load(id);
+            }
             Event::FileLoaded => {
                 loaded = true;
                 let paused = core.property("pause").as_deref() == Some("yes");

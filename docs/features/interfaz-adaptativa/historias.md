@@ -453,7 +453,7 @@ Cubre: RF-21.1. Mockup: 05. **Sin aprobar. No planificar.**
 
 Cubre: RF-19.2. Mockup: 11. **Sin aprobar. No planificar.**
 
-**Historia.** Como espectador, quiero fijar el idioma de audio y de subtítulos por defecto.
+**Historia.** Como espectador, quiero fijar el idioma de audio y de subtítulos por defecto. La parte de audio se aprobó el 2026-12-22 y está en HU-58 y HU-59; quedan los subtítulos.
 
 **Criterios de aceptación.** No definidos. Las secciones Reproducción y Audio y subtítulos no aparecen en Configuración hasta aprobarse (CA-27.2).
 
@@ -647,3 +647,37 @@ Cubre: RNF-06.1. Revisión de disposición de toda la aplicación, aprobada por 
 13. CA-57.13: En Escritorio, Buscar no muestra el teclado en pantalla y los resultados ocupan todo el ancho; aparece solo si se está usando un mando. En Televisión se ve siempre.
 
 **Estado.** implementada (2026-12-22), revisada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-97](decisiones.md#ad-97-posición-fija-de-la-navegación-y-tamaño-mínimo).
+
+## HU-58: Ver primero las fuentes en mi idioma
+
+Cubre: RF-04.2, RF-19.2. Petición del usuario del 2026-12-22. Amplía el orden de CA-17.10.
+
+**Historia.** Como espectador, quiero que las fuentes en mi idioma salgan primero y poder filtrarlas, sin repetirlo en cada título.
+
+**Criterios de aceptación.**
+
+1. CA-58.1: En el primer inicio se pregunta el idioma preferente, antes de elegir perfil, con «Sin preferencia» como opción. No se vuelve a preguntar.
+2. CA-58.2: Configuración, General, permite cambiarlo.
+3. CA-58.3: En «Elegir fuente», las del idioma preferente van primero, aunque tengan menos semillas. Dentro de cada grupo se mantiene el orden de CA-17.10. El español latino y el de España son opciones distintas; la otra variante va detrás de la elegida y antes que los demás idiomas.
+4. CA-58.4: Un control cambia entre más y menos semillas primero. Otro abre un filtro donde se eligen uno o varios idiomas.
+5. CA-58.5: El orden y el filtro se conservan entre títulos y tras cerrar la aplicación.
+6. CA-58.6: La fila muestra los idiomas de audio que la fuente declara, y nada si no los declara.
+7. CA-58.7: Si el filtro no deja ninguna fuente, se dice y se ofrece ver todos los idiomas.
+8. CA-58.8: Cambiar el orden o el filtro no quita el foco del control. Volver desde el filtro regresa a la lista sin cerrar el panel.
+
+**Estado.** implementada (2026-12-22); pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-99](decisiones.md#ad-99-idioma-preferente-y-filtro-de-las-fuentes).
+
+## HU-59: Empezar en el doblaje de mi idioma
+
+Cubre: RF-06, RF-19.2. Petición del usuario del 2026-12-22. Aprueba la parte de audio de HU-33.
+
+**Historia.** Como espectador, quiero que el vídeo empiece en mi idioma si lo trae, sin buscar la pista.
+
+**Criterios de aceptación.**
+
+1. CA-59.1: Si el medio trae una pista en el idioma preferente, suena desde el principio, sin oírse antes otra y sin saltarse el comienzo.
+2. CA-59.2: Entre varias en español se elige la variante preferida, después la que no dice variante y después la otra. Los comentarios y la audiodescripción no cuentan.
+3. CA-59.3: Si no la trae, o con «Sin preferencia», suena la que marque el medio.
+4. CA-59.4: La pista que se elige a mano durante la reproducción se respeta.
+
+**Estado.** implementada (2026-12-22); pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-100](decisiones.md#ad-100-la-pista-de-audio-se-elige-antes-de-leer-el-medio).

@@ -5,11 +5,12 @@ use crate::player::progress::PlaybackProgress;
 use crate::player::view::{PlayerAction, PlayerView};
 use crate::screens::movie::{Controls, Detail, Show, back_link};
 use crate::screens::sources::{self, StreamsState};
+use crate::settings::languages;
 use crate::torrent_panel::{Engine, TorrentPanel, category};
 use crate::widgets::{add_to_panel::AddToPanel, button::primary_button};
 use application::{
     BrowseCatalog, Connection, ExternalSubtitle, ListStreams, ManageProgress, PlaybackState,
-    Player, ProgressEntry, StreamError, StreamsError, StreamsQuery, Torrents,
+    Player, ProgressEntry, SourcePrefs, StreamError, StreamsError, StreamsQuery, Torrents,
 };
 use domain::{Episode, ProfileId, Stream, StreamSource, Subtitle, Title, TitleKind, TorrentFile};
 use gpui::{
@@ -131,6 +132,8 @@ pub struct MovieView {
     #[cfg(test)]
     delays: Vec<Duration>,
     sources_open: bool,
+    /// El panel de fuentes muestra el filtro de idiomas en lugar de la lista (HU-58).
+    choosing_languages: bool,
     add_to: AddToPanel,
     detail: Detail,
     streams_scroll: ScrollHandle,
@@ -174,6 +177,7 @@ impl MovieView {
             #[cfg(test)]
             delays: Vec::new(),
             sources_open: false,
+            choosing_languages: false,
             add_to: AddToPanel::default(),
             detail: Detail::new(),
             streams_scroll: ScrollHandle::new(),
@@ -228,6 +232,7 @@ impl MovieView {
     pub(crate) fn open_sources(&mut self, cx: &mut Context<Self>) {
         input::open_dialog(sources::DIALOG, cx);
         self.sources_open = true;
+        self.choosing_languages = false;
         self.streams_scroll = ScrollHandle::new();
         self.lookup.clear();
         self.query = None;
@@ -344,6 +349,7 @@ impl MovieView {
     fn close_sources(&mut self, cx: &mut Context<Self>) {
         input::close_dialog(sources::DIALOG, cx);
         self.sources_open = false;
+        self.choosing_languages = false;
         self.lookup.clear();
         self.waiting = None;
         self.message = None;
@@ -360,7 +366,44 @@ impl MovieView {
         self.torrents.update(cx, |panel, cx| panel.ask(cx));
     }
 
+    /// Cambia el orden o el filtro: la lista vuelve arriba y el foco se queda en el control.
+    pub(crate) fn arrange(&mut self, edit: impl FnOnce(&mut SourcePrefs), cx: &mut Context<Self>) {
+        languages::change(edit, cx);
+        self.restart_list(cx);
+    }
+
+    fn restart_list(&mut self, cx: &mut Context<Self>) {
+        if let StreamsState::Ready(report) = &self.streams {
+            let prefs = languages::prefs(cx);
+            let rows = report.ranked(&prefs).map(|(id, _)| id).collect();
+            self.listing.restart(rows, cx);
+            self.streams_scroll.set_offset(Default::default());
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn choose_languages(&mut self, cx: &mut Context<Self>) {
+        self.choosing_languages = true;
+        input::refocus(sources::ALL_LANGUAGES, cx);
+        cx.notify();
+    }
+
+    /// «Ver todos los idiomas» cuando el filtro no deja ninguna fuente.
+    pub(crate) fn show_every_language(&mut self, cx: &mut Context<Self>) {
+        self.arrange(|prefs| prefs.only.clear(), cx);
+        if let Some(first) = self.listing.first() {
+            input::refocus(sources::row_key(first), cx);
+        }
+    }
+
     pub(crate) fn dismiss_sources(&mut self, cx: &mut Context<Self>) {
+        if self.choosing_languages {
+            self.choosing_languages = false;
+            // Mientras tanto pudieron llegar más fuentes.
+            self.restart_list(cx);
+            input::refocus(sources::LANGUAGES, cx);
+            return;
+        }
         self.close_sources(cx);
         if self.from_library || matches!(self.watch, Watch::Episode(..)) {
             cx.emit(Back);
@@ -405,6 +448,7 @@ impl MovieView {
             }
         };
         let player = player.clone();
+        player.prefer_audio(languages::prefs(cx).preferred);
         self.message = None;
         match &stream.source {
             StreamSource::Url(url) => match player.load(url) {
@@ -792,9 +836,11 @@ impl Render for MovieView {
             }
             Watch::Episode(..) => (None, None),
         };
+        let prefs = languages::prefs(cx);
+        let listed = self.sources_open && !self.choosing_languages;
         let anchor = match &self.streams {
-            StreamsState::Ready(report) if self.sources_open => self.listing.sync(
-                report.ranked().map(|(id, _)| id).collect(),
+            StreamsState::Ready(report) if listed => self.listing.sync(
+                report.ranked(&prefs).map(|(id, _)| id).collect(),
                 sources::lead(report),
                 &self.streams_scroll,
                 window,
@@ -803,8 +849,8 @@ impl Render for MovieView {
             _ => None,
         };
         let focused = match &self.streams {
-            StreamsState::Ready(report) if self.sources_open => report
-                .ranked()
+            StreamsState::Ready(report) if listed => report
+                .ranked(&prefs)
                 .map(|(id, _)| id)
                 .find(|&id| input::is_focused(&sources::row_key(id), window, cx)),
             _ => None,
@@ -814,6 +860,8 @@ impl Render for MovieView {
                 title: self.watch.heading(),
                 subject: self.watch.this(),
                 state: &self.streams,
+                prefs,
+                choosing_languages: self.choosing_languages,
                 scroll: &self.streams_scroll,
                 searching: !self.unanswered.is_empty(),
                 anchor,

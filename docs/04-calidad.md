@@ -488,3 +488,10 @@ Observado en un binario de depuración con datos temporales, sin `.env` y sin cl
 | HU-57 | CA-57.2: Tamaño mínimo sin cortes. | pass | 2026-12-22 | A 960 × 600 lógicos en los dos modos, con la salvedad de AD-97. |
 | HU-57 | CA-57.10: Botones de los diálogos. | pass | 2026-12-22 | Observados en Televisión; en Escritorio comparten el componente. La confirmación de quitar de Biblioteca no se observó. |
 | HU-57 | CA-57.13: Teclado en pantalla. | blocked | 2026-12-22 | Ausente en Escritorio y presente en Televisión, observado. Con mando en Escritorio, solo con prueba. |
+| HU-58 | CA-58.1: Pregunta del idioma en el primer inicio, una sola vez. | blocked | 2026-12-22 | Con prueba (`the_first_start_asks_for_the_language_once`); falta verla en la aplicación. |
+| HU-58 | CA-58.2: Cambiarlo en Configuración. | blocked | 2026-12-22 | Con la misma prueba; falta verlo en la aplicación. |
+| HU-58 | CA-58.3 y CA-58.4: Orden por idioma y semillas, y filtro. | blocked | 2026-12-22 | Con pruebas (`the_preferred_language_goes_first_and_the_filter_hides_the_rest`, `sources_follow_the_preferred_language_the_filter_and_the_seed_order`); falta verlo con fuentes reales. |
+| HU-58 | CA-58.5: Se conserva entre títulos y sesiones. | blocked | 2026-12-22 | Con pruebas, también al reabrir el almacén; falta verlo reiniciando la aplicación. |
+| HU-58 | CA-58.6 a CA-58.8: Idiomas en la fila, filtro sin resultados y foco. | blocked | 2026-12-22 | Con pruebas; falta verlo en la aplicación y con un mando físico. |
+| HU-59 | CA-59.1 y CA-59.3: Empieza en el idioma preferente, o en la pista del medio. | blocked | 2026-12-22 | Con libmpv real y un MKV sintético de dos audios, sin vídeo ni sonido: pista correcta y posición de 0,15 s (`starts_in_the_preferred_dub`). Falta oírlo con una película y con un torrent. |
+| HU-59 | CA-59.2 y CA-59.4: Variante del español y elección a mano. | blocked | 2026-12-22 | La variante, con pruebas. La elección a mano no se observó. |

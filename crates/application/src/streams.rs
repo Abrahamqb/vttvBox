@@ -1,6 +1,8 @@
 //! Streams de una película (HU-03) o de un episodio (HU-06): puerto de los addons y caso de uso.
 
-use crate::{AddonError, AddonStore, ConnectionMonitor, MetadataError, MetadataProvider};
+use crate::{
+    AddonError, AddonStore, ConnectionMonitor, MetadataError, MetadataProvider, SourcePrefs,
+};
 use domain::{Addon, Episode, Stream, StreamSource, Subtitle, Title, TitleKind};
 use std::cmp::Reverse;
 use std::collections::HashSet;
@@ -172,18 +174,30 @@ pub struct StreamsReport {
 }
 
 impl StreamsReport {
-    /// Todos los streams, mezclados (AD-76): primero los directos, que empiezan al momento y
-    /// conservan su orden; después los torrents de más a menos semillas y, a igualdad, por
-    /// resolución; los que no declaran semillas detrás, y los de 0 al final.
+    /// Todos los streams, sin filtrar y en el orden en que los dio cada addon.
     pub fn streams(&self) -> impl Iterator<Item = &Stream> {
-        self.ranked().map(|(_, stream)| stream)
+        self.identified().map(|(_, stream)| stream)
     }
 
-    /// Lo mismo que `streams`, con la posición del addon y la del stream dentro de su
-    /// respuesta: no cambian al responder otros, así que identifican la fila (AD-80).
-    pub fn ranked(&self) -> impl Iterator<Item = ((usize, usize), &Stream)> {
+    /// Los streams que pasan el filtro de idioma, mezclados (AD-76, AD-99): primero los del
+    /// idioma preferente. Dentro de cada grupo, los directos, que empiezan al momento y
+    /// conservan su orden; después los torrents por semillas y, a igualdad, por resolución; los
+    /// que no declaran semillas detrás, y los de 0 al final salvo que se pidan de menos a más.
+    pub fn ranked(&self, prefs: &SourcePrefs) -> impl Iterator<Item = ((usize, usize), &Stream)> {
         let mut all: Vec<_> = self
-            .addons
+            .identified()
+            .filter(|(_, stream)| {
+                prefs.only.is_empty() || prefs.only.iter().any(|&lang| stream.speaks(lang))
+            })
+            .collect();
+        all.sort_by_cached_key(|(_, stream)| rank(stream, prefs));
+        all.into_iter()
+    }
+
+    /// Cada stream con la posición de su addon y la suya dentro de la respuesta: no cambian al
+    /// responder otros, así que identifican la fila (AD-80).
+    fn identified(&self) -> impl Iterator<Item = ((usize, usize), &Stream)> {
+        self.addons
             .iter()
             .enumerate()
             .filter_map(|(addon, a)| a.result.as_ref().ok().map(|streams| (addon, streams)))
@@ -193,9 +207,6 @@ impl StreamsReport {
                     .enumerate()
                     .map(move |(i, stream)| ((addon, i), stream))
             })
-            .collect();
-        all.sort_by_cached_key(|(_, stream)| rank(stream));
-        all.into_iter()
     }
 
     /// Addons que fallaron y por qué.
@@ -207,16 +218,28 @@ impl StreamsReport {
 }
 
 /// Lugar de un stream en la lista; el orden es estable.
-fn rank(stream: &Stream) -> (u8, Reverse<u32>, Reverse<u16>) {
+fn rank(stream: &Stream, prefs: &SourcePrefs) -> (u8, u8, u32, Reverse<u16>) {
+    let other = match prefs.preferred {
+        Some(lang) if !stream.speaks(lang) => {
+            // La otra variante del español va antes que un idioma distinto.
+            if lang.sibling().is_some_and(|near| stream.speaks(near)) {
+                1
+            } else {
+                2
+            }
+        }
+        _ => 0,
+    };
     if matches!(stream.source, StreamSource::Url(_)) {
-        return (0, Reverse(0), Reverse(0));
+        return (other, 0, 0, Reverse(0));
     }
     let (group, seeders) = match stream.seeders() {
+        Some(seeders) if prefs.fewest_seeds_first => (1, seeders),
         Some(0) => (3, 0),
-        Some(seeders) => (1, seeders),
+        Some(seeders) => (1, u32::MAX - seeders),
         None => (2, 0),
     };
-    (group, Reverse(seeders), Reverse(stream.resolution()))
+    (other, group, seeders, Reverse(stream.resolution()))
 }
 
 /// Si el manifiesto declara que sirve streams de `kind` (HU-37). Un addon instalado antes de
@@ -910,7 +933,10 @@ mod tests {
                 ),
             ],
         };
-        let order: Vec<_> = report.streams().map(|s| s.name.as_str()).collect();
+        let order: Vec<_> = report
+            .ranked(&SourcePrefs::default())
+            .map(|(_, s)| s.name.as_str())
+            .collect();
         assert_eq!(
             order,
             [
@@ -924,6 +950,98 @@ mod tests {
                 "sin dato 720p",
                 "👤 0 2160p",
             ]
+        );
+    }
+
+    #[test]
+    fn the_preferred_language_goes_first_and_the_filter_hides_the_rest() {
+        use domain::Language::{English, Japanese, LatinSpanish, Spanish};
+        let report = StreamsReport {
+            installed: 1,
+            connection: Connection::Stable,
+            mbps: None,
+            addons: vec![AddonStreams {
+                addon: "A".into(),
+                result: Ok(vec![
+                    torrent("👤 90 ENG"),
+                    torrent("👤 0 ESP"),
+                    torrent("👤 7 ESP ENG"),
+                    torrent("👤 40"),
+                    torrent("👤 3 ESP"),
+                    Stream {
+                        name: "directa ENG".into(),
+                        ..stream("x", "http://127.0.0.1:1/1")
+                    },
+                ]),
+            }],
+        };
+        let order = |prefs: SourcePrefs| -> Vec<_> {
+            let ranked = report.ranked(&prefs);
+            ranked.map(|(_, s)| s.name.clone()).collect()
+        };
+        let spanish = SourcePrefs {
+            preferred: Some(Spanish),
+            ..SourcePrefs::default()
+        };
+        assert_eq!(
+            order(spanish.clone()),
+            [
+                "👤 7 ESP ENG",
+                "👤 3 ESP",
+                "👤 0 ESP",
+                "directa ENG",
+                "👤 90 ENG",
+                "👤 40",
+            ]
+        );
+        assert_eq!(
+            order(SourcePrefs {
+                only: vec![English, Japanese],
+                fewest_seeds_first: true,
+                ..spanish
+            }),
+            ["👤 7 ESP ENG", "directa ENG", "👤 90 ENG"]
+        );
+        assert_eq!(
+            order(SourcePrefs {
+                fewest_seeds_first: true,
+                ..SourcePrefs::default()
+            }),
+            [
+                "directa ENG",
+                "👤 0 ESP",
+                "👤 3 ESP",
+                "👤 7 ESP ENG",
+                "👤 40",
+                "👤 90 ENG",
+            ]
+        );
+        assert!(
+            order(SourcePrefs {
+                only: vec![Japanese],
+                ..SourcePrefs::default()
+            })
+            .is_empty()
+        );
+        assert_eq!(report.streams().count(), 6);
+
+        let latin = StreamsReport {
+            addons: vec![AddonStreams {
+                addon: "A".into(),
+                result: Ok(["👤 90 ENG", "👤 50 ESP", "👤 2 LAT", "👤 5 multiaudio"]
+                    .map(torrent)
+                    .into()),
+            }],
+            ..report
+        };
+        let prefs = SourcePrefs {
+            preferred: Some(LatinSpanish),
+            ..SourcePrefs::default()
+        };
+        let order: Vec<_> = latin.ranked(&prefs).map(|(_, s)| s.name.as_str()).collect();
+        assert_eq!(
+            order,
+            ["👤 5 multiaudio", "👤 2 LAT", "👤 50 ESP", "👤 90 ENG"]
         );
     }
 

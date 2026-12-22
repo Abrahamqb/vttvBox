@@ -109,6 +109,10 @@ fn services() -> (
             types: Vec::new(),
         })
         .unwrap();
+    let settings = ManageSettings::new(store.clone());
+    settings
+        .set_source_prefs(&application::SourcePrefs::default())
+        .unwrap();
     let progress = ManageProgress::new(store.clone());
     let player = Arc::new(FakePlayer::default());
     let sources = Arc::new(Sources);
@@ -129,7 +133,7 @@ fn services() -> (
             addons: ManageAddons::new(Arc::new(infra_addons::StremioAddons), store.clone()),
             profiles,
             progress: progress.clone(),
-            settings: ManageSettings::new(store),
+            settings,
             streams: Ok(streams),
         }),
         player: Ok(player.clone()),

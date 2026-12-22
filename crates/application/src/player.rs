@@ -1,5 +1,7 @@
 //! Puerto del reproductor (HU-03, HU-18). Sin dependencias de interfaz ni de libmpv.
 
+use domain::Language;
+
 /// Error del reproductor, sin detalles del backend concreto.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum PlayerError {
@@ -53,6 +55,20 @@ pub struct Track {
     pub selected: bool,
     /// Viene de un archivo aparte (subtítulo de un addon) y no del medio.
     pub external: bool,
+}
+
+/// Pista con la que empezar en `lang` (HU-59); `None` si el medio no la trae o ya es la que
+/// suena. A igualdad manda la que ya suena y después el orden.
+pub fn starting_audio(tracks: &[Track], lang: Language) -> Option<u32> {
+    let best = tracks
+        .iter()
+        .filter_map(|track| {
+            let rank = lang.track_rank(track.lang.as_deref(), track.title.as_deref())?;
+            Some((rank, !track.selected, track))
+        })
+        .min_by_key(|&(rank, other, _)| (rank, other))?
+        .2;
+    (!best.selected).then_some(best.id)
 }
 
 /// Subtítulo externo ya descargado (por ejemplo, el de un addon), que se añade al medio.
@@ -111,6 +127,9 @@ pub trait Player: Send + Sync {
     /// Añade un subtítulo al medio en reproducción, sin seleccionarlo. Si el medio aún no
     /// terminó de cargar, se añade al terminar. El reproductor no accede a la red por él.
     fn add_subtitle(&self, subtitle: ExternalSubtitle);
+    /// Idioma con el que empieza cada medio que se cargue después, si lo trae; `None` deja la
+    /// pista que marque el medio. No cambia el que ya suena.
+    fn prefer_audio(&self, lang: Option<Language>);
     /// Cambia a la pista de audio `id` sin reiniciar la reproducción.
     fn select_audio(&self, id: u32);
     /// Muestra el subtítulo `id`, o no muestra ninguno con `None`.
@@ -138,4 +157,33 @@ pub trait Player: Send + Sync {
     /// reproductor y debe ser rápido; el dibujo se sincroniza con él, no con un
     /// temporizador (AD-11).
     fn on_frame(&self, notify: Box<dyn Fn() + Send + Sync>);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use Language::{English, Japanese, LatinSpanish};
+
+    #[test]
+    fn playback_starts_in_the_best_dub_and_leaves_the_rest_alone() {
+        let track = |id, lang: &str, title: &str, selected| Track {
+            id,
+            lang: Some(lang.into()),
+            title: Some(title.into()),
+            selected,
+            external: false,
+        };
+        let tracks = [
+            track(1, "eng", "Original", true),
+            track(2, "spa", "Castellano", false),
+            track(3, "spa", "Latino", false),
+            track(4, "spa", "Latino 2.0", false),
+            track(5, "eng", "Stereo", false),
+        ];
+        assert_eq!(starting_audio(&tracks, LatinSpanish), Some(3));
+        assert_eq!(starting_audio(&tracks[..2], LatinSpanish), Some(2));
+        assert_eq!(starting_audio(&tracks, English), None, "ya suena");
+        assert_eq!(starting_audio(&tracks, Japanese), None, "no la trae");
+        assert_eq!(starting_audio(&[], English), None);
+    }
 }

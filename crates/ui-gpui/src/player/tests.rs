@@ -13,6 +13,8 @@ pub(crate) enum Call {
     Volume(f64),
     Mute(bool),
     Audio(u32),
+    /// Solo se anota si hay preferencia.
+    Prefer(domain::Language),
     Subtitle(Option<u32>),
     /// Idioma y título.
     AddSubtitle(Option<String>, Option<String>),
@@ -58,6 +60,11 @@ impl Player for FakePlayer {
 
     fn add_subtitle(&self, subtitle: ExternalSubtitle) {
         self.record(Call::AddSubtitle(subtitle.lang, subtitle.title));
+    }
+    fn prefer_audio(&self, lang: Option<domain::Language>) {
+        if let Some(lang) = lang {
+            self.record(Call::Prefer(lang));
+        }
     }
     fn select_audio(&self, id: u32) {
         self.record(Call::Audio(id));
