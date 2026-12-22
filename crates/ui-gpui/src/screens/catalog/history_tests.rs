@@ -312,6 +312,29 @@ fn exit_saves_latest_position_and_resume_waits_for_a_fresh_source(cx: &mut TestA
     );
 }
 
+/// Regresión: saltar al 95 % y salir cargando lo guardaba como visto.
+#[gpui::test]
+fn a_position_still_waiting_for_data_is_not_saved(cx: &mut TestAppContext) {
+    let (catalog, player, progress, profile, _, cx) = open(cx);
+    let title = movie(1);
+    cx.update(|window, cx| catalog.update(cx, |view, cx| view.open(title, window, cx)));
+    cx.run_until_parked();
+    click("movie/play", cx);
+    click("sources/row/0", cx);
+    sample(&player, PlaybackState::Playing, 100., 600.);
+    cx.executor().advance_clock(Duration::from_secs(5));
+    sample(&player, PlaybackState::Playing, 580., 600.);
+    player.info.lock().unwrap().buffering = Some(0);
+    cx.executor().advance_clock(Duration::from_secs(5));
+    let saved = |progress: &ManageProgress| {
+        let entry = &progress.continue_watching(profile).unwrap()[0];
+        (entry.position_secs, entry.watched)
+    };
+    assert_eq!(saved(&progress), (100., false));
+    cx.simulate_keystrokes("escape");
+    assert_eq!(saved(&progress), (100., false), "tampoco al salir");
+}
+
 #[gpui::test]
 fn switching_profile_releases_playback_and_saves_for_the_original_profile(cx: &mut TestAppContext) {
     let (services, player, progress, profile, other) = services();

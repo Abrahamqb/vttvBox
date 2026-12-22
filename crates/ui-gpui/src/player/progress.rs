@@ -111,7 +111,10 @@ impl PlaybackProgress {
             .filter(|value| value.is_finite() && *value > 0.)
             .or_else(|| self.sample.and_then(|(_, duration)| duration));
         let position = match info.state {
-            PlaybackState::Playing | PlaybackState::Paused if self.resume.is_none() => {
+            // Mientras salta o espera datos, `time-pos` ya da el destino sin haber llegado.
+            PlaybackState::Playing | PlaybackState::Paused
+                if self.resume.is_none() && info.buffering.is_none() =>
+            {
                 info.position_secs
             }
             PlaybackState::Ended => duration.or(info.position_secs),
