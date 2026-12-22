@@ -13,6 +13,7 @@ pub mod selectable;
 pub(crate) mod side_panel;
 pub mod skeleton;
 pub mod text_field;
+pub(crate) mod waves;
 
 /// Imagen descargada, con el formato que dicen sus bytes: MetaHub sirve JPEG y WebP.
 pub fn picture(bytes: Vec<u8>) -> gpui::Image {

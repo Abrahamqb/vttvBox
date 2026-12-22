@@ -1,6 +1,6 @@
 use super::*;
 use crate::input::actions::GoBack;
-use crate::player::view::tests::{Call, FakePlayer};
+use crate::player::view::tests::{Call, FakePlayer, frame};
 use crate::screens::library::LibrarySession;
 use crate::theme;
 use crate::torrent_panel;
@@ -1175,6 +1175,8 @@ fn tracks_of<'a>(
     movie.update(cx, |movie, _| movie.from_library = from_library);
     play_first(&page, Some(Language::English), cx);
     playing(&player, vec![audio_track(1, lang, true)], cx);
+    let view = movie.read_with(cx, |movie, _| movie.playback().unwrap().clone());
+    frame(&view, &player, cx);
     cx.simulate_keystrokes("t");
     cx.run_until_parked();
     assert!(cx.debug_bounds("player-tracks-panel").is_some());
@@ -1208,6 +1210,31 @@ fn choosing_another_source_from_the_library_stays_in_the_title(cx: &mut TestAppC
 fn a_source_with_the_language_does_not_offer_another(cx: &mut TestAppContext) {
     let (_, cx, _) = tracks_of(cx, false, "eng");
     assert!(cx.debug_bounds("player-other-source").is_none());
+}
+
+/// CA-63.1: la pantalla de apertura lleva el año de una película o la temporada y el episodio.
+#[gpui::test]
+fn the_opening_screen_names_the_year_or_the_episode(cx: &mut TestAppContext) {
+    let (page, cx, _) = movie_page(cx);
+    let movie = page.read_with(cx, |page, _| page.movie.clone());
+    movie.update(cx, |movie, _| {
+        let cover = movie.cover();
+        assert_eq!(cover.title.as_ref(), "Película de prueba");
+        assert_eq!(cover.detail.as_deref(), Some("2026"));
+        assert!(!cover.episode && cover.art.is_none());
+        let episode = Episode {
+            season: 1,
+            number: 2,
+            name: String::new(),
+            runtime_minutes: None,
+            thumbnail: None,
+            aired: true,
+        };
+        movie.watch = Watch::Episode(movie.watch.title().clone(), episode);
+        let cover = movie.cover();
+        assert_eq!(cover.detail.as_deref(), Some("Temporada 1 · Episodio 2"));
+        assert!(cover.episode);
+    });
 }
 
 #[gpui::test]

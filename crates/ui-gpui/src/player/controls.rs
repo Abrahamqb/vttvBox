@@ -114,6 +114,13 @@ pub(super) fn header(
         .children(message.map(|text| div().child(SharedString::from(text.to_owned()))))
 }
 
+/// El «volver» de la pantalla de apertura, donde el de la cabecera.
+pub(super) fn loading_back(cx: &mut Context<PlayerView>) -> Div {
+    div().absolute().top_0().left_0().px_6().pt_2().child(
+        icon_control("player-back", icon::ARROW_LEFT, "Volver", Command::Back, cx).ml(rems(-1.)),
+    )
+}
+
 pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerView>) -> Div {
     let duration = view.duration();
     let position = view
