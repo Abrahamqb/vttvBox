@@ -11,6 +11,7 @@ Como espectador quiero explorar sin configurar una clave y poder usar mi propia 
 - CA-46.7 Configuración → Catálogo solo ofrece lo que aplica: «Usar Cinemeta» con TMDB en uso y «Quitar clave guardada» con una clave en el almacén del sistema (la de TMDB_API_KEY no cuenta). El botón y la nota de la clave dicen qué pasa en cada estado.
 - CA-46.8 Con Cinemeta los géneros de los filtros y de las fichas se ven en español; las peticiones siguen usando el nombre original y un género desconocido se muestra tal cual.
 - CA-46.9 Las entidades HTML básicas de los textos de Cinemeta se ven como su carácter, decodificadas una sola vez.
+- CA-46.10 «Quitar clave guardada» pregunta antes de borrar y dice qué cambia. El foco empieza en «Cancelar»; «Cancelar» y Atrás conservan la clave, y solo «Quitar clave» la borra.
 
 # HU-47 También te puede gustar
 

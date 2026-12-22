@@ -422,6 +422,7 @@ Observado en Windows 11 con el binario de depuración, `LOCALAPPDATA` temporal y
 | HU-46 | CA-46.7: Solo las acciones que aplican en Catálogo. | blocked | 2026-12-21 | No observado en la aplicación. Pruebas automáticas: `only_the_actions_that_apply_are_shown` y el foco tras cambiar de proveedor en `changing_provider_keeps_the_place_and_drops_late_answers`. |
 | HU-46 | CA-46.8: Géneros en español con Cinemeta. | blocked | 2026-12-21 | No observado en la aplicación. Prueba de contrato `genres_are_shown_in_spanish_and_asked_for_in_english`. |
 | HU-46 | CA-46.9: Entidades HTML decodificadas una vez. | blocked | 2026-12-21 | No observado en la aplicación. La misma prueba de contrato, con `&amp;lt;`. |
+| HU-46 | CA-46.10: Confirmación al quitar la clave. | blocked | 2026-12-22 | Observados en Televisión el diálogo con TMDB en uso y Atrás, que conserva la clave y devuelve el foco. No observados el borrado, para no quitar la clave real del equipo, ni un mando. Prueba automática: `the_saved_key_is_only_deleted_after_confirming`. |
 
 ## Relacionados y fotos del reparto (HU-47 y HU-48, AD-82 y AD-83)
 

@@ -5,11 +5,16 @@ use crate::messages::VAULT;
 use crate::theme;
 use crate::widgets::{
     button::button,
+    collection_name,
     selectable::selectable,
     text_field::{Submit, TextField},
 };
 use application::{IMAGE_CHOICES_MB, MetadataSource};
-use gpui::{Context, Div, Entity, EventEmitter, Task, Window, div, prelude::*};
+use gpui::{
+    Context, Div, Entity, EventEmitter, Task, Window, anchored, div, point, prelude::*, px,
+};
+
+const DIALOG: &str = "delete-key";
 
 pub struct MetadataPanel {
     setup: Option<ProviderSetup>,
@@ -18,6 +23,8 @@ pub struct MetadataPanel {
     note: &'static str,
     /// Hay una clave en el almacén del sistema. La de `TMDB_API_KEY` no cuenta.
     saved: bool,
+    /// Se está preguntando si quitar la clave guardada.
+    deleting: bool,
     pub source: MetadataSource,
     /// Espacio para imágenes elegido, en MB. `None` si no hay dónde guardarlas.
     image_mb: Option<u32>,
@@ -64,6 +71,7 @@ impl MetadataPanel {
             image_mb,
             resizing: None,
             saved: false,
+            deleting: false,
             field,
             setup,
             source,
@@ -151,6 +159,52 @@ impl MetadataPanel {
         cx.notify();
     }
 
+    fn ask_delete(&mut self, cx: &mut Context<Self>) {
+        if self.pending.is_none() {
+            self.deleting = true;
+            input::open_dialog(DIALOG, cx);
+            cx.notify();
+        }
+    }
+
+    fn close_delete(&mut self, cx: &mut Context<Self>) {
+        self.deleting = false;
+        input::close_dialog(DIALOG, cx);
+        cx.notify();
+    }
+
+    fn confirmation(&self, window: &Window, cx: &mut Context<Self>) -> Div {
+        let modal = collection_name::modal(
+            DIALOG,
+            "¿Quitar tu clave de TMDB?".into(),
+            div()
+                .text_color(theme::text_secondary())
+                .child(if self.source == MetadataSource::Tmdb {
+                    "Volverás a Cinemeta, con los títulos y las sinopsis en inglés. Para usar \
+                     TMDB otra vez tendrás que pegar la clave."
+                } else {
+                    "Para usar TMDB otra vez tendrás que pegar la clave."
+                })
+                .into_any_element(),
+            "Quitar clave",
+            true,
+            None,
+            |this, cx| {
+                this.close_delete(cx);
+                this.apply(Action::Delete, cx);
+            },
+            Self::close_delete,
+            cx,
+        );
+        // El panel va dentro de la página: el velo se ancla a la ventana para taparla entera.
+        let view = window.viewport_size();
+        div().absolute().child(
+            anchored()
+                .position(point(px(0.), px(0.)))
+                .child(div().relative().w(view.width).h(view.height).child(modal)),
+        )
+    }
+
     fn choose_space(&mut self, mb: u32, cx: &mut Context<Self>) {
         let images = self.setup.as_ref().and_then(|setup| setup.images.clone());
         let (Some(images), None) = (images, &self.resizing) else {
@@ -203,7 +257,7 @@ impl MetadataPanel {
 }
 
 impl Render for MetadataPanel {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let active = match self.source {
             MetadataSource::Cinemeta => "Cinemeta",
             MetadataSource::Tmdb => "TMDB",
@@ -265,11 +319,15 @@ impl Render for MetadataPanel {
                     .gap_2()
                     .child(control("settings/tmdb", activate, Action::Tmdb, cx))
                     .when(self.saved, |row| {
-                        row.child(control(
-                            "settings/delete-key",
-                            "Quitar clave guardada",
-                            Action::Delete,
+                        row.child(input::clickable(
+                            button(
+                                "settings/delete-key",
+                                "Quitar clave guardada",
+                                theme::selection_fill(),
+                            ),
+                            Spot::new("settings/delete-key"),
                             cx,
+                            |this, _, _, cx| this.ask_delete(cx),
                         ))
                     }),
             )
@@ -282,6 +340,9 @@ impl Render for MetadataPanel {
             .child(provider)
             .child(key)
             .children(self.image_mb.map(|mb| self.image_space(mb, cx)))
+            .when(self.deleting, |view| {
+                view.child(self.confirmation(window, cx))
+            })
     }
 }
 
@@ -360,6 +421,41 @@ mod tests {
             assert!(panel.pending.is_none());
             assert_eq!(panel.note, "Pega la clave nueva en el campo.");
         });
+    }
+
+    #[gpui::test]
+    fn the_saved_key_is_only_deleted_after_confirming(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let db = Arc::new(SqliteStore::open(std::path::Path::new(":memory:")).unwrap());
+        let setup = ProviderSetup::new(db.clone(), db);
+        let (page, cx) =
+            cx.add_window_view(|_, cx| Page(cx.new(|cx| MetadataPanel::new(Some(setup), cx))));
+        let panel = page.read_with(cx, |page, _| page.0.clone());
+        let deletions = Arc::new(AtomicUsize::new(0));
+        let count = deletions.clone();
+        cx.update(|_, cx| {
+            cx.subscribe(&panel, move |_, _: &ProviderServices, _| {
+                count.fetch_add(1, Ordering::SeqCst);
+            })
+            .detach();
+        });
+        panel.update(cx, |panel, cx| {
+            panel.saved = true;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        // Enter en el foco inicial cancela, Escape también, y solo «Quitar clave» borra.
+        for (keys, deleted) in [("enter", 0), ("escape", 0), ("right enter", 1)] {
+            cx.update(|window, cx| input::focus_for_test("settings/delete-key", window, cx));
+            cx.simulate_keystrokes("enter");
+            cx.run_until_parked();
+            assert!(cx.update(|_, cx| input::has_dialog_for_test(DIALOG, cx)));
+            assert_eq!(deletions.load(Ordering::SeqCst), 0, "aún no se confirmó");
+            cx.simulate_keystrokes(keys);
+            cx.run_until_parked();
+            assert!(!cx.update(|_, cx| input::has_dialog_for_test(DIALOG, cx)));
+            assert_eq!(deletions.load(Ordering::SeqCst), deleted, "{keys}");
+        }
     }
 
     #[gpui::test]
