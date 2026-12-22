@@ -142,3 +142,4 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-82](features/proveedor-de-metadatos/decisiones.md#ad-82-relacionados-calculados-con-cinemeta) Relacionados calculados con Cinemeta
 - [AD-83](features/proveedor-de-metadatos/decisiones.md#ad-83-fotos-del-reparto-desde-wikidata-y-wikimedia-commons) Fotos del reparto desde Wikidata y Wikimedia Commons
 - [AD-84](features/proveedor-de-metadatos/decisiones.md#ad-84-imágenes-de-catálogo-guardadas-en-disco) Imágenes de catálogo guardadas en disco
+- [AD-85](features/primera-prueba-de-reproduccion/decisiones.md#ad-85-la-compilación-descarga-libmpv-si-falta) La compilación descarga libmpv si falta

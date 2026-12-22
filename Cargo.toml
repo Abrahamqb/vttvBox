@@ -42,6 +42,8 @@ librqbit = "9.1"
 fs4 = "1"
 # Tipo de error que exige el trait de almacenamiento de librqbit (AD-69).
 anyhow = "1"
+# Comprueba la libmpv que descarga la compilación (AD-85). Ya estaba en Cargo.lock.
+sha2 = "0.10"
 # SQLite compilado dentro del binario, ver AD-21.
 rusqlite = { version = "0.44", features = ["bundled"] }
 unicase = "2.10.0"

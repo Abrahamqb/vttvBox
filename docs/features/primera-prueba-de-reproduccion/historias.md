@@ -55,6 +55,7 @@ Cubre: RF-04.1, RF-05.1, RNF-04.1
 4. CA-03.4: Al elegir un stream MP4 de prueba, se reproducen imagen y sonido sin intervención adicional.
 5. CA-03.5: Con un addon de prueba que tarda más de 10 segundos en responder y una conexión estable de más de 15 Mbps, la aplicación deja de esperar a los 10 segundos (con 1 segundo de tolerancia), deja su respuesta fuera de la lista y sigue funcionando; si ningún addon dio fuentes, lo dice y ofrece «Reintentar» (cambiado el 2026-12-21, AD-76).
 6. CA-03.6: Con la conexión limitada a 15 Mbps o menos, la aplicación espera entre 30 y 60 segundos al mismo addon y luego hace lo mismo que en CA-03.5.
+7. CA-03.7: Al compilar en Windows o Linux de 64 bits (x86_64), en debug o en release, si falta libmpv se descarga sola y queda junto al ejecutable; la aplicación abre sin el aviso de que falta el reproductor. Sin conexión, la compilación termina con un aviso y la siguiente lo intenta de nuevo.
 
 **Estado.** en progreso: CA-03.1 a CA-03.6 están `blocked` en `docs/04-calidad.md` porque el código cambió y falta reobservarlos. AD-23, AD-24 y AD-25 están aprobadas; AD-25 se implementó en `c0860f6` con medición de hasta 1 MiB de un póster de TMDB, clasificación `<= 15 Mbps` como lenta y espera de 45 s tras una caída. Para CA-03.5/CA-03.6 falta observar bajo las condiciones del criterio; CA-03.6 además requiere limitar el enlace a 15 Mbps o menos.
 

@@ -49,6 +49,9 @@ pub fn player(error: &PlayerError) -> &'static str {
 
 pub fn player_start(error: &PlayerError) -> &'static str {
     match error {
+        PlayerError::MissingLibrary if cfg!(target_os = "linux") => {
+            "Falta el reproductor. Copia libmpv.so.2 junto a vttvbox y vuelve a abrir la app."
+        }
         PlayerError::MissingLibrary => {
             "Falta el reproductor. Copia libmpv-2.dll junto a vttvbox.exe y vuelve a abrir la app."
         }

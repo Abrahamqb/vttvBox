@@ -13,8 +13,8 @@ medios ni binarios versionados: se generan en una carpeta fuera del repositorio.
    (`/prueba`, `/vacio` y `/lento`; ver el comentario del archivo). Se instalan desde la aplicación
    con `http://127.0.0.1:8765/<nombre>/manifest.json`.
 
-`libmpv-2.dll` se consigue como dice `experiments/spikes/README.md` y se pone junto a
-`vttvbox.exe` o en la ruta de `VTTVBOX_LIBMPV` (AD-24).
+La compilación descarga `libmpv-2.dll` y la deja junto a `vttvbox.exe` (AD-85); para usar otra,
+apunta `VTTVBOX_LIBMPV` a ella.
 
 ## Pruebas con libmpv real
 
