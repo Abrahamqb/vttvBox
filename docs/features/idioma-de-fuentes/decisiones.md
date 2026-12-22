@@ -48,3 +48,15 @@
 **Consecuencias.** Cambia CA-41.4 y HU-05 solo para quien eligió subtítulos en su perfil, y CA-41.2: el respaldo se consulta también cuando hay subtítulos pero no en el idioma pedido. Muchas veces los subtítulos saldrán en un español sin precisar aunque se pida latino. La lista de fuentes se sigue ordenando solo por el audio.
 
 **Estado** Activa.
+
+## AD-102: Un interruptor para todo lo del idioma
+
+**Fecha** 2026-12-22
+
+**Contexto.** El usuario pidió que lo nuevo del idioma fuera opcional desde Configuración.
+
+**Decisión.** Un solo interruptor del dispositivo, en General, apaga HU-58, HU-59 y HU-60 a la vez. Está encendido por defecto: sin idioma en el perfil, casi nada cambia. No borra lo elegido en los perfiles ni lo ya comprobado.
+
+**Consecuencias.** «Comprobar automáticamente» sigue en Privacidad para quien quiere el idioma sin conectarse a fuentes que no reproduce. El aviso del motor de torrents menciona la comprobación también con el interruptor apagado, porque puede encenderse después.
+
+**Estado** Activa.

@@ -520,3 +520,5 @@ Observado en Televisión a 1600 × 900 (125 %) con una copia de los datos y un v
 | HU-60 | CA-60.4: Búsqueda aunque haya otros. | blocked | 2026-12-22 | Observada con subtítulos solo en inglés. El aviso de que no hay, solo con prueba. |
 | HU-60 | CA-60.5 y CA-60.6: Llegada tardía y elección manual. | blocked | 2026-12-22 | Solo con pruebas. |
 | HU-60 | CA-60.7 y CA-60.8: Audio en español y «Ninguno». | blocked | 2026-12-22 | Solo con pruebas. |
+| HU-61 | CA-61.1 y CA-61.2: Interruptor y vuelta a lo de antes. | blocked | 2026-12-22 | Observados General, Privacidad sin el ajuste y la lista por semillas, sin botones ni idiomas. El formulario, con prueba. No observado el arranque de un vídeo. |
+| HU-61 | CA-61.3: Se conserva lo elegido. | blocked | 2026-12-22 | Con prueba: `with_languages_off_the_form_hides_them_and_keeps_the_choice`. |

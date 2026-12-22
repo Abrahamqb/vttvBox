@@ -5,7 +5,7 @@ pub(crate) mod checks;
 use crate::input::{self, Spot};
 use crate::player::progress::PlaybackProgress;
 use crate::player::view::{PlayerAction, PlayerView};
-use crate::screens::library::ActiveLibrary;
+use crate::screens::library::{ActiveLibrary, Languages};
 use crate::screens::movie::{Controls, Detail, Show, back_link};
 use crate::screens::sources::{self, StreamsState};
 use crate::torrent_panel::{Engine, TorrentPanel, category};
@@ -994,6 +994,7 @@ impl Render for MovieView {
                 anchor,
                 touched: self.listing.touched(),
                 engine: self.torrents.read(cx).engine().clone(),
+                languages: Languages::on(cx),
                 focused,
                 pointed: self.listing.pointed(),
                 waiting: self.waiting.is_some(),

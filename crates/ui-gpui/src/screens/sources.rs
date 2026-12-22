@@ -219,6 +219,8 @@ pub(crate) struct Panel<'a> {
     /// La lista ya se tocó: necesita sitio de sobra para mantener una fila donde estaba.
     pub touched: bool,
     pub engine: Engine,
+    /// Lo del idioma está encendido en Configuración (HU-61).
+    pub languages: bool,
     pub focused: Option<RowId>,
     pub pointed: Option<RowId>,
     pub waiting: bool,
@@ -485,9 +487,12 @@ impl Panel<'_> {
                         let chosen = stream.clone();
                         let engine_on = self.engine == Engine::On;
                         let state = checks::state(self.checks, stream);
-                        let audio = audio_label(audio(&self.order, stream), self.language);
+                        let audio = audio_label(audio(&self.order, stream), self.language)
+                            .filter(|_| self.languages);
                         // Sin idioma que decir, en su sitio va cómo va la comprobación.
-                        let note = state.filter(|_| audio.is_none()).map(check_note);
+                        let note = state
+                            .filter(|_| self.languages && audio.is_none())
+                            .map(check_note);
                         let check = self.check_button(id, stream, state).map(|button| {
                             let spot = Spot::new(check_key(id))
                                 .in_dialog(DIALOG)
@@ -562,7 +567,8 @@ impl Panel<'_> {
         stream: &Stream,
         state: Option<&Check>,
     ) -> Option<gpui::Stateful<Div>> {
-        checkable(self.engine == Engine::On, stream, state).then(|| {
+        let on = self.languages && self.engine == Engine::On;
+        checkable(on, stream, state).then(|| {
             let key = check_key(id);
             let tint = if state == Some(&Check::Checking) {
                 theme::border()

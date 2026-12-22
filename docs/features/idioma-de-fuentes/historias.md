@@ -57,3 +57,17 @@ Cubre: RF-19.2 y HU-33 (subtítulos por defecto). Pedida por el usuario el 2026-
 8. CA-60.8: Con «Ninguno» nada cambia: ningún subtítulo se activa solo (CA-41.4).
 
 **Estado.** implementada (2026-12-22), revisada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-101](decisiones.md#ad-101-audio-y-subtítulos-por-separado-en-el-perfil).
+
+## HU-61: Apagar lo del idioma
+
+Pedida por el usuario el 2026-12-22.
+
+**Historia.** Como espectador, quiero poder apagar en Configuración todo lo del idioma, para usar la aplicación como antes.
+
+**Criterios de aceptación.**
+
+1. CA-61.1: Configuración → General tiene «Idioma de audio y subtítulos», encendido por defecto. Vale para el dispositivo, rige al momento y se recuerda.
+2. CA-61.2: Apagado, el formulario de perfil solo pide el nombre, «Elegir fuente» va por semillas sin botones de orden, idioma en las filas ni comprobaciones, y el vídeo empieza con su audio por defecto y sin subtítulos. El ajuste de comprobar automáticamente no se muestra.
+3. CA-61.3: Lo que eligió cada perfil se conserva y vuelve al encenderlo.
+
+**Estado.** implementada (2026-12-22). Decisión [AD-102](decisiones.md#ad-102-un-interruptor-para-todo-lo-del-idioma).

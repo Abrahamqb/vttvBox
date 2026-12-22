@@ -11,6 +11,7 @@ use crate::theme;
 use crate::torrent_panel::TorrentPanel;
 use crate::widgets::button::button;
 use crate::widgets::icon::{self, glyph};
+use crate::widgets::selectable::selectable;
 use addons::AddonsPanel;
 use gpui::{
     ClickEvent, Context, Div, Entity, FontWeight, Global, ScrollHandle, Stateful, Window,
@@ -60,7 +61,7 @@ impl Section {
 
     fn purpose(self) -> &'static str {
         match self {
-            Self::General => "Elige cómo se organiza la pantalla.",
+            Self::General => "Cómo se organiza la pantalla y si se usan los idiomas.",
             Self::Metadata => "De dónde salen los títulos, las fichas y las imágenes.",
             Self::Addons => "Los addons aportan fuentes y catálogos de terceros.",
             Self::Profiles => "Cambia de perfil o administra los perfiles.",
@@ -133,6 +134,30 @@ pub(crate) fn group(title: &'static str) -> Div {
         .child(div().font_weight(FontWeight::BOLD).child(title))
 }
 
+/// Las dos fichas de algo que se enciende o se apaga; `name` es lo que oye un lector de pantalla.
+pub(crate) fn switch<V: 'static>(
+    prefix: &'static str,
+    name: &'static str,
+    on: bool,
+    cx: &mut Context<V>,
+    choose: impl Fn(&mut V, bool, &mut Context<V>) + Clone + 'static,
+) -> Div {
+    let options =
+        [(true, "on", "Activado"), (false, "off", "Desactivado")].map(|(value, key, label)| {
+            let choose = choose.clone();
+            input::clickable(
+                selectable(format!("{prefix}-{key}"), label.to_owned(), value == on)
+                    .role(gpui::accesskit::Role::Button)
+                    .aria_label(format!("{name}: {label}"))
+                    .aria_selected(value == on),
+                Spot::new(format!("{prefix}/{key}")),
+                cx,
+                move |view, _: &ClickEvent, _, cx| choose(view, value, cx),
+            )
+        });
+    div().flex().gap_2().children(options)
+}
+
 fn note(text: &'static str) -> Div {
     div()
         .text_sm()
@@ -192,7 +217,7 @@ pub fn screen<V: 'static>(
             .flex_col()
             .gap_6()
             .child(torrents.update(cx, |panel, cx| panel.control(cx)))
-            .child(group("Subtítulos").child(note("Si una fuente no trae subtítulos, vttvBox los busca en OpenSubtitles. El servicio recibe tu dirección IP y el título o episodio.")))
+            .child(group("Subtítulos").child(note("Si una fuente no trae subtítulos, o ninguno en el idioma de tu perfil, vttvBox los busca en OpenSubtitles. El servicio recibe tu dirección IP y el título o episodio.")))
             .when(
                 metadata.read(cx).source == application::MetadataSource::Cinemeta,
                 |view| view.child(group("Fotos del reparto").child(note("Las fotos del reparto se piden a Wikidata y Wikimedia Commons. Reciben tu dirección IP y qué ficha abres."))),

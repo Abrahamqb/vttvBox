@@ -9,6 +9,7 @@ const DISPLAY_MODE: &str = "display_mode";
 const CACHE_GB: &str = "torrent_cache_gb";
 const IMAGE_MB: &str = "image_cache_mb";
 const CHECK_LANGUAGES: &str = "check_source_languages";
+const LANGUAGES: &str = "language_preferences";
 
 fn error(e: impl std::fmt::Display) -> SettingsError {
     SettingsError::Storage(e.to_string())
@@ -65,6 +66,14 @@ impl SettingsStore for SqliteStore {
 
     fn set_check_languages(&self, on: bool) -> Result<(), SettingsError> {
         self.save_setting(CHECK_LANGUAGES, if on { "1" } else { "0" })
+    }
+
+    fn languages(&self) -> Result<Option<bool>, SettingsError> {
+        Ok(self.number(LANGUAGES)?.map(|value| value != 0))
+    }
+
+    fn set_languages(&self, on: bool) -> Result<(), SettingsError> {
+        self.save_setting(LANGUAGES, if on { "1" } else { "0" })
     }
 }
 

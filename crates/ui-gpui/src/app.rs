@@ -4,7 +4,7 @@
 use crate::compose::{OpenStore, Services};
 use crate::input;
 use crate::screens::catalog::{CatalogView, SwitchProfile};
-use crate::screens::library::{ActiveLibrary, LibrarySession};
+use crate::screens::library::{ActiveLibrary, Languages, LibrarySession};
 use crate::screens::profiles::{Chosen, ProfilesView, RetryStore};
 use application::ManageLibrary;
 use domain::Profile;
@@ -159,7 +159,7 @@ impl AppRoot {
 }
 
 impl Render for AppRoot {
-    fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // El selector de perfiles mide como el resto en el modo guardado (CA-57.11); el catálogo
         // fija el suyo.
         if self.catalog.is_none() {
@@ -167,6 +167,10 @@ impl Render for AppRoot {
                 .and_then(|store| store.settings.display_mode().ok());
             let scale = crate::theme::scale(saved.unwrap_or_default());
             window.set_rem_size(gpui::px(crate::theme::BASE_REM * scale));
+            // El formulario de perfil ya depende de esto (CA-61.2).
+            let languages = (self.services.store.as_ref().ok())
+                .and_then(|store| store.settings.languages().ok());
+            cx.set_global(Languages(languages.unwrap_or(true)));
         }
         match &self.catalog {
             Some(catalog) => div().size_full().child(catalog.clone()),

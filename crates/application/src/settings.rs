@@ -29,6 +29,9 @@ pub trait SettingsStore: Send + Sync {
     /// Comprobar solo el idioma de las fuentes; `None` si no se ha elegido (HU-59).
     fn check_languages(&self) -> Result<Option<bool>, SettingsError>;
     fn set_check_languages(&self, on: bool) -> Result<(), SettingsError>;
+    /// Todo lo del idioma de audio y subtítulos; `None` si no se ha elegido (HU-61).
+    fn languages(&self) -> Result<Option<bool>, SettingsError>;
+    fn set_languages(&self, on: bool) -> Result<(), SettingsError>;
 }
 
 #[derive(Clone)]
@@ -72,6 +75,15 @@ impl ManageSettings {
     pub fn set_check_languages(&self, on: bool) -> Result<(), SettingsError> {
         self.0.set_check_languages(on)
     }
+
+    /// Encendido mientras no se apague (CA-61.1).
+    pub fn languages(&self) -> Result<bool, SettingsError> {
+        Ok(self.0.languages()?.unwrap_or(true))
+    }
+
+    pub fn set_languages(&self, on: bool) -> Result<(), SettingsError> {
+        self.0.set_languages(on)
+    }
 }
 
 #[cfg(test)]
@@ -85,6 +97,7 @@ mod tests {
         cache_gb: Mutex<Option<u32>>,
         image_mb: Mutex<Option<u32>>,
         check: Mutex<Option<bool>>,
+        languages: Mutex<Option<bool>>,
         fail: bool,
     }
 
@@ -134,6 +147,15 @@ mod tests {
 
         fn set_check_languages(&self, on: bool) -> Result<(), SettingsError> {
             *self.check.lock().unwrap() = Some(on);
+            Ok(())
+        }
+
+        fn languages(&self) -> Result<Option<bool>, SettingsError> {
+            Ok(*self.languages.lock().unwrap())
+        }
+
+        fn set_languages(&self, on: bool) -> Result<(), SettingsError> {
+            *self.languages.lock().unwrap() = Some(on);
             Ok(())
         }
     }

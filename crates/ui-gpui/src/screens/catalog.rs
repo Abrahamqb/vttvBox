@@ -8,7 +8,7 @@ use self::browse::Browse;
 use crate::compose::Services;
 use crate::input::{self, actions::GoBack};
 use crate::movie_view::{Back, MovieView, OpenAddons, OpenTitle, PlaybackChanged, Watch};
-use crate::screens::library::{self, Library};
+use crate::screens::library::{self, Languages, Library};
 use crate::screens::search::Search;
 use crate::screens::series::SeriesView;
 use crate::screens::sources;
@@ -258,6 +258,20 @@ impl CatalogView {
             .and_then(|s| s.set_display_mode(mode).map_err(|error| error.to_string()))
         {
             tracing::warn!(%error, "no se pudo guardar el modo de pantalla");
+        }
+        cx.notify();
+    }
+
+    /// Como `set_mode`: rige al instante aunque no se pueda guardar (CA-61.1).
+    fn set_languages(&mut self, on: bool, cx: &mut Context<Self>) {
+        cx.set_global(Languages(on));
+        if let Err(error) = self
+            .settings
+            .as_ref()
+            .map_err(Clone::clone)
+            .and_then(|s| s.set_languages(on).map_err(|error| error.to_string()))
+        {
+            tracing::warn!(%error, "no se pudo guardar el uso de los idiomas");
         }
         cx.notify();
     }
@@ -564,20 +578,33 @@ impl Render for CatalogView {
         let screen = match (&self.opened, self.destination) {
             (Some(Opened::Movie(movie)), _) => vec![fill().child(movie.clone())],
             (Some(Opened::Series(series)), _) => vec![fill().child(series.clone())],
-            (None, Destination::Settings) => vec![fill().child(settings::screen(
-                self.section,
-                settings::general::general(self.mode, cx, |this, mode, _, cx| {
-                    this.set_mode(mode, cx)
-                }),
-                (&self.addons, &self.metadata),
-                &self.torrents,
-                cx,
-                |this, section, _, cx| {
-                    this.section = section;
-                    cx.notify();
-                },
-                |this, cx| this.switch_profile(cx),
-            ))],
+            (None, Destination::Settings) => vec![
+                fill().child(settings::screen(
+                    self.section,
+                    gpui::div()
+                        .flex()
+                        .flex_col()
+                        .gap_6()
+                        .child(settings::general::general(
+                            self.mode,
+                            cx,
+                            |this, mode, _, cx| this.set_mode(mode, cx),
+                        ))
+                        .child(settings::general::languages(
+                            Languages::on(cx),
+                            cx,
+                            Self::set_languages,
+                        )),
+                    (&self.addons, &self.metadata),
+                    &self.torrents,
+                    cx,
+                    |this, section, _, cx| {
+                        this.section = section;
+                        cx.notify();
+                    },
+                    |this, cx| this.switch_profile(cx),
+                )),
+            ],
             (None, Destination::Library) => {
                 vec![fill().child(self.library.render(window, cx, Self::open))]
             }
@@ -1118,6 +1145,28 @@ mod tests {
             reopened.read_with(cx, |v, _| v.mode),
             DisplayMode::Television
         );
+    }
+
+    /// CA-61.1: se apaga en General, rige al momento y se recuerda.
+    #[gpui::test]
+    fn languages_are_turned_off_in_general_and_it_is_remembered(cx: &mut TestAppContext) {
+        let database =
+            Arc::new(infra_store::SqliteStore::open(std::path::Path::new(":memory:")).unwrap());
+        let settings = ManageSettings::new(database);
+        assert_eq!(settings.languages(), Ok(true));
+        let (catalog, cx) = cx.add_window_view(catalog_with(&settings));
+        catalog.update(cx, |view, cx| view.go(Destination::Settings, cx));
+        cx.run_until_parked();
+        for (key, on) in [
+            ("settings/languages/off", false),
+            ("settings/languages/on", true),
+        ] {
+            let at = cx.update(|_, cx| input::center_for_test(key, cx));
+            cx.simulate_click(at, gpui::Modifiers::default());
+            cx.run_until_parked();
+            assert_eq!(settings.languages(), Ok(on));
+            assert_eq!(cx.update(|_, cx| Languages::on(cx)), on);
+        }
     }
 
     #[gpui::test]

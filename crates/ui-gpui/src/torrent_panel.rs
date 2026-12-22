@@ -2,7 +2,8 @@
 //! antes de activarlo. Sin lógica de negocio: llama al caso de uso `Torrents`.
 
 use crate::input::{self, Spot};
-use crate::settings::group;
+use crate::screens::library::Languages;
+use crate::settings::{group, switch};
 use crate::theme;
 use crate::widgets::button::button;
 use crate::widgets::collection_name::{actions, card, scrim};
@@ -185,22 +186,15 @@ impl TorrentPanel {
             )
         });
         let automatic = service.auto_check();
-        let switch =
-            [(true, "on", "Activado"), (false, "off", "Desactivado")].map(|(value, key, label)| {
-                input::clickable(
-                    selectable(
-                        format!("torrents-check-{key}"),
-                        label.to_owned(),
-                        value == automatic,
-                    )
-                    .role(gpui::accesskit::Role::Button)
-                    .aria_label(format!("Comprobar automáticamente: {label}"))
-                    .aria_selected(value == automatic),
-                    Spot::new(format!("torrents/check/{key}")),
-                    cx,
-                    move |panel, _: &ClickEvent, _, cx| panel.choose_check(value, cx),
-                )
-            });
+        let check = Languages::on(cx).then(|| {
+            switch(
+                "torrents/check",
+                "Comprobar automáticamente",
+                automatic,
+                cx,
+                Self::choose_check,
+            )
+        });
         panel
             .child(
                 group("Espacio para streaming")
@@ -209,14 +203,14 @@ impl TorrentPanel {
                         note().child("Lo que ya viste se borra solo para no pasar de este límite."),
                     ),
             )
-            .child(
+            .children(check.map(|check| {
                 group("Idioma de las fuentes")
                     .child(div().text_sm().child("Comprobar automáticamente"))
-                    .child(div().flex().gap_2().children(switch))
+                    .child(check)
                     .child(note().child(
                         "Al abrir «Elegir fuente», comprueba el idioma de las 5 con más semillas que no lo dicen.",
-                    )),
-            )
+                    ))
+            }))
     }
 
     fn choose_check(&mut self, on: bool, cx: &mut Context<Self>) {

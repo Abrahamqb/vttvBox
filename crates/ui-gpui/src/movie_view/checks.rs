@@ -2,6 +2,7 @@
 
 use super::MovieView;
 use crate::player::view::PlayerView;
+use crate::screens::library::Languages;
 use crate::screens::sources::StreamsState;
 use crate::torrent_panel::{Engine, category};
 use application::{TorrentError, Torrents, TrackInfo, code_languages, track_codes};
@@ -267,6 +268,9 @@ impl MovieView {
         let StreamSource::Torrent(file) = &stream.source else {
             return;
         };
+        if !Languages::on(cx) {
+            return;
+        }
         let Some(torrents) = self.torrents.read(cx).torrents() else {
             return;
         };

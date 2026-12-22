@@ -206,6 +206,28 @@ fn with_the_engine_off_nothing_is_checked(cx: &mut TestAppContext) {
     assert!(!t.painted("sources/check/0-0"));
 }
 
+/// CA-61.2: con los idiomas apagados no hay orden, etiquetas, botones ni comprobaciones.
+#[gpui::test]
+fn with_languages_off_the_list_is_the_one_from_before(cx: &mut TestAppContext) {
+    let mut t = setup(cx, true);
+    t.cx.update(|_, cx| cx.set_global(crate::screens::library::Languages(false)));
+    t.open(
+        LATINO,
+        vec![source('a', "👤 9"), source('b', "👤 5 Latino")],
+    );
+    std::thread::sleep(Duration::from_millis(20));
+    t.cx.run_until_parked();
+    assert!(t.engine.asked.lock().unwrap().is_empty());
+    for selector in ["sources-order", "sources/check/0-0", "source-audio-0-1"] {
+        assert!(!t.painted(selector), "{selector}");
+    }
+    let (a, b) = (
+        t.cx.debug_bounds("source-0-0"),
+        t.cx.debug_bounds("source-0-1"),
+    );
+    assert!(a.unwrap().top() < b.unwrap().top());
+}
+
 /// CA-59.1: las 5 con más semillas entre las que no dicen su idioma ni se recuerdan, sin las
 /// de 0 y en el orden de semillas, no en el del idioma.
 #[gpui::test]

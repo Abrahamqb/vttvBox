@@ -40,6 +40,18 @@ pub(crate) struct LibrarySession {
 
 impl Global for ActiveLibrary {}
 
+/// Si la persona usa lo del idioma de audio y subtítulos (HU-61). Apagado, nada de ello se ve
+/// ni actúa, y lo elegido en los perfiles se conserva.
+pub(crate) struct Languages(pub bool);
+
+impl Global for Languages {}
+
+impl Languages {
+    pub(crate) fn on(cx: &App) -> bool {
+        cx.try_global::<Self>().is_none_or(|languages| languages.0)
+    }
+}
+
 impl ActiveLibrary {
     pub(crate) fn get(cx: &App) -> Result<(ProfileId, ManageLibrary), String> {
         let session =
@@ -54,7 +66,9 @@ impl ActiveLibrary {
     }
 
     pub(crate) fn preferences(cx: &App) -> Preferences {
-        Self::session(cx).map_or_else(Preferences::default, |session| session.preferences)
+        Self::session(cx)
+            .filter(|_| Languages::on(cx))
+            .map_or_else(Preferences::default, |session| session.preferences)
     }
 
     fn session(cx: &App) -> Option<&LibrarySession> {

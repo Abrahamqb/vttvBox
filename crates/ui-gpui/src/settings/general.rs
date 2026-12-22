@@ -89,6 +89,28 @@ pub fn general<V: 'static>(
         .child(div().flex().flex_wrap().gap_3().children(cards))
 }
 
+/// Interruptor de todo lo del idioma de audio y subtítulos (HU-61).
+pub fn languages<V: 'static>(
+    on: bool,
+    cx: &mut Context<V>,
+    choose: impl Fn(&mut V, bool, &mut Context<V>) + Clone + 'static,
+) -> Div {
+    super::group("Idioma de audio y subtítulos")
+        .child(super::switch(
+            "settings/languages",
+            "Idioma de audio y subtítulos",
+            on,
+            cx,
+            choose,
+        ))
+        .child(super::note(if on {
+            "Cada perfil elige su audio y sus subtítulos. Se cambia al editar el perfil."
+        } else {
+            "Las fuentes van por semillas y el vídeo empieza con su audio por defecto y sin \
+             subtítulos. Lo que eligió cada perfil se conserva."
+        }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

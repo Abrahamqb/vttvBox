@@ -3,6 +3,7 @@
 //! cascada viven en `application` y en el almacén.
 
 use crate::input::{self, Spot, actions::GoBack};
+use crate::screens::library::Languages;
 use crate::theme;
 use crate::widgets::button::{RING_ROOM, button};
 use crate::widgets::collection_name::{actions, card, scrim};
@@ -473,22 +474,24 @@ impl ProfilesView {
                     .child("Solo necesitas un nombre. Se guarda en este equipo.")
             }))
             .child(field)
-            .child(self.choice(
-                "Audio",
-                &AUDIO,
-                self.preferences.audio,
-                cx,
-                |view, audio| {
-                    view.preferences.audio = audio;
-                },
-            ))
-            .child(self.choice(
-                "Subtítulos",
-                &SUBTITLES,
-                self.preferences.subtitles,
-                cx,
-                |view, subtitles| view.preferences.subtitles = subtitles,
-            ))
+            .when(Languages::on(cx), |card| {
+                card.child(self.choice(
+                    "Audio",
+                    &AUDIO,
+                    self.preferences.audio,
+                    cx,
+                    |view, audio| {
+                        view.preferences.audio = audio;
+                    },
+                ))
+                .child(self.choice(
+                    "Subtítulos",
+                    &SUBTITLES,
+                    self.preferences.subtitles,
+                    cx,
+                    |view, subtitles| view.preferences.subtitles = subtitles,
+                ))
+            })
             .children(
                 self.error
                     .clone()
@@ -973,6 +976,25 @@ mod tests {
         cx.update(|cx| cx.bind_keys(input::actions::bindings()));
         let service = ManageProfiles::new(store);
         cx.add_window_view(|_, cx| ProfilesView::new(Ok(service), cx))
+    }
+
+    /// CA-61.2: apagado, el formulario solo pide el nombre y guardar conserva lo elegido.
+    #[gpui::test]
+    fn with_languages_off_the_form_hides_them_and_keeps_the_choice(cx: &mut TestAppContext) {
+        let store = Arc::new(Memory::default());
+        let id = store.insert("Ana").unwrap().id;
+        let chosen = preferences(Some(Language::SpanishLatam), None);
+        store.set_preferences(id, chosen).unwrap();
+        cx.update(|cx| cx.set_global(Languages(false)));
+        let (_, cx) = open_store(store.clone(), cx);
+        cx.run_until_parked();
+        click("profiles/manage", cx);
+        click("profiles/tile/1", cx);
+        assert!(!cx.update(|_, cx| input::is_painted_for_test(AUDIO[0].0, cx)));
+        cx.simulate_keystrokes("x");
+        click("profiles/save", cx);
+        let saved = store.list().unwrap().remove(0);
+        assert_eq!((saved.name.as_str(), saved.preferences), ("Anax", chosen));
     }
 
     #[gpui::test]
