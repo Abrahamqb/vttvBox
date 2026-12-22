@@ -8,7 +8,7 @@ use crate::torrent_panel::Engine;
 use crate::widgets::button::button;
 use crate::widgets::icon::{self, glyph};
 use crate::widgets::side_panel::SidePanel;
-use application::{Connection, StreamsReport};
+use application::{Connection, Order, StreamsReport};
 use domain::{Stream, StreamSource};
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, Div, Element, ElementId, FontWeight,
@@ -298,7 +298,7 @@ impl Panel<'_> {
         let text = match self.state {
             StreamsState::Ready(report) => row.and_then(|row| {
                 report
-                    .ranked()
+                    .ranked(&Order::default())
                     .find(|(id, _)| *id == row)
                     .map(|(_, stream)| full_text(stream))
             }),
@@ -353,41 +353,46 @@ impl Panel<'_> {
             .flex_col()
             .gap_1p5()
             .children(connection_line(report).map(|line| secondary().child(line)))
-            .children(report.ranked().enumerate().map(|(i, (id, stream))| {
-                let spot = Spot::new(row_key(id))
-                    .in_dialog(DIALOG)
-                    .in_list(self.scroll, i + lead(report));
-                let chosen = stream.clone();
-                let row = row(id, stream, self.engine == Engine::On).on_hover(cx.listener(
-                    move |view, hovered: &bool, _, cx| {
-                        view.listing.point(id, *hovered);
-                        cx.notify();
-                    },
-                ));
-                let row = input::clickable(
-                    row,
-                    if i == 0 { spot.initial() } else { spot },
-                    cx,
-                    move |view, event, window, cx| {
-                        let now = cx.background_executor().now();
-                        if !view.listing.stale_click(event, id, now) {
-                            view.play(&chosen, window, cx);
+            .children(
+                report
+                    .ranked(&Order::default())
+                    .enumerate()
+                    .map(|(i, (id, stream))| {
+                        let spot = Spot::new(row_key(id))
+                            .in_dialog(DIALOG)
+                            .in_list(self.scroll, i + lead(report));
+                        let chosen = stream.clone();
+                        let row = row(id, stream, self.engine == Engine::On).on_hover(cx.listener(
+                            move |view, hovered: &bool, _, cx| {
+                                view.listing.point(id, *hovered);
+                                cx.notify();
+                            },
+                        ));
+                        let row = input::clickable(
+                            row,
+                            if i == 0 { spot.initial() } else { spot },
+                            cx,
+                            move |view, event, window, cx| {
+                                let now = cx.background_executor().now();
+                                if !view.listing.stale_click(event, id, now) {
+                                    view.play(&chosen, window, cx);
+                                }
+                            },
+                        );
+                        match self.anchor {
+                            Some(anchor) if anchor.row == id => {
+                                let anchored = anchored.clone();
+                                Hook {
+                                    child: row.into_any_element(),
+                                    on_layout: Box::new(move |layout| anchored.set(Some(layout))),
+                                    on_prepaint: Box::new(|_, _| {}),
+                                }
+                                .into_any_element()
+                            }
+                            _ => row.into_any_element(),
                         }
-                    },
-                );
-                match self.anchor {
-                    Some(anchor) if anchor.row == id => {
-                        let anchored = anchored.clone();
-                        Hook {
-                            child: row.into_any_element(),
-                            on_layout: Box::new(move |layout| anchored.set(Some(layout))),
-                            on_prepaint: Box::new(|_, _| {}),
-                        }
-                        .into_any_element()
-                    }
-                    _ => row.into_any_element(),
-                }
-            }))
+                    }),
+            )
             .when(report.streams().next().is_none(), |list| {
                 list.child(self.nothing(report, cx))
             })
