@@ -286,8 +286,8 @@ mod tests {
         assert_eq!(status(&Engine::Asking), "Motor de torrents: apagado");
         assert_eq!(status(&Engine::On), "Motor de torrents: activo");
         assert_eq!(
-            status(&Engine::Failed("sin red".into())),
-            "Motor de torrents: sin red"
+            status(&Engine::Failed(crate::messages::START_TORRENTS.into())),
+            "No se pudo activar el motor de torrents. Inténtalo de nuevo."
         );
     }
 }

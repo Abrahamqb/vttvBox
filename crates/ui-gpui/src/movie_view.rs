@@ -248,7 +248,16 @@ impl MovieView {
                             }
                             Err(error) => {
                                 tracing::warn!(%error, "no se pudieron pedir los streams");
-                                StreamsState::Failed(crate::messages::streams(&error).into())
+                                StreamsState::Failed {
+                                    message: crate::messages::streams(&error).into(),
+                                    retryable: !matches!(
+                                        &error,
+                                        application::StreamsError::NoImdbId
+                                            | application::StreamsError::Metadata(
+                                                application::MetadataError::Unauthorized
+                                            )
+                                    ),
+                                }
                             }
                         };
                         cx.notify();
@@ -257,7 +266,10 @@ impl MovieView {
                 }));
                 StreamsState::Loading
             }
-            Err(message) => StreamsState::Failed(message),
+            Err(message) => StreamsState::Failed {
+                message,
+                retryable: false,
+            },
         };
         cx.notify();
     }
@@ -275,6 +287,11 @@ impl MovieView {
         self.waiting = None;
         self.message = None;
         cx.notify();
+    }
+
+    pub(crate) fn go_to_addons(&mut self, cx: &mut Context<Self>) {
+        self.close_sources(cx);
+        cx.emit(OpenAddons);
     }
 
     pub(crate) fn dismiss_sources(&mut self, cx: &mut Context<Self>) {

@@ -1015,7 +1015,8 @@ mod tests {
             cx.run_until_parked();
             assert!(cx.debug_bounds("sources-empty").is_some());
             if keyboard {
-                cx.update(|window, cx| input::focus_for_test("sources/addons", window, cx));
+                cx.simulate_keystrokes("down");
+                focused("sources/addons", cx);
                 cx.simulate_keystrokes("enter");
             } else {
                 click("sources/addons", cx);

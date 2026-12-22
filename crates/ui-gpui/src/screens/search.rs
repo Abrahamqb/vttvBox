@@ -577,7 +577,7 @@ mod tests {
         assert!(painted("search/retry", cx) && painted("shell/home", cx));
         assert!(catalog.read_with(
             cx,
-            |v, _| matches!(&v.search.state, State::Failed(m) if m.starts_with("Sin conexión"))
+            |v, _| matches!(&v.search.state, State::Failed(m) if m == crate::messages::OFFLINE)
         ));
 
         fake.offline.store(false, Ordering::SeqCst);

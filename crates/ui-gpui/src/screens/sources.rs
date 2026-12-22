@@ -13,7 +13,7 @@ pub(crate) const TRIGGER: &str = "movie/play";
 
 pub(crate) enum StreamsState {
     Loading,
-    Failed(String),
+    Failed { message: String, retryable: bool },
     Ready(StreamsReport),
 }
 
@@ -40,13 +40,13 @@ impl Panel<'_> {
                 .debug_selector(|| "sources-loading".into())
                 .child("Buscando fuentes…")
                 .into_any_element(),
-            StreamsState::Failed(message) => div()
+            StreamsState::Failed { message, retryable } => div()
                 .flex()
                 .flex_col()
                 .items_start()
                 .gap_3()
                 .child(error_box(message))
-                .child(retry(cx))
+                .when(*retryable, |panel| panel.child(retry(cx)))
                 .into_any_element(),
             StreamsState::Ready(report) => self.list(report, cx).into_any_element(),
         };
@@ -140,12 +140,9 @@ impl Panel<'_> {
                     button("sources-addons", "Ir a Addons", theme::selection_fill())
                         .role(gpui::accesskit::Role::Button)
                         .aria_label("Ir a Addons"),
-                    Spot::new("sources/addons").in_dialog(DIALOG).initial(),
+                    Spot::new("sources/addons").in_dialog(DIALOG),
                     cx,
-                    |view, _, _, cx| {
-                        view.dismiss_sources(cx);
-                        cx.emit(crate::movie_view::OpenAddons);
-                    },
+                    |view, _, _, cx| view.go_to_addons(cx),
                 ));
         }
         div()
