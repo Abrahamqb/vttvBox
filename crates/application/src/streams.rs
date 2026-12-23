@@ -20,13 +20,11 @@ pub enum Connection {
 }
 
 impl Connection {
-    /// Espera máxima a un addon, reintentos incluidos. Con conexión lenta se toma el
-    /// punto medio del rango de RNF-04.1 (de 30 a 60 s).
+    /// Espera máxima a un addon, reintentos incluidos. La misma con buena conexión: los que juntan
+    /// varios buscadores tardan más de 30 s, y la lista no los espera para mostrar los demás
+    /// (AD-124).
     pub const fn addon_wait(self) -> Duration {
-        match self {
-            Self::Stable => Duration::from_secs(10),
-            Self::Slow => Duration::from_secs(45),
-        }
+        Duration::from_secs(45)
     }
 }
 
@@ -1000,7 +998,7 @@ mod tests {
             [
                 (
                     StreamTarget::Movie { imdb_id: imdb_id() },
-                    Duration::from_secs(10)
+                    Duration::from_secs(45)
                 ),
                 (
                     StreamTarget::Episode {
@@ -1086,12 +1084,12 @@ mod tests {
     }
 
     #[test]
-    fn a_fast_connection_waits_10_seconds_for_each_addon() {
+    fn a_fast_connection_waits_45_seconds_for_each_addon() {
         let (service, provider) = service(Some("tt1"), &["A"], replies(&["A"], Ok(vec![])));
         let report = service.for_movie(&movie()).unwrap();
         assert_eq!(report.connection, Connection::Stable);
         assert!(report.mbps.unwrap() > 15.0);
-        assert_eq!(provider.asked.lock().unwrap()[0].2, Duration::from_secs(10));
+        assert_eq!(provider.asked.lock().unwrap()[0].2, Duration::from_secs(45));
     }
 
     #[test]
@@ -1104,7 +1102,7 @@ mod tests {
     }
 
     #[test]
-    fn after_an_addon_times_out_the_next_query_waits_longer() {
+    fn after_an_addon_times_out_the_connection_counts_as_slow() {
         let (service, provider) = service(
             Some("tt1"),
             &["A"],
@@ -1119,7 +1117,7 @@ mod tests {
             Connection::Slow
         );
         let waits: Vec<_> = provider.asked.lock().unwrap().iter().map(|a| a.2).collect();
-        assert_eq!(waits, [Duration::from_secs(10), Duration::from_secs(45)]);
+        assert_eq!(waits, [Duration::from_secs(45), Duration::from_secs(45)]);
     }
 
     #[test]
@@ -1480,14 +1478,5 @@ mod tests {
             service.subtitle(&subtitle, Connection::Slow).unwrap(),
             "http://127.0.0.1:1/a.srt|45"
         );
-    }
-
-    #[test]
-    fn waits_follow_rnf_04_1() {
-        assert_eq!(Connection::Stable.addon_wait(), Duration::from_secs(10));
-        // AD-25 fija 45 s, el punto medio de 30 a 60 s.
-        let slow = Connection::Slow.addon_wait();
-        assert_eq!(slow, Duration::from_secs(45));
-        assert!((Duration::from_secs(30)..=Duration::from_secs(60)).contains(&slow));
     }
 }

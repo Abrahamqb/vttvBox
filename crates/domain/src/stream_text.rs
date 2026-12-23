@@ -35,8 +35,13 @@ impl Stream {
             size: self.size().is_some(),
             resolution: self.resolution(),
         };
-        self.description
-            .lines()
+        // Algunos addons lo rotulan, y no en la primera línea.
+        let labelled = self.description.lines().filter_map(|line| {
+            let (label, name) = line.split_once(':')?;
+            label.trim().eq_ignore_ascii_case("name").then_some(name)
+        });
+        labelled
+            .chain(self.description.lines())
             .chain(self.name.lines())
             .map(|line| known.strip(line))
             .find(|line| line.chars().any(char::is_alphabetic))
@@ -329,6 +334,11 @@ mod tests {
                 "Corte del director",
             ),
             ("Versión 2", "", "Versión 2"),
+            (
+                "Fuente (720p)",
+                "Quality: Unknown\nName: Película.2019.mkv\nSize: 143 MB",
+                "Película.2019.mkv",
+            ),
             ("", "", ""),
         ] {
             assert_eq!(
