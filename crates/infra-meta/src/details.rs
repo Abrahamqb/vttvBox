@@ -324,6 +324,7 @@ mod tests {
         .await
         .unwrap();
         assert!(matches!(error, MetadataError::Unavailable(_)));
+        assert!(error.to_string().contains("se agotó el plazo"));
         assert!(!error.to_string().contains("clave-falsa"));
     }
 
