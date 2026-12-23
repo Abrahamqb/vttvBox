@@ -79,6 +79,13 @@ Ninguna que bloquee los siguientes pasos. El usuario declaró irrelevantes por a
 - Qué licencia tendrá el propio proyecto. Ya no condiciona las dependencias (AD-35).
 - Cuándo se hace la revisión legal con un abogado de propiedad intelectual. Al ofrecer el módulo de torrents (AD-12) se recomienda antes de publicar el repositorio.
 
+Pendiente para la primera descarga pública (el usuario lo aplazó el 2026-12-22; mientras tanto, el README no ofrece ninguna descarga):
+
+- Crear y publicar el instalador de Windows, con `libmpv-2.dll` incluida.
+- Elegir la licencia del proyecto.
+- Escribir los términos de uso, la política de retiro de contenido y el contacto, y hacer la consulta legal (`AGENTS.md`, sección 6).
+- Unir `develop` en `main` y devolver al README el botón de descarga.
+
 Preguntas nuevas, que no bloquean y se retoman cuando afecten una decisión:
 
 - Corte `interfaz-adaptativa`: criterio del cambio automático de modo; si "Mi lista" es Pendientes y qué abre el botón "+"; cómo se presenta el tráiler y de dónde sale; qué contiene el engranaje del reproductor; si los addons son globales o por perfil; avatar por defecto; idioma de la interfaz (se junta con la pregunta de idioma de arriba).
