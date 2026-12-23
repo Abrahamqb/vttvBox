@@ -169,3 +169,4 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-109](features/interfaz-adaptativa/decisiones.md#ad-109-continuar-viendo-abre-la-ficha) «Continuar viendo» abre la ficha
 - [AD-110](features/idioma-de-fuentes/decisiones.md#ad-110-varios-idiomas-a-la-vez-y-listas-largas-fluidas) Varios idiomas a la vez y listas largas fluidas
 - [AD-111](features/idioma-de-fuentes/decisiones.md#ad-111-dos-opciones-de-español-sin-castellano) Dos opciones de español, sin «Castellano»
+- [AD-112](features/proveedor-de-metadatos/decisiones.md#ad-112-último-inicio-guardado-en-disco) Último Inicio guardado en disco

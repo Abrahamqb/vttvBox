@@ -6,6 +6,7 @@ mod browse;
 mod collections;
 mod details;
 mod extras;
+mod home;
 mod images;
 mod library;
 mod link;
@@ -31,6 +32,7 @@ pub use extras::{
     CastPhoto, CastPhotos, MAX_RELATED, Performer, PhotoCredit, Portrait, PortraitProvider,
     RelatedProvider, fold_name,
 };
+pub use home::{HomeCache, SavedHome};
 pub use images::{IMAGE_CHOICES_MB, ImageCache, ImageSpace};
 pub use library::{LibraryError, LibraryList, LibraryStore, ManageLibrary, SavedTitle};
 pub use link::{

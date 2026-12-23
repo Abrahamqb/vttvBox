@@ -13,7 +13,7 @@ use crate::widgets::button::{RING_ROOM, button, glass_button, primary_button};
 use crate::widgets::poster_card::{self, Card, Picture, poster_card};
 use crate::widgets::row::scroll_row;
 use crate::widgets::skeleton;
-use application::CatalogEntry;
+use application::{CatalogEntry, Home, SavedHome};
 use domain::{Title, TitleDetails, TitleKind};
 use gpui::{
     AnyElement, ClickEvent, Context, Div, FontWeight, Image, Pixels, ScrollHandle, SharedString,
@@ -213,6 +213,7 @@ impl CatalogView {
             for &(kind, id) in &shown {
                 self.want_art(kind, id, cx);
             }
+            self.save_home(cx);
         }
         // Unas cuatro tarjetas apaisadas y el asomo de la siguiente.
         let width = rems(((f32::from(viewport.width) / rem - 8.) / 4.4).clamp(14., 24.));
@@ -693,6 +694,7 @@ impl CatalogView {
             .collect();
         for key in gone {
             self.no_photo.remove(&key);
+            self.saved_art.remove(&key);
             let Some(url) = self.art.remove(&key).flatten().and_then(|d| d.backdrop) else {
                 continue;
             };
@@ -708,10 +710,13 @@ impl CatalogView {
         let Some(service) = self.service.clone() else {
             return;
         };
-        if self.art.contains_key(&(kind, id)) {
-            return;
+        // Una ficha guardada se sigue viendo mientras llega la nueva.
+        if !self.saved_art.remove(&(kind, id)) {
+            if self.art.contains_key(&(kind, id)) {
+                return;
+            }
+            self.art.insert((kind, id), None);
         }
-        self.art.insert((kind, id), None);
         cx.spawn(async move |this, cx| {
             let metadata = service.clone();
             let details = cx
@@ -730,12 +735,19 @@ impl CatalogView {
             let url = details.backdrop.clone();
             // Si el título salió de Inicio mientras tanto, nada de lo suyo se guarda.
             let wanted = this.update(cx, |view, cx| {
-                let slot = view.art.get_mut(&(kind, id))?;
-                *slot = Some(details);
+                let old = view.art.get_mut(&(kind, id))?.replace(details);
+                let new = url.as_ref();
+                if let Some(old) = (old.and_then(|d| d.backdrop)).filter(|old| Some(old) != new) {
+                    view.tints.remove(&old);
+                    view.stale.extend(view.posters.remove(&old));
+                }
+                view.home_unsaved = true;
+                view.save_home(cx);
                 cx.notify();
-                Some(())
+                Some(new.is_some_and(|url| view.posters.contains_key(url)))
             });
-            if !matches!(wanted, Ok(Some(()))) {
+            // `true`: la foto guardada sigue siendo la suya.
+            if !matches!(wanted, Ok(Some(false))) {
                 return;
             }
             let Some(url) = url else {
@@ -779,8 +791,117 @@ impl CatalogView {
     fn give_up_photo(&mut self, key: (TitleKind, u64), cx: &mut Context<Self>) {
         if self.art.contains_key(&key) {
             self.no_photo.insert(key);
+            self.save_home(cx);
             cx.notify();
         }
+    }
+
+    /// Muestra `home`. Si reemplaza a otro, conserva el destacado elegido si sigue en la lista.
+    pub(super) fn show_home(&mut self, home: Home, cx: &mut Context<Self>) {
+        if matches!(&self.state, State::Ready(shown) if *shown == home.popular) {
+            return;
+        }
+        let kept = (self.featured.get(self.featured_at)).and_then(|old| {
+            (home.featured.iter()).position(|t| (t.kind, t.id) == (old.kind, old.id))
+        });
+        self.hero_at = kept.filter(|_| self.hero_at == Some(self.featured_at));
+        self.featured_at = kept.unwrap_or(0);
+        self.featured = home.featured;
+        if self.hero_at.is_none() {
+            self.start_hero_wait(cx);
+        }
+        // Las filas por género no dependen de estas listas.
+        let lists = [&home.popular.movies, &home.popular.series];
+        for ((_, row), list) in self.home_rows.iter_mut().zip(lists) {
+            *row = popular(list, &row.scroll);
+        }
+        self.state = State::Ready(home.popular);
+        cx.notify();
+    }
+
+    /// El último Inicio, con las fotos que haya en el disco; las demás esperan a la red.
+    pub(super) fn show_saved(
+        &mut self,
+        home: Home,
+        art: Vec<TitleDetails>,
+        cx: &mut Context<Self>,
+    ) {
+        let mut urls = Vec::new();
+        for details in art {
+            let key = (details.title.kind, details.title.id);
+            urls.extend(details.backdrop.clone().map(|url| (key, url)));
+            self.saved_art.insert(key);
+            self.art.insert(key, Some(details));
+        }
+        self.show_home(home, cx);
+        let Some(service) = self.service.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            for (key, url) in urls {
+                let (service, wanted) = (service.clone(), url.clone());
+                let saved = cx
+                    .background_executor()
+                    .spawn(async move {
+                        let bytes = service.saved_poster(&wanted)?;
+                        Some((theme::photo_tint(&bytes), bytes))
+                    })
+                    .await;
+                let Some((tint, bytes)) = saved else { continue };
+                let shown = this.update(cx, |view, cx| {
+                    // Pudo salir de Inicio, o cambiar de foto, mientras se leía.
+                    let current = view.art.get(&key).and_then(Option::as_ref);
+                    if current.is_some_and(|details| details.backdrop.as_ref() == Some(&url)) {
+                        view.tints.insert(url.clone(), tint);
+                        let image = Arc::new(crate::widgets::picture(bytes));
+                        view.posters.entry(url).or_insert(image);
+                        cx.notify();
+                    }
+                });
+                if shown.is_err() {
+                    return;
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// Guarda Inicio cuando sus listas y todas sus fichas son de esta sesión: así la fecha del
+    /// archivo es la de todo lo que contiene.
+    // shortcut: un archivo por proveedor y no por perfil; con varios perfiles, las fotos de
+    // «Continuar viendo» del otro perfil se piden otra vez. Separarlo si se nota.
+    fn save_home(&mut self, cx: &mut Context<Self>) {
+        let pending = |(key, details): (_, &Option<TitleDetails>)| {
+            details.is_none() && !self.no_photo.contains(key)
+        };
+        if !(self.home_fresh && self.home_unsaved && self.art_ready)
+            || !self.saved_art.is_empty()
+            || self.art.iter().any(pending)
+        {
+            return;
+        }
+        let (Some(service), State::Ready(popular)) = (self.service.clone(), &self.state) else {
+            return;
+        };
+        // Primero los destacados: sus fotos son las primeras que se ven al abrir.
+        let featured = |key: &(TitleKind, u64)| {
+            let at = (self.featured.iter()).position(|t| (t.kind, t.id) == *key);
+            at.unwrap_or(usize::MAX)
+        };
+        // Sin las que fallaron: su ficha puede ser todavía la guardada.
+        let mut art: Vec<_> = (self.art.iter())
+            .filter(|(key, _)| !self.no_photo.contains(key))
+            .filter_map(|(key, details)| Some((featured(key), details.clone()?)))
+            .collect();
+        art.sort_by_key(|(at, _)| *at);
+        let home = SavedHome {
+            popular: popular.clone(),
+            art: art.into_iter().map(|(_, details)| details).collect(),
+        };
+        self.home_unsaved = false;
+        cx.background_executor()
+            .spawn(async move { service.save_home(&home) })
+            .detach();
     }
 
     /// Sin conexión: el mensaje y Reintentar; el resto de la aplicación sigue funcionando.

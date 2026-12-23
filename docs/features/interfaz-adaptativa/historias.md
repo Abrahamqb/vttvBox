@@ -144,7 +144,7 @@ Cubre: RF-02.2, RF-10.1. Mockup: 01.
 5. CA-15.5: Al enfocar o pasar el ratón sobre un póster solo cambia su realce; no se superpone texto (C-1 revertida el 2026-12-21, AD-39).
 6. CA-15.6: La fila "Continuar viendo" aparece solo si el perfil tiene progreso (HU-25). Sin progreso no hay fila ni título de fila.
 7. CA-15.7: Sustituido por AD-91 (2026-12-22): la atribución a TMDB va solo en Configuración → Acerca de.
-8. CA-15.8: Sin conexión, el Inicio muestra un mensaje de error y la aplicación sigue funcionando.
+8. CA-15.8: Sin conexión y sin un Inicio guardado (CA-49.7), el Inicio muestra un mensaje de error y la aplicación sigue funcionando.
 9. CA-15.9: El destacado tiene un botón "+" junto a "Más información" que abre el panel "Agregar a" de HU-24.
 10. CA-15.10: Los títulos grandes de Inicio y de las fichas muestran enteros los descendentes, en una y en dos líneas.
 11. CA-15.11: El oscurecido sobre la foto no deja una línea visible donde empieza a aclarar.

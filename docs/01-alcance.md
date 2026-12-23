@@ -13,7 +13,7 @@ Objetivo del proyecto:
 - Carga de addons y de subtítulos con el motor de Stremio en Rust: `stremio-core` embebido, y un motor de torrents integrado en el mismo proceso, apagado por defecto, que se activa con el consentimiento del usuario (AD-34).
 - Interfaz en GPUI como interfaz principal, para llegar a todos los dispositivos que sea posible.
 - Metadatos de películas y series desde Cinemeta o TMDB (AD-81).
-- Portadas e imágenes de catálogo guardadas en el dispositivo, con tope de espacio y caducidad (AD-84).
+- Portadas e imágenes de catálogo guardadas en el dispositivo, con tope de espacio y caducidad (AD-84), y el último Inicio (AD-112).
 - Perfiles locales sin inicio de sesión.
 - Proveedores de contenido adicionales, que se agregan más adelante como addons de terceros instalados por el usuario.
 
@@ -60,7 +60,7 @@ Alcance propuesto, sin aprobar para implementar (2026-12-21, `docs/features/addo
 Cada uno es un riesgo hasta confirmarse.
 
 - El usuario instala por su cuenta al menos un addon que entrega streams para probar la reproducción.
-- La aplicación necesita conexión a internet para metadatos y streams.
+- La aplicación necesita conexión a internet para metadatos y streams; sin ella solo se ve el último Inicio guardado (AD-112).
 - "Pista" significa pista de audio. [inferido]
 - La primera prueba es un prototipo de desarrollo y no se distribuye públicamente. Confirmado por el usuario el 2026-12-20: por ahora el código es solo para uso personal (AD-31).
 - Existe un acuerdo de uso de la API de TMDB compatible con un proyecto que será público. [inferido, por verificar]

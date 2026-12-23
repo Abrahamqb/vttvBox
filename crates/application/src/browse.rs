@@ -1,4 +1,4 @@
-use crate::{ImageCache, MetadataError, MetadataProvider};
+use crate::{HomeCache, ImageCache, MetadataError, MetadataProvider};
 use domain::{Title, TitleKind};
 use std::num::NonZeroU16;
 use std::sync::Arc;
@@ -20,6 +20,7 @@ pub struct BrowseCatalog {
     pub(super) related: Option<Arc<crate::extras::Related>>,
     pub(super) portraits: Option<Arc<crate::extras::Portraits>>,
     images: Option<Arc<dyn ImageCache>>,
+    pub(super) home: Option<Arc<dyn HomeCache>>,
 }
 
 impl BrowseCatalog {
@@ -29,6 +30,7 @@ impl BrowseCatalog {
             related: None,
             portraits: None,
             images: None,
+            home: None,
         }
     }
 
@@ -53,18 +55,8 @@ impl BrowseCatalog {
         })
     }
 
-    /// Inicio reutiliza las dos listas de populares. Los destacados son las primeras
-    /// películas con año conocido (hasta `MAX_FEATURED`), listas para abrir el diálogo de fuentes.
     pub fn load_home(&self) -> Result<Home, MetadataError> {
-        let popular = self.load()?;
-        let featured = popular
-            .movies
-            .iter()
-            .filter(|title| title.year.is_some())
-            .take(MAX_FEATURED)
-            .cloned()
-            .collect();
-        Ok(Home { featured, popular })
+        self.load().map(Home::new)
     }
 
     /// Si hay dónde guardar imágenes: sin eso no vale la pena mirar.
@@ -104,6 +96,21 @@ pub(super) fn has_card_metadata(title: &Title) -> bool {
 pub struct Home {
     pub featured: Vec<Title>,
     pub popular: Catalog,
+}
+
+impl Home {
+    /// Inicio reutiliza las dos listas de populares. Los destacados son las primeras
+    /// películas con año conocido (hasta `MAX_FEATURED`), listas para abrir el diálogo de fuentes.
+    pub(super) fn new(popular: Catalog) -> Self {
+        let featured = popular
+            .movies
+            .iter()
+            .filter(|title| title.year.is_some())
+            .take(MAX_FEATURED)
+            .cloned()
+            .collect();
+        Self { featured, popular }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

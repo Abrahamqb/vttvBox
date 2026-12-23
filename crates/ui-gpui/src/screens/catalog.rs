@@ -91,6 +91,11 @@ pub struct CatalogView {
     /// Fichas de los títulos de Inicio; se piden después de medir la conexión (`art_ready`).
     art: home::Art,
     art_ready: bool,
+    /// Fichas de Inicio que salieron del disco y falta renovar (AD-112).
+    saved_art: HashSet<(TitleKind, u64)>,
+    /// Las listas que se ven son de esta sesión, y hay algo suyo sin guardar.
+    home_fresh: bool,
+    home_unsaved: bool,
     /// Tono sacado de cada foto de Inicio, por su dirección.
     pub(super) tints: HashMap<String, gpui::Rgba>,
     /// Títulos de Inicio cuya foto no hay que esperar: no tienen o falló.
@@ -199,6 +204,9 @@ impl CatalogView {
             home_scroll: ScrollHandle::new(),
             art: home::Art::new(),
             art_ready: false,
+            saved_art: HashSet::new(),
+            home_fresh: false,
+            home_unsaved: false,
             tints: HashMap::new(),
             no_photo: HashSet::new(),
             movies_scroll: ScrollHandle::new(),
@@ -217,7 +225,7 @@ impl CatalogView {
         view
     }
 
-    /// Pide las listas de Inicio; también es el Reintentar del estado sin conexión.
+    /// Muestra el último Inicio guardado y pide las listas nuevas; también es el Reintentar del estado sin conexión.
     fn start_load(&mut self, cx: &mut Context<Self>) {
         let Some(service) = self.service.clone() else {
             return;
@@ -229,6 +237,15 @@ impl CatalogView {
             .retain(|key, details| details.is_some() && !no_photo.contains(key));
         self.home_rows.clear();
         cx.spawn(async move |this, cx| {
+            let saved = service.clone();
+            let saved = cx
+                .background_executor()
+                .spawn(async move { saved.saved_home() })
+                .await;
+            if let Some((home, art)) = saved {
+                this.update(cx, |view, cx| view.show_saved(home, art, cx))
+                    .ok();
+            }
             let result = cx
                 .background_executor()
                 .spawn(async move { service.load_home() })
@@ -493,20 +510,25 @@ impl CatalogView {
     }
 
     fn loaded(&mut self, result: Result<Home, MetadataError>, cx: &mut Context<Self>) {
-        self.state = match result {
-            Ok(Home { featured, popular }) => {
-                self.measure_then_load_posters(&popular, cx);
-                self.featured = featured;
-                self.featured_at = 0;
-                self.hero_at = None;
-                self.start_hero_wait(cx);
-                State::Ready(popular)
+        let shown = matches!(self.state, State::Ready(_));
+        match result {
+            Ok(home) => {
+                self.measure_then_load_posters(&home.popular, cx);
+                self.home_fresh = true;
+                self.home_unsaved = true;
+                self.show_home(home, cx);
+            }
+            // Sin red se conserva lo guardado (CA-49.7). Una clave rechazada sí se avisa.
+            Err(error) if shown && error != MetadataError::Unauthorized => {
+                tracing::warn!(%error, "no se pudo renovar Inicio; se muestra lo guardado");
+                self.art_ready = true;
             }
             Err(error) => {
                 tracing::error!(%error, "no se pudieron cargar las listas");
-                State::Failed(crate::messages::metadata(&error, crate::messages::TITLES).into())
+                let message = crate::messages::metadata(&error, crate::messages::TITLES);
+                self.state = State::Failed(message.into());
             }
-        };
+        }
         cx.notify();
     }
 }

@@ -1,6 +1,7 @@
 //! Persistencia local en SQLite, en el directorio de datos del usuario (AD-21).
 
 mod collections;
+mod home;
 mod images;
 mod languages;
 mod library;
@@ -10,6 +11,7 @@ mod profiles;
 mod progress;
 mod settings;
 
+pub use home::DiskHome;
 pub use images::DiskImages;
 
 use application::{AddonError, AddonStore};
