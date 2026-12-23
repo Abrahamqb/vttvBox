@@ -76,7 +76,19 @@ fn storage(error: impl std::fmt::Display) -> AddonError {
     AddonError::Storage(error.to_string())
 }
 
+/// Clave de `settings`: se aceptó el aviso de los addons.
+const ADDONS_ACCEPTED: &str = "addons_warning_accepted";
+
 impl AddonStore for SqliteStore {
+    fn warning_accepted(&self) -> Result<bool, AddonError> {
+        let saved = self.text(ADDONS_ACCEPTED).map_err(storage)?;
+        Ok(saved.as_deref() == Some("1"))
+    }
+
+    fn accept_warning(&self) -> Result<(), AddonError> {
+        self.save_setting(ADDONS_ACCEPTED, "1").map_err(storage)
+    }
+
     fn list(&self) -> Result<Vec<Addon>, AddonError> {
         let conn = self.conn().map_err(storage)?;
         let mut stmt = conn
@@ -194,12 +206,15 @@ mod tests {
                 .save(&addon("http://127.0.0.1:1/b/manifest.json", "B"))
                 .unwrap();
             store.save(&updated).unwrap();
+            assert_eq!(store.warning_accepted(), Ok(false));
+            store.accept_warning().unwrap();
         }
         let store = SqliteStore::open(&path).unwrap();
         assert_eq!(
             store.list().unwrap(),
             [updated, addon("http://127.0.0.1:1/b/manifest.json", "B")]
         );
+        assert_eq!(store.warning_accepted(), Ok(true));
         store.remove("http://127.0.0.1:1/a/manifest.json").unwrap();
         drop(store);
         let store = SqliteStore::open(&path).unwrap();

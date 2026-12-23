@@ -731,6 +731,12 @@ mod tests {
     struct FakeStore(Vec<Addon>);
 
     impl AddonStore for FakeStore {
+        fn warning_accepted(&self) -> Result<bool, AddonError> {
+            Ok(true)
+        }
+        fn accept_warning(&self) -> Result<(), AddonError> {
+            Ok(())
+        }
         fn list(&self) -> Result<Vec<Addon>, AddonError> {
             Ok(self.0.clone())
         }

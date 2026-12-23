@@ -83,10 +83,10 @@ pub fn streams(error: &StreamsError) -> &'static str {
 
 const SOURCES: &str = "No se pudieron cargar las fuentes. Inténtalo de nuevo en unos minutos.";
 
-pub fn addon(error: &AddonError, installing: bool) -> &'static str {
-    if !installing {
-        return "No se pudo quitar el addon. Inténtalo de nuevo.";
-    }
+pub const ADDONS: &str = "No se pudieron leer tus addons. Cierra y vuelve a abrir vttvBox.";
+pub const REMOVE_ADDON: &str = "No se pudo quitar el addon. Inténtalo de nuevo.";
+
+pub fn addon(error: &AddonError) -> &'static str {
     match error {
         AddonError::InvalidAddress(_) => {
             "Escribe una dirección completa que termine en /manifest.json."
@@ -219,20 +219,20 @@ mod tests {
                 "No hay espacio suficiente en el disco para reproducir. Libera espacio e inténtalo de nuevo.",
             ),
             (
-                addon(&AddonError::InvalidAddress(detail.clone()), true),
+                addon(&AddonError::InvalidAddress(detail.clone())),
                 "Escribe una dirección completa que termine en /manifest.json.",
             ),
             (
-                addon(&AddonError::Unavailable(detail.clone()), true),
+                addon(&AddonError::Unavailable(detail.clone())),
                 "El addon no responde. Revisa la dirección o inténtalo más tarde.",
             ),
             (
-                addon(&AddonError::NotAnAddon(detail.clone()), true),
+                addon(&AddonError::NotAnAddon(detail.clone())),
                 "Esta dirección no es de un addon. Revisa que esté completa.",
             ),
             (
-                addon(&AddonError::Storage(detail.clone()), false),
-                "No se pudo quitar el addon. Inténtalo de nuevo.",
+                addon(&AddonError::Storage(detail.clone())),
+                "No se pudo instalar el addon. Inténtalo de nuevo.",
             ),
             (store(&AddonError::Storage(detail)), STORE),
             (

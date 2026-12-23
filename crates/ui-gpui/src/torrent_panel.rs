@@ -1,19 +1,15 @@
-//! Motor de torrents (HU-07, AD-34): el control de su estado (Privacidad) y, aparte, el aviso
+//! Motor de torrents (HU-07, AD-34): el control de su estado (Fuentes) y, aparte, el aviso
 //! antes de activarlo. Sin lógica de negocio: llama al caso de uso `Torrents`.
 
 use crate::input::{self, Spot};
 use crate::screens::library::Languages;
-use crate::settings::{group, switch};
+use crate::settings::{checkbox, group, label, rows, switch};
 use crate::theme;
 use crate::widgets::button::{RING_ROOM, button, confirm_button};
 use crate::widgets::collection_name::{actions, card, scrim};
-use crate::widgets::icon::{self, glyph};
 use crate::widgets::selectable::chip;
 use application::{CACHE_CHOICES_GB, TORRENT_WARNING, TorrentError, Torrents};
-use gpui::accesskit::{Role, Toggled};
-use gpui::{
-    ClickEvent, Context, Div, FontWeight, SharedString, Stateful, Window, div, prelude::*, px, rems,
-};
+use gpui::{ClickEvent, Context, Div, FontWeight, Window, div, prelude::*, px, rems};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Engine {
@@ -152,67 +148,34 @@ impl TorrentPanel {
     }
 }
 
-/// Texto del estado del motor.
-fn status(engine: &Engine) -> String {
+/// Cómo está el motor, bajo su nombre.
+fn status(engine: &Engine, always_on: bool) -> String {
     match engine {
-        Engine::Off | Engine::Asking => "Motor de torrents: apagado".into(),
-        Engine::Starting => "Motor de torrents: activando…".into(),
-        Engine::On => "Motor de torrents: activo".into(),
-        Engine::Stopping => "Motor de torrents: desactivando…".into(),
+        Engine::Off | Engine::Asking => "Apagado. Antes de activarlo verás qué comparte.".into(),
+        Engine::Starting => "Activando…".into(),
+        Engine::On if always_on => "Activo. Se activa solo al abrir vttvBox.".into(),
+        Engine::On => "Activo.".into(),
+        Engine::Stopping => "Desactivando…".into(),
         Engine::Failed(why) => why.clone(),
     }
 }
 
 impl TorrentPanel {
-    /// Estado y encendido o apagado del motor. Solo Configuración → Privacidad lo pinta.
+    /// El motor y sus ajustes. Solo Configuración → Fuentes lo pinta.
     pub fn control(&self, cx: &mut Context<Self>) -> Div {
-        let line = div()
-            .flex()
-            .items_center()
-            .gap_2()
-            .text_sm()
-            .child(SharedString::from(status(&self.engine)));
-        let line = match (&self.service, &self.engine) {
-            (Err(_), _) => line.child(
-                div()
-                    .text_color(theme::text_secondary())
-                    .child("El motor de torrents no está disponible."),
-            ),
-            (Ok(_), Engine::Off | Engine::Failed(_)) => line.child(input::clickable(
-                button("torrents-on", "Activar", theme::surface_2()),
-                Spot::new("torrents/on"),
-                cx,
-                |panel, _: &ClickEvent, _, cx| panel.ask(cx),
-            )),
-            (Ok(_), Engine::On) => line.child(input::clickable(
-                button("torrents-off", "Desactivar", theme::surface_2()),
-                Spot::new("torrents/off"),
-                cx,
-                |panel, _: &ClickEvent, _, cx| {
-                    // Apagarlo a mano retira el permiso; cambiar de perfil, no (CA-07.7).
-                    panel.set_always_on(false);
-                    panel.turn_off(|_| {}, cx);
-                },
-            )),
-            _ => line,
-        };
-        let note = || div().text_sm().text_color(theme::text_secondary());
-        let always_on = self.service.as_ref().is_ok_and(Torrents::always_on);
-        let panel = div().flex().flex_col().gap_6().child(
-            group("Torrents")
-                .child(
-                    note()
-                        .child(if always_on {
-                            "Reproduce fuentes de torrent. Se activa solo al abrir vttvBox; si lo desactivas, volverá a preguntar."
-                        } else {
-                            "Reproduce fuentes de torrent. Está apagado hasta que lo actives."
-                        }),
-                )
-                .child(line),
-        );
+        let name = "Motor de torrents";
         let Ok(service) = &self.service else {
-            return panel;
+            let off = rows().child(label(name, "No está disponible."));
+            return group("Torrents").child(off);
         };
+        let engine = switch(
+            "torrents/engine",
+            name,
+            label(name, status(&self.engine, service.always_on())),
+            matches!(self.engine, Engine::On | Engine::Starting),
+            cx,
+            Self::choose_engine,
+        );
         let chosen = service.cache_gb();
         let choices = CACHE_CHOICES_GB.map(|gb| {
             input::clickable(
@@ -226,32 +189,40 @@ impl TorrentPanel {
                 move |panel, _: &ClickEvent, _, cx| panel.choose_space(gb, cx),
             )
         });
+        let space = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .child(
+                label("Espacio para streaming", "Lo que ya viste se borra solo.").min_w(rems(15.)),
+            )
+            .child(div().flex().mr(px(-RING_ROOM)).children(choices));
         let automatic = service.auto_check();
         let check = Languages::on(cx).then(|| {
+            let name = "Comprobar el idioma de las fuentes";
             switch(
                 "torrents/check",
-                "Comprobar automáticamente",
-                div().text_sm().child("Comprobar automáticamente"),
+                name,
+                label(
+                    name,
+                    "Al abrir «Elegir fuente», revisa las 5 con más semillas que no lo dicen.",
+                ),
                 automatic,
                 cx,
                 Self::choose_check,
             )
         });
-        panel
-            .child(
-                group("Espacio para streaming")
-                    .child(div().flex().flex_wrap().ml(px(-RING_ROOM)).children(choices))
-                    .child(
-                        note().child("Lo que ya viste se borra solo para no pasar de este límite."),
-                    ),
-            )
-            .children(check.map(|check| {
-                group("Idioma de las fuentes")
-                    .child(check)
-                    .child(note().child(
-                        "Al abrir «Elegir fuente», comprueba el idioma de las 5 con más semillas que no lo dicen.",
-                    ))
-            }))
+        group("Torrents").child(rows().child(engine).child(space).children(check))
+    }
+
+    fn choose_engine(&mut self, on: bool, cx: &mut Context<Self>) {
+        if on {
+            self.ask(cx);
+        } else if self.engine == Engine::On {
+            // Apagarlo a mano retira el permiso; cambiar de perfil, no (CA-07.7).
+            self.set_always_on(false);
+            self.turn_off(|_| {}, cx);
+        }
     }
 
     fn choose_check(&mut self, on: bool, cx: &mut Context<Self>) {
@@ -273,61 +244,6 @@ impl TorrentPanel {
     }
 }
 
-/// La casilla del aviso (CA-07.6). Se pulsa toda la fila.
-fn keep_box(on: bool, cx: &mut Context<TorrentPanel>) -> Stateful<Div> {
-    let mark = div()
-        .flex_none()
-        .size(rems(1.375))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded_sm()
-        .border_2()
-        .border_color(if on {
-            theme::ivory()
-        } else {
-            theme::text_secondary()
-        })
-        .when(on, |mark| {
-            mark.bg(theme::ivory())
-                .child(glyph(icon::CHECK, theme::on_ivory()))
-        });
-    input::clickable(
-        div()
-            .id("torrents-keep")
-            .role(Role::CheckBox)
-            .aria_label("Mantener siempre activo")
-            .aria_toggled(if on { Toggled::True } else { Toggled::False })
-            .min_h(rems(2.75))
-            .flex()
-            .items_center()
-            .gap_3()
-            // El anillo de foco no toca el texto, que sigue en su columna.
-            .mx(rems(-0.5))
-            .px_2()
-            .rounded_md()
-            .cursor_pointer()
-            .child(mark)
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .child(div().child("Mantener siempre activo"))
-                    .child(
-                        div()
-                            .text_color(theme::text_secondary())
-                            .child("Se activará solo al abrir vttvBox, sin volver a preguntar."),
-                    ),
-            ),
-        Spot::new("torrents/keep").in_dialog(DIALOG),
-        cx,
-        |panel, _: &ClickEvent, _, cx| {
-            panel.keep = !panel.keep;
-            cx.notify();
-        },
-    )
-}
-
 /// El aviso de consentimiento (CA-07.1, AD-34), superpuesto a la ventana. Se monta aparte del
 /// control para que se vea desde cualquier pantalla que pida encender el motor, como una fuente.
 impl Render for TorrentPanel {
@@ -342,7 +258,18 @@ impl Render for TorrentPanel {
                         .child("¿Activar el motor de torrents?"),
                 )
                 .child(TORRENT_WARNING)
-                .child(keep_box(self.keep, cx))
+                .child(checkbox(
+                    "torrents/keep",
+                    DIALOG,
+                    "Mantener siempre activo",
+                    Some("Se activará solo al abrir vttvBox, sin volver a preguntar."),
+                    self.keep,
+                    cx,
+                    |panel: &mut Self, cx| {
+                        panel.keep = !panel.keep;
+                        cx.notify();
+                    },
+                ))
                 .child(
                     actions()
                         .child(
@@ -405,25 +332,25 @@ mod tests {
         }
     }
 
-    struct Privacy(gpui::Entity<TorrentPanel>);
+    struct Page(gpui::Entity<TorrentPanel>);
 
-    impl Render for Privacy {
+    impl Render for Page {
         fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
             let control = self.0.update(cx, |panel, cx| panel.control(cx));
             input::root(div().size_full().child(control), cx)
         }
     }
 
-    /// CA-65.8: la comprobación automática empieza encendida y se apaga desde Privacidad.
+    /// CA-65.8: la comprobación automática empieza encendida y se apaga desde Fuentes.
     #[gpui::test]
-    fn the_automatic_check_is_switched_off_and_on_in_privacy(cx: &mut gpui::TestAppContext) {
+    fn the_automatic_check_is_switched_off_and_on(cx: &mut gpui::TestAppContext) {
         let store = infra_store::SqliteStore::open(std::path::Path::new(":memory:")).unwrap();
         let settings = ManageSettings::new(Arc::new(store));
         let torrents = Torrents::new(Arc::new(Off)).remembering(settings.clone());
         let (_, cx) = cx.add_window_view(|_, cx| {
             let panel = cx.new(|_| TorrentPanel::new(Ok(torrents)));
             cx.observe(&panel, |_, _, cx| cx.notify()).detach();
-            Privacy(panel)
+            Page(panel)
         });
         cx.run_until_parked();
         assert_eq!(settings.check_languages(), Ok(true));
@@ -436,10 +363,14 @@ mod tests {
 
     #[test]
     fn the_status_says_whether_the_engine_is_on() {
-        assert_eq!(status(&Engine::Asking), "Motor de torrents: apagado");
-        assert_eq!(status(&Engine::On), "Motor de torrents: activo");
+        assert!(status(&Engine::Asking, false).starts_with("Apagado."));
+        assert_eq!(status(&Engine::On, false), "Activo.");
+        assert!(status(&Engine::On, true).contains("solo al abrir"));
         assert_eq!(
-            status(&Engine::Failed(crate::messages::START_TORRENTS.into())),
+            status(
+                &Engine::Failed(crate::messages::START_TORRENTS.into()),
+                false
+            ),
             "No se pudo activar el motor de torrents. Inténtalo de nuevo."
         );
     }

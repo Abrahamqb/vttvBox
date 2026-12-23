@@ -337,7 +337,7 @@ mod tests {
             let mut send = connect_for_test(cx);
             send(Activate, cx);
             click("shell/settings", cx);
-            click("settings/privacy", cx);
+            click("settings/sources", cx);
             assert_eq!(torrents.cache_gb(), 4);
             click("torrents/space/8", cx);
             assert_eq!(torrents.cache_gb(), 8);
@@ -346,7 +346,7 @@ mod tests {
             send(Activate, cx);
             assert_eq!(torrents.cache_gb(), 16);
             send(Up, cx);
-            focused("torrents/on", cx);
+            focused("torrents/engine", cx);
         }
 
         #[gpui::test]
@@ -371,13 +371,13 @@ mod tests {
             // Sin títulos no hay elemento de partida: el foco espera en la navegación (CA-54.7).
             focused("shell/home", cx);
             click("shell/settings", cx);
-            click("settings/privacy", cx);
-            cx.update(|window, cx| input::focus_for_test("torrents/on", window, cx));
+            click("settings/sources", cx);
+            cx.update(|window, cx| input::focus_for_test("torrents/engine", window, cx));
             send(Activate, cx);
             focused("torrents/reject", cx);
             send(Back, cx);
             cx.update(|_, cx| assert_eq!(input::top_dialog(cx), None));
-            focused("torrents/on", cx);
+            focused("torrents/engine", cx);
             assert!(!engine.is_on());
         }
     }
@@ -628,8 +628,8 @@ mod tests {
         let (app, cx) = open(services, cx);
         cx.simulate_keystrokes("enter");
         click("shell/settings", cx);
-        click("settings/privacy", cx);
-        click("torrents/on", cx);
+        click("settings/sources", cx);
+        click("torrents/engine", cx);
         click_before_tasks("torrents/accept", cx);
         click_before_tasks("shell/avatar", cx);
         assert!(!engine.is_on());
@@ -662,8 +662,8 @@ mod tests {
         let kept = || settings.torrents_always_on().unwrap();
         let ask = |cx: &mut gpui::VisualTestContext| {
             click("shell/settings", cx);
-            click("settings/privacy", cx);
-            click("torrents/on", cx);
+            click("settings/sources", cx);
+            click("torrents/engine", cx);
         };
         cx.simulate_keystrokes("enter");
         assert!(!engine.is_on(), "sin permiso guardado, apagado");
@@ -673,13 +673,13 @@ mod tests {
         click("torrents/keep", cx);
         click("torrents/reject", cx);
         assert!(!kept() && !engine.is_on());
-        click("torrents/on", cx);
+        click("torrents/engine", cx);
         click("torrents/accept", cx);
         assert!(!kept() && engine.is_on());
-        click("torrents/off", cx);
+        click("torrents/engine", cx);
         assert!(!engine.is_on());
 
-        click("torrents/on", cx);
+        click("torrents/engine", cx);
         // También con el teclado: la casilla está encima de los botones.
         cx.simulate_keystrokes("up enter");
         click("torrents/accept", cx);
@@ -695,8 +695,8 @@ mod tests {
         cx.update(|_, cx| assert_eq!(input::top_dialog(cx), None));
 
         click("shell/settings", cx);
-        click("settings/privacy", cx);
-        click("torrents/off", cx);
+        click("settings/sources", cx);
+        click("torrents/engine", cx);
         assert!(!kept() && !engine.is_on());
     }
 

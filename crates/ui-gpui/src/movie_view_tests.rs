@@ -200,7 +200,7 @@ fn ready(streams: Vec<Stream>) -> StreamsState {
     }])
 }
 
-/// Sin addons no vuelve a llegar nada: el foco va a «Ir a Addons» y no a la X.
+/// Sin addons no vuelve a llegar nada: el foco va a «Ir a Fuentes» y no a la X.
 #[gpui::test]
 fn without_addons_the_focus_goes_to_the_way_to_add_one(cx: &mut TestAppContext) {
     let (page, cx, _) = movie_page(cx);

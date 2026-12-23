@@ -12,7 +12,7 @@ use gpui::{
 
 pub(crate) struct SidePanel {
     pub dialog: &'static str,
-    /// Título de la obra, en pequeño sobre el del panel.
+    /// Título de la obra, en pequeño sobre el del panel; vacío si no va de ninguna.
     pub subject: String,
     pub title: &'static str,
     pub close_key: &'static str,
@@ -57,7 +57,7 @@ impl SidePanel {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .child(
+                    .children((!self.subject.is_empty()).then(|| {
                         div()
                             .flex()
                             .gap_3()
@@ -69,8 +69,8 @@ impl SidePanel {
                                     .debug_selector(move || format!("{dialog}-more"))
                                     .flex_none()
                                     .child(note)
-                            })),
-                    )
+                            }))
+                    }))
                     .child(
                         div()
                             .text_2xl()

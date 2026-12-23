@@ -14,7 +14,8 @@ use crate::widgets::button::button;
 use crate::widgets::icon::{self, glyph};
 use addons::AddonsPanel;
 use gpui::{
-    ClickEvent, Context, Div, Entity, FontWeight, Global, ScrollHandle, Stateful, Window,
+    ClickEvent, Context, Div, Entity, FontWeight, Global, ScrollHandle, SharedString, Stateful,
+    Window,
     accesskit::{Role, Toggled},
     div,
     prelude::*,
@@ -34,20 +35,19 @@ pub enum Section {
     #[default]
     General,
     Profiles,
-    Addons,
-    Privacy,
+    /// De dónde sale lo que se ve: addons y torrents (AD-123).
+    Sources,
     Metadata,
     About,
 }
 
 impl Section {
     /// En el orden del menú: lo que se toca para ver algo va arriba (AD-92).
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 5] = [
         Self::General,
         Self::Metadata,
-        Self::Addons,
+        Self::Sources,
         Self::Profiles,
-        Self::Privacy,
         Self::About,
     ];
 
@@ -55,8 +55,7 @@ impl Section {
         match self {
             Self::General => icon::SLIDERS,
             Self::Profiles => icon::USERS,
-            Self::Addons => icon::PUZZLE,
-            Self::Privacy => icon::SHIELD,
+            Self::Sources => icon::PUZZLE,
             Self::Metadata => icon::LAYOUT_GRID,
             Self::About => icon::INFO,
         }
@@ -66,8 +65,7 @@ impl Section {
         match self {
             Self::General => "General",
             Self::Profiles => "Perfiles",
-            Self::Addons => "Addons",
-            Self::Privacy => "Privacidad",
+            Self::Sources => "Fuentes",
             Self::Metadata => "Catálogo",
             Self::About => "Acerca de",
         }
@@ -77,8 +75,7 @@ impl Section {
         match self {
             Self::General => "general",
             Self::Profiles => "profiles",
-            Self::Addons => "addons",
-            Self::Privacy => "privacy",
+            Self::Sources => "sources",
             Self::Metadata => "metadata",
             Self::About => "about",
         }
@@ -132,6 +129,85 @@ pub(crate) fn group(title: &'static str) -> Div {
         .items_start()
         .gap_2()
         .child(div().font_weight(FontWeight::BOLD).child(title))
+}
+
+/// Superficie de las filas de un grupo.
+pub(crate) fn rows() -> Div {
+    div()
+        .self_stretch()
+        .flex()
+        .flex_col()
+        .px_4()
+        .py_1()
+        .rounded_lg()
+        .bg(theme::surface_color())
+}
+
+/// El nombre de una fila y, debajo, qué hace o cómo está.
+pub(crate) fn label(name: impl Into<SharedString>, detail: impl Into<SharedString>) -> Div {
+    div()
+        .flex_1()
+        .min_w_0()
+        .py_2()
+        .child(div().font_weight(FontWeight::SEMIBOLD).child(name.into()))
+        .child(
+            div()
+                .text_sm()
+                .text_color(theme::text_secondary())
+                .child(detail.into()),
+        )
+}
+
+/// Una casilla dentro de un diálogo. Se pulsa toda la fila.
+pub(crate) fn checkbox<V: 'static>(
+    key: &'static str,
+    dialog: &'static str,
+    name: &'static str,
+    detail: Option<&'static str>,
+    on: bool,
+    cx: &mut Context<V>,
+    toggle: impl Fn(&mut V, &mut Context<V>) + 'static,
+) -> Stateful<Div> {
+    let mark = div()
+        .flex_none()
+        .size(rems(1.375))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_sm()
+        .border_2()
+        .border_color(if on {
+            theme::ivory()
+        } else {
+            theme::text_secondary()
+        })
+        .when(on, |mark| {
+            mark.bg(theme::ivory())
+                .child(glyph(icon::CHECK, theme::on_ivory()))
+        });
+    input::clickable(
+        div()
+            .id(key)
+            .role(Role::CheckBox)
+            .aria_label(name)
+            .aria_toggled(if on { Toggled::True } else { Toggled::False })
+            .min_h(rems(2.75))
+            .flex()
+            .items_center()
+            .gap_3()
+            // El anillo de foco no toca el texto, que sigue en su columna.
+            .mx(rems(-0.5))
+            .px_2()
+            .rounded_md()
+            .cursor_pointer()
+            .child(mark)
+            .child(div().flex_1().min_w_0().child(name).children(
+                detail.map(|text| div().text_color(theme::text_secondary()).child(text)),
+            )),
+        Spot::new(key).in_dialog(dialog),
+        cx,
+        move |view, _: &ClickEvent, _, cx| toggle(view, cx),
+    )
 }
 
 /// Algo que se enciende o se apaga: su nombre y un interruptor, y se pulsa toda la fila. `name` es
@@ -238,23 +314,23 @@ pub fn screen<V: 'static>(
                 cx,
                 move |this, _: &ClickEvent, _, cx| switch_profile(this, cx),
             )),
-        Section::Addons => div().w_full().child(addons.clone()),
-        Section::Privacy => div()
+        Section::Sources => div()
             .flex()
             .flex_col()
             .gap_6()
-            .child(torrents.update(cx, |panel, cx| panel.control(cx)))
-            .child(group("Subtítulos").child(note("Si una fuente no trae subtítulos, o ninguno en el idioma de tu perfil, vttvBox los busca en OpenSubtitles. El servicio recibe tu dirección IP y el título o episodio.")))
-            .when(
-                metadata.read(cx).source == application::MetadataSource::Cinemeta,
-                |view| view.child(group("Fotos del reparto").child(note("Las fotos del reparto se piden a Wikidata y Wikimedia Commons. Reciben tu dirección IP y qué ficha abres."))),
-            ),
+            .child(addons.clone())
+            .child(torrents.update(cx, |panel, cx| panel.control(cx))),
         Section::Metadata => div().w_full().child(metadata.clone()),
         Section::About => div()
             .flex()
             .flex_col()
             .gap_6()
             .child(about::brand(cx))
+            .child(group("Subtítulos").child(note("Si una fuente no trae subtítulos, o ninguno en el idioma de tu perfil, vttvBox los busca en OpenSubtitles. El servicio recibe tu dirección IP y el título o episodio.")))
+            .when(
+                metadata.read(cx).source == application::MetadataSource::Cinemeta,
+                |view| view.child(group("Fotos del reparto").child(note("Las fotos del reparto se piden a Wikidata y Wikimedia Commons. Reciben tu dirección IP y qué ficha abres."))),
+            )
             .child(
                 div()
                     .flex()

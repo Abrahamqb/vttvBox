@@ -64,6 +64,12 @@ impl LinkProbe for Fakes {
 }
 
 impl AddonStore for Fakes {
+    fn warning_accepted(&self) -> Result<bool, AddonError> {
+        Ok(true)
+    }
+    fn accept_warning(&self) -> Result<(), AddonError> {
+        Ok(())
+    }
     fn list(&self) -> Result<Vec<Addon>, AddonError> {
         Ok((0..self.addons.len())
             .map(|i| Addon {

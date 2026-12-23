@@ -180,7 +180,7 @@ impl SqliteStore {
     }
 
     /// Lo guardado en `key`; `None` si no hay nada o no es texto.
-    fn text(&self, key: &str) -> Result<Option<String>, SettingsError> {
+    pub(super) fn text(&self, key: &str) -> Result<Option<String>, SettingsError> {
         let text = self
             .conn()
             .map_err(error)?

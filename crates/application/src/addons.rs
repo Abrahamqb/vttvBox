@@ -43,6 +43,9 @@ pub trait AddonStore: Send + Sync {
     /// Guarda el addon; si ya existe uno con la misma dirección, lo reemplaza.
     fn save(&self, addon: &Addon) -> Result<(), AddonError>;
     fn remove(&self, manifest_url: &str) -> Result<(), AddonError>;
+    /// Si alguna vez se aceptó `ADDON_WARNING` en este dispositivo (CA-76.4).
+    fn warning_accepted(&self) -> Result<bool, AddonError>;
+    fn accept_warning(&self) -> Result<(), AddonError>;
 }
 
 /// Un addon anotado en un archivo. Es un dato externo: solo se instala si su manifiesto responde.
@@ -101,6 +104,24 @@ impl ManageAddons {
         self.store.list()
     }
 
+    /// Si ya no hay que pedir que se acepte `ADDON_WARNING`. Tener addons cuenta: instalarlos
+    /// ya lo exigía. Sin poder leerlo, se pide.
+    pub fn warning_accepted(&self) -> bool {
+        self.store.warning_accepted().unwrap_or(false)
+            || self.store.list().is_ok_and(|addons| !addons.is_empty())
+    }
+
+    /// Recuerda la aceptación de ahora o exige una anterior.
+    fn consent(&self, accepted_now: bool) -> Result<(), AddonError> {
+        if accepted_now {
+            self.store.accept_warning()
+        } else if self.warning_accepted() {
+            Ok(())
+        } else {
+            Err(AddonError::WarningNotAccepted)
+        }
+    }
+
     /// Agrega el addon solo si el usuario aceptó el aviso (RF-12.1) y su manifiesto es
     /// válido. Devuelve la lista resultante. Si falla, la lista guardada no cambia.
     pub fn add(
@@ -108,9 +129,7 @@ impl ManageAddons {
         manifest_url: &str,
         warning_accepted: bool,
     ) -> Result<Vec<Addon>, AddonError> {
-        if !warning_accepted {
-            return Err(AddonError::WarningNotAccepted);
-        }
+        self.consent(warning_accepted)?;
         let addon = self.source.fetch(manifest_url.trim())?;
         self.store.save(&addon)?;
         self.store.list()
@@ -132,9 +151,7 @@ impl ManageAddons {
     /// Instala los addons de `path` que falten, en su orden y con las mismas comprobaciones que
     /// `add`. El que falla no impide los demás.
     pub fn import(&self, path: &Path, warning_accepted: bool) -> Result<Imported, AddonError> {
-        if !warning_accepted {
-            return Err(AddonError::WarningNotAccepted);
-        }
+        self.consent(warning_accepted)?;
         let mut links = self.file()?.read(path)?;
         if links.is_empty() {
             return Err(AddonError::InvalidFile("no tiene ningún addon".into()));
@@ -194,7 +211,7 @@ mod tests {
     }
 
     #[derive(Default)]
-    struct MemoryStore(Mutex<Vec<Addon>>);
+    struct MemoryStore(Mutex<Vec<Addon>>, Mutex<bool>);
 
     impl AddonStore for MemoryStore {
         fn list(&self) -> Result<Vec<Addon>, AddonError> {
@@ -211,6 +228,13 @@ mod tests {
                 .lock()
                 .unwrap()
                 .retain(|a| a.manifest_url != manifest_url);
+            Ok(())
+        }
+        fn warning_accepted(&self) -> Result<bool, AddonError> {
+            Ok(*self.1.lock().unwrap())
+        }
+        fn accept_warning(&self) -> Result<(), AddonError> {
+            *self.1.lock().unwrap() = true;
             Ok(())
         }
     }
@@ -256,6 +280,21 @@ mod tests {
         let (manage, store) = service(Ok(addon("Prueba")));
         assert_eq!(manage.add(URL, false), Err(AddonError::WarningNotAccepted));
         assert!(store.list().unwrap().is_empty());
+    }
+
+    /// CA-76.4: se acepta una vez, también quien ya tenía addons antes de que se recordara.
+    #[test]
+    fn the_warning_is_accepted_only_once() {
+        let (manage, _) = service(Ok(addon("Prueba")));
+        assert!(!manage.warning_accepted());
+        manage.add(URL, true).unwrap();
+        manage.remove(URL).unwrap();
+        assert!(manage.warning_accepted());
+        assert_eq!(manage.add(URL, false).unwrap().len(), 1);
+
+        let (manage, store) = service(Ok(addon("Prueba")));
+        store.save(&addon("De antes")).unwrap();
+        assert!(manage.warning_accepted());
     }
 
     #[test]
@@ -339,7 +378,10 @@ mod tests {
 
         let to = new();
         to.add("a3", true).unwrap();
-        assert_eq!(to.import(path, false), Err(AddonError::WarningNotAccepted));
+        assert_eq!(
+            new().import(path, false),
+            Err(AddonError::WarningNotAccepted)
+        );
         assert_eq!(to.list().unwrap().len(), 1);
         let done = to.import(path, true).unwrap();
         assert_eq!((done.added, done.kept), (AT_ONCE + 1, 2));

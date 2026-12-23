@@ -810,9 +810,9 @@ impl Panel<'_> {
                 )
                 .child("Las fuentes para ver títulos vienen de los addons que instales.")
                 .child(input::clickable(
-                    confirm_button("sources-addons", "Ir a Addons")
+                    confirm_button("sources-addons", "Ir a Fuentes")
                         .role(gpui::accesskit::Role::Button)
-                        .aria_label("Ir a Addons"),
+                        .aria_label("Ir a Fuentes"),
                     Spot::new("sources/addons").in_dialog(DIALOG).initial(),
                     cx,
                     |view, _, _, cx| view.go_to_addons(cx),

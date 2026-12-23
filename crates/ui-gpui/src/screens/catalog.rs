@@ -486,7 +486,7 @@ impl CatalogView {
         if matches!(&self.opened, Some(Opened::Series(series)) if series.read(cx).has_episode()) {
             input::forget_screen(cx);
         }
-        self.section = Section::Addons;
+        self.section = Section::Sources;
         self.go(Destination::Settings, cx);
         input::focus_initial(cx);
     }
@@ -1025,7 +1025,7 @@ mod tests {
 
         click("settings/about", cx);
 
-        assert_eq!(section(&catalog, cx), Section::Addons);
+        assert_eq!(section(&catalog, cx), Section::Sources);
 
         // Cerrado el aviso, el mismo clic sí cambia de sección.
         cx.simulate_keystrokes("escape");
@@ -1034,10 +1034,10 @@ mod tests {
         assert_eq!(section(&catalog, cx), Section::About);
     }
 
-    /// Abre Configuración, Addons, y la confirmación de quitar un addon.
+    /// Abre Configuración, Fuentes, y la confirmación de quitar un addon.
     fn ask_to_remove_an_addon(catalog: &Entity<CatalogView>, cx: &mut gpui::VisualTestContext) {
         click("shell/settings", cx);
-        click("settings/addons", cx);
+        click("settings/sources", cx);
         let addons = catalog.read_with(cx, |view, _| view.addons.clone());
         let addon = Addon {
             manifest_url: "https://a.invalid/manifest.json".into(),
@@ -1120,7 +1120,7 @@ mod tests {
             } else {
                 click("sources/addons", cx);
             }
-            assert_eq!(section(&catalog, cx), Section::Addons);
+            assert_eq!(section(&catalog, cx), Section::Sources);
             catalog.read_with(cx, |view, _| {
                 assert_eq!(view.destination, Destination::Settings);
                 assert!(view.opened.is_none());
@@ -1329,21 +1329,21 @@ mod tests {
         }
         assert_eq!(section(&catalog, cx), Section::General);
 
-        click("settings/addons", cx);
-        assert_eq!(section(&catalog, cx), Section::Addons);
-        cx.update(|_, cx| assert!(input::is_painted_for_test("addons/field", cx)));
+        click("settings/sources", cx);
+        assert_eq!(section(&catalog, cx), Section::Sources);
+        cx.update(|_, cx| assert!(input::is_painted_for_test("addons/add", cx)));
 
         // Flechas y Enter recorren el menú igual que el mando.
-        cx.update(|window, cx| input::focus_for_test("settings/addons", window, cx));
+        cx.update(|window, cx| input::focus_for_test("settings/sources", window, cx));
         cx.simulate_keystrokes("down enter");
         focused("settings/profiles", cx);
         assert_eq!(section(&catalog, cx), Section::Profiles);
         cx.simulate_keystrokes("down enter");
-        assert_eq!(section(&catalog, cx), Section::Privacy);
+        assert_eq!(section(&catalog, cx), Section::About);
         cx.simulate_keystrokes("up up up enter");
         assert_eq!(section(&catalog, cx), Section::Metadata);
         cx.update(|_, cx| assert!(input::is_painted_for_test("settings/tmdb", cx)));
-        cx.simulate_keystrokes("down down down down enter");
+        cx.simulate_keystrokes("down down down enter");
         assert_eq!(section(&catalog, cx), Section::About);
     }
 
@@ -1382,7 +1382,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn the_torrent_control_lives_only_in_privacy_and_keeps_its_consent(cx: &mut TestAppContext) {
+    fn the_torrent_control_lives_only_in_sources_and_keeps_its_consent(cx: &mut TestAppContext) {
         cx.update(|cx| cx.bind_keys(input::actions::bindings()));
         let database =
             Arc::new(infra_store::SqliteStore::open(std::path::Path::new(":memory:")).unwrap());
@@ -1398,7 +1398,7 @@ mod tests {
         let engine =
             |cx: &mut gpui::VisualTestContext| torrents.read_with(cx, |p, _| p.engine().clone());
 
-        // Apagado al abrir (CA-07.5) y sin control fuera de Privacidad.
+        // Apagado al abrir (CA-07.5) y sin control fuera de Fuentes.
         assert_eq!(engine(cx), Engine::Off);
         for key in [
             "shell/home",
@@ -1407,12 +1407,15 @@ mod tests {
             "shell/settings",
         ] {
             click(key, cx);
-            assert!(!painted("torrents/on", cx), "control de torrents en {key}");
+            assert!(
+                !painted("torrents/engine", cx),
+                "control de torrents en {key}"
+            );
         }
-        click("settings/privacy", cx);
-        assert!(painted("torrents/on", cx));
+        click("settings/sources", cx);
+        assert!(painted("torrents/engine", cx));
 
-        click("torrents/on", cx);
+        click("torrents/engine", cx);
         focused("torrents/reject", cx);
         click("torrents/reject", cx);
         assert_eq!(engine(cx), Engine::Off);
@@ -1432,7 +1435,7 @@ mod tests {
 
         cx.update(|_, cx| assert_eq!(input::top_dialog(cx), Some("torrents")));
         assert!(painted("torrents/accept", cx));
-        assert!(!painted("torrents/on", cx));
+        assert!(!painted("torrents/engine", cx));
         focused("torrents/reject", cx);
         cx.simulate_keystrokes("escape");
         cx.update(|_, cx| assert_eq!(input::top_dialog(cx), Some(sources::DIALOG)));
