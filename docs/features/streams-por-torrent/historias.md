@@ -18,9 +18,11 @@ Cubre: RF-11.1, RNF-05.1
 2. CA-07.2: Al aceptar el aviso, la aplicación muestra el motor como activo, sin descargar ningún programa aparte ni lanzar otro proceso.
 3. CA-07.3: Al apagar el motor, la aplicación deja de tener conexiones de torrents y no quedan datos de torrents en su directorio de datos.
 4. CA-07.4: Con el motor activo, la aplicación no tiene ningún puerto TCP en escucha.
-5. CA-07.5: Al reiniciar la aplicación, el motor está apagado.
+5. CA-07.5: Al reiniciar la aplicación, el motor está apagado, salvo que la persona pidiera mantenerlo activo (CA-07.6).
+6. CA-07.6: El aviso trae una casilla «Mantener siempre activo», sin marcar. Si se acepta con ella marcada, el motor se enciende solo, sin volver a preguntar, al abrir la aplicación y entrar en un perfil, y al cambiar de perfil. Cancelar no guarda nada.
+7. CA-07.7: «Desactivar» en Configuración → Privacidad apaga el motor y deja de mantenerlo activo: la próxima vez vuelve a preguntar.
 
-**Estado.** en progreso (2026-12-20): implementada según AD-34 y AD-36. Los cinco criterios en `pass` (ver `docs/04-calidad.md`); falta que el pull request a `main` pase el CI.
+**Estado.** en progreso (2026-12-20): implementada según AD-34 y AD-36. CA-07.1 a CA-07.4 en `pass`; CA-07.5 a CA-07.7 (2026-12-22, AD-120) implementados y sin observar (ver `docs/04-calidad.md`). Falta que el pull request a `main` pase el CI.
 
 ## HU-08: Reproducir un stream de torrent
 

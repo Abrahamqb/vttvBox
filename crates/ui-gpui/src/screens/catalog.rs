@@ -164,6 +164,7 @@ impl CatalogView {
         let torrents = cx.new(|_| TorrentPanel::new(torrents));
         // El aviso y el control se pintan desde aquí: un cambio del motor repinta la ventana.
         cx.observe(&torrents, |_, _, cx| cx.notify()).detach();
+        torrents.update(cx, TorrentPanel::resume);
         let (service, state) = match service {
             Ok(service) => (Some(service), State::Loading),
             Err(message) => (None, State::Failed(message)),

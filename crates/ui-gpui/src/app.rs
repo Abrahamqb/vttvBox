@@ -650,6 +650,56 @@ mod tests {
         assert!(!engine.is_on());
     }
 
+    /// CA-07.6 y CA-07.7: la casilla evita volver a preguntar, también al cambiar de perfil, y
+    /// «Desactivar» lo deshace.
+    #[gpui::test]
+    fn keeping_torrents_on_survives_until_they_are_turned_off_by_hand(cx: &mut TestAppContext) {
+        let engine = Arc::new(Engine::default());
+        let mut services = services(&["Ana", "Luis"]);
+        let settings = services.store.as_ref().unwrap().settings.clone();
+        services.torrents = Ok(Torrents::new(engine.clone()).remembering(settings.clone()));
+        let (app, cx) = open(services, cx);
+        let kept = || settings.torrents_always_on().unwrap();
+        let ask = |cx: &mut gpui::VisualTestContext| {
+            click("shell/settings", cx);
+            click("settings/privacy", cx);
+            click("torrents/on", cx);
+        };
+        cx.simulate_keystrokes("enter");
+        assert!(!engine.is_on(), "sin permiso guardado, apagado");
+
+        // Marcarla y cancelar no guarda nada, y la próxima vez vuelve a salir vacía.
+        ask(cx);
+        click("torrents/keep", cx);
+        click("torrents/reject", cx);
+        assert!(!kept() && !engine.is_on());
+        click("torrents/on", cx);
+        click("torrents/accept", cx);
+        assert!(!kept() && engine.is_on());
+        click("torrents/off", cx);
+        assert!(!engine.is_on());
+
+        click("torrents/on", cx);
+        // También con el teclado: la casilla está encima de los botones.
+        cx.simulate_keystrokes("up enter");
+        click("torrents/accept", cx);
+        assert!(kept() && engine.is_on());
+
+        click("shell/avatar", cx);
+        assert_eq!(catalog_of(&app, cx), None);
+        assert!(!engine.is_on(), "apagado mientras se elige perfil");
+        cx.simulate_keystrokes("right enter");
+        assert_eq!(catalog_of(&app, cx).as_deref(), Some("Luis"));
+        cx.run_until_parked();
+        assert!(engine.is_on(), "encendido sin preguntar");
+        cx.update(|_, cx| assert_eq!(input::top_dialog(cx), None));
+
+        click("shell/settings", cx);
+        click("settings/privacy", cx);
+        click("torrents/off", cx);
+        assert!(!kept() && !engine.is_on());
+    }
+
     #[gpui::test]
     fn retrying_the_store_recovers_the_picker_without_restarting(cx: &mut TestAppContext) {
         cx.update(|cx| cx.bind_keys(input::actions::bindings()));

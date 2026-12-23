@@ -114,6 +114,9 @@ pub trait SettingsStore: Send + Sync {
     /// Comprobar solo el idioma de las fuentes; `None` si no se ha elegido (HU-65).
     fn check_languages(&self) -> Result<Option<bool>, SettingsError>;
     fn set_check_languages(&self, on: bool) -> Result<(), SettingsError>;
+    /// Encender solo el motor de torrents al abrir; `None` si no se ha elegido (CA-07.6).
+    fn torrents_always_on(&self) -> Result<Option<bool>, SettingsError>;
+    fn set_torrents_always_on(&self, on: bool) -> Result<(), SettingsError>;
     /// Todo lo del idioma de audio y subtítulos; `None` si no se ha elegido (HU-61).
     fn languages(&self) -> Result<Option<bool>, SettingsError>;
     fn set_languages(&self, on: bool) -> Result<(), SettingsError>;
@@ -174,6 +177,15 @@ impl ManageSettings {
         self.0.set_check_languages(on)
     }
 
+    /// Apagado mientras la persona no lo pida (CA-07.5).
+    pub fn torrents_always_on(&self) -> Result<bool, SettingsError> {
+        Ok(self.0.torrents_always_on()?.unwrap_or(false))
+    }
+
+    pub fn set_torrents_always_on(&self, on: bool) -> Result<(), SettingsError> {
+        self.0.set_torrents_always_on(on)
+    }
+
     /// Encendido mientras no se apague (CA-61.1).
     pub fn languages(&self) -> Result<bool, SettingsError> {
         Ok(self.0.languages()?.unwrap_or(true))
@@ -215,6 +227,7 @@ mod tests {
         cache_gb: Mutex<Option<u32>>,
         image_mb: Mutex<Option<u32>>,
         check: Mutex<Option<bool>>,
+        always_on: Mutex<Option<bool>>,
         languages: Mutex<Option<bool>>,
         sources: Mutex<Vec<(ProfileId, SourcePrefs)>>,
         fail: bool,
@@ -278,6 +291,18 @@ mod tests {
             Ok(())
         }
 
+        fn torrents_always_on(&self) -> Result<Option<bool>, SettingsError> {
+            if self.fail {
+                return Err(SettingsError::Storage("sin acceso".into()));
+            }
+            Ok(*self.always_on.lock().unwrap())
+        }
+
+        fn set_torrents_always_on(&self, on: bool) -> Result<(), SettingsError> {
+            *self.always_on.lock().unwrap() = Some(on);
+            Ok(())
+        }
+
         fn languages(&self) -> Result<Option<bool>, SettingsError> {
             Ok(*self.languages.lock().unwrap())
         }
@@ -337,7 +362,13 @@ mod tests {
             fail: true,
             ..MemoryStore::default()
         };
-        assert!(!torrents(broken).auto_check());
+        let broken = torrents(broken);
+        assert!(!broken.auto_check());
+        // Sin poder leer el consentimiento guardado, se vuelve a preguntar (CA-07.6).
+        assert!(!broken.always_on());
+        assert!(!on.always_on());
+        on.set_always_on(true).unwrap();
+        assert!(on.always_on());
         assert!(!Torrents::new(Arc::new(Engine)).auto_check());
     }
 

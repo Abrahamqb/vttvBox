@@ -302,7 +302,22 @@ impl Torrents {
         self.engine.is_on()
     }
 
-    /// Se llama solo después de que el usuario aceptó `TORRENT_WARNING`.
+    /// Si la persona pidió, al aceptar el aviso, que se encienda solo (CA-07.6). Sin poder
+    /// leerlo, no.
+    pub fn always_on(&self) -> bool {
+        self.settings
+            .as_ref()
+            .is_some_and(|settings| settings.torrents_always_on().unwrap_or(false))
+    }
+
+    pub fn set_always_on(&self, on: bool) -> Result<(), SettingsError> {
+        self.settings
+            .as_ref()
+            .map_or(Ok(()), |settings| settings.set_torrents_always_on(on))
+    }
+
+    /// Se llama solo después de que el usuario aceptó `TORRENT_WARNING`, ahora o con
+    /// `always_on`.
     pub fn turn_on(&self) -> Result<(), TorrentError> {
         self.engine.turn_on()
     }

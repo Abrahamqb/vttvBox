@@ -177,3 +177,4 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-116](features/interfaz-adaptativa/decisiones.md#ad-116-una-sola-barra-de-navegación-para-los-dos-modos) Una sola barra de navegación para los dos modos
 - [AD-117](features/interfaz-adaptativa/decisiones.md#ad-117-la-marca-solo-en-acerca-de) La marca solo en Acerca de
 - [AD-119](features/interfaz-adaptativa/decisiones.md#ad-119-la-barra-también-a-un-lado) La barra también a un lado
+- [AD-120](features/streams-por-torrent/decisiones.md#ad-120-mantener-activo-el-motor-de-torrents-si-la-persona-lo-pide) Mantener activo el motor de torrents si la persona lo pide

@@ -26,7 +26,7 @@ Alternatives considered:
 - B) Enlazar `stream-server` en el proceso. Es un servidor HTTP: sigue necesitando un puerto local, que es lo que el usuario quiere evitar.
 - C) Mantener AD-12: proceso aparte que la aplicación descarga. Necesita un puerto y binarios por sistema, que solo existen para Windows y Linux x86_64.
 Decision: A (pedido del usuario el 2026-12-20; la biblioteca la propuso el asistente).
-- El motor está apagado al abrir la aplicación, siempre: se activa con un aviso que el usuario acepta, en cada sesión.
+- El motor está apagado al abrir la aplicación, siempre: se activa con un aviso que el usuario acepta, en cada sesión. (Cambiado por AD-120: la persona puede pedir que se mantenga activo.)
 - Los datos descargados van a una carpeta temporal dentro del directorio de datos de la aplicación y se borran al apagar el motor y al arrancar.
 - Mientras está activo, el motor también entrega a otros pares las piezas que ya tiene (comportamiento normal de BitTorrent); el aviso lo dice.
 - Sin persistencia de sesión ni de DHT: nada de torrents queda entre sesiones.
@@ -157,4 +157,19 @@ Parche: `vendor/librqbit` es la copia de `librqbit` 9.1.0 de crates.io sin `webu
 Contradicción registrada (regla del usuario del 2026-12-20): CA-40.1 dice que en el directorio de datos solo se crean archivos de video. Con la ventana solo se crea el archivo del anillo (`.ring`), que solo contiene bytes de video, y la aserción de la prueba de AD-73 pasa a comprobarlo así. El programa del torrent sigue sin llegar al disco. Se preguntó cómo redactar el criterio.
 Consequences: actualizar `librqbit` exige volver a aplicar el parche. `cargo audit` y `cargo deny` pueden no avisar sobre un crate por ruta: al actualizar se revisa RustSec a mano. El límite cuenta por torrent; la aplicación reproduce uno a la vez.
 Retirada: cuando `librqbit` publique una versión que permita elegir cuánto adelantar y olvidar piezas, se borran `vendor/` y su entrada de `[patch.crates-io]` y se marca esta decisión como `superseded`.
+Status: active
+
+## AD-120: Mantener activo el motor de torrents si la persona lo pide
+
+Date: 2026-12-22
+Context: AD-34 pedía aceptar el aviso en cada sesión. El usuario lo encontró frustrante y pidió una casilla en el aviso para mantenerlo siempre activo. Contradice la parte «en cada sesión» de AD-34 y CA-07.5. No contradice `AGENTS.md` §6 ni RNF-02: sigue apagado por defecto y solo se enciende con el consentimiento explícito.
+Alternatives considered:
+- A) Una casilla sin marcar en el aviso, guardada solo al aceptar.
+- B) Recordar siempre la primera aceptación. Encendería el motor en sesiones futuras sin que la persona lo haya pedido.
+Decision: A (pedido del usuario el 2026-12-22).
+- Se guarda por dispositivo (`torrents_always_on` en `settings`, AD-52), como el espacio para streaming, y vale para todos los perfiles.
+- El motor se enciende al entrar en un perfil, no en el selector. Cambiar de perfil lo sigue apagando, y el perfil nuevo lo vuelve a encender.
+- «Desactivar» retira el permiso guardado. Así no hace falta otro ajuste, y apagarlo a mano no dura solo hasta el siguiente arranque.
+- Si no se puede leer lo guardado, se vuelve a preguntar.
+Consequences: con la casilla marcada, la aplicación se conecta a redes de torrents en cada sesión aunque no se vea ningún torrent; la casilla y Privacidad dicen que se activa solo. Mientras el motor arranca, el avatar no cambia de perfil, como ya pasaba al activarlo a mano.
 Status: active

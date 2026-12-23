@@ -13,6 +13,7 @@ const NAV_PLACE: &str = "nav_place";
 const CACHE_GB: &str = "torrent_cache_gb";
 const IMAGE_MB: &str = "image_cache_mb";
 const CHECK_LANGUAGES: &str = "check_source_languages";
+const TORRENTS_ALWAYS_ON: &str = "torrents_always_on";
 const LANGUAGES: &str = "language_preferences";
 
 fn error(e: impl std::fmt::Display) -> SettingsError {
@@ -76,6 +77,15 @@ impl SettingsStore for SqliteStore {
 
     fn set_check_languages(&self, on: bool) -> Result<(), SettingsError> {
         self.save_setting(CHECK_LANGUAGES, if on { "1" } else { "0" })
+    }
+
+    fn torrents_always_on(&self) -> Result<Option<bool>, SettingsError> {
+        // Solo lo que se guardó al aceptar cuenta como consentimiento.
+        Ok(self.text(TORRENTS_ALWAYS_ON)?.map(|value| value == "1"))
+    }
+
+    fn set_torrents_always_on(&self, on: bool) -> Result<(), SettingsError> {
+        self.save_setting(TORRENTS_ALWAYS_ON, if on { "1" } else { "0" })
     }
 
     fn languages(&self) -> Result<Option<bool>, SettingsError> {
@@ -217,6 +227,8 @@ mod tests {
             settings.set_cache_gb(8).unwrap();
             assert_eq!(settings.image_mb(), Ok(None));
             settings.set_image_mb(256).unwrap();
+            assert_eq!(settings.torrents_always_on(), Ok(false));
+            settings.set_torrents_always_on(true).unwrap();
             assert_eq!(settings.nav_place(), Ok(NavPlace::Top));
             for place in [NavPlace::Left, NavPlace::Top, NavPlace::Right] {
                 settings.set_nav_place(place).unwrap();
@@ -227,6 +239,7 @@ mod tests {
             assert_eq!(settings.display_mode(), Ok(DisplayMode::Television));
             assert_eq!(settings.cache_gb(), Ok(Some(8)));
             assert_eq!(settings.image_mb(), Ok(Some(256)));
+            assert_eq!(settings.torrents_always_on(), Ok(true));
             assert_eq!(settings.nav_place(), Ok(NavPlace::Right));
         });
     }
