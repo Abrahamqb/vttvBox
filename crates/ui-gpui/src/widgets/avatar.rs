@@ -1,7 +1,7 @@
 //! Avatar de un perfil (AD-114): un degradado de dos tonos tramado en cuadros, distinto según su
 //! id. No lleva la inicial: el nombre va al lado o en su aviso.
 
-use gpui::{Div, ObjectFit, RenderImage, div, img, prelude::*};
+use gpui::{Div, Length, ObjectFit, Pixels, RenderImage, div, img, prelude::*};
 use std::sync::{Arc, OnceLock};
 
 /// Cuadros por lado y píxeles de cada uno: a 256 px no se emborrona en Televisión.
@@ -68,6 +68,21 @@ pub(crate) fn avatar(id: i64) -> Div {
             .rounded_full()
             .object_fit(ObjectFit::Cover),
     )
+}
+
+/// El círculo con `room` alrededor para el anillo de foco: se pinta por dentro del elemento, y sin
+/// ese hueco la imagen lo taparía. El margen negativo lo descuenta, así que no cambia de sitio.
+pub(crate) fn ringed_avatar(id: i64, size: impl Into<Length>, room: Pixels) -> Div {
+    let face = avatar(id)
+        .size(size.into())
+        .debug_selector(|| "avatar-face".into());
+    div()
+        .debug_selector(|| "avatar-ring".into())
+        .flex_none()
+        .rounded_full()
+        .p(room)
+        .m(-room)
+        .child(face)
 }
 
 #[cfg(test)]

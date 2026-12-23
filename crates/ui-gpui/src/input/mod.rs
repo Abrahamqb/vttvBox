@@ -11,8 +11,9 @@ pub mod nav;
 use actions::{Activate, MoveDown, MoveLeft, MoveRight, MoveUp};
 use gpui::{
     AbsoluteLength, AnyElement, App, Bounds, BoxShadow, ClickEvent, Context, DispatchPhase, Div,
-    FocusHandle, Global, MouseDownEvent, MouseMoveEvent, Pixels, Point, ScrollHandle, SharedString,
-    Size, Stateful, StyleRefinement, Window, canvas, deferred, div, point, prelude::*, px,
+    FocusHandle, Global, MouseDownEvent, MouseMoveEvent, Pixels, Point, Rgba, ScrollHandle,
+    SharedString, Size, Stateful, StyleRefinement, Window, canvas, deferred, div, point,
+    prelude::*, px,
 };
 pub(crate) use nav::Dir;
 use nav::Rect;
@@ -488,12 +489,16 @@ impl Spot {
     }
 }
 
-/// Anillo sólido de 1,5 px por dentro del elemento y con su forma: no mueve el diseño ni lo
+/// Grosor del anillo de foco (AD-125). GPUI lo recorta a píxeles enteros de la pantalla: 2 al
+/// 100 % y 3 al 125 %. Con 1,5 quedaba en uno solo.
+pub(crate) const RING: Pixels = px(2.5);
+
+/// Anillo sólido por dentro del elemento y con su forma: no mueve el diseño ni lo
 /// recorta el contenedor con desplazamiento. Usa el color del texto principal, distinto del acento de la
 /// selección; `theme` ya prueba que `text()` supera 4,5:1 sobre las cuatro superficies.
-fn ring(mut style: StyleRefinement, width: Pixels) -> StyleRefinement {
+fn ring(mut style: StyleRefinement, width: Pixels, color: Rgba) -> StyleRefinement {
     style.box_shadow = Some(vec![BoxShadow {
-        color: crate::theme::text().into(),
+        color: color.into(),
         offset: point(px(0.), px(0.)),
         blur_radius: px(0.),
         spread_radius: width,
@@ -503,14 +508,23 @@ fn ring(mut style: StyleRefinement, width: Pixels) -> StyleRefinement {
 }
 
 /// El anillo mientras tiene el foco, si toca verlo. El borde propio del elemento se pinta
-/// encima, así que el anillo le suma su grosor para que asomen 1,5 px por dentro.
+/// encima, así que el anillo le suma su grosor para que asome entero por dentro.
 pub(crate) fn focus_ring(mut el: Stateful<Div>, shown: bool) -> Stateful<Div> {
     let border = match el.style().border_widths.left {
         Some(AbsoluteLength::Pixels(width)) => width,
         _ => px(0.),
     };
     el.when(shown, |el| {
-        el.focus(move |style| ring(style, px(1.5) + border))
+        el.focus(move |style| ring(style, RING + border, crate::theme::text()))
+    })
+}
+
+/// El mismo anillo, apagado, bajo el puntero: para lo que es una imagen y no puede cambiar de
+/// fondo. Con teclado o mando no sale, o taparía el del foco.
+pub(crate) fn hover_ring(el: Stateful<Div>, cx: &mut App) -> Stateful<Div> {
+    let shown = !ring_visible(cx);
+    el.when(shown, |el| {
+        el.hover(|style| ring(style, RING, crate::theme::text_secondary()))
     })
 }
 

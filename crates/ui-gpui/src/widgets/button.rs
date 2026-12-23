@@ -10,7 +10,7 @@ use gpui::{
 
 /// Aire transparente alrededor de un botón en píldora: el anillo de foco de `input` se pinta por
 /// dentro del elemento y en color de texto, así que sin él caería sobre el marfil y no se vería
-/// (contorno de 1,5 px, CA-50.8, con separación). Quien alinee el botón con un texto lo
+/// (CA-50.8). Deja tanto hueco como mide el anillo. Quien alinee el botón con un texto lo
 /// compensa con un margen negativo de este tamaño.
 pub(crate) const RING_ROOM: f32 = 5.;
 

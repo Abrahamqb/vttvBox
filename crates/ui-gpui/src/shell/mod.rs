@@ -7,10 +7,13 @@ pub use topbar::topbar;
 
 use crate::input::{self, Dir, Spot};
 use crate::theme;
-use crate::widgets::button::named;
+use crate::widgets::{
+    avatar::ringed_avatar,
+    button::{RING_ROOM, named},
+};
 use application::NavPlace;
 use domain::Profile;
-use gpui::{ClickEvent, Context, Div, Stateful, Window, prelude::*};
+use gpui::{ClickEvent, Context, Div, Stateful, Window, prelude::*, px, rems};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Destination {
@@ -77,16 +80,12 @@ pub fn avatar<V: 'static>(
     on_click: impl Fn(&mut V, &ClickEvent, &mut Window, &mut Context<V>) + 'static,
 ) -> Stateful<Div> {
     let circle = named(
-        crate::widgets::avatar::avatar(profile.id.0)
-            .size_10()
-            .id("avatar"),
+        ringed_avatar(profile.id.0, rems(2.5), px(RING_ROOM)).id("avatar"),
         format!("Perfil: {}", profile.name),
         Some("shell/avatar"),
     );
     input::clickable(
-        circle
-            .cursor_pointer()
-            .hover(|el| el.border_2().border_color(theme::text_secondary())),
+        input::hover_ring(circle.cursor_pointer(), cx),
         Spot::new("shell/avatar").in_bar(side(theme::nav(cx))),
         cx,
         on_click,

@@ -5,7 +5,7 @@
 use crate::input::{self, Spot, actions::GoBack};
 use crate::screens::library::Languages;
 use crate::theme;
-use crate::widgets::avatar::avatar;
+use crate::widgets::avatar::ringed_avatar;
 use crate::widgets::button::{RING_ROOM, button, confirm_button};
 use crate::widgets::collection_name::{actions, card, scrim};
 use crate::widgets::icon::{self, glyph};
@@ -25,6 +25,8 @@ use gpui::{
 const DIALOG: &str = "profiles";
 const CONFIRM: &str = "profiles-confirm";
 const AVATAR: f32 = 144.;
+/// Entre el círculo y su anillo de foco.
+const RING_GAP: f32 = 6.;
 /// Audio y subtítulos que se pueden elegir en un perfil (CA-60.1). Los demás idiomas de audio
 /// van tras «Más idiomas» (CA-66.8).
 const AUDIO: [(&str, Option<AudioPreference>, &str); 6] = [
@@ -382,35 +384,26 @@ impl ProfilesView {
         self.name.update(cx, |field, cx| field.set_text(name, cx));
     }
 
-    fn tile(&self, index: usize, profile: &Profile, cx: &mut Context<Self>) -> Div {
+    fn tile(&self, index: usize, profile: &Profile, lit: Lit, cx: &mut Context<Self>) -> Div {
         let target = profile.clone();
-        let spot =
-            Spot::new(format!("profiles/tile/{}", profile.id.0)).in_list(&self.scroll, index + 1);
+        let key = SharedString::from(format!("profiles/tile/{}", profile.id.0));
+        let spot = Spot::new(key.clone()).in_list(&self.scroll, index + 1);
         // El foco de partida es el primer perfil (CA-23.8).
         let spot = if index == 0 { spot.initial() } else { spot };
-        // Un tono sólido por perfil: el resaltado del ratón es un borde, no el gris de `hover`.
-        let circle = avatar(profile.id.0)
-            .size(px(AVATAR))
-            .id(("profile", index))
-            .role(gpui::accesskit::Role::Button)
-            .aria_label(profile.name.clone())
-            .cursor_pointer()
-            .hover(|el| el.border_4().border_color(theme::text_secondary()));
-        let circle = input::clickable(circle, spot, cx, move |this, _: &ClickEvent, _, cx| {
-            if this.managing {
-                this.open_form(Form::Edit(target.clone()), cx);
-            } else {
-                this.choose(&target, cx);
-            }
-        });
-        div()
-            .flex()
-            .flex_col()
-            .items_center()
-            .gap_3()
-            .w(px(AVATAR + 24.))
-            .child(circle)
-            .child(div().text_xl().text_center().child(profile.name.clone()))
+        let circle = ringed_avatar(profile.id.0, px(AVATAR), px(RING_GAP));
+        let circle = input::clickable(
+            circle_button(circle, key.clone(), profile.name.clone().into(), cx),
+            spot,
+            cx,
+            move |this, _: &ClickEvent, _, cx| {
+                if this.managing {
+                    this.open_form(Form::Edit(target.clone()), cx);
+                } else {
+                    this.choose(&target, cx);
+                }
+            },
+        );
+        column(circle, profile.name.clone().into(), lit.of(&key))
             // Alto fijo: el diseño no salta al entrar y salir de «Editar perfiles».
             .child(
                 div()
@@ -421,11 +414,10 @@ impl ProfilesView {
             )
     }
 
-    fn add_tile(&self, cx: &mut Context<Self>) -> Div {
-        let circle = div()
-            .id("profile-add")
-            .w(px(AVATAR))
-            .h(px(AVATAR))
+    fn add_tile(&self, lit: Lit, cx: &mut Context<Self>) -> Div {
+        let key = SharedString::from("profiles/add");
+        let face = div()
+            .size(px(AVATAR))
             .rounded_full()
             .bg(theme::surface_color())
             .border_1()
@@ -433,23 +425,20 @@ impl ProfilesView {
             .flex()
             .items_center()
             .justify_center()
-            .role(Role::Button)
-            .aria_label("Agregar perfil")
             .child(glyph(icon::PLUS, theme::text()).size(px(32.)));
+        let circle = div()
+            .flex_none()
+            .rounded_full()
+            .p(px(RING_GAP))
+            .m(px(-RING_GAP))
+            .child(face);
         let circle = input::clickable(
-            theme::pointer(circle),
-            Spot::new("profiles/add").in_list(&self.scroll, self.profiles.len() + 1),
+            circle_button(circle, key.clone(), "Agregar perfil".into(), cx),
+            Spot::new(key.clone()).in_list(&self.scroll, self.profiles.len() + 1),
             cx,
             |this, _: &ClickEvent, _, cx| this.open_form(Form::Create, cx),
         );
-        div()
-            .flex()
-            .flex_col()
-            .items_center()
-            .gap_3()
-            .w(px(AVATAR + 24.))
-            .child(circle)
-            .child(div().text_xl().text_center().child("Agregar perfil"))
+        column(circle, "Agregar perfil".into(), lit.of(&key))
     }
 
     /// Panel con el campo del nombre: crear el primero, crear otro o renombrar.
@@ -666,7 +655,7 @@ impl ProfilesView {
             )
     }
 
-    fn picker(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn picker(&self, lit: &Lit, cx: &mut Context<Self>) -> impl IntoElement {
         let manage = input::clickable(
             button(
                 "manage",
@@ -714,11 +703,54 @@ impl ProfilesView {
                 self.profiles
                     .iter()
                     .enumerate()
-                    .map(|(i, profile)| self.tile(i, profile, cx)),
+                    .map(|(i, profile)| self.tile(i, profile, lit.clone(), cx)),
             )
-            .child(self.add_tile(cx))
+            .child(self.add_tile(lit.clone(), cx))
             .child(div().w_full().flex().justify_center().child(manage))
     }
+}
+
+/// El elemento enfocado, mientras el anillo esté a la vista.
+#[derive(Clone)]
+struct Lit(Option<SharedString>);
+
+impl Lit {
+    /// `None` si no hay nada que destacar; si no, si es `key`.
+    fn of(&self, key: &SharedString) -> Option<bool> {
+        self.0.as_ref().map(|lit| lit == key)
+    }
+}
+
+/// Lo que se pulsa de un perfil.
+fn circle_button(
+    circle: Div,
+    key: SharedString,
+    name: SharedString,
+    cx: &mut Context<ProfilesView>,
+) -> gpui::Stateful<Div> {
+    let circle = circle
+        .id(key)
+        .role(Role::Button)
+        .aria_label(name)
+        .cursor_pointer();
+    input::hover_ring(circle, cx)
+}
+
+/// Un perfil con su nombre, que se destaca o se apaga según dónde esté el foco.
+fn column(circle: gpui::Stateful<Div>, name: SharedString, lit: Option<bool>) -> Div {
+    let name = div().w_full().text_xl().text_center().child(name);
+    div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap_3()
+        .w(px(AVATAR + 24.))
+        .child(circle)
+        .child(match lit {
+            Some(true) => name.font_weight(FontWeight::BOLD),
+            Some(false) => name.text_color(theme::text_secondary()),
+            None => name,
+        })
 }
 
 /// Un grupo de fichas con su título.
@@ -737,12 +769,15 @@ fn modal(panel: Div) -> Div {
 }
 
 impl Render for ProfilesView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let focused = input::focused(window, cx)
+            .filter(|key| key == "profiles/add" || key.starts_with("profiles/tile/"));
+        let lit = Lit(focused.filter(|_| input::ring_visible(cx)));
         // Sin perfiles y con la lista rota no hay nada que elegir ni crear: solo el aviso.
         let body = if let Some(profile) = self.asking.clone() {
             Some(self.question(&profile, cx).into_any_element())
         } else if !self.inline() {
-            Some(self.picker(cx).into_any_element())
+            Some(self.picker(&lit, cx).into_any_element())
         } else if self.notice.is_none() {
             Some(self.form_panel(cx).into_any_element())
         } else {
@@ -928,6 +963,22 @@ mod tests {
         cx.simulate_keystrokes("right enter");
 
         assert_eq!(chosen.lock().unwrap().as_deref(), Some("Luis"));
+    }
+
+    /// CA-77.1: el anillo se pinta por dentro del elemento, así que la imagen no puede llegar al
+    /// borde o lo tapa entero.
+    #[gpui::test]
+    fn the_avatar_leaves_room_for_its_focus_ring(cx: &mut TestAppContext) {
+        let (_, cx) = open(&["Ana"], cx);
+        cx.run_until_parked();
+        let ring = cx.debug_bounds("avatar-ring").unwrap();
+        let face = cx.debug_bounds("avatar-face").unwrap();
+        assert_eq!(face.size.width, px(AVATAR));
+        assert!(
+            face.left() - ring.left() >= px(RING_GAP),
+            "{ring:?} {face:?}"
+        );
+        assert!(ring.right() - face.right() >= px(RING_GAP));
     }
 
     #[gpui::test]
