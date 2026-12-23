@@ -77,3 +77,21 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+# Los decodificadores de imágenes sí se optimizan (AD-121): sin esto, una portada guardada tarda
+# 94 ms en decodificarse en vez de 5, y una foto de fondo casi un segundo.
+# Compila dentro de sí el decodificador de WebP, el formato de media MetaHub.
+[profile.dev.package.gpui]
+opt-level = 3
+
+[profile.dev.package.image]
+opt-level = 3
+
+[profile.dev.package.image-webp]
+opt-level = 3
+
+[profile.dev.package.zune-core]
+opt-level = 3
+
+[profile.dev.package.zune-jpeg]
+opt-level = 3

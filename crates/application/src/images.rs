@@ -10,6 +10,10 @@ const DEFAULT_IMAGE_MB: u32 = 512;
 /// Puerto de las imágenes guardadas. No da errores: sin ella, la imagen se descarga.
 pub trait ImageCache: Send + Sync {
     fn get(&self, url: &str) -> Option<Vec<u8>>;
+    /// Si está guardada, sin leerla.
+    fn has(&self, _url: &str) -> bool {
+        false
+    }
     fn put(&self, url: &str, bytes: &[u8]);
     /// Cambia el tope y borra en el momento lo que sobre. Puede tardar: toca el disco.
     fn set_limit(&self, bytes: u64);

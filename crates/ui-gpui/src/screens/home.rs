@@ -875,18 +875,18 @@ impl CatalogView {
         let Some(service) = self.service.clone() else {
             return;
         };
-        cx.spawn(async move |this, cx| {
-            for (key, url) in urls {
-                let (service, wanted) = (service.clone(), url.clone());
-                let saved = cx
-                    .background_executor()
-                    .spawn(async move {
-                        let bytes = service.saved_poster(&wanted)?;
-                        Some((theme::photo_tint(&bytes), bytes))
-                    })
-                    .await;
-                let Some((tint, bytes)) = saved else { continue };
-                let shown = this.update(cx, |view, cx| {
+        // Cada una por su lado: la foto del destacado no espera a las demás.
+        for (key, url) in urls {
+            let (service, wanted) = (service.clone(), url.clone());
+            let read = cx.background_executor().spawn(async move {
+                let bytes = service.saved_poster(&wanted)?;
+                Some((theme::photo_tint(&bytes), bytes))
+            });
+            cx.spawn(async move |this, cx| {
+                let Some((tint, bytes)) = read.await else {
+                    return;
+                };
+                this.update(cx, |view, cx| {
                     // Pudo salir de Inicio, o cambiar de foto, mientras se leía.
                     let current = view.art.get(&key).and_then(Option::as_ref);
                     if current.is_some_and(|details| details.backdrop.as_ref() == Some(&url)) {
@@ -895,13 +895,11 @@ impl CatalogView {
                         view.posters.entry(url).or_insert(image);
                         cx.notify();
                     }
-                });
-                if shown.is_err() {
-                    return;
-                }
-            }
-        })
-        .detach();
+                })
+                .ok();
+            })
+            .detach();
+        }
     }
 
     /// Guarda Inicio cuando sus listas y todas sus fichas son de esta sesión: así la fecha del

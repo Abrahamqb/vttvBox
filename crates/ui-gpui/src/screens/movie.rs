@@ -350,6 +350,11 @@ impl Detail {
                 cx.notify();
             })
             .ok();
+            let service = catalog.clone();
+            let urls = cx
+                .background_executor()
+                .spawn(async move { service.saved_first(urls) })
+                .await;
             for url in urls {
                 let (service, fetch) = (catalog.clone(), url.clone());
                 let is_backdrop = backdrop.as_ref() == Some(&url);

@@ -69,6 +69,15 @@ impl BrowseCatalog {
         self.images.as_ref()?.get(poster)
     }
 
+    /// `posters` con las guardadas delante, para que no esperen a las que se descargan (CA-49.9).
+    /// Puede tocar el disco.
+    pub fn saved_first(&self, mut posters: Vec<String>) -> Vec<String> {
+        if let Some(images) = &self.images {
+            posters.sort_by_cached_key(|poster| !images.has(poster));
+        }
+        posters
+    }
+
     pub fn poster(&self, poster: &str) -> Result<Vec<u8>, MetadataError> {
         let Some(images) = &self.images else {
             return self.provider.poster(poster);
@@ -352,6 +361,9 @@ mod tests {
             fn get(&self, url: &str) -> Option<Vec<u8>> {
                 self.0.lock().unwrap().get(url).cloned()
             }
+            fn has(&self, url: &str) -> bool {
+                self.0.lock().unwrap().contains_key(url)
+            }
             fn put(&self, url: &str, bytes: &[u8]) {
                 self.0.lock().unwrap().insert(url.into(), bytes.into());
             }
@@ -363,6 +375,8 @@ mod tests {
         assert_eq!(catalog.poster("visto").unwrap(), b"del disco");
         assert_eq!(catalog.saved_poster("visto").unwrap(), b"del disco");
         assert_eq!(catalog.saved_poster("nuevo"), None);
+        let mixed = ["nuevo", "otro", "visto"].map(String::from).to_vec();
+        assert_eq!(catalog.saved_first(mixed), ["visto", "nuevo", "otro"]);
         assert_eq!(catalog.poster("nuevo").unwrap(), b"nuevo");
         assert_eq!(saved.get("nuevo").unwrap(), b"nuevo");
     }

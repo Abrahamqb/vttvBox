@@ -334,6 +334,11 @@ impl SeriesView {
                 cx.notify();
             })
             .ok();
+            let saved = service.clone();
+            let urls = cx
+                .background_executor()
+                .spawn(async move { saved.saved_first(urls) })
+                .await;
             for url in urls {
                 let (service, wanted) = (service.clone(), url.clone());
                 let Ok(bytes) = cx

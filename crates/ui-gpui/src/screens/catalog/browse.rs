@@ -328,13 +328,22 @@ impl CatalogView {
         }
         self.requested.extend(unknown.iter().cloned());
         cx.spawn(async move |this, cx| {
-            for url in unknown {
-                let (service, wanted) = (service.clone(), url.clone());
-                let saved = cx
-                    .background_executor()
-                    .spawn(async move { service.saved_poster(&wanted) })
-                    .await;
-                let shown = this.update(cx, |view, cx| {
+            // Todas a la vez y en un solo repintado: son solo las que se ven.
+            let reads: Vec<_> = (unknown.into_iter())
+                .map(|url| {
+                    let service = service.clone();
+                    cx.background_executor().spawn(async move {
+                        let saved = service.saved_poster(&url);
+                        (url, saved)
+                    })
+                })
+                .collect();
+            let mut read = Vec::with_capacity(reads.len());
+            for task in reads {
+                read.push(task.await);
+            }
+            this.update(cx, |view, cx| {
+                for (url, saved) in read {
                     match saved {
                         Some(bytes) => view.show_poster(url, bytes, cx),
                         None => {
@@ -342,12 +351,10 @@ impl CatalogView {
                             view.unsaved.insert(url);
                         }
                     }
-                    cx.notify();
-                });
-                if shown.is_err() {
-                    return;
                 }
-            }
+                cx.notify();
+            })
+            .ok();
         })
         .detach();
         unsaved
