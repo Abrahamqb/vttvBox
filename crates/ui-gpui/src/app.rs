@@ -700,6 +700,28 @@ mod tests {
         assert!(!kept() && !engine.is_on());
     }
 
+    /// CA-74.1.
+    #[gpui::test]
+    fn f11_toggles_fullscreen_on_every_screen(cx: &mut TestAppContext) {
+        let (app, cx) = open(services(&["Ana"]), cx);
+        let toggles = |place: &str, cx: &mut gpui::VisualTestContext| {
+            for on in [true, false] {
+                cx.simulate_keystrokes("f11");
+                cx.update(|window, _| assert_eq!(window.is_fullscreen(), on, "{place}"));
+            }
+        };
+        toggles("perfiles", cx);
+        click("profiles/add", cx);
+        cx.update(|window, cx| assert!(input::is_focused("profiles/field", window, cx)));
+        toggles("un campo dentro de un diálogo", cx);
+        cx.simulate_keystrokes("escape");
+        click("profiles/tile/1", cx);
+        assert_eq!(catalog_of(&app, cx).as_deref(), Some("Ana"));
+        toggles("catálogo", cx);
+        click("shell/settings", cx);
+        toggles("Configuración", cx);
+    }
+
     #[gpui::test]
     fn retrying_the_store_recovers_the_picker_without_restarting(cx: &mut TestAppContext) {
         cx.update(|cx| cx.bind_keys(input::actions::bindings()));

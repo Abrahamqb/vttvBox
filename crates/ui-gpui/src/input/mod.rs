@@ -747,6 +747,7 @@ pub fn root(el: Div, cx: &mut App) -> Div {
         .on_action(|_: &MoveDown, w, cx| move_focus(Dir::Down, w, cx))
         .on_action(|_: &MoveLeft, w, cx| move_focus(Dir::Left, w, cx))
         .on_action(|_: &MoveRight, w, cx| move_focus(Dir::Right, w, cx))
+        .on_action(|_: &actions::ToggleFullscreen, window, _| window.toggle_fullscreen())
         // El callback de la fila puede actualizar la propia entidad raíz.
         .on_action(|_: &Activate, window, cx| {
             let (reveal, listener) = {

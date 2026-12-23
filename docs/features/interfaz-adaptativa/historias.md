@@ -786,3 +786,16 @@ Cubre: RNF-06.1. Petición del usuario del 2026-12-22: poder poner la barra vert
 5. CA-73.5: Ninguna pantalla deja su contenido debajo de la barra. La foto de Inicio y de las fichas sigue ocupando todo el ancho.
 
 **Estado.** implementada (2026-12-22), pendiente de observar en la aplicación. Decisión [AD-119](decisiones.md#ad-119-la-barra-también-a-un-lado).
+
+## HU-74: Pantalla completa en toda la aplicación
+
+Cubre: RNF-06.1. Petición del usuario del 2026-12-23: entrar y salir de pantalla completa con F11.
+
+**Historia.** Como espectador, quiero poner la aplicación a pantalla completa desde cualquier pantalla, no solo al reproducir.
+
+**Criterios de aceptación.**
+
+1. CA-74.1: F11 entra en pantalla completa y, al repetirlo, vuelve a la ventana. Funciona al elegir perfil, en el catálogo, con un diálogo abierto, al escribir en un campo y en el reproductor.
+2. CA-74.2: Si se entró antes de reproducir, al salir del reproductor sigue a pantalla completa. Si se entró en el reproductor, con F o F11, al salir vuelve a la ventana.
+
+**Estado.** implementada (2026-12-23), pendiente de observar en la aplicación.

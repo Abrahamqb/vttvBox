@@ -68,7 +68,8 @@ Rust de principio a fin: interfaz nativa con GPUI, video con libmpv y el protoco
 | Intro | Activar |
 | Esc o Alt + Izquierda | Volver |
 | Espacio | Pausar o reanudar |
-| F | Pantalla completa |
+| F11 | Pantalla completa |
+| F | Pantalla completa, en el reproductor |
 | M | Silenciar |
 | T | Elegir audio y subtítulos |
 

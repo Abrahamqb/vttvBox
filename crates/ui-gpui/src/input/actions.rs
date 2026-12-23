@@ -8,7 +8,15 @@ use gpui::{KeyBinding, actions};
 // con datos si algún día hace falta enlazar direcciones desde un archivo de teclas.
 actions!(
     nav,
-    [Activate, GoBack, MoveUp, MoveDown, MoveLeft, MoveRight]
+    [
+        Activate,
+        GoBack,
+        MoveUp,
+        MoveDown,
+        MoveLeft,
+        MoveRight,
+        ToggleFullscreen
+    ]
 );
 
 /// Contexto de toda la interfaz. Los campos de texto añaden `TextField` y conservan para sí
@@ -27,5 +35,6 @@ pub fn bindings() -> Vec<KeyBinding> {
         KeyBinding::new("escape", GoBack, Some(CONTEXT)),
         // Volver a la vista anterior (diseno.md); no choca con la edición de texto.
         KeyBinding::new("alt-left", GoBack, Some(CONTEXT)),
+        KeyBinding::new("f11", ToggleFullscreen, Some(CONTEXT)),
     ]
 }

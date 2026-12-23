@@ -193,6 +193,22 @@ fn shortcuts_pause_seek_and_accumulate_volume_even_before_the_player_confirms(
     cx.update(|window, _| assert!(!window.is_fullscreen()));
 }
 
+/// CA-74.2.
+#[gpui::test]
+fn f11_before_playing_survives_the_player(cx: &mut TestAppContext) {
+    for before in [false, true] {
+        let (view, _, cx) = open(cx);
+        // Lo que recuerda el reproductor al abrirse.
+        view.update(cx, |view, _| view.was_fullscreen = before);
+        cx.simulate_keystrokes("f11");
+        cx.update(|window, cx| {
+            assert!(window.is_fullscreen());
+            view.update(cx, |view, cx| view.stop(window, cx));
+            assert_eq!(window.is_fullscreen(), before);
+        });
+    }
+}
+
 #[gpui::test]
 fn controls_hide_after_four_seconds_and_return_for_mouse_key_and_gamepad(cx: &mut TestAppContext) {
     let (view, player, cx) = open(cx);
