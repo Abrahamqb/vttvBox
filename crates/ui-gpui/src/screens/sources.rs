@@ -7,17 +7,16 @@ use crate::movie_view::checks::{self, Check, FileKey};
 use crate::movie_view::labels::{self, Label};
 use crate::theme;
 use crate::torrent_panel::Engine;
-use crate::widgets::button::{RING_ROOM, button, icon_button};
+use crate::widgets::button::{button, icon_button, icon_text_button};
 use crate::widgets::icon::{self, glyph};
-use crate::widgets::row::fading_row;
-use crate::widgets::selectable::tab_chip;
+use crate::widgets::selectable::marked;
 use crate::widgets::side_panel::SidePanel;
-use application::{Connection, SourceTab, StreamsReport, audio_languages};
+use application::{Connection, ReadSource, ReadSources, SourceTab, StreamsReport};
 use domain::{Language, Stream, StreamSource};
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, Div, Element, ElementId, FontWeight,
     GlobalElementId, InspectorElementId, LayoutId, Pixels, Point, ScrollHandle, SharedString,
-    Window, div, point, prelude::*, px, rems,
+    Window, canvas, div, point, prelude::*, px, rems,
 };
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -26,8 +25,15 @@ use std::time::{Duration, Instant};
 
 pub(crate) const DIALOG: &str = "sources";
 pub(crate) const TRIGGER: &str = "movie/play";
-/// Pestañas de idioma sobre la lista (CA-66.1).
+/// Idiomas de la lista (CA-66.1) y el botón que los abre.
 const TABS: &str = "sources/tab/";
+pub(crate) const OPEN_TABS: &str = "sources/tab/open";
+/// Alto de una fila y separación entre ellas, en rem.
+const ROW: f32 = 3.5;
+const ROW_GAP: f32 = 0.375;
+/// Filas pintadas de más por arriba y por abajo de lo que se ve: la flecha llega a la contigua, y
+/// absorben los textos que hay entre filas.
+const OVERDRAW: usize = 4;
 
 /// Tras moverse las filas, cuánto se ignora un clic que no caiga en la fila bajo el puntero.
 pub(crate) const CLICK_GRACE: Duration = Duration::from_millis(500);
@@ -44,11 +50,23 @@ pub(crate) fn check_key((addon, stream): RowId) -> String {
     format!("sources/check/{addon}-{stream}")
 }
 
-pub(crate) fn tab_key(tab: SourceTab) -> String {
-    match tab {
-        SourceTab::All => format!("{TABS}all"),
-        SourceTab::Language(language) => format!("{TABS}{}", language.code()),
+/// La opción de un idioma o, sin él, «Todas».
+pub(crate) fn tab_key(language: Option<Language>) -> String {
+    match language {
+        None => format!("{TABS}all"),
+        Some(language) => format!("{TABS}{}", language.code()),
     }
+}
+
+fn language_name(language: Language) -> &'static str {
+    language.name().unwrap_or("Otro idioma")
+}
+
+/// Las filas que se ven, contadas desde `top` píxeles del principio de la lista.
+fn in_view(top: f32, height: f32, rem: f32) -> std::ops::Range<usize> {
+    let pitch = (ROW + ROW_GAP) * rem;
+    let top = top.max(0.);
+    (top / pitch).floor() as usize..((top + height) / pitch).ceil() as usize
 }
 
 /// Si el texto no dice todo el audio que trae: nada, o «multi audio».
@@ -57,10 +75,10 @@ pub(crate) fn unsaid(stream: &Stream) -> bool {
 }
 
 /// Si la fila lleva el botón de comprobar (CA-65.2).
-fn checkable(stream: &Stream, state: Option<&Check>) -> bool {
-    matches!(stream.source, StreamSource::Torrent(_))
+fn checkable(source: &ReadSource, state: Option<&Check>) -> bool {
+    matches!(source.stream.source, StreamSource::Torrent(_))
         && !matches!(state, Some(Check::Known(_)))
-        && unsaid(stream)
+        && source.unsaid()
 }
 
 /// Lo que la lista pintó la última vez, para que no salte al llegar más fuentes (AD-80).
@@ -102,12 +120,14 @@ impl Listing {
     }
 
     /// Se llama antes de pintar `rows`, con las medidas del fotograma anterior todavía en
-    /// `scroll`; `slots` es el hijo de la lista que ocupa cada una.
+    /// `scroll`; `slots` es el hijo de la lista que ocupa cada una. Con `covered`, los idiomas
+    /// están en su lugar y el foco no se toca.
     pub(crate) fn sync(
         &mut self,
         rows: Vec<RowId>,
         (slots, notice): (Vec<usize>, bool),
         scroll: &ScrollHandle,
+        covered: bool,
         window: &Window,
         cx: &mut App,
     ) -> Option<Anchor> {
@@ -119,7 +139,8 @@ impl Listing {
         let same_notice = self.notice == notice;
         self.notice = notice;
         // Con el consentimiento del motor encima, o en una pestaña, no se quita el foco.
-        let on_top = input::last_dialog(cx) == Some(DIALOG)
+        let on_top = !covered
+            && input::last_dialog(cx) == Some(DIALOG)
             && !input::focused(window, cx).is_some_and(|key| key.starts_with(TABS));
         let first = rows.first().filter(|_| on_top && self.rows != rows);
         if self.rows.is_empty() {
@@ -229,10 +250,10 @@ impl StreamsState {
 }
 
 /// Lo que respondieron los addons y sus filas. Leer el texto de cada fuente es lo caro de la
-/// lista, y se repinta con cada tecla y cada movimiento: se lee una vez por informe o
-/// comprobación.
+/// lista: se lee una vez por informe. Las filas se rehacen además con cada comprobación.
 pub(crate) struct Found {
     pub(crate) report: StreamsReport,
+    read: Option<ReadSources>,
     table: Option<(TableKey, Rc<Table>)>,
 }
 
@@ -240,13 +261,14 @@ impl From<StreamsReport> for Found {
     fn from(report: StreamsReport) -> Self {
         Self {
             report,
+            read: None,
             table: None,
         }
     }
 }
 
 /// De qué depende la tabla además del informe y de lo comprobado.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct TableKey {
     pub tab: SourceTab,
     /// Idioma de audio del perfil.
@@ -270,29 +292,23 @@ pub(crate) struct Table {
     pub total: usize,
     /// Idiomas que declara alguna, de más a menos fuentes.
     pub counts: Vec<(Language, usize)>,
-    /// Las del idioma del perfil y del de la pestaña, que pueden no declararse tal cual.
+    /// Las del idioma del perfil y de los elegidos que ninguna declara tal cual.
     own: Vec<(Language, usize)>,
 }
 
 impl Table {
-    fn count(&self, tab: SourceTab) -> usize {
-        match tab {
-            SourceTab::All => self.total,
-            SourceTab::Language(language) => (self.own.iter().chain(&self.counts))
+    fn count(&self, language: Option<Language>) -> usize {
+        match language {
+            None => self.total,
+            Some(language) => (self.own.iter().chain(&self.counts))
                 .find(|(of, _)| *of == language)
                 .map_or(0, |&(_, count)| count),
         }
     }
 
-    /// El idioma de la pestaña si, ya con todas las respuestas, ninguna fuente lo trae
-    /// (CA-66.4).
-    pub(crate) fn none_in(&self, tab: SourceTab, searching: bool) -> Option<Language> {
-        match tab {
-            SourceTab::Language(language) if !searching && self.shown == 0 && self.total > 0 => {
-                Some(language)
-            }
-            _ => None,
-        }
+    /// Si, ya con todas las respuestas, ninguna fuente trae los idiomas elegidos (CA-66.4).
+    pub(crate) fn none_in(&self, tab: &SourceTab, searching: bool) -> bool {
+        !tab.languages().is_empty() && !searching && self.shown == 0 && self.total > 0
     }
 
     /// El hijo de la lista que ocupa cada fila: `lead` van antes y, entre los dos grupos, uno
@@ -308,6 +324,7 @@ impl Table {
 impl Found {
     pub(crate) fn edit(&mut self) -> &mut StreamsReport {
         self.table = None;
+        self.read = None;
         &mut self.report
     }
 
@@ -317,36 +334,31 @@ impl Found {
         {
             return table.clone();
         }
-        let report = &self.report;
+        let report = &*self.read.get_or_insert_with(|| self.report.read());
         let known = |stream: &Stream| checks::known(checks, stream);
-        let rows = report.in_tab(key.tab, &known);
+        let rows = report.in_tab(&key.tab, &known);
         let counts = if key.languages {
             report.language_counts(&known)
         } else {
             Vec::new()
         };
-        let tab = match key.tab {
-            SourceTab::Language(language) => Some(language),
-            SourceTab::All => None,
-        };
-        let own = [key.profile, tab]
-            .into_iter()
-            .flatten()
-            .map(|language| {
-                let rows = report.in_tab(SourceTab::Language(language), &known);
+        let own = (key.profile.iter().chain(key.tab.languages()))
+            .filter(|&&language| !counts.iter().any(|&(of, _)| of == language))
+            .map(|&language| {
+                let rows = report.in_tab(&SourceTab::language(language), &known);
                 (language, rows.shown.len())
             })
             .collect();
         let table = Rc::new(Table {
             shown: rows.shown.len(),
-            total: report.streams().count(),
+            total: report.len(),
             counts,
             own,
             rows: rows
                 .shown
                 .into_iter()
                 .chain(rows.unknown)
-                .map(|(id, stream)| Source::new(id, stream, checks::state(checks, stream), key))
+                .map(|source| Source::new(source, checks::state(checks, &source.stream), &key))
                 .collect(),
         });
         self.table = Some((key, table.clone()));
@@ -354,27 +366,23 @@ impl Found {
     }
 }
 
-/// Las pestañas y sus cuentas (CA-66.1): el idioma del perfil, «Todas» y los demás en el orden
-/// en que aparecieron. La elegida sale aunque este título no la traiga.
+/// Los idiomas y sus cuentas (CA-66.1): el del perfil, «Todas» (`None`) y los demás en el orden
+/// en que aparecieron. Los elegidos salen aunque este título no los traiga.
 pub(crate) fn tabs(
     profile: Option<Language>,
     others: &[Language],
-    chosen: SourceTab,
+    chosen: &SourceTab,
     table: &Table,
-) -> Vec<(SourceTab, Option<usize>)> {
-    let mut tabs: Vec<_> = profile
-        .map(SourceTab::Language)
-        .into_iter()
-        .chain([SourceTab::All])
-        .chain(
-            others
-                .iter()
-                .filter(|&&language| Some(language) != profile)
-                .map(|&language| SourceTab::Language(language)),
-        )
-        .collect();
-    if !tabs.contains(&chosen) {
-        tabs.push(chosen);
+) -> Vec<(Option<Language>, Option<usize>)> {
+    let mut tabs = if profile.is_some() {
+        vec![profile, None]
+    } else {
+        vec![None]
+    };
+    for &language in others.iter().chain(chosen.languages()) {
+        if !tabs.contains(&Some(language)) {
+            tabs.push(Some(language));
+        }
     }
     tabs.into_iter()
         .map(|tab| (tab, (table.total > 0).then(|| table.count(tab))))
@@ -400,22 +408,23 @@ pub(crate) struct Source {
 }
 
 impl Source {
-    fn new(id: RowId, stream: &Stream, state: Option<&Check>, key: TableKey) -> Self {
+    fn new(source: &ReadSource, state: Option<&Check>, key: &TableKey) -> Self {
+        let stream = &source.stream;
         let torrent = matches!(stream.source, StreamSource::Torrent(_));
         let checked = match state {
             Some(Check::Known(found)) => Some(found),
             _ => None,
         };
         let (audio, subtitles) = if key.languages {
-            let found = audio_languages(stream, checked.map(|found| found.audio.clone()));
-            let wanted = match key.tab {
-                SourceTab::Language(language) => Some(language),
-                SourceTab::All => key.profile,
-            };
+            let found = source.languages(checked.map(|found| found.audio.clone()));
+            // De los elegidos, el que mejor sirve esta fuente.
+            let wanted = (key.tab.languages().iter().copied())
+                .min_by_key(|language| language.distance(&found))
+                .or(key.profile);
             let video = checked.and_then(|found| found.subtitles.as_deref());
             (
                 labels::audio(&found, wanted, key.original),
-                labels::subtitles(video, stream, key.subtitles)
+                labels::subtitles(video, source, key.subtitles)
                     .map(|label| (label.text, label.spoken)),
             )
         } else {
@@ -431,15 +440,19 @@ impl Source {
             .filter(|_| key.languages && (audio.is_none() || checked.is_none()))
             .map(check_note);
         Self {
-            id,
-            resolution: resolution_label(stream.resolution()),
-            size: stream.size().map(video_size),
-            seeders: stream.seeders().filter(|_| torrent),
-            version: version_of(stream),
+            id: source.id,
+            resolution: resolution_label(source.resolution),
+            size: source.size.map(video_size),
+            seeders: source.seeders.filter(|_| torrent),
+            version: if source.version.is_empty() {
+                "Fuente sin nombre".to_owned()
+            } else {
+                source.version.clone()
+            },
             audio,
             note,
             subtitles,
-            checkable: key.languages && checkable(stream, state),
+            checkable: key.languages && checkable(source, state),
             checking: state == Some(&Check::Checking),
             stream: stream.clone(),
         }
@@ -452,8 +465,13 @@ pub(crate) struct Panel<'a> {
     pub state: &'a StreamsState,
     /// Las filas de `state`; vacía mientras no hay informe.
     pub table: Rc<Table>,
-    /// Sin ellas no hay fila de pestañas (CA-66.12).
-    pub tabs: Vec<(SourceTab, Option<usize>)>,
+    /// Los idiomas que se ofrecen; sin ellos no hay botón (CA-66.12).
+    pub tabs: Vec<(Option<Language>, Option<usize>)>,
+    /// Se ven los idiomas en lugar de la lista.
+    pub choosing: bool,
+    /// Tamaño de letra y alto de la ventana, en píxeles, para saber qué filas caben.
+    pub rem: f32,
+    pub window_height: f32,
     pub tab: SourceTab,
     pub tabs_scroll: &'a ScrollHandle,
     pub scroll: &'a ScrollHandle,
@@ -471,6 +489,17 @@ pub(crate) struct Panel<'a> {
 
 impl Panel<'_> {
     pub fn render(self, cx: &mut Context<MovieView>) -> gpui::AnyElement {
+        if self.choosing {
+            let menu = self.language_menu(cx);
+            return SidePanel {
+                dialog: DIALOG,
+                subject: self.title,
+                title: "Idiomas de las fuentes",
+                close_key: "sources/close",
+                note: self.searching.then_some("Buscando más fuentes…"),
+            }
+            .render(vec![menu], |view, cx| view.dismiss_sources(cx), cx);
+        }
         let rows = self.table.total > 0;
         // Con fuentes o a la espera de ellas el panel no cambia de alto: como va centrado,
         // movería todas las filas.
@@ -538,50 +567,100 @@ impl Panel<'_> {
         )
     }
 
-    /// La fila de pestañas, de alto fijo como la de géneros.
+    /// El botón que abre los idiomas, en una fila de alto fijo.
     fn tab_row(&self, cx: &mut Context<MovieView>) -> Div {
-        let first = self.table.rows.first().map(|source| row_key(source.id));
-        let chips = self.tabs.iter().enumerate().map(|(i, &(tab, count))| {
-            let key = tab_key(tab);
-            let label = match tab {
-                SourceTab::All => "Todas",
-                SourceTab::Language(language) => language.name().unwrap_or("Otro idioma"),
-            };
-            let mut spot = Spot::new(key.clone())
-                .in_dialog(DIALOG)
-                .in_list(self.tabs_scroll, i);
-            if let Some(first) = &first {
-                spot = spot.toward(Dir::Down, first.clone());
-            }
-            let selector = key.clone();
-            let chip = tab_chip(
-                SharedString::from(key),
-                label.to_owned(),
-                count,
-                tab == self.tab,
-            )
-            .flex_shrink_0()
-            .debug_selector(move || selector.clone());
-            input::clickable(chip, spot, cx, move |view, _, _, cx| {
-                view.choose_tab(tab, cx)
-            })
-            .into_any_element()
-        });
-        let chips: Vec<_> = chips.collect();
+        let chosen = match self.tab.languages() {
+            [] => "Todas".to_owned(),
+            [one] => language_name(*one).to_owned(),
+            [one, two] => format!("{}, {}", language_name(*one), language_name(*two)),
+            more => format!("{} idiomas", more.len()),
+        };
+        let label = if self.table.total > 0 {
+            format!("{chosen} · {}", self.table.shown)
+        } else {
+            chosen
+        };
+        let mut spot = Spot::new(OPEN_TABS).in_dialog(DIALOG);
+        if let Some(first) = self.table.rows.first() {
+            spot = spot.toward(Dir::Down, row_key(first.id));
+        }
+        let name = format!("Idiomas de las fuentes: {label}");
         div()
             .debug_selector(|| "sources-tabs".into())
             .flex()
-            .flex_col()
             .flex_shrink_0()
-            .justify_center()
+            .items_center()
             .h(rems(2.75))
-            .mx(px(-RING_ROOM))
-            .child(fading_row(
-                "sources-tabs",
-                self.tabs_scroll,
-                theme::surface_color(),
-                chips,
+            .child(input::clickable(
+                icon_text_button(
+                    OPEN_TABS,
+                    icon::SLIDERS,
+                    label,
+                    theme::surface_2(),
+                    theme::text(),
+                )
+                .role(gpui::accesskit::Role::Button)
+                .aria_label(name),
+                spot,
+                cx,
+                |view, _, _, cx| view.choose_languages(cx),
             ))
+    }
+
+    /// La lista de idiomas, en lugar de la de fuentes: se marcan uno o varios (CA-66.1).
+    fn language_menu(&self, cx: &mut Context<MovieView>) -> AnyElement {
+        let options = self.tabs.iter().enumerate().map(|(i, &(language, count))| {
+            let key = tab_key(language);
+            let name = language.map_or("Todas", language_name);
+            let label = count.map_or_else(|| name.to_owned(), |count| format!("{name} · {count}"));
+            let on = match language {
+                Some(language) => self.tab.languages().contains(&language),
+                None => self.tab.languages().is_empty(),
+            };
+            let selector = key.clone();
+            input::clickable(
+                marked(SharedString::from(key.clone()), label, on, true)
+                    .flex_shrink_0()
+                    .debug_selector(move || selector.clone()),
+                Spot::new(key)
+                    .in_dialog(DIALOG)
+                    .in_list(self.tabs_scroll, i),
+                cx,
+                move |view, _, _, cx| view.choose_tab(language, cx),
+            )
+        });
+        let options: Vec<_> = options.collect();
+        div()
+            .debug_selector(|| "sources-languages".into())
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap_3()
+            .child(secondary().child("Marca uno o varios. Tu perfil lo recuerda."))
+            .child(
+                div()
+                    .id("sources-languages")
+                    .track_scroll(self.tabs_scroll)
+                    .w_full()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .children(options),
+            )
+            .child(input::clickable(
+                button("sources-languages-done", "Listo", theme::selection_fill())
+                    .flex_none()
+                    .role(gpui::accesskit::Role::Button)
+                    .aria_label("Listo"),
+                Spot::new("sources/languages-done").in_dialog(DIALOG),
+                cx,
+                |view, _, _, cx| view.dismiss_sources(cx),
+            ))
+            .into_any_element()
     }
 
     /// Un solo aviso del motor apagado en la cabecera, con su botón; de alto fijo porque el
@@ -675,12 +754,34 @@ impl Panel<'_> {
         // shortcut: una pantalla de hueco al final deja sitio para no mover la fila en listas
         // cortas, y permite desplazar hasta ese vacío. Medirlo justo si molesta.
         let room = self.touched.then(|| self.scroll.bounds().size.height);
-        let notice = self.table.none_in(self.tab, self.searching);
-        let slots = self.table.slots(lead(report), notice.is_some());
+        let notice = self.table.none_in(&self.tab, self.searching);
+        let painted = self.painted_rows();
+        let slots = self.table.slots(lead(report), notice);
         let mut shown: Vec<_> = (self.table.rows.iter().zip(slots).enumerate())
-            .map(|(i, (source, slot))| self.source_row(i == 0, slot, source, &anchored, cx))
+            .map(|(i, (source, slot))| {
+                // Lejos de la vista, un hueco igual de alto: una lista larga cuesta lo mismo que
+                // una corta y cada fila sigue siendo el hijo `slot`. La primera y la enfocada se
+                // pintan siempre, porque el foco puede ir a ellas.
+                if i == 0 || painted.contains(&i) || self.focused == Some(source.id) {
+                    self.source_row(i == 0, slot, source, &anchored, cx)
+                } else {
+                    div().h(rems(ROW)).flex_shrink_0().into_any_element()
+                }
+            })
             .collect();
         let unknown = shown.split_off(self.table.shown);
+        let (scroll, rem, len) = (self.scroll.clone(), self.rem, self.table.rows.len());
+        // Al pintar, el foco pudo llevar la lista a otra parte: otro fotograma con esas filas.
+        let watch = canvas(
+            |_, _, _| {},
+            move |_, (), window, _| {
+                let height = f32::from(scroll.bounds().size.height);
+                let seen = in_view(-f32::from(scroll.offset().y), height, rem);
+                if seen.start < painted.start.min(len) || seen.end.min(len) > painted.end {
+                    window.request_animation_frame();
+                }
+            },
+        );
         let list = div()
             .id("sources-list")
             .debug_selector(|| "sources-list".into())
@@ -690,18 +791,19 @@ impl Panel<'_> {
             .overflow_y_scroll()
             .flex()
             .flex_col()
-            .gap_1p5()
+            .gap(rems(ROW_GAP))
             .children(connection_line(report).map(|line| secondary().child(line)))
             .children(shown)
             .children(
-                (notice.is_some() || !unknown.is_empty())
-                    .then(|| between(notice, !unknown.is_empty())),
+                (notice || !unknown.is_empty())
+                    .then(|| between(notice.then_some(&self.tab), !unknown.is_empty())),
             )
             .children(unknown)
             .when(self.table.total == 0, |list| {
                 list.child(self.nothing(report, cx))
             })
-            .children(room.map(|height| div().h(height).flex_shrink_0()));
+            .children(room.map(|height| div().h(height).flex_shrink_0()))
+            .child(watch.absolute().size_0());
         match self.anchor {
             Some(anchor) => pinned(
                 list.into_any_element(),
@@ -714,6 +816,24 @@ impl Panel<'_> {
         }
     }
 
+    /// Las filas que se pintan enteras.
+    fn painted_rows(&self) -> std::ops::Range<usize> {
+        let bounds = self.scroll.bounds().size;
+        // Antes del primer fotograma no hay medidas: caben menos que en toda la ventana.
+        let height = if bounds.height > px(0.) {
+            f32::from(bounds.height)
+        } else {
+            self.window_height
+        };
+        let anchored = self.anchor.and_then(|anchor| {
+            let at = (self.table.rows.iter()).position(|source| source.id == anchor.row)?;
+            Some(at as f32 * (ROW + ROW_GAP) * self.rem - f32::from(anchor.y))
+        });
+        let top = anchored.unwrap_or_else(|| -f32::from(self.scroll.offset().y));
+        let seen = in_view(top, height, self.rem);
+        seen.start.saturating_sub(OVERDRAW)..seen.end + OVERDRAW
+    }
+
     /// La fila de `source`, que es el hijo `slot` de la lista.
     fn source_row(
         &self,
@@ -724,13 +844,14 @@ impl Panel<'_> {
         cx: &mut Context<MovieView>,
     ) -> AnyElement {
         let id = source.id;
-        // Arriba desde la primera fila se vuelve a la pestaña elegida.
-        let up = (first && !self.tabs.is_empty()).then(|| tab_key(self.tab));
+        // Arriba desde la primera fila se vuelve al botón de los idiomas.
+        let up = first && !self.tabs.is_empty();
         let spot = |key: String| {
             let spot = Spot::new(key).in_dialog(DIALOG).in_list(self.scroll, slot);
-            match &up {
-                Some(tab) => spot.toward(Dir::Up, tab.clone()),
-                None => spot,
+            if up {
+                spot.toward(Dir::Up, OPEN_TABS)
+            } else {
+                spot
             }
         };
         let check = self.check_button(source).map(|button| {
@@ -845,16 +966,20 @@ fn retry(cx: &mut Context<MovieView>) -> gpui::Stateful<Div> {
     )
 }
 
-/// Entre los dos grupos, sin foco: que ninguna es del idioma de la pestaña y el título de las que
+/// Entre los dos grupos, sin foco: que ninguna es de los idiomas elegidos y el título de las que
 /// no dicen el suyo (CA-66.4).
-fn between(none_in: Option<Language>, unknown: bool) -> Div {
-    let notice = none_in.map(|language| {
-        let name = language
-            .name()
-            .map_or_else(|| "ese idioma".into(), str::to_lowercase);
+fn between(none_in: Option<&SourceTab>, unknown: bool) -> Div {
+    let notice = none_in.map(|tab| {
+        let names: Vec<_> = (tab.languages().iter())
+            .map(|language| {
+                language
+                    .name()
+                    .map_or_else(|| "ese idioma".into(), str::to_lowercase)
+            })
+            .collect();
         div()
             .debug_selector(|| "sources-no-language".into())
-            .child(format!("Ninguna en {name} por ahora."))
+            .child(format!("Ninguna en {} por ahora.", names.join(" o ")))
     });
     let heading = unknown.then(|| {
         div()
@@ -1023,7 +1148,7 @@ fn row(source: &Source, engine_on: bool) -> gpui::Stateful<Div> {
         .aria_label(accessible_name(source, engine_on))
         .flex()
         .flex_shrink_0()
-        .h(rems(3.5))
+        .h(rems(ROW))
         .items_center()
         .gap_2()
         .px_2p5()
@@ -1051,13 +1176,6 @@ fn row(source: &Source, engine_on: bool) -> gpui::Stateful<Div> {
                         .child(source.version.clone()),
                 ),
         )
-}
-
-fn version_of(stream: &Stream) -> String {
-    match stream.version_name() {
-        name if name.is_empty() => "Fuente sin nombre".to_owned(),
-        name => name,
-    }
 }
 
 fn resolution_label(lines: u16) -> Option<String> {
@@ -1206,7 +1324,10 @@ mod tests {
             languages: true,
         };
         let name = |stream: &Stream, state: Option<&Check>, engine_on| {
-            accessible_name(&Source::new((0, 0), stream, state, key), engine_on)
+            accessible_name(
+                &Source::new(&ReadSource::new((0, 0), stream), state, &key),
+                engine_on,
+            )
         };
         assert_eq!(
             name(&stream, None, false),
@@ -1221,7 +1342,7 @@ mod tests {
         // La pestaña manda sobre el perfil: en la de inglés, el original no es un doblaje.
         stream.description = "English Latino".into();
         for (tab, expected) in [
-            (SourceTab::Language(Language::English), "EN"),
+            (SourceTab::language(Language::English), "EN"),
             (SourceTab::All, "Doblada ES-MX"),
         ] {
             let key = TableKey {
@@ -1229,7 +1350,9 @@ mod tests {
                 profile: Some(Language::SpanishLatam),
                 ..key
             };
-            let audio = Source::new((0, 0), &stream, None, key).audio.unwrap();
+            let audio = Source::new(&ReadSource::new((0, 0), &stream), None, &key)
+                .audio
+                .unwrap();
             assert_eq!(audio.text, expected);
         }
         stream.description = String::new();

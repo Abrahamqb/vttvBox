@@ -337,7 +337,6 @@ fn the_original_language_comes_from_the_sheet_before_the_list(cx: &mut TestAppCo
     let japanese = Some(Language::Japanese);
     let mut it = open_as(cx, &[(1, Some(1))], original_audio(), japanese);
     it.advance(1);
-    assert!(it.painted("sources/tab/ja"));
     assert!(it.painted("sources-no-language"));
     assert_eq!(*it.fakes.sheets.lock().unwrap(), 1);
     assert_eq!(preferred_on_play(&mut it), japanese);

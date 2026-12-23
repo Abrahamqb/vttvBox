@@ -5,10 +5,7 @@
 use crate::theme;
 use crate::widgets::button::icon_button;
 use crate::widgets::icon;
-use gpui::{
-    AnyElement, Div, Rgba, ScrollHandle, SharedString, canvas, div, linear_color_stop,
-    linear_gradient, point, prelude::*, px, rems,
-};
+use gpui::{AnyElement, Div, ScrollHandle, SharedString, canvas, div, point, prelude::*, px};
 
 /// Fracción del ancho visible que avanza cada pulsación; deja a la vista parte del último.
 const PAGE: f32 = 0.8;
@@ -17,25 +14,6 @@ const PAGE: f32 = 0.8;
 pub fn scroll_row(
     id: &'static str,
     scroll: &ScrollHandle,
-    items: impl IntoIterator<Item = AnyElement>,
-) -> Div {
-    row(id, scroll, None, items)
-}
-
-/// `scroll_row` sobre un fondo `surface`, con el borde difuminado mientras quede algo por ver.
-pub fn fading_row(
-    id: &'static str,
-    scroll: &ScrollHandle,
-    surface: Rgba,
-    items: impl IntoIterator<Item = AnyElement>,
-) -> Div {
-    row(id, scroll, Some(surface), items)
-}
-
-fn row(
-    id: &'static str,
-    scroll: &ScrollHandle,
-    surface: Option<Rgba>,
     items: impl IntoIterator<Item = AnyElement>,
 ) -> Div {
     let shown = reach(scroll);
@@ -66,9 +44,8 @@ fn row(
                             None,
                             theme::text(),
                         )
-                        // Sobre pósteres, sin este velo el icono no llegaría a 3:1 en uno claro. Con
-                        // el borde difuminado ya tiene fondo.
-                        .when(surface.is_none(), |arrow| arrow.bg(theme::video_glass()))
+                        // Sobre pósteres, sin este velo el icono no llegaría a 3:1 en uno claro.
+                        .bg(theme::video_glass())
                         .occlude()
                         .on_click(move |_, window, _| {
                             page(&scroll, towards);
@@ -92,28 +69,6 @@ fn row(
         .absolute()
         .size_0()
     };
-    // Va bajo las flechas.
-    let fade = |surface: Rgba, angle: f32, more: bool| {
-        more.then(|| {
-            div()
-                .absolute()
-                .top_0()
-                .h_full()
-                .w(rems(4.))
-                .map(|edge| {
-                    if angle < 180. {
-                        edge.right_0()
-                    } else {
-                        edge.left_0()
-                    }
-                })
-                .bg(linear_gradient(
-                    angle,
-                    linear_color_stop(Rgba { a: 0., ..surface }, 0.),
-                    linear_color_stop(surface, 0.5),
-                ))
-        })
-    };
     div()
         .relative()
         .flex()
@@ -131,8 +86,6 @@ fn row(
                 .gap_2()
                 .children(items),
         )
-        .children(surface.and_then(|surface| fade(surface, 270., shown.0)))
-        .children(surface.and_then(|surface| fade(surface, 90., shown.1)))
         .children(arrow(icon::CHEVRON_LEFT, "Anterior", "prev", -1., shown.0))
         .children(arrow(icon::CHEVRON_RIGHT, "Siguiente", "next", 1., shown.1))
         .child(watch)

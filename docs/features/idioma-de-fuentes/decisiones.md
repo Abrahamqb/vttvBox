@@ -91,3 +91,19 @@
 **Consecuencias.** Sustituye a AD-99 en qué oculta el filtro y en el orden ascendente, a AD-101 en cómo se pregunta y a AD-107 en los idiomas ofrecidos. CA-58.3 a CA-58.8 y CA-64.3 se leen con CA-66.1 a CA-66.6. El usuario confirmó el 2026-12-22 que lo habló con quien hizo la primera versión.
 
 **Estado** Activa.
+
+## AD-110: Varios idiomas a la vez y listas largas fluidas
+
+**Fecha** 2026-12-22
+
+**Contexto.** Con 364 fuentes el usuario vio la lista lenta, y las pestañas no cabían en el panel. Pidió una lista donde elegir uno o varios idiomas, con la misma lógica. AD-108 había renunciado a elegir varios.
+
+**Decisión.**
+- **Idiomas.** Un botón sustituye a la fila de pestañas y abre los idiomas en el mismo panel. Con varios salen las fuentes que traen alguno. El orden, el grupo «No dicen su idioma» y lo que recuerda el perfil no cambian.
+- **Guardado.** Un solo idioma se guarda como antes; varios, como una lista en el mismo campo. No hay migración: una versión anterior no entiende la lista y vuelve al audio del perfil.
+- **Lectura.** El texto de cada fuente se lee una vez por informe. Antes se leía entero con cada comprobación de idioma.
+- **Pintado.** Solo se pintan las filas cercanas a la vista, la primera y la enfocada. Las demás son huecos del mismo alto, como en la rejilla de AD-65.
+
+**Consecuencias.** Sustituye a AD-108 en las pestañas y en elegir un solo idioma. Cambiar de idioma cuesta una pulsación más. En compilación de desarrollo y con 364 fuentes de prueba, un repintado pasa de 315 a 38 ms, y el que sigue a una comprobación, de unos 850 a unos 40 ms.
+
+**Estado** Activa.

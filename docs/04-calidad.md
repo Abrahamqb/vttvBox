@@ -449,6 +449,7 @@ Observado en un binario de depuración con datos temporales, sin `.env` y sin cl
 | HU-49 | CA-49.3: Lo descargado hace más de 180 días se borra. | blocked | 2026-12-21 | No observado en la app. `old_downloads_and_leftovers_are_removed_on_the_next_session`. |
 | HU-49 | CA-49.4: Lo que no es imagen no se guarda; sin disco se descarga como antes. | blocked | 2026-12-21 | No se provocó en la app. `an_unusable_folder_is_not_an_error`. |
 | HU-49 | CA-49.5: El espacio se elige en Configuración → Catálogo y persiste. | blocked | 2026-12-21 | Selector no observado en pantalla; ratón y mando sin probar. `the_image_space_is_chosen_with_the_keyboard_and_remembered` y `the_image_space_starts_at_512_mb_and_is_remembered_and_applied`. |
+| HU-49 | CA-49.6: Lo guardado no espera a la red. | blocked | 2026-12-22 | No observado en la app. `a_saved_poster_does_not_wait_for_the_downloads`. |
 | HU-50 | CA-50.1: Controles del reproductor con icono según el estado. | pass | 2026-12-22 | Observados en Televisión y Escritorio en marcha, en pausa y en silencio, con «Audio y subtítulos» solo con icono. |
 | HU-50 | CA-50.2: Iconos en el resto de la aplicación. | pass | 2026-12-22 | Observados Inicio, Biblioteca, «Agregar a», teclado en pantalla, panel de pistas y barras en la versión unida. |
 | HU-50 | CA-50.3: Confirmar un borrado conserva su texto. | blocked | 2026-12-22 | Revisado en el código; no observado en la versión final. |
@@ -551,7 +552,7 @@ Observado con una copia de los datos y fuentes reales sin reproducir ninguna, en
 
 | HU | Criterio | Resultado | Fecha | Evidencia |
 | --- | --- | --- | --- | --- |
-| HU-66 | CA-66.1 a CA-66.4: Pestañas, cuentas y grupos. | blocked | 2026-12-22 | Observados Latino, «Todas» e Inglés con teclado, y Español y Castellano junto al del perfil. Falta un mando. |
+| HU-66 | CA-66.1 a CA-66.4: Idiomas, cuentas y grupos. | blocked | 2026-12-22 | El botón y la selección múltiple de AD-110, con pruebas (`choosing_languages_keeps_the_focus_and_the_list_returns_to_the_top`, `a_long_list_paints_only_what_is_near_the_view`); falta verlos en la aplicación y con un mando. Los grupos y el orden se observaron con las pestañas anteriores. |
 | HU-66 | CA-66.5: Comprobación de las que no lo dicen. | blocked | 2026-12-22 | Observada sin mover filas. El paso de una fila a otro grupo, con prueba. |
 | HU-66 | CA-66.6: Se recuerda por perfil. | blocked | 2026-12-22 | Con prueba. |
 | HU-66 | CA-66.7 y CA-66.8: Pregunta inicial y más idiomas. | blocked | 2026-12-22 | Observada la pantalla y que no sale a quien ya eligió. Guardar y «Más idiomas», con pruebas. |

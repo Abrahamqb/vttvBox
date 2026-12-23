@@ -1,6 +1,7 @@
 //! Cómo se dice el audio y los subtítulos de una fuente (HU-62, AD-103).
 
-use domain::{Language, Stream};
+use application::ReadSource;
+use domain::Language;
 
 /// Un dato de la fila: como se ve, abreviado, y como lo oye un lector de pantalla.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,15 +59,16 @@ pub(crate) fn audio(
 /// subtítulos del perfil, no el del audio.
 pub(crate) fn subtitles(
     video: Option<&[Language]>,
-    stream: &Stream,
+    source: &ReadSource,
     wanted: Option<Language>,
 ) -> Option<Label> {
+    let stream = &source.stream;
     let claimed = match video {
         // No trae ninguno: lo que diga el texto no vale.
         Some([]) => Vec::new(),
         Some(found) if found.iter().any(|language| language.name().is_some()) => found.to_vec(),
         // No se sabe el de los que trae, o no se miraron.
-        _ => stream.subtitle_languages(),
+        _ => source.subtitles.clone(),
     };
     let any = video.is_some_and(|found| !found.is_empty())
         || !claimed.is_empty()
@@ -152,10 +154,10 @@ mod tests {
     use super::*;
     use Language::{English as En, Japanese as Ja, Spanish as Es};
     use Language::{SpanishLatam as Lat, SpanishSpain as Cast};
-    use domain::{StreamSource, Subtitle};
+    use domain::{Stream, StreamSource, Subtitle};
 
-    fn stream(text: &str, external: &[&str]) -> Stream {
-        Stream {
+    fn stream(text: &str, external: &[&str]) -> ReadSource {
+        let stream = Stream {
             addon: "Fuente".into(),
             name: String::new(),
             description: text.into(),
@@ -168,7 +170,8 @@ mod tests {
                     url: String::new(),
                 })
                 .collect(),
-        }
+        };
+        ReadSource::new((0, 0), &stream)
     }
 
     #[test]
