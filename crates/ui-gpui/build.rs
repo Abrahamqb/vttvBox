@@ -24,6 +24,13 @@ const LINUX: [&str; 3] = [
 fn main() -> Result<(), Box<dyn Error>> {
     println!("cargo:rerun-if-changed=build.rs");
     let target = |name| env::var(name).unwrap_or_default();
+    if target("CARGO_CFG_TARGET_OS") == "windows" {
+        println!("cargo:rerun-if-changed=vttvbox.rc");
+        println!("cargo:rerun-if-changed=../../assets/icons/mango/original/redondo/vttvbox.ico");
+        embed_resource::compile_for("vttvbox.rc", ["vttvbox"], embed_resource::NONE)
+            .manifest_required()
+            .map_err(|error| format!("no se pudo incrustar el icono: {error:?}"))?;
+    }
     let source = match (
         target("CARGO_CFG_TARGET_OS").as_str(),
         target("CARGO_CFG_TARGET_ARCH").as_str(),
