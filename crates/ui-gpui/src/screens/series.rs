@@ -12,7 +12,7 @@ use crate::screens::movie::{Controls, Detail, Show, back_link, runtime};
 use crate::theme;
 use crate::torrent_panel::TorrentPanel;
 use crate::widgets::add_to_panel::AddToPanel;
-use crate::widgets::button::primary_button;
+use crate::widgets::button::{dropdown, primary_button};
 use crate::widgets::continue_row::{self, Resume};
 use crate::widgets::icon::{self, glyph};
 use crate::widgets::row::scroll_row;
@@ -469,21 +469,8 @@ impl SeriesView {
             Load::Ready(seasons) => seasons,
         };
         let chosen = seasons.iter().find(|s| self.season == Some(s.number));
-        let trigger = theme::pointer(div().id("season-picker"))
-            .max_w_full()
-            .px_4()
-            .py_1()
-            .rounded_full()
-            .border_1()
-            .border_color(theme::glass_border())
-            .bg(theme::video_glass())
-            .flex()
-            .items_center()
-            .gap_3()
-            .child(div().min_w_0().truncate().child(SharedString::from(
-                chosen.map_or_else(|| "Temporada".into(), season_label),
-            )))
-            .child(glyph(icon::CHEVRON_DOWN, theme::text()));
+        let label = chosen.map_or_else(|| "Temporada".into(), season_label);
+        let trigger = dropdown("season-picker", label);
         input::clickable(
             trigger,
             Spot::new("series/seasons"),

@@ -450,6 +450,18 @@ impl CatalogProvider for CinemetaClient {
     ) -> Result<CatalogPage, Error> {
         self.page(kind, page, genre_id, None)
     }
+
+    fn identify(
+        &self,
+        kind: TitleKind,
+        imdb_id: &str,
+        tmdb_id: Option<u64>,
+    ) -> Result<Option<u64>, Error> {
+        if !is_imdb_id(imdb_id) {
+            return Ok(None);
+        }
+        self.identity(kind, imdb_id, tmdb_id).map(Some)
+    }
 }
 
 impl SearchProvider for CinemetaClient {

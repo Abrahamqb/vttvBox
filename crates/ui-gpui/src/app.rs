@@ -435,6 +435,15 @@ mod tests {
                     next_page: None,
                 })
             }
+
+            fn identify(
+                &self,
+                _: TitleKind,
+                _: &str,
+                tmdb_id: Option<u64>,
+            ) -> Result<Option<u64>, MetadataError> {
+                Ok(tmdb_id)
+            }
         }
         impl SearchProvider for Named {
             fn search(&self, _: &str, _: SearchFilter) -> Result<Vec<Title>, SearchError> {

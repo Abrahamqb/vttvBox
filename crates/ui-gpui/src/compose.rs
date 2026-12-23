@@ -232,7 +232,8 @@ impl ProviderSetup {
         ProviderServices {
             source,
             catalog,
-            discover: DiscoverCatalog::new(client.clone()),
+            discover: DiscoverCatalog::new(client.clone())
+                .with_addons(self.addons.clone(), Arc::new(StremioAddons)),
             search: client.clone(),
             streams: ListStreams::new(
                 client,

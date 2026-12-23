@@ -8,13 +8,13 @@ use crate::theme;
 use crate::widgets::button::{button, confirm_button, icon_button};
 use crate::widgets::collection_name::{actions, card, scrim};
 use crate::widgets::icon;
-use crate::widgets::side_panel::SidePanel;
+use crate::widgets::side_panel::{SidePanel, over_window};
 use crate::widgets::text_field::{Submit, TextField};
 use application::{ADDON_WARNING, AddonError, ManageAddons};
 use domain::Addon;
 use gpui::{
     AnyElement, ClickEvent, Context, Div, Entity, FontWeight, PathPromptOptions, ScrollHandle,
-    Window, anchored, div, point, prelude::*, px,
+    Window, div, prelude::*,
 };
 use std::path::{Path, PathBuf};
 
@@ -496,22 +496,6 @@ impl AddonsPanel {
         let message = (self.message.as_ref()).map(|text| boxed(text, theme::error()));
         [busy, notice, message].into_iter().flatten().collect()
     }
-}
-
-/// Esta sección va dentro de una página que se desplaza: lo que flota se ancla a la ventana para
-/// taparla entera, y fuera del flujo, para no empujar la página.
-fn over_window(view: Div, window: &Window) -> Div {
-    let size = window.viewport_size();
-    div().absolute().child(
-        anchored().position(point(px(0.), px(0.))).child(
-            div()
-                .relative()
-                .w(size.width)
-                .h(size.height)
-                .occlude()
-                .child(view),
-        ),
-    )
 }
 
 /// Qué ofrece un addon y desde qué servidor. Nunca su dirección entera: puede llevar claves

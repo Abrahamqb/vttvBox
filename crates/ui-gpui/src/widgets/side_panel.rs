@@ -6,8 +6,8 @@ use crate::widgets::button::icon_button;
 use crate::widgets::help::{Button, help};
 use crate::widgets::icon;
 use gpui::{
-    AnyElement, App, Context, Div, FontWeight, ScrollHandle, Stateful, canvas, div,
-    linear_color_stop, linear_gradient, prelude::*, px, rems,
+    AnyElement, App, Context, Div, FontWeight, ScrollHandle, Stateful, Window, anchored, canvas,
+    div, linear_color_stop, linear_gradient, point, prelude::*, px, rems,
 };
 
 pub(crate) struct SidePanel {
@@ -182,4 +182,20 @@ pub(crate) fn fading_list(scroll: &ScrollHandle, list: Stateful<Div>, cx: &mut A
                 ))
         }))
         .child(watch.absolute().size_0())
+}
+
+/// Para lo que flota desde dentro de una página con márgenes o desplazamiento: se ancla a la
+/// ventana para taparla entera, y fuera del flujo, para no empujar la página.
+pub(crate) fn over_window(view: Div, window: &Window) -> Div {
+    let size = window.viewport_size();
+    div().absolute().child(
+        anchored().position(point(px(0.), px(0.))).child(
+            div()
+                .relative()
+                .w(size.width)
+                .h(size.height)
+                .occlude()
+                .child(view),
+        ),
+    )
 }

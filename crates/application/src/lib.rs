@@ -24,8 +24,8 @@ pub use addons::{
     ManageAddons,
 };
 pub use browse::{
-    BrowseCatalog, Catalog, CatalogEntry, CatalogPage, CatalogProvider, DiscoverCatalog, Genre,
-    Home,
+    AddonCatalog, AddonCatalogSource, AddonCatalogs, AddonPage, AddonTitle, BrowseCatalog, Catalog,
+    CatalogEntry, CatalogPage, CatalogProvider, DiscoverCatalog, Genre, Home,
 };
 pub use collections::{
     Collection, CollectionError, CollectionId, CollectionStore, ManageCollections,

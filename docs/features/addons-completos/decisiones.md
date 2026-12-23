@@ -113,3 +113,21 @@ Configuración → Privacidad explica cuándo se consulta OpenSubtitles y qué d
 **Consecuencias.** El addon recibe la dirección IP y el título o episodio, como ya pasa al pedirle fuentes; «Acerca de» lo dice. Los subtítulos en otros idiomas que ofrezca un addon no salen.
 
 **Estado** Activa.
+
+## AD-127: Catálogos de los addons en Películas y Series
+
+**Fecha** 2026-12-23
+
+**Contexto.** El usuario aprobó HU-35. Quedaba abierto dónde verlos: un addon declaraba 6 catálogos y otro, 70.
+
+**Decisión.**
+- Van en Películas y Series, tras un botón que abre la lista, y no como filas de Inicio: 70 filas taparían lo demás. Usan la misma rejilla, con su paginación.
+- El elegido no se recuerda al cerrar la aplicación.
+- Un título se abre por su identificador de IMDb, que el addon da como id, en `imdb_id` o en el enlace a su página. Los que no lo dicen se descartan y se anota cuántos (HU-38 sigue como propuesta).
+- La portada se pide a MetaHub por ese identificador, no a la dirección que dé el addon: así ningún servidor ajeno a la lista ya aprobada recibe la IP por mostrar una rejilla. Un título que MetaHub no tenga sale sin portada.
+- El manifiesto se lee una vez por sesión, al entrar en la pantalla. No se guarda en la base.
+- Los filtros propios de cada catálogo (`extra`) no se ofrecen, salvo la paginación.
+
+**Consecuencias.** El addon recibe la IP al leer sus catálogos. Los nombres de los títulos salen en el idioma del addon, y su ficha, en el del proveedor.
+
+**Estado** Activa.

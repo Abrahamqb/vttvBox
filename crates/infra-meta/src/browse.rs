@@ -1,3 +1,4 @@
+use super::details::{is_imdb_id, is_tmdb_id, synthetic_id};
 use super::{TmdbClient, images::is_image_path, kind_path};
 use application::{CatalogEntry, CatalogPage, CatalogProvider, Genre, MetadataError};
 use domain::{Language, Title, TitleKind};
@@ -52,6 +53,16 @@ impl CatalogProvider for TmdbClient {
             TitleKind::Movie => self.discover_page::<MovieItem>(kind, genre_id, page),
             TitleKind::Series => self.discover_page::<ShowItem>(kind, genre_id, page),
         }
+    }
+
+    fn identify(
+        &self,
+        _: TitleKind,
+        imdb_id: &str,
+        tmdb_id: Option<u64>,
+    ) -> Result<Option<u64>, MetadataError> {
+        let from_imdb = || is_imdb_id(imdb_id).then(|| synthetic_id(imdb_id));
+        Ok(tmdb_id.filter(|&id| is_tmdb_id(id)).or_else(from_imdb))
     }
 }
 

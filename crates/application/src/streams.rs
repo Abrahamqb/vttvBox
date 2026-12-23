@@ -492,11 +492,11 @@ fn offers_subtitles(addon: &Addon, kind: TitleKind) -> bool {
         && declares(&addon.types, type_name(kind))
 }
 
-fn declares(list: &[String], wanted: &str) -> bool {
+pub(crate) fn declares(list: &[String], wanted: &str) -> bool {
     list.is_empty() || list.iter().any(|x| x == wanted)
 }
 
-const fn type_name(kind: TitleKind) -> &'static str {
+pub(crate) const fn type_name(kind: TitleKind) -> &'static str {
     match kind {
         TitleKind::Movie => "movie",
         TitleKind::Series => "series",

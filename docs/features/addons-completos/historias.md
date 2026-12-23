@@ -6,21 +6,22 @@
 
 Origen: la prueba con addons externos del usuario del 2026-12-21 (`docs/04-calidad.md`). HU-35 a HU-39 son propuestas: **sin aprobar. No planificar ni implementar.** HU-41 la pidió el usuario el 2026-12-21. Las pruebas usan el addon de prueba propio (`experiments/test-addon/`) y `wiremock`; ningún criterio exige contenido protegido ni nombra addons de terceros (RNF-02). Los requisitos están en `requisitos.md`.
 
-## HU-35: Ver los catálogos de los addons instalados (propuesta)
+## HU-35: Ver los catálogos de los addons instalados
 
-Cubre: RF-24.1. **Sin aprobar. No planificar.**
+Cubre: RF-24.1. Aprobada por el usuario el 2026-12-23.
 
-**Historia.** Como espectador, quiero ver los catálogos que declaran mis addons, además del de TMDB, para explorar lo que cada addon ofrece.
+**Historia.** Como espectador, quiero ver los catálogos que declaran mis addons, además del propio, para explorar lo que cada addon ofrece.
 
 **Criterios de aceptación.**
 
-1. CA-35.1: Con un addon cuyo manifiesto declara catálogos de películas o series, cada catálogo aparece con el nombre y el tipo que declara el manifiesto.
-2. CA-35.2: Seleccionar un título de un catálogo de addon abre su ficha, con las mismas acciones que un título de TMDB.
-3. CA-35.3: Con un addon que no declara catálogos, no aparece ningún catálogo suyo.
-4. CA-35.4: Al quitar el addon, sus catálogos desaparecen y no reaparecen tras reiniciar.
-5. CA-35.5: Un catálogo que no responde muestra un error local y el resto de la pantalla sigue funcionando.
+1. CA-35.1: Con un addon que declara catálogos de películas o series, en esa pantalla hay un botón «Catálogos» junto al título. Abre una lista agrupada por addon, con el nombre que declara el manifiesto. El elegido ocupa la rejilla y su nombre queda en el botón.
+2. CA-35.2: Un título de un catálogo de addon abre su ficha, con las mismas acciones que los demás.
+3. CA-35.3: Sin addons que declaren catálogos de ese tipo no hay botón. Los que exigen algo antes, como una búsqueda, no salen.
+4. CA-35.4: Al quitar el addon, sus catálogos desaparecen y, si se estaba viendo uno, vuelve el catálogo propio.
+5. CA-35.5: Un catálogo que no responde muestra el error y «Reintentar» en su rejilla, y el resto de la pantalla sigue funcionando.
+6. CA-35.6: «Todo» o cualquier género vuelve al catálogo propio. Los catálogos que lo permiten cargan más al desplazarse.
 
-**Estado.** propuesta.
+**Estado.** implementada (2026-12-23); pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-127](decisiones.md#ad-127-catálogos-de-los-addons-en-películas-y-series).
 
 ## HU-36: Pedir subtítulos a los addons
 

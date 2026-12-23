@@ -155,11 +155,11 @@ Fuente: interruptor del mockup y la palabra "adaptativa" de la declaración del 
 
 ### Addons completos (RF-24 a RF-28)
 
-Corte propuesto `addons-completos` (2026-12-21). Todos son `propuesta`: no se planifican ni se implementan sin aprobación. El detalle y las preguntas abiertas están en `docs/features/addons-completos/requisitos.md`.
+Corte propuesto `addons-completos` (2026-12-21). Son `propuesta` salvo que digan otra cosa: no se planifican ni se implementan sin aprobación. El detalle y las preguntas abiertas están en `docs/features/addons-completos/requisitos.md`.
 
 ### RF-24: Catálogos de los addons
 
-Estado: propuesta.
+Estado: aprobado el 2026-12-23 (HU-35, AD-127).
 
 Mostrar los catálogos que declaran los addons instalados, además del de TMDB.
 Fuente: hallazgo de la prueba con addons externos del 2026-12-21, sin declaración del usuario.

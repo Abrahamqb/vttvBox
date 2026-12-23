@@ -11,7 +11,7 @@ use crate::widgets::poster_card::{self, Card, Picture, poster_card};
 use crate::widgets::row::fading_row;
 use crate::widgets::selectable::chip;
 use crate::widgets::skeleton;
-use application::{BrowseCatalog, CatalogEntry, CatalogPage, Genre, MetadataError};
+use application::{AddonCatalog, BrowseCatalog, CatalogEntry, CatalogPage, Genre, MetadataError};
 use domain::TitleKind;
 use gpui::{
     AnyElement, ClickEvent, Context, ScrollHandle, Size, Window, canvas, div, point, prelude::*,
@@ -39,6 +39,9 @@ pub(super) enum Feed {
     Home(usize),
 }
 
+/// Qué se está viendo en una lista: un género del catálogo propio o el catálogo de un addon.
+type Choice = (Option<u32>, Option<Arc<AddonCatalog>>);
+
 pub(super) enum Status {
     Idle,
     Loading,
@@ -53,14 +56,20 @@ pub(super) struct Browse {
     /// La consulta de géneros ya respondió, con ellos o con un error.
     pub(super) genres_done: bool,
     pub(super) genre: Option<u32>,
+    /// El catálogo de addon elegido, en lugar del propio (HU-35), y los que se ofrecen.
+    pub(super) catalog: Option<Arc<AddonCatalog>>,
+    pub(super) catalogs: Vec<Arc<AddonCatalog>>,
+    pub(super) catalogs_asked: bool,
+    pub(super) catalogs_open: bool,
+    pub(super) catalogs_scroll: ScrollHandle,
     pub(super) entries: Vec<CatalogEntry>,
     /// Página que falta por pedir; `None` al llegar al final.
     pub(super) next: Option<NonZeroU16>,
     pub(super) status: Status,
     /// IDs ya incorporados: TMDB repite títulos entre páginas.
     pub(super) seen: HashSet<u64>,
-    /// Páginas en vuelo (género, página): Acción, Drama, Acción comparte la petición.
-    pub(super) pending: HashSet<(Option<u32>, NonZeroU16)>,
+    /// Páginas en vuelo: Acción, Drama, Acción comparte la petición.
+    pending: HashSet<(Choice, NonZeroU16)>,
     pub(super) scroll: ScrollHandle,
     pub(super) chips: ScrollHandle,
     /// Fila de la tarjeta enfocada, que se sigue pintando aunque la rueda la saque de la vista
@@ -75,6 +84,11 @@ impl Browse {
             genres_asked: false,
             genres_done: false,
             genre: None,
+            catalog: None,
+            catalogs: Vec::new(),
+            catalogs_asked: false,
+            catalogs_open: false,
+            catalogs_scroll: ScrollHandle::new(),
             entries: Vec::new(),
             next: NonZeroU16::new(1),
             status: Status::Idle,
@@ -84,6 +98,10 @@ impl Browse {
             chips: ScrollHandle::new(),
             focused_row: None,
         }
+    }
+
+    fn choice(&self) -> Choice {
+        (self.genre, self.catalog.clone())
     }
 }
 
@@ -130,7 +148,7 @@ fn measure(scroll: &ScrollHandle, viewport: Size<gpui::Pixels>, rem: f32, len: u
     }
 }
 
-fn names(kind: TitleKind) -> (&'static str, &'static str) {
+pub(super) fn names(kind: TitleKind) -> (&'static str, &'static str) {
     match kind {
         TitleKind::Movie => ("movie", "Películas"),
         TitleKind::Series => ("series", "Series"),
@@ -169,7 +187,7 @@ impl CatalogView {
         }
     }
 
-    fn browse_ref(&self, kind: TitleKind) -> &Browse {
+    pub(super) fn browse_ref(&self, kind: TitleKind) -> &Browse {
         match kind {
             TitleKind::Movie => &self.movies,
             TitleKind::Series => &self.series,
@@ -177,11 +195,22 @@ impl CatalogView {
     }
 
     fn pick_genre(&mut self, kind: TitleKind, genre: Option<u32>, cx: &mut Context<Self>) {
+        self.pick(kind, genre, None, cx);
+    }
+
+    pub(super) fn pick(
+        &mut self,
+        kind: TitleKind,
+        genre: Option<u32>,
+        catalog: Option<Arc<AddonCatalog>>,
+        cx: &mut Context<Self>,
+    ) {
         let browse = self.browse_mut(kind);
-        if browse.genre == genre {
+        let choice = (genre, catalog);
+        if browse.choice() == choice {
             return;
         }
-        browse.genre = genre;
+        (browse.genre, browse.catalog) = choice;
         browse.entries.clear();
         browse.seen.clear();
         browse.next = NonZeroU16::new(1);
@@ -232,7 +261,7 @@ impl CatalogView {
             return;
         };
         let Some(page) = browse.next else { return };
-        let genre = browse.genre;
+        let choice = browse.choice();
         let service = match service {
             Ok(service) => service,
             Err(message) => {
@@ -241,19 +270,25 @@ impl CatalogView {
             }
         };
         browse.status = Status::Loading;
-        if !browse.pending.insert((genre, page)) {
+        if !browse.pending.insert((choice.clone(), page)) {
             return;
         }
         cx.spawn(async move |this, cx| {
+            let asked = choice.clone();
             let result = cx
                 .background_executor()
-                .spawn(async move { service.page(kind, genre, page) })
+                .spawn(async move {
+                    match asked {
+                        (_, Some(catalog)) => service.addon_page(&catalog, page),
+                        (genre, None) => service.page(kind, genre, page),
+                    }
+                })
                 .await;
             this.update(cx, |view, cx| {
                 if let Some((_, browse)) = view.feed_mut(feed) {
-                    browse.pending.remove(&(genre, page));
+                    browse.pending.remove(&(choice.clone(), page));
                 }
-                view.page_loaded(feed, genre, page, result, cx)
+                view.page_loaded(feed, &choice, page, result, cx)
             })
             .ok();
         })
@@ -263,7 +298,7 @@ impl CatalogView {
     fn page_loaded(
         &mut self,
         feed: Feed,
-        genre: Option<u32>,
+        choice: &Choice,
         asked: NonZeroU16,
         result: Result<CatalogPage, MetadataError>,
         cx: &mut Context<Self>,
@@ -271,8 +306,8 @@ impl CatalogView {
         let Some((kind, browse)) = self.feed_mut(feed) else {
             return;
         };
-        // Una respuesta que ya no es la página esperada (otro género u otra página) se descarta.
-        if browse.genre != genre || browse.next != Some(asked) {
+        // Una respuesta que ya no es la página esperada (otra elección u otra página) se descarta.
+        if browse.choice() != *choice || browse.next != Some(asked) {
             return;
         }
         match result {
@@ -443,7 +478,7 @@ impl CatalogView {
         let all = std::iter::once((None, "Todo".to_owned()))
             .chain(browse.genres.iter().map(|g| (Some(g.id), g.name.clone())));
         let chips = all.enumerate().map(|(ix, (genre, name))| {
-            let on = browse.genre == genre;
+            let on = browse.catalog.is_none() && browse.genre == genre;
             let key = genre.map_or_else(|| "all".to_owned(), |genre| genre.to_string());
             input::clickable(
                 chip(("genre", ix), name, on),
@@ -488,15 +523,18 @@ impl CatalogView {
                 .child(retry_button(kind, cx))
                 .into_any_element(),
             _ if browse.next.is_none() => {
-                let panel = panel.child("No hay títulos para mostrar con este filtro.");
-                match browse.genre {
-                    Some(_) => panel.child(input::clickable(
+                let panel = panel.child(match browse.catalog {
+                    Some(_) => "Este catálogo no tiene títulos que se puedan abrir.",
+                    None => "No hay títulos para mostrar con este filtro.",
+                });
+                match browse.choice() {
+                    (Some(_), _) | (_, Some(_)) => panel.child(input::clickable(
                         button("clear-genre", "Ver todo", theme::surface_2()),
                         Spot::new(format!("catalog/{id}/clear")),
                         cx,
                         move |this, _: &ClickEvent, _, cx| this.pick_genre(kind, None, cx),
                     )),
-                    None => panel,
+                    (None, None) => panel,
                 }
                 .into_any_element()
             }
@@ -524,6 +562,7 @@ impl CatalogView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         self.ask_genres(kind, cx);
+        self.ask_catalogs(kind, cx);
         let (id, heading) = names(kind);
         let rem = f32::from(window.rem_size());
         let browse = self.browse_ref(kind);
@@ -675,9 +714,17 @@ impl CatalogView {
             .flex()
             .flex_col()
             .gap_3()
-            .child(theme::screen_title(heading))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_4()
+                    .child(theme::screen_title(heading))
+                    .children(self.catalog_button(kind, cx)),
+            )
             .child(chips)
             .child(body)
+            .children(self.catalog_panel(kind, window, cx))
             .into_any_element()
     }
 }
@@ -767,6 +814,15 @@ pub(super) mod fake {
                 next_page: (to < count).then(|| page.saturating_add(1)),
             })
         }
+
+        fn identify(
+            &self,
+            _: TitleKind,
+            _: &str,
+            tmdb_id: Option<u64>,
+        ) -> Result<Option<u64>, MetadataError> {
+            Ok(tmdb_id)
+        }
     }
 
     impl MetadataProvider for Fake {
@@ -794,7 +850,7 @@ pub(super) mod fake {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::fake::{self, Fake};
     use super::*;
     use crate::compose::Services;
@@ -804,7 +860,7 @@ mod tests {
     use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext, size};
     use std::sync::atomic::Ordering;
 
-    type Cx = VisualTestContext;
+    pub(in crate::screens::catalog) type Cx = VisualTestContext;
 
     fn open_unparked<'a>(
         fake: &Arc<Fake>,
@@ -832,29 +888,36 @@ mod tests {
     }
 
     /// Películas ya abierta y con su primera página.
-    fn open<'a>(fake: &Arc<Fake>, cx: &'a mut TestAppContext) -> (Entity<CatalogView>, &'a mut Cx) {
+    pub(in crate::screens::catalog) fn open<'a>(
+        fake: &Arc<Fake>,
+        cx: &'a mut TestAppContext,
+    ) -> (Entity<CatalogView>, &'a mut Cx) {
         let (catalog, cx) = open_unparked(fake, cx);
         click("shell/movies", cx);
         cx.run_until_parked();
         (catalog, cx)
     }
 
-    fn click(key: &str, cx: &mut Cx) {
+    pub(in crate::screens::catalog) fn click(key: &str, cx: &mut Cx) {
         let at = cx.update(|_, cx| input::center_for_test(key, cx));
         cx.simulate_click(at, Modifiers::default());
     }
 
-    fn painted(key: &str, cx: &mut Cx) -> bool {
+    pub(in crate::screens::catalog) fn painted(key: &str, cx: &mut Cx) -> bool {
         cx.update(|_, cx| input::is_painted_for_test(key, cx))
     }
 
-    fn focused(key: &str, cx: &mut Cx) {
+    pub(in crate::screens::catalog) fn focused(key: &str, cx: &mut Cx) {
         cx.update(|window, cx| {
             assert!(input::is_focused(key, window, cx), "foco esperado: {key}");
         });
     }
 
-    fn movies<T>(catalog: &Entity<CatalogView>, cx: &mut Cx, f: impl FnOnce(&Browse) -> T) -> T {
+    pub(in crate::screens::catalog) fn movies<T>(
+        catalog: &Entity<CatalogView>,
+        cx: &mut Cx,
+        f: impl FnOnce(&Browse) -> T,
+    ) -> T {
         catalog.read_with(cx, |view, _| f(&view.movies))
     }
 
@@ -1194,14 +1257,14 @@ mod tests {
             let one = NonZeroU16::new(1).unwrap();
             view.page_loaded(
                 Feed::Grid(TitleKind::Movie),
-                None,
+                &(None, None),
                 one,
                 page(&[1, 2, 2, 3], 2),
                 cx,
             );
             view.page_loaded(
                 Feed::Grid(TitleKind::Movie),
-                None,
+                &(None, None),
                 NonZeroU16::new(2).unwrap(),
                 page(&[4, 2, 5, 1], 0),
                 cx,

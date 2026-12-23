@@ -9,6 +9,8 @@
 //! `AddonTransport::resource()`: esa función referencia `CINEMETA_URL` y enlazaría la
 //! dirección de Cinemeta en el binario (AD-22, AD-23).
 
+mod catalogs;
+
 use application::{
     AddonError, AddonSource, FoundSubtitle, StreamError, StreamProvider, StreamTarget,
     SubtitleFinder,

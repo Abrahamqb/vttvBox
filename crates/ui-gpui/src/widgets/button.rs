@@ -120,6 +120,23 @@ pub(crate) fn icon_text_button(
         .child(label)
 }
 
+/// Botón que abre una lista y dice qué hay elegido.
+pub(crate) fn dropdown(id: impl Into<ElementId>, label: String) -> Stateful<Div> {
+    theme::pointer(div().id(id))
+        .max_w_full()
+        .px_4()
+        .py_1()
+        .rounded_full()
+        .border_1()
+        .border_color(theme::glass_border())
+        .bg(theme::video_glass())
+        .flex()
+        .items_center()
+        .gap_3()
+        .child(div().min_w_0().truncate().child(SharedString::from(label)))
+        .child(glyph(super::icon::CHEVRON_DOWN, theme::text()))
+}
+
 /// Nombre de un control sin texto: accesible, y visible con el ratón encima o con el foco.
 pub(crate) fn named(
     el: Stateful<Div>,

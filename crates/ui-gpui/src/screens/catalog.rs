@@ -3,6 +3,7 @@
 mod browse;
 #[path = "home.rs"]
 mod home;
+mod shelves;
 
 use self::browse::Browse;
 use crate::compose::Services;
@@ -351,7 +352,10 @@ impl CatalogView {
             Destination::Home => self.library.reload_home(),
             // CA-22.1: Buscar abre con el campo enfocado.
             Destination::Search => input::focus_initial(cx),
-            _ => {}
+            // Los addons pudieron cambiar en Configuración.
+            Destination::Movies => self.movies.catalogs_asked = false,
+            Destination::Series => self.series.catalogs_asked = false,
+            Destination::Settings => {}
         }
         cx.notify();
     }
