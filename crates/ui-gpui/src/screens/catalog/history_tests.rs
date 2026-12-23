@@ -275,8 +275,17 @@ fn exit_saves_latest_position_and_resume_waits_for_a_fresh_source(cx: &mut TestA
     assert!(visible("continue/0", cx));
     assert!(cx.debug_bounds("progress-bar").is_some());
 
+    // CA-25.12: la tarjeta abre la ficha; sin las fuentes encima y con «Continuar» enfocado.
     click("continue/0", cx);
-    assert!(visible("sources/row/0-0", cx));
+    assert!(!visible("sources/row/0-0", cx));
+    cx.update(|window, cx| assert!(input::is_focused("movie/play", window, cx)));
+    let resume = |cx: &mut VisualTestContext| {
+        catalog.read_with(cx, |view, cx| {
+            view.opened_movie().unwrap().read(cx).resume_for_test()
+        })
+    };
+    assert_eq!(resume(cx), Some(303.));
+    click("movie/play", cx);
     click("sources/row/0-0", cx);
     sample(&player, PlaybackState::Loading, 0., 600.);
     cx.executor().advance_clock(Duration::from_secs(1));
@@ -297,8 +306,8 @@ fn exit_saves_latest_position_and_resume_waits_for_a_fresh_source(cx: &mut TestA
         "salir antes de que el salto se refleje conserva el avance"
     );
 
+    // Otra fuente de la misma lista también retoma donde iba.
     player.calls.lock().unwrap().clear();
-    click("continue/0", cx);
     click("sources/row/0-0", cx);
     sample(&player, PlaybackState::Paused, 0., 600.);
     cx.executor().advance_clock(Duration::from_secs(1));
@@ -548,7 +557,38 @@ fn home_shows_continue_watching_only_with_progress_and_play_opens_the_sources(
         "con progreso aparece"
     );
     click("continue/0", cx);
-    assert!(visible("sources/row/0-0", cx));
+    assert!(visible("movie/play", cx) && !visible("sources/row/0-0", cx));
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(visible("continue/0", cx), "Volver regresa a Inicio");
+}
+
+/// CA-25.13: abierta desde cualquier sitio, la ficha retoma; terminada, empieza de cero.
+#[gpui::test]
+fn the_sheet_resumes_wherever_it_was_opened_from(cx: &mut TestAppContext) {
+    let (catalog, _, progress, profile, _, cx) = open(cx);
+    for (id, position, expected) in [(1, 120., Some(120.)), (2, 570., None)] {
+        progress
+            .save(
+                profile,
+                &ProgressEntry {
+                    title: (&movie(id)).into(),
+                    season: None,
+                    episode: None,
+                    position_secs: position,
+                    duration_secs: Some(600.),
+                    updated_at_ms: 1,
+                    watched: false,
+                },
+            )
+            .unwrap();
+        cx.update(|window, cx| catalog.update(cx, |view, cx| view.open(movie(id), window, cx)));
+        cx.run_until_parked();
+        let resume = catalog.read_with(cx, |view, cx| {
+            view.opened_movie().unwrap().read(cx).resume_for_test()
+        });
+        assert_eq!(resume, expected);
+    }
 }
 
 #[gpui::test]

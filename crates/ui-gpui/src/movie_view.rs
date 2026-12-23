@@ -265,6 +265,7 @@ pub struct MovieView {
     player: Result<Arc<dyn Player>, String>,
     playing: Option<Entity<PlayerView>>,
     progress: Option<(ManageProgress, ProfileId)>,
+    /// Dónde retomar lo que se dejó a medias.
     resume: Option<f64>,
     /// Se abrió desde Mi biblioteca: cerrar las fuentes o el reproductor vuelve a ella.
     from_library: bool,
@@ -327,13 +328,29 @@ impl MovieView {
         }
     }
 
-    pub(crate) fn track_progress(
-        &mut self,
-        progress: Option<(ManageProgress, ProfileId)>,
-        resume: Option<f64>,
-    ) {
+    pub(crate) fn track_progress(&mut self, progress: Option<(ManageProgress, ProfileId)>) {
         self.progress = progress;
-        self.resume = resume;
+        self.reload_resume();
+    }
+
+    fn reload_resume(&mut self) {
+        let Some((service, profile)) = &self.progress else {
+            return;
+        };
+        let title = self.watch.title();
+        let episode = match &self.watch {
+            Watch::Episode(_, episode) => Some((episode.season, episode.number)),
+            Watch::Movie(_) => None,
+        };
+        match service.for_title(*profile, title.kind, title.id) {
+            Ok(entries) => {
+                self.resume = (entries.iter())
+                    .find(|entry| entry.season.zip(entry.episode) == episode)
+                    .filter(|entry| !entry.is_watched())
+                    .map(|entry| entry.position_secs);
+            }
+            Err(error) => tracing::warn!(%error, "no se pudo leer el progreso del título"),
+        }
     }
 
     pub(crate) fn open_from_library(&mut self, cx: &mut Context<Self>) {
@@ -365,6 +382,11 @@ impl MovieView {
         let sheet = || self.detail.details().map(|d| d.title.original_language);
         let title = self.watch.title().original_language;
         title.map(Some).or(self.series_original).or_else(sheet)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn resume_for_test(&self) -> Option<f64> {
+        self.resume
     }
 
     #[cfg(test)]
@@ -983,10 +1005,10 @@ impl MovieView {
     /// Cierra el reproductor y vuelve a «Elegir fuente» del mismo título (CA-64.7), que retoma
     /// donde iba.
     fn choose_another(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(view) = &self.playing {
-            self.resume = view.update(cx, |view, _| view.resume_point());
-        }
+        let playing = self.playing.clone();
+        let point = playing.and_then(|view| view.update(cx, |view, _| view.resume_point()));
         self.stop(window, cx);
+        self.resume = point;
         self.reopen_sources(cx);
     }
 
@@ -1005,6 +1027,7 @@ impl MovieView {
     fn stop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(view) = self.playing.take() {
             view.update(cx, |view, cx| view.stop(window, cx));
+            self.reload_resume();
             input::close_screen(cx);
             cx.emit(PlaybackChanged);
             cx.notify();
@@ -1127,7 +1150,14 @@ impl Render for MovieView {
             )
             .into_any_element(),
             play: input::clickable(
-                primary_button("movie-play", "Reproducir"),
+                primary_button(
+                    "movie-play",
+                    if self.resume.is_some() {
+                        "Continuar"
+                    } else {
+                        "Reproducir"
+                    },
+                ),
                 Spot::new(sources::TRIGGER).initial(),
                 cx,
                 |view, _, _, cx| view.open_sources(cx),

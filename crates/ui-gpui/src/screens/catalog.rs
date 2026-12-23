@@ -327,7 +327,7 @@ impl CatalogView {
         let (streams, player) = (self.streams.clone(), self.player.clone());
         let torrents = self.torrents.clone();
         let opened = match title.kind {
-            TitleKind::Movie => Opened::Movie(self.movie(Watch::Movie(title), None, window, cx)),
+            TitleKind::Movie => Opened::Movie(self.movie(Watch::Movie(title), window, cx)),
             TitleKind::Series => {
                 // Las series solo se listan si hay catálogo, así que siempre hay servicio.
                 let Some(catalog) = self.service.clone() else {
@@ -358,7 +358,6 @@ impl CatalogView {
     fn movie(
         &self,
         watch: Watch,
-        resume: Option<f64>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Entity<MovieView> {
@@ -371,7 +370,7 @@ impl CatalogView {
                 window,
                 cx,
             );
-            movie.track_progress(self.library.progress(), resume);
+            movie.track_progress(self.library.progress());
             movie
         });
         cx.subscribe(&movie, |this, _, _: &OpenAddons, cx| this.open_addons(cx))
@@ -390,6 +389,25 @@ impl CatalogView {
         movie
     }
 
+    /// Abre la ficha de lo que se dejó a medias, con «Continuar» como botón principal
+    /// (CA-25.12).
+    pub(super) fn open_unfinished(
+        &mut self,
+        entry: ProgressEntry,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // Sin catálogo no hay ficha de serie: se va a las fuentes del episodio.
+        if entry.title.kind == TitleKind::Series && self.service.is_none() {
+            return self.resume(entry, window, cx);
+        }
+        self.open(library::openable(&entry.title), window, cx);
+        if let Some(Opened::Series(series)) = &self.opened {
+            series.update(cx, |view, _| view.ask_for(&entry));
+        }
+    }
+
+    /// Va directo a las fuentes, desde una acción del Historial.
     pub(super) fn resume(
         &mut self,
         entry: ProgressEntry,
@@ -400,8 +418,7 @@ impl CatalogView {
             return;
         };
         input::open_screen(window, cx);
-        let position = (!entry.is_watched()).then_some(entry.position_secs);
-        let movie = self.movie(watch, position, window, cx);
+        let movie = self.movie(watch, window, cx);
         movie.update(cx, MovieView::open_from_library);
         self.opened = Some(Opened::Movie(movie));
         cx.notify();

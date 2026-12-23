@@ -241,7 +241,7 @@ impl Library {
             width,
             window,
             cx,
-            (CatalogView::resume, Self::request_remove),
+            (CatalogView::open_unfinished, Self::request_remove),
         );
         (
             row,
@@ -369,7 +369,7 @@ impl Library {
                 rems(18.),
                 window,
                 cx,
-                (CatalogView::resume, Self::request_remove),
+                (CatalogView::open_unfinished, Self::request_remove),
             )
             .unwrap_or_else(|| {
                 div()
@@ -621,7 +621,7 @@ impl Library {
     }
 }
 
-fn openable(title: &SavedTitle) -> Title {
+pub(super) fn openable(title: &SavedTitle) -> Title {
     Title {
         original_language: None,
         kind: title.kind,

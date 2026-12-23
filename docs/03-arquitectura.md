@@ -166,3 +166,4 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-106](features/idioma-de-fuentes/decisiones.md#ad-106-comprobar-el-idioma-leyendo-el-principio-del-vídeo) Comprobar el idioma leyendo el principio del vídeo
 - [AD-107](features/idioma-de-fuentes/decisiones.md#ad-107-audio-y-subtítulos-por-separado-en-el-perfil) Audio y subtítulos por separado en el perfil
 - [AD-108](features/idioma-de-fuentes/decisiones.md#ad-108-unión-de-las-dos-versiones-del-idioma-de-las-fuentes) Unión de las dos versiones del idioma de las fuentes
+- [AD-109](features/interfaz-adaptativa/decisiones.md#ad-109-continuar-viendo-abre-la-ficha) «Continuar viendo» abre la ficha

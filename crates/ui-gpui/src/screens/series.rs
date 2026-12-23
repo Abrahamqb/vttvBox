@@ -74,6 +74,9 @@ pub struct SeriesView {
     episodes_scroll: ScrollHandle,
     progress: Option<(ManageProgress, ProfileId)>,
     saved: Vec<ProgressEntry>,
+    /// Temporada y episodio elegidos en «Continuar viendo»: mandan sobre el último visto hasta
+    /// que se reproduce algo.
+    asked: Option<(u16, u16)>,
     add_to: AddToPanel,
     /// Episodio abierto, que ocupa el lugar de la ficha.
     episode: Option<Entity<MovieView>>,
@@ -120,6 +123,7 @@ impl SeriesView {
             episodes_scroll: ScrollHandle::new(),
             progress: None,
             saved: Vec::new(),
+            asked: None,
             add_to: AddToPanel::default(),
             episode: None,
         }
@@ -128,6 +132,10 @@ impl SeriesView {
     pub(crate) fn track_progress(&mut self, progress: Option<(ManageProgress, ProfileId)>) {
         self.progress = progress;
         self.reload_progress();
+    }
+
+    pub(crate) fn ask_for(&mut self, entry: &ProgressEntry) {
+        self.asked = entry.season.zip(entry.episode);
     }
 
     fn reload_progress(&mut self) {
@@ -145,12 +153,14 @@ impl SeriesView {
         })
     }
 
-    /// Último episodio visto, terminado o no: temporada, número y si se terminó.
+    /// El episodio pedido o el último visto, terminado o no: temporada, número y si se terminó.
     fn last_seen(&self) -> Option<(u16, u16, bool)> {
         self.saved
             .iter()
             .filter_map(|entry| Some((entry.season?, entry.episode?, entry)))
-            .max_by_key(|(.., entry)| entry.updated_at_ms)
+            .max_by_key(|&(season, episode, entry)| {
+                (self.asked == Some((season, episode)), entry.updated_at_ms)
+            })
             .map(|(season, episode, entry)| (season, episode, entry.is_watched()))
     }
 
@@ -186,18 +196,36 @@ impl SeriesView {
         }
     }
 
+    fn loading(&self) -> bool {
+        matches!(self.seasons, Load::Loading)
+            || (self.season.is_some() && matches!(self.episodes, Load::Loading))
+    }
+
+    /// Un episodio a medias cuya temporada no se pudo cargar: con lo guardado basta para seguir.
+    fn unlisted(&self, season: u16, number: u16) -> Option<Episode> {
+        let entry = (self.saved.iter())
+            .filter(|_| !self.loading())
+            .find(|entry| entry.season.zip(entry.episode) == Some((season, number)))?;
+        match Watch::from_progress(entry)? {
+            Watch::Episode(_, episode) => Some(episode),
+            Watch::Movie(_) => None,
+        }
+    }
+
     /// Episodio del botón principal y si es «Continuar»: el último visto a medias o, si se
     /// terminó, el siguiente. Si no, el primero emitido de la temporada a la vista.
     fn target(&self) -> Option<(Episode, bool)> {
         let resumed = self.last_seen().and_then(|(season, number, watched)| {
             if watched {
-                self.after(season, number)
+                self.after(season, number).cloned()
+            } else if self.known.contains_key(&season) {
+                self.aired(season).find(|e| e.number == number).cloned()
             } else {
-                self.aired(season).find(|e| e.number == number)
+                self.unlisted(season, number)
             }
         });
         match resumed {
-            Some(episode) => Some((episode.clone(), true)),
+            Some(episode) => Some((episode, true)),
             None => self.aired(self.season?).next().map(|e| (e.clone(), false)),
         }
     }
@@ -334,16 +362,12 @@ impl SeriesView {
 
     fn open_episode(&mut self, episode: Episode, window: &mut Window, cx: &mut Context<Self>) {
         input::open_screen(window, cx);
-        let resume = self
-            .saved_episode(&episode)
-            .filter(|entry| !entry.is_watched())
-            .map(|entry| entry.position_secs);
         let watch = Watch::Episode(self.series.clone(), episode);
         let (streams, player) = (self.streams.clone(), self.player.clone());
         let torrents = self.torrents.clone();
         let view = cx.new(|cx| {
             let mut view = MovieView::new(watch, streams, player, torrents, window, cx);
-            view.track_progress(self.progress.clone(), resume);
+            view.track_progress(self.progress.clone());
             view
         });
         cx.subscribe(&view, |this, _, _: &Back, cx| {
@@ -356,7 +380,8 @@ impl SeriesView {
         .detach();
         cx.subscribe(&view, |_, _, _: &OpenAddons, cx| cx.emit(OpenAddons))
             .detach();
-        cx.subscribe(&view, |_, _, _: &PlaybackChanged, cx| {
+        cx.subscribe(&view, |this, _, _: &PlaybackChanged, cx| {
+            this.asked = None;
             cx.emit(PlaybackChanged)
         })
         .detach();
@@ -745,9 +770,7 @@ impl Render for SeriesView {
         let target = self.target();
         // El foco de partida es el botón principal. Mientras no esté, espera en «Volver», que
         // solo se queda con él si ya se sabe que no habrá episodio.
-        let loading = matches!(self.seasons, Load::Loading)
-            || self.detail.waiting()
-            || (self.season.is_some() && matches!(self.episodes, Load::Loading));
+        let loading = self.loading() || self.detail.waiting();
         let back = Spot::new("series/back");
         let shown = target.is_some() && !self.detail.waiting();
         let back = match (shown.then_some(()), loading) {
@@ -1238,6 +1261,40 @@ mod tests {
         // Era el último de la temporada: el primero de la siguiente.
         let last = vec![saved(1, 40, 95., 1)];
         assert_eq!(open(last), (Some(2), Some((2, 1, true))));
+    }
+
+    /// CA-25.12: con dos episodios a medias se ofrece el de la tarjeta, no el último visto.
+    #[gpui::test]
+    fn the_episode_chosen_in_continue_watching_wins_over_the_last_seen(cx: &mut TestAppContext) {
+        let half = vec![saved(1, 1, 10., 1), saved(2, 3, 40., 5)];
+        let chosen = half[0].clone();
+        let progress = Some(store(half));
+        let (page, cx) = cx.add_window_view(|window, cx| {
+            let page = series_page_with(Ok(two_seasons()), forty, progress)(window, cx);
+            page.series.update(cx, |view, _| view.ask_for(&chosen));
+            page
+        });
+        cx.run_until_parked();
+        page.read_with(cx, |page, cx| {
+            let view = page.series.read(cx);
+            assert_eq!(view.season, Some(1));
+            let (episode, resuming) = view.target().unwrap();
+            assert_eq!((episode.season, episode.number, resuming), (1, 1, true));
+        });
+    }
+
+    /// CA-25.14: que falle la ficha no quita poder seguir.
+    #[gpui::test]
+    fn an_unfinished_episode_can_be_resumed_without_the_sheet(cx: &mut TestAppContext) {
+        let failure = MetadataError::Unavailable("sin red".into());
+        let progress = Some(store(vec![saved(2, 3, 40., 5)]));
+        let (page, cx) = cx.add_window_view(series_page_with(Err(failure), forty, progress));
+        cx.run_until_parked();
+        assert!(has_focus("series/play", cx));
+        page.read_with(cx, |page, cx| {
+            let (episode, resuming) = page.series.read(cx).target().unwrap();
+            assert_eq!((episode.season, episode.number, resuming), (2, 3, true));
+        });
     }
 
     #[gpui::test]

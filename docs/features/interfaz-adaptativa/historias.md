@@ -159,7 +159,7 @@ Cubre: RF-01.2, RF-10.1. Mockup: 02.
 
 **Criterios de aceptación.**
 
-1. CA-16.1: Seleccionar una película abre su ficha con nombre, año y sinopsis, y los botones Reproducir, "+" y Volver.
+1. CA-16.1: Seleccionar una película abre su ficha con nombre, año y sinopsis, y los botones Reproducir (o Continuar, CA-25.13), "+" y Volver.
 2. CA-16.2: Duración, géneros, dirección, reparto y "Más como esta" se muestran solo si TMDB los entrega. Si falta uno, esa fila o sección no aparece y no queda un título sin contenido.
 3. CA-16.3: Para tres películas al azar, el nombre y el año coinciden con TMDB (CA-01.3) y el reparto mostrado coincide con su página de TMDB.
 4. CA-16.4: Elegir un título de "Más como esta" abre su ficha; Volver regresa a la ficha anterior.
@@ -338,7 +338,7 @@ Cubre: RF-17.1, RNF-11.1. Mockups: 01, 06 y 09.
 **Criterios de aceptación.**
 
 1. CA-25.1: Tras reproducir 5 minutos de una película y volver, la posición guardada difiere en 10 segundos o menos de la real.
-2. CA-25.2: Ese título aparece en "Continuar viendo" del Inicio y de la Biblioteca con una barra de avance proporcional, y elegirlo reanuda en la posición guardada.
+2. CA-25.2: Ese título aparece en "Continuar viendo" del Inicio y de la Biblioteca con una barra de avance proporcional, y desde él se reanuda en la posición guardada.
 3. CA-25.3: Al llegar al 90 % del total, el título se marca como visto y sale de "Continuar viendo". [inferido: el 90 %]
 4. CA-25.4: Para un episodio, la tarjeta muestra el nombre de la serie, la temporada y el episodio.
 5. CA-25.5: La pestaña Historial lista lo visto, del más reciente al más antiguo, con su fecha.
@@ -348,6 +348,9 @@ Cubre: RF-17.1, RNF-11.1. Mockups: 01, 06 y 09.
 9. CA-25.9: Los datos son del perfil activo (CA-23.6).
 10. CA-25.10: La tarjeta de "Continuar viendo" dice cuánto queda ("Quedan 45 min") o, sin duración, hasta dónde se llegó ("Visto hasta 1 h 41 min").
 11. CA-25.11: "Quitar" se ve con el puntero o el foco en su tarjeta, sin mover nada, y se alcanza con teclado y mando.
+12. CA-25.12: Elegir una tarjeta de "Continuar viendo" abre la ficha del título, no las fuentes. El botón principal dice "Continuar" y tiene el foco; en una serie es el episodio de esa tarjeta y se ve su temporada. Volver regresa a donde se estaba.
+13. CA-25.13: La ficha de una película a medias dice "Continuar" y retoma donde iba, se abra desde donde se abra. Terminada, dice "Reproducir" y empieza de cero.
+14. CA-25.14: Si la ficha no se puede cargar, un episodio a medias se puede continuar igual.
 
 **Estado.** cerrada (2026-12-21), con revisión cruzada aplicada. La integración de la fila en Inicio sigue en HU-15.
 

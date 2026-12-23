@@ -826,3 +826,15 @@ Usar fuente, Agregar, Quitar, Eliminar, Biblioteca, Audio y subtítulos, video, 
 **Consecuencias.** Sustituye el contador de carga y el porcentaje al esperar datos. Los bloques de AD-93 siguen en las demás pantallas. La espera no se acorta: a los 20 segundos se ofrece otra fuente.
 
 **Estado** Activa.
+
+## AD-109: «Continuar viendo» abre la ficha
+
+**Fecha** 2026-12-22
+
+**Contexto.** Las tarjetas iban directas a «Elegir fuente» (AD-56). El usuario señaló que quien retoma algo puede querer ver antes el reparto o los capítulos.
+
+**Decisión.** La tarjeta abre la ficha con «Continuar» enfocado. La ficha de película lee ella misma el avance guardado, como ya hacía la de serie, así que retoma también desde Buscar o el catálogo. El Historial sigue yendo a las fuentes, porque su botón ya nombra la acción: «Ver de nuevo» o «Continuar».
+
+**Consecuencias.** Sustituye a AD-56 en a dónde lleva la tarjeta. Retomar cuesta una pulsación más. Al salir del reproductor se vuelve a las fuentes y a la ficha, no directo a Inicio.
+
+**Estado** Activa.
