@@ -170,3 +170,4 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-110](features/idioma-de-fuentes/decisiones.md#ad-110-varios-idiomas-a-la-vez-y-listas-largas-fluidas) Varios idiomas a la vez y listas largas fluidas
 - [AD-111](features/idioma-de-fuentes/decisiones.md#ad-111-dos-opciones-de-español-sin-castellano) Dos opciones de español, sin «Castellano»
 - [AD-112](features/proveedor-de-metadatos/decisiones.md#ad-112-último-inicio-guardado-en-disco) Último Inicio guardado en disco
+- [AD-113](features/addons-completos/decisiones.md#ad-113-lista-de-addons-en-un-archivo-json) Lista de addons en un archivo JSON

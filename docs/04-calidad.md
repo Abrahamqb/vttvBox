@@ -561,3 +561,9 @@ Observado con una copia de los datos y fuentes reales sin reproducir ninguna, en
 | HU-66 | CA-66.10 y HU-62: Etiquetas e iconos. | blocked | 2026-12-22 | Observadas «Doblada ES-MX», «EN» y «Sub. IT», también con dos datos, «+1» y el motor apagado. Sin lector de pantalla. |
 | HU-66 | CA-66.11: Bases de las dos versiones. | pass | 2026-12-22 | Copias reales de las versiones 9, 11 y 12, y una 10 como la de la otra versión, llegan a la 14 sin ninguna diferencia en las filas ni columnas que tenían. |
 | HU-66 | CA-66.12: Interruptor. | blocked | 2026-12-22 | Con prueba. |
+| HU-67 | CA-67.1: Exportar escribe los addons instalados. | blocked | 2026-12-22 | No observado en la app. `an_exported_addon_comes_back_by_importing_after_accepting` y `a_written_list_is_read_back_and_other_files_are_rejected`. |
+| HU-67 | CA-67.2: Importar instala los que faltan, tras aceptar los riesgos. | blocked | 2026-12-22 | No observado en la app. `an_exported_addon_comes_back_by_importing_after_accepting`. |
+| HU-67 | CA-67.3: Lo instalado no cambia y un fallo no impide el resto. | blocked | 2026-12-22 | No observado en la app. `an_exported_list_is_imported_in_order_without_touching_what_is_installed`. |
+| HU-67 | CA-67.4: Un archivo que no sirve no cambia nada. | blocked | 2026-12-22 | No observado en la app. `an_empty_or_huge_list_is_rejected_without_asking_anyone` y `a_written_list_is_read_back_and_other_files_are_rejected`. |
+| HU-67 | CA-67.5: Aviso de que el archivo puede llevar claves. | blocked | 2026-12-22 | No observado en la app. |
+| HU-67 | CA-67.6: Cancelar no cambia nada. | blocked | 2026-12-22 | No observado en la app. `an_exported_addon_comes_back_by_importing_after_accepting` (al exportar). |

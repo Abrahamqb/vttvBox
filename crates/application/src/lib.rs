@@ -19,7 +19,10 @@ mod settings;
 mod streams;
 mod torrents;
 
-pub use addons::{ADDON_WARNING, AddonError, AddonSource, AddonStore, ManageAddons};
+pub use addons::{
+    ADDON_WARNING, AddonError, AddonFile, AddonLink, AddonSource, AddonStore, Imported,
+    ManageAddons,
+};
 pub use browse::{
     BrowseCatalog, Catalog, CatalogEntry, CatalogPage, CatalogProvider, DiscoverCatalog, Genre,
     Home,

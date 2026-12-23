@@ -97,3 +97,20 @@ Cubre: RF-25.2, RF-07. Pedida por el usuario el 2026-12-21.
 5. CA-41.5: Configuración → Privacidad muestra «Si una fuente no trae subtítulos, o ninguno en el idioma de tu perfil, vttvBox los busca en OpenSubtitles. El servicio recibe tu dirección IP y el título o episodio.» (AD-74, AD-79).
 
 **Estado.** en progreso (2026-12-21): implementada según AD-74, con pruebas automáticas. Falta la observación en la aplicación (ver `docs/04-calidad.md`).
+
+## HU-67: Exportar e importar los addons
+
+Cubre: RF-03.3, RF-12.1. Pedida por el usuario el 2026-12-22.
+
+**Historia.** Como espectador, quiero guardar mis addons en un archivo JSON y cargarlos desde él, para no volver a escribir sus direcciones en otro equipo o tras reinstalar.
+
+**Criterios de aceptación.**
+
+1. CA-67.1: En Configuración → Addons, «Exportar» pide dónde guardar y escribe un JSON con el nombre y la dirección de cada addon instalado, en su orden. Sin addons está deshabilitado.
+2. CA-67.2: «Importar» pide un archivo e instala los addons que falten. Antes hay que marcar «Entiendo los riesgos»; sin eso no se abre el selector y se explica por qué.
+3. CA-67.3: Los ya instalados no cambian. Un addon que no responde o no es válido se nombra en pantalla y no impide instalar los demás.
+4. CA-67.4: Un archivo que no es una lista de addons, está vacío, supera 1 MB o tiene más de 100 addons muestra un error y no cambia nada.
+5. CA-67.5: Junto a los botones se avisa de que el archivo puede incluir claves y no debe compartirse.
+6. CA-67.6: Cancelar el selector no cambia nada.
+
+**Estado.** Implementada (2026-12-22), pendiente de observar en la aplicación. Decisión [AD-113](decisiones.md#ad-113-lista-de-addons-en-un-archivo-json).

@@ -12,7 +12,7 @@ use application::{ManageCollections, ManageLibrary, ManageProgress};
 use infra_addons::{FallbackSubtitles, StremioAddons};
 use infra_meta::{CinemetaClient, ConfigError, TmdbClient, WikimediaClient};
 use infra_player::MpvPlayer;
-use infra_store::{DiskHome, DiskImages, SqliteStore};
+use infra_store::{DiskHome, DiskImages, JsonAddons, SqliteStore};
 use infra_streaming::RqbitEngine;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -46,7 +46,8 @@ pub fn compose() -> (Services, Result<ManageLibrary, String>, OpenStore) {
             settings.clone(),
         );
         let services = StoreServices {
-            addons: ManageAddons::new(Arc::new(StremioAddons), store.clone()),
+            addons: ManageAddons::new(Arc::new(StremioAddons), store.clone())
+                .with_file(Arc::new(JsonAddons)),
             profiles: ManageProfiles::new(store.clone()),
             progress: ManageProgress::new(store.clone()),
             collections: ManageCollections::new(store.clone()),

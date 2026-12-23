@@ -12,9 +12,10 @@ use crate::widgets::text_field::{Submit, TextField};
 use application::{ADDON_WARNING, AddonError, ManageAddons};
 use domain::Addon;
 use gpui::{
-    ClickEvent, Context, Div, Entity, FontWeight, ScrollHandle, Window, anchored, div, point,
-    prelude::*, px,
+    ClickEvent, Context, Div, Entity, FontWeight, PathPromptOptions, ScrollHandle, Window,
+    anchored, div, point, prelude::*, px,
 };
+use std::path::{Path, PathBuf};
 
 /// Nombre del diálogo de confirmación al quitar, para contener el foco en él.
 pub(crate) const DIALOG: &str = "addons";
@@ -33,7 +34,12 @@ pub struct AddonsPanel {
     removing: Option<Addon>,
     busy: Option<&'static str>,
     message: Option<String>,
+    /// Resultado de exportar o importar.
+    notice: Option<String>,
 }
+
+/// Nombre que se propone al exportar.
+const FILE: &str = "addons-vttvbox.json";
 
 impl AddonsPanel {
     pub fn new(service: Result<ManageAddons, String>, cx: &mut Context<Self>) -> Self {
@@ -49,6 +55,7 @@ impl AddonsPanel {
             removing: None,
             busy: None,
             message: None,
+            notice: None,
         };
         panel.run(cx, false, |service| service.list());
         panel
@@ -70,6 +77,7 @@ impl AddonsPanel {
                 return;
             }
         };
+        self.notice = None;
         self.busy = Some(if installing {
             "Instalando…"
         } else {
@@ -103,6 +111,152 @@ impl AddonsPanel {
             .ok();
         })
         .detach();
+    }
+
+    /// Pide dónde guardar la lista de addons y la escribe (CA-67.1).
+    fn export(&mut self, cx: &mut Context<Self>) {
+        let Some(service) = self.start_file(cx) else {
+            return;
+        };
+        let picked = cx.prompt_for_new_path(Path::new(""), Some(FILE));
+        cx.spawn(async move |this, cx| {
+            let done = match picked.await {
+                Ok(Ok(Some(path))) => {
+                    this.update(cx, |panel, cx| panel.work("Exportando…", cx))
+                        .ok();
+                    let path = with_json(path);
+                    let saved = cx
+                        .background_executor()
+                        .spawn(async move { service.export(&path) })
+                        .await;
+                    Some(saved)
+                }
+                Ok(Err(error)) => Some(Err(AddonError::Storage(error.to_string()))),
+                // Se canceló.
+                _ => None,
+            };
+            this.update(cx, |panel, cx| {
+                panel.busy = None;
+                match done {
+                    Some(Ok(1)) => panel.notice = Some("Se exportó 1 addon.".into()),
+                    Some(Ok(n)) => panel.notice = Some(format!("Se exportaron {n} addons.")),
+                    Some(Err(error)) => panel.file_failed(&error, false),
+                    None => {}
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Pide un archivo e instala sus addons; antes hay que aceptar los riesgos (CA-67.2).
+    fn import(&mut self, cx: &mut Context<Self>) {
+        if self.busy.is_none() && !self.accepted {
+            self.notice = None;
+            self.file_failed(&AddonError::WarningNotAccepted, true);
+            return cx.notify();
+        }
+        let Some(service) = self.start_file(cx) else {
+            return;
+        };
+        let picked = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("Importar".into()),
+        });
+        cx.spawn(async move |this, cx| {
+            let done = match picked.await.map(|picked| picked.map(|paths| paths?.pop())) {
+                Ok(Ok(Some(path))) => {
+                    this.update(cx, |panel, cx| panel.work("Importando…", cx))
+                        .ok();
+                    let read = cx
+                        .background_executor()
+                        .spawn(async move { service.import(&path, true) })
+                        .await;
+                    Some(read)
+                }
+                Ok(Err(error)) => Some(Err(AddonError::Storage(error.to_string()))),
+                _ => None,
+            };
+            this.update(cx, |panel, cx| {
+                panel.busy = None;
+                match done {
+                    Some(Ok(result)) => {
+                        let (notice, failed) = crate::messages::imported(&result);
+                        panel.notice = Some(notice);
+                        panel.message = failed;
+                        panel.addons = result.addons;
+                        panel.accepted = false;
+                    }
+                    Some(Err(error)) => panel.file_failed(&error, true),
+                    None => {}
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Ocupa el panel mientras se elige el archivo. `None` si no se puede empezar.
+    fn start_file(&mut self, cx: &mut Context<Self>) -> Option<ManageAddons> {
+        if self.busy.is_some() || self.removing.is_some() {
+            return None;
+        }
+        self.notice = None;
+        self.message = self.service.as_ref().err().cloned();
+        let service = self.service.clone().ok()?;
+        self.work("Eligiendo archivo…", cx);
+        Some(service)
+    }
+
+    fn work(&mut self, label: &'static str, cx: &mut Context<Self>) {
+        self.busy = Some(label);
+        cx.notify();
+    }
+
+    fn file_failed(&mut self, error: &AddonError, importing: bool) {
+        tracing::warn!(%error, importing, "no se pudo exportar o importar los addons");
+        self.message = Some(crate::messages::addon_file(error, importing).into());
+    }
+
+    /// «Exportar» e «Importar», y el aviso de lo que lleva el archivo.
+    fn file_buttons(&self, cx: &mut Context<Self>) -> Div {
+        let export = if self.addons.is_empty() {
+            plain_button("addons-export", "Exportar", theme::surface_2())
+                .text_color(theme::text_disabled())
+                .into_any_element()
+        } else {
+            input::clickable(
+                button("addons-export", "Exportar", theme::surface_2()),
+                Spot::new("addons/export"),
+                cx,
+                |panel, _: &ClickEvent, _, cx| panel.export(cx),
+            )
+            .into_any_element()
+        };
+        let import = input::clickable(
+            button("addons-import", "Importar", theme::surface_2()),
+            Spot::new("addons/import"),
+            cx,
+            |panel, _: &ClickEvent, _, cx| panel.import(cx),
+        );
+        div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .text_sm()
+                    .text_color(theme::text_secondary())
+                    .child("El archivo exportado lleva la dirección completa de cada addon, que puede incluir tus claves. No lo compartas."),
+            )
+            .child(export)
+            .child(import)
     }
 
     /// Vacía el campo y desmarca la casilla (CA-28.6).
@@ -333,6 +487,17 @@ impl AddonsPanel {
     }
 }
 
+/// El diálogo del sistema no pone la extensión. Si ya hay un `.json` con ese nombre se respeta
+/// lo escrito, porque el sistema no preguntó si reemplazarlo.
+fn with_json(path: PathBuf) -> PathBuf {
+    let json = path.with_extension("json");
+    if path.extension().is_none() && !json.exists() {
+        json
+    } else {
+        path
+    }
+}
+
 fn heading(text: &'static str) -> Div {
     div().text_xl().font_weight(FontWeight::BOLD).child(text)
 }
@@ -360,6 +525,7 @@ impl Render for AddonsPanel {
             cx,
             |panel, _: &ClickEvent, _, cx| {
                 panel.message = None;
+                panel.notice = None;
                 panel.clear(cx);
             },
         );
@@ -440,6 +606,16 @@ impl Render for AddonsPanel {
             .children((self.removing.clone()).map(|addon| self.confirmation(&addon, window, cx)))
             .children(self.busy.map(|label| div().child(label)))
             .child(heading("Addons instalados"))
+            .child(self.file_buttons(cx))
+            .children(self.notice.clone().map(|notice| {
+                div()
+                    .p_2()
+                    .rounded_md()
+                    .bg(theme::surface_2())
+                    .border_1()
+                    .border_color(theme::border())
+                    .child(notice)
+            }))
             .child(list)
     }
 }
@@ -495,7 +671,8 @@ mod tests {
 
     fn open(cx: &mut TestAppContext) -> (Entity<AddonsPanel>, &mut VisualTestContext) {
         cx.update(|cx| cx.bind_keys(input::actions::bindings()));
-        let service = ManageAddons::new(Arc::new(Source), Arc::new(Store::default()));
+        let service = ManageAddons::new(Arc::new(Source), Arc::new(Store::default()))
+            .with_file(Arc::new(infra_store::JsonAddons));
         let (page, cx) =
             cx.add_window_view(|_, cx| Page(cx.new(|cx| AddonsPanel::new(Ok(service), cx))));
         cx.run_until_parked();
@@ -606,6 +783,56 @@ mod tests {
         cx.simulate_keystrokes("ctrl-a ctrl-v");
 
         assert_eq!(typed(&panel, cx), "https://addon.invalid/m");
+    }
+
+    /// CA-67.1 y CA-67.2: exportar, quitar e importar devuelve el addon.
+    #[gpui::test]
+    fn an_exported_addon_comes_back_by_importing_after_accepting(cx: &mut TestAppContext) {
+        let (panel, cx) = open(cx);
+        let path = std::env::temp_dir().join(format!("vttvbox-export-{}", std::process::id()));
+        let json = path.with_extension("json");
+        let _ = std::fs::remove_file(&json);
+        let url = "https://addon.invalid/m";
+        assert!(
+            !painted("addons/export", cx),
+            "sin addons no hay qué exportar"
+        );
+        focus("addons/field", cx);
+        cx.simulate_input(url);
+        click("addons/accept", cx);
+        click("addons/install", cx);
+
+        // Cancelar el diálogo no deja nada a medias.
+        click("addons/export", cx);
+        cx.simulate_new_path_selection(|_| None);
+        cx.run_until_parked();
+        assert!(panel.read_with(cx, |p, _| p.busy.is_none() && p.notice.is_none()));
+
+        click("addons/export", cx);
+        cx.simulate_new_path_selection(|_| Some(path));
+        cx.run_until_parked();
+        let notice = |cx: &VisualTestContext| panel.read_with(cx, |p, _| p.notice.clone());
+        assert_eq!(notice(cx).as_deref(), Some("Se exportó 1 addon."));
+        assert!(std::fs::read_to_string(&json).unwrap().contains(url));
+
+        click(&format!("addons/remove/{url}"), cx);
+        click("addons/confirm", cx);
+        click("addons/import", cx);
+        assert!(!cx.did_prompt_for_paths(), "antes se aceptan los riesgos");
+        assert_eq!(
+            panel.read_with(cx, |p, _| p.message.clone()).as_deref(),
+            Some("Marca «Entiendo los riesgos» para importar.")
+        );
+
+        click("addons/accept", cx);
+        click("addons/import", cx);
+        let picked = json.clone();
+        cx.simulate_path_prompt_response(|_| Some(vec![picked]));
+        cx.run_until_parked();
+        assert_eq!(names(&panel, cx), ["Prueba"]);
+        assert_eq!(notice(cx).as_deref(), Some("Se agregó 1 addon."));
+        assert!(panel.read_with(cx, |p, _| p.message.is_none() && !p.accepted));
+        std::fs::remove_file(&json).unwrap();
     }
 
     #[gpui::test]

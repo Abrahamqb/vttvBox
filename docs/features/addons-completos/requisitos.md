@@ -52,6 +52,11 @@ Estado: propuesta.
 El sistema debe avisar al usuario, o como mínimo registrar con `tracing`, cuántos streams de un addon se descartaron por no traer una `url` http(s) ni un `infoHash`, en lugar de perderlos en silencio. El registro no incluye URLs con credenciales (AGENTS.md, sección 3).
 Fuente: hallazgo de la prueba del 2026-12-21 (por petición directa, un addon devolvió 22 streams y solo 21 eran HTTP).
 
+### RF-03.3: Exportar e importar la lista de addons
+
+El sistema debe permitir guardar los addons instalados en un archivo JSON e instalar los de un archivo así, con el aviso de RF-12.
+Fuente: petición del usuario del 2026-12-22 (HU-67).
+
 ## No funcionales
 
 ### RNF-13: Los descartes son observables
