@@ -11,7 +11,7 @@ use crate::widgets::button::{button, confirm_button, icon_button, icon_text_butt
 use crate::widgets::icon::{self, glyph};
 use crate::widgets::selectable::marked;
 use crate::widgets::side_panel::SidePanel;
-use application::{Connection, ReadSource, ReadSources, SourceTab, StreamsReport};
+use application::{Connection, ReadSource, ReadSources, SourceTab, StreamsReport, TabSources};
 use domain::{Language, Stream, StreamSource};
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Context, Div, Element, ElementId, FontWeight,
@@ -279,6 +279,34 @@ pub(crate) struct TableKey {
     pub subtitles: Option<Language>,
     /// Lo del idioma está encendido en Configuración (HU-61).
     pub languages: bool,
+    /// La fuente que va la primera (HU-75).
+    pub last: Option<Remembered>,
+}
+
+/// La huella de una fuente ya usada y de dónde viene (HU-75).
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) enum Remembered {
+    /// La última con la que se vio esto mismo.
+    Last(String),
+    /// La del episodio anterior: se busca otro archivo de su torrent.
+    Before(String),
+}
+
+impl Remembered {
+    fn is(&self, source: &ReadSource) -> bool {
+        match self {
+            Self::Last(print) => source.fingerprint().as_ref() == Some(print),
+            Self::Before(print) => source.same_pack(print),
+        }
+    }
+
+    /// Lo que dice su fila.
+    const fn label(&self) -> &'static str {
+        match self {
+            Self::Last(_) => "La última que usaste",
+            Self::Before(_) => "Como el episodio anterior",
+        }
+    }
 }
 
 /// Las filas de la pestaña elegida y las cuentas de las pestañas.
@@ -288,6 +316,8 @@ pub(crate) struct Table {
     pub rows: Vec<Source>,
     /// Cuántas son de la pestaña.
     pub shown: usize,
+    /// Cuántas van en el primer grupo: las de la pestaña y la recordada, que puede no serlo.
+    top: usize,
     /// Todas las fuentes, se vean o no.
     pub total: usize,
     /// Idiomas que declara alguna, de más a menos fuentes.
@@ -314,9 +344,9 @@ impl Table {
     /// El hijo de la lista que ocupa cada fila: `lead` van antes y, entre los dos grupos, uno
     /// con el aviso de `notice` y el título.
     pub(crate) fn slots(&self, lead: usize, notice: bool) -> Vec<usize> {
-        let between = usize::from(notice || self.shown < self.rows.len());
+        let between = usize::from(notice || self.top < self.rows.len());
         (0..self.rows.len())
-            .map(|i| lead + i + if i < self.shown { 0 } else { between })
+            .map(|i| lead + i + if i < self.top { 0 } else { between })
             .collect()
     }
 }
@@ -336,7 +366,9 @@ impl Found {
         }
         let report = &*self.read.get_or_insert_with(|| self.report.read());
         let known = |stream: &Stream| checks::known(checks, stream);
-        let rows = report.in_tab(&key.tab, &known);
+        let mut rows = report.in_tab(&key.tab, &known);
+        let shown = rows.shown.len();
+        let last = pin_last(&mut rows, key.last.as_ref());
         let counts = if key.languages {
             report.language_counts(&known)
         } else {
@@ -350,7 +382,8 @@ impl Found {
             })
             .collect();
         let table = Rc::new(Table {
-            shown: rows.shown.len(),
+            shown,
+            top: rows.shown.len(),
             total: report.len(),
             counts,
             own,
@@ -358,12 +391,44 @@ impl Found {
                 .shown
                 .into_iter()
                 .chain(rows.unknown)
-                .map(|source| Source::new(source, checks::state(checks, &source.stream), &key))
+                .map(|source| Source {
+                    last: last
+                        .filter(|(id, _)| *id == source.id)
+                        .map(|(_, label)| label),
+                    ..Source::new(source, checks::state(checks, &source.stream), &key)
+                })
                 .collect(),
         });
         self.table = Some((key, table.clone()));
         table
     }
+}
+
+/// Sube al principio la fuente recordada, si está en la pestaña, y dice cuál es y su etiqueta.
+/// Un torrent sin semillas se queda en su sitio: ahí iría el foco y no arrancaría.
+fn pin_last(rows: &mut TabSources, last: Option<&Remembered>) -> Option<(RowId, &'static str)> {
+    let last = last?;
+    let is_last = |source: &&ReadSource| last.is(source);
+    // Dos archivos distintos del paquete para un episodio: no se sabe cuál es.
+    let mut prints = (rows.shown.iter().chain(&rows.unknown))
+        .filter(|source| is_last(source))
+        .map(|source| source.fingerprint());
+    let first = prints.next()?;
+    if prints.any(|print| print != first) {
+        return None;
+    }
+    let group = if rows.shown.iter().any(is_last) {
+        &mut rows.shown
+    } else {
+        &mut rows.unknown
+    };
+    let at = group.iter().position(is_last)?;
+    let source = group[at];
+    if source.seeders != Some(0) {
+        group.remove(at);
+        rows.shown.insert(0, source);
+    }
+    Some((source.id, last.label()))
 }
 
 /// Los idiomas y sus cuentas (CA-66.1): el del perfil, «Todas» (`None`) y los demás en el orden
@@ -406,6 +471,8 @@ pub(crate) struct Source {
     /// Lleva el botón de comprobar cuando el motor está encendido.
     pub checkable: bool,
     checking: bool,
+    /// La etiqueta de la fuente recordada.
+    last: Option<&'static str>,
 }
 
 impl Source {
@@ -455,6 +522,7 @@ impl Source {
             subtitles,
             checkable: key.languages && checkable(source, state),
             checking: state == Some(&Check::Checking),
+            last: None,
             stream: stream.clone(),
         }
     }
@@ -770,7 +838,7 @@ impl Panel<'_> {
                 }
             })
             .collect();
-        let unknown = shown.split_off(self.table.shown);
+        let unknown = shown.split_off(self.table.top);
         let (scroll, rem, len) = (self.scroll.clone(), self.rem, self.table.rows.len());
         // Al pintar, el foco pudo llevar la lista a otra parte: otro fotograma con esas filas.
         let watch = canvas(
@@ -1174,7 +1242,25 @@ fn row(source: &Source, engine_on: bool) -> gpui::Stateful<Div> {
                 .flex_1()
                 .min_w_0()
                 .overflow_hidden()
-                .child(div().truncate().child(source.version.clone()))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .child(source.version.clone()),
+                        )
+                        .children(source.last.map(|label| {
+                            secondary()
+                                .debug_selector(move || format!("source-last-{addon}-{n}"))
+                                .flex_none()
+                                .child(label)
+                        })),
+                )
                 .child(facts),
         )
 }
@@ -1205,6 +1291,7 @@ fn accessible_name(source: &Source, engine_on: bool) -> String {
     };
     [
         Some(action.to_owned()),
+        source.last.map(str::to_lowercase),
         source.resolution.clone(),
         source.size.clone(),
         source.seeders.map(seeds_text),
@@ -1323,6 +1410,7 @@ mod tests {
             original: Some(Language::English),
             subtitles: None,
             languages: true,
+            last: None,
         };
         let name = |stream: &Stream, state: Option<&Check>, engine_on| {
             accessible_name(
@@ -1349,7 +1437,7 @@ mod tests {
             let key = TableKey {
                 tab,
                 profile: Some(Language::SpanishLatam),
-                ..key
+                ..key.clone()
             };
             let audio = Source::new(&ReadSource::new((0, 0), &stream), None, &key)
                 .audio

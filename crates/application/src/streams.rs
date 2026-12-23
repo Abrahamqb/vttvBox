@@ -259,6 +259,33 @@ impl ReadSource {
     pub fn unsaid(&self) -> bool {
         self.many_dubs || self.audio.is_empty()
     }
+
+    /// Con qué se reconoce la misma fuente otro día (AD-122): el archivo del torrent o, si es
+    /// directa, lo que dice de ella el addon y no cambia. Nunca su dirección; `None` si el texto
+    /// lleva una.
+    pub fn fingerprint(&self) -> Option<String> {
+        if let StreamSource::Torrent(file) = &self.stream.source {
+            let index = file.file_index.map(|index| index.to_string());
+            return Some(format!("{}/{}", file.info_hash, index.unwrap_or_default()));
+        }
+        let (addon, version) = (&self.stream.addon, &self.version);
+        let size = self.size.unwrap_or_default();
+        let print = format!("{addon}|{}|{size}|{version}", self.resolution);
+        (!print.contains("://")).then_some(print)
+    }
+
+    /// Si es otro archivo del torrent de esa huella. Sin los dos índices no se sabe: el motor
+    /// elegiría el video más grande, que puede ser el mismo episodio.
+    pub fn same_pack(&self, fingerprint: &str) -> bool {
+        let StreamSource::Torrent(file) = &self.stream.source else {
+            return false;
+        };
+        let (Some(index), Some((hash, other))) = (file.file_index, fingerprint.split_once('/'))
+        else {
+            return false;
+        };
+        hash == file.info_hash && other.parse::<u32>().is_ok_and(|other| other != index)
+    }
 }
 
 /// Las fuentes de un informe, ya leídas y en el orden de CA-17.10.
@@ -1285,6 +1312,48 @@ mod tests {
             let shown = report.in_tab(&SourceTab::language(language), &none).shown;
             assert_eq!(shown.len(), count, "{language:?}");
         }
+    }
+
+    #[test]
+    fn a_source_is_recognized_another_day_without_keeping_its_address() {
+        let print = |stream: &Stream| ReadSource::new((0, 0), stream).fingerprint();
+        let direct = |url: &str, text: &str| Stream {
+            description: text.into(),
+            ..stream("x", url)
+        };
+        let today = direct("https://h/clave-1/a.mkv", "Peli.1080p.mkv\n👤 45 💾 2.1 GB");
+        let later = direct("https://h/clave-2/a.mkv", "Peli.1080p.mkv\n👤 7 💾 2.1 GB");
+        assert_eq!(print(&today), print(&later));
+        assert!(!print(&today).unwrap().contains("clave"));
+        assert_ne!(
+            print(&today),
+            print(&direct("https://h/b", "Peli.720p.mkv"))
+        );
+        assert_eq!(print(&direct("https://h/b", "https://h/clave")), None);
+        let named_as_address = Stream {
+            addon: "https://h/clave".into(),
+            ..today.clone()
+        };
+        assert_eq!(print(&named_as_address), None);
+        let torrent = |file_index| Stream {
+            source: StreamSource::Torrent(domain::TorrentFile {
+                info_hash: "a".repeat(40),
+                file_index,
+                trackers: vec![],
+            }),
+            ..today.clone()
+        };
+        assert_ne!(print(&torrent(Some(0))), print(&torrent(Some(1))));
+
+        let same_pack = |stream: &Stream, before: &Stream| {
+            ReadSource::new((0, 0), stream).same_pack(&print(before).unwrap())
+        };
+        assert!(same_pack(&torrent(Some(1)), &torrent(Some(0))));
+        assert!(!same_pack(&torrent(Some(1)), &torrent(Some(1))));
+        assert!(!same_pack(&torrent(None), &torrent(Some(0))));
+        assert!(!same_pack(&torrent(Some(1)), &torrent(None)));
+        assert!(!same_pack(&torrent(Some(1)), &today));
+        assert!(!same_pack(&today, &torrent(Some(0))));
     }
 
     #[test]

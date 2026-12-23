@@ -196,6 +196,16 @@ impl SeriesView {
         }
     }
 
+    /// La fuente con la que se vio el episodio que va justo antes (HU-75).
+    fn source_before(&self, episode: &Episode) -> Option<String> {
+        let at = (episode.season, episode.number);
+        let entry = self.saved.iter().find(|entry| {
+            let next = (entry.season.zip(entry.episode)).and_then(|(s, n)| self.after(s, n));
+            next.is_some_and(|next| (next.season, next.number) == at)
+        })?;
+        entry.source.clone()
+    }
+
     fn loading(&self) -> bool {
         matches!(self.seasons, Load::Loading)
             || (self.season.is_some() && matches!(self.episodes, Load::Loading))
@@ -375,12 +385,14 @@ impl SeriesView {
 
     fn open_episode(&mut self, episode: Episode, window: &mut Window, cx: &mut Context<Self>) {
         input::open_screen(window, cx);
+        let before = self.source_before(&episode);
         let watch = Watch::Episode(self.series.clone(), episode);
         let (streams, player) = (self.streams.clone(), self.player.clone());
         let torrents = self.torrents.clone();
         let view = cx.new(|cx| {
             let mut view = MovieView::new(watch, streams, player, torrents, window, cx);
             view.track_progress(self.progress.clone());
+            view.came_from(before);
             view
         });
         cx.subscribe(&view, |this, _, _: &Back, cx| {
@@ -1195,6 +1207,7 @@ mod tests {
                     duration_secs: Some(100.),
                     updated_at_ms: 1,
                     watched: false,
+                    source: None,
                 },
             )
             .unwrap();
@@ -1227,6 +1240,7 @@ mod tests {
             duration_secs: Some(100.),
             updated_at_ms: at,
             watched: false,
+            source: None,
         }
     }
 
@@ -1378,6 +1392,27 @@ mod tests {
             assert_eq!(view.season, Some(2));
             let target = view.target().map(|(e, r)| (e.season, e.number, r));
             assert_eq!(target, Some((2, 1, true)));
+        });
+    }
+
+    /// HU-75: solo el que va justo antes, también al cambiar de temporada.
+    #[gpui::test]
+    fn an_episode_knows_the_source_of_the_one_right_before(cx: &mut TestAppContext) {
+        let with = |season, number, source: &str| ProgressEntry {
+            source: Some(source.into()),
+            ..saved(season, number, 95., i64::from(number))
+        };
+        let progress = Some(store(vec![with(1, 2, "dos"), with(1, 40, "final")]));
+        let (page, cx) = cx.add_window_view(series_page_with(Ok(two_seasons()), forty, progress));
+        cx.run_until_parked();
+        page.read_with(cx, |page, cx| {
+            let before = |season, number| {
+                (page.series.read(cx)).source_before(&episode(season, number, true))
+            };
+            assert_eq!(before(1, 3).as_deref(), Some("dos"));
+            assert_eq!(before(1, 4), None);
+            assert_eq!(before(1, 2), None);
+            assert_eq!(before(2, 1).as_deref(), Some("final"));
         });
     }
 

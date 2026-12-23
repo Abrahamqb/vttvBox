@@ -108,7 +108,7 @@ Fuente: declaración del usuario del 2026-12-20 (biblioteca y colecciones aproba
 
 Estado: derivado (pantallas 01, 06 y 09).
 
-El sistema debe recordar por perfil la posición de lo que se reprodujo, ofrecer reanudarlo y listar lo visto. Para ello solo guarda datos del título y la posición, nunca la dirección del stream. [inferido]
+El sistema debe recordar por perfil la posición de lo que se reprodujo, ofrecer reanudarlo y listar lo visto. Para ello solo guarda datos del título, la posición y una huella de la última fuente usada (HU-75, AD-122), nunca la dirección del stream. [inferido]
 Fuente: declaración del usuario del 2026-12-20 (biblioteca aprobada) y regla de `AGENTS.md` sobre datos de streams y datos personales.
 
 ### RF-18: Colecciones del perfil

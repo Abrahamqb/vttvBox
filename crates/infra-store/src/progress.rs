@@ -14,13 +14,13 @@ impl ProgressStore for SqliteStore {
             .execute(
                 "INSERT INTO playback_progress (
                      profile_id, title_kind, title_id, name, poster, season, episode,
-                     position_secs, duration_secs, updated_at_ms, watched
-                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+                     position_secs, duration_secs, updated_at_ms, watched, source
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
                  ON CONFLICT DO UPDATE SET
                      name = excluded.name, poster = excluded.poster,
                      position_secs = excluded.position_secs, duration_secs = excluded.duration_secs,
                      updated_at_ms = excluded.updated_at_ms,
-                     watched = watched OR excluded.watched
+                     watched = watched OR excluded.watched, source = excluded.source
                  WHERE excluded.updated_at_ms >= playback_progress.updated_at_ms",
                 (
                     profile.0,
@@ -34,6 +34,7 @@ impl ProgressStore for SqliteStore {
                     entry.duration_secs,
                     entry.updated_at_ms,
                     entry.watched,
+                    &entry.source,
                 ),
             )
             .map_err(storage)?;
@@ -45,7 +46,7 @@ impl ProgressStore for SqliteStore {
         let mut stmt = conn
             .prepare(
                 "SELECT title_kind, title_id, name, poster, season, episode,
-                        position_secs, duration_secs, updated_at_ms, watched
+                        position_secs, duration_secs, updated_at_ms, watched, source
                  FROM playback_progress WHERE profile_id = ?1
                  ORDER BY updated_at_ms DESC, rowid DESC",
             )
@@ -60,6 +61,7 @@ impl ProgressStore for SqliteStore {
                     duration_secs: row.get(7)?,
                     updated_at_ms: row.get(8)?,
                     watched: row.get(9)?,
+                    source: row.get(10)?,
                 })
             })
             .map_err(storage)?;
@@ -118,6 +120,7 @@ mod tests {
                 duration_secs: Some(100.0),
                 updated_at_ms: 300,
                 watched: false,
+                source: None,
             };
             let first = ProgressEntry {
                 title: SavedTitle {
@@ -147,6 +150,7 @@ mod tests {
             };
             let updated_movie = ProgressEntry {
                 position_secs: 40.0,
+                source: Some("huella".into()),
                 updated_at_ms: 400,
                 ..movie.clone()
             };
@@ -171,6 +175,7 @@ mod tests {
                     "duration_secs",
                     "updated_at_ms",
                     "watched",
+                    "source",
                 ]
             );
             drop(stmt);
@@ -214,6 +219,7 @@ mod tests {
                 duration_secs: Some(100.0),
                 updated_at_ms: 1,
                 watched: false,
+                source: None,
             };
             let rewatch = ProgressEntry {
                 position_secs: 10.0,
@@ -253,6 +259,7 @@ mod tests {
                 duration_secs: None,
                 updated_at_ms: 100,
                 watched: false,
+                source: None,
             };
             store.save(ana, &entry).unwrap();
             assert!(ProgressStore::list(&store, luis).unwrap().is_empty());

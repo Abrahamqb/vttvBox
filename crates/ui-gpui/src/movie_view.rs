@@ -14,8 +14,8 @@ use crate::torrent_panel::{Engine, TorrentPanel, category};
 use crate::widgets::{add_to_panel::AddToPanel, button::primary_button, continue_row};
 use application::{
     BrowseCatalog, Connection, ExternalSubtitle, FALLBACK_ORIGIN, ListStreams, ManageProgress,
-    PlaybackState, Player, ProgressEntry, SourcePrefs, SourceTab, StreamError, StreamsError,
-    StreamsQuery, Torrents, preferred_subtitle,
+    PlaybackState, Player, ProgressEntry, ProgressError, ReadSource, SourcePrefs, SourceTab,
+    StreamError, StreamsError, StreamsQuery, Torrents, preferred_subtitle,
 };
 use domain::{
     AudioPreference, Episode, Language, ProfileId, Stream, StreamSource, Subtitle, Title,
@@ -269,6 +269,10 @@ pub struct MovieView {
     resume: Option<f64>,
     /// Cuánto dura, si se sabe: la ficha dice lo que queda (CA-70.6).
     resume_total: Option<f64>,
+    /// La fuente que va la primera, leída al abrir las fuentes (HU-75).
+    last_source: Option<sources::Remembered>,
+    /// Huella de la fuente del episodio anterior.
+    before: Option<String>,
     /// Se abrió desde Mi biblioteca: cerrar las fuentes o el reproductor vuelve a ella.
     from_library: bool,
     message: Option<String>,
@@ -323,6 +327,8 @@ impl MovieView {
             progress: None,
             resume: None,
             resume_total: None,
+            last_source: None,
+            before: None,
             from_library: false,
             message: None,
             play_id: 0,
@@ -336,21 +342,33 @@ impl MovieView {
         self.reload_resume();
     }
 
-    fn reload_resume(&mut self) {
+    /// Con qué se vio el episodio anterior, por si este está en el mismo torrent.
+    pub(crate) fn came_from(&mut self, source: Option<String>) {
+        self.before = source;
+    }
+
+    /// Lo guardado de esta película o episodio, también si ya se vio.
+    fn saved(&self) -> Result<Option<ProgressEntry>, ProgressError> {
         let Some((service, profile)) = &self.progress else {
-            return;
+            return Ok(None);
         };
         let title = self.watch.title();
         let episode = match &self.watch {
             Watch::Episode(_, episode) => Some((episode.season, episode.number)),
             Watch::Movie(_) => None,
         };
-        match service.for_title(*profile, title.kind, title.id) {
-            Ok(entries) => {
-                let entry = (entries.iter())
-                    .find(|entry| entry.season.zip(entry.episode) == episode)
-                    .filter(|entry| !entry.is_watched());
-                self.resume = entry.map(|entry| entry.position_secs);
+        let entries = service.for_title(*profile, title.kind, title.id)?;
+        Ok((entries.into_iter()).find(|entry| entry.season.zip(entry.episode) == episode))
+    }
+
+    fn reload_resume(&mut self) {
+        if self.progress.is_none() {
+            return;
+        }
+        match self.saved() {
+            Ok(entry) => {
+                let entry = entry.filter(|entry| !entry.is_watched());
+                self.resume = entry.as_ref().map(|entry| entry.position_secs);
                 self.resume_total = entry.and_then(|entry| entry.duration_secs);
             }
             Err(error) => tracing::warn!(%error, "no se pudo leer el progreso del título"),
@@ -413,6 +431,11 @@ impl MovieView {
         };
         self.title_language = held.flatten();
         self.tab = ActiveLibrary::source_prefs(cx).tab;
+        // Solo aquí: al volver del reproductor a la lista, las filas no cambian de sitio.
+        let own = self.saved().ok().flatten().and_then(|entry| entry.source);
+        self.last_source = own
+            .map(sources::Remembered::Last)
+            .or_else(|| self.before.clone().map(sources::Remembered::Before));
         self.tabs.clear();
         self.tabs_scroll = ScrollHandle::new();
         self.choosing = false;
@@ -769,7 +792,10 @@ impl MovieView {
                         progress,
                         self.watch.title().into(),
                         episode,
-                        self.resume.take(),
+                        (
+                            self.resume.take(),
+                            ReadSource::new((0, 0), stream).fingerprint(),
+                        ),
                         cx.background_executor().now(),
                     ),
                     cx,
@@ -1089,6 +1115,7 @@ impl Render for MovieView {
             original: self.title_language,
             subtitles: self.subtitles,
             languages,
+            last: self.last_source.clone(),
         };
         let searching = !self.unanswered.is_empty();
         let (table, lead) = match &mut self.streams {

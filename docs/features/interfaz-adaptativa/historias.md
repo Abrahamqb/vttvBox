@@ -344,7 +344,7 @@ Cubre: RF-17.1, RNF-11.1. Mockups: 01, 06 y 09.
 5. CA-25.5: La pestaña Historial lista lo visto, del más reciente al más antiguo, con su fecha.
 6. CA-25.6: Se puede quitar un elemento de "Continuar viendo" y del Historial.
 7. CA-25.7: En una instalación nueva no hay filas ni pestañas con contenido vacío engañoso: la pestaña indica que no hay historial.
-8. CA-25.8: Lo guardado es el título, la temporada y el episodio, la posición y la fecha; el almacén no contiene la dirección del stream ni credenciales.
+8. CA-25.8: Lo guardado es el título, la temporada y el episodio, la posición, la fecha y la huella de la fuente (HU-75); el almacén no contiene la dirección del stream ni credenciales.
 9. CA-25.9: Los datos son del perfil activo (CA-23.6).
 10. CA-25.10: La tarjeta de "Continuar viendo" dice cuánto queda ("Quedan 45 min") o, sin duración, hasta dónde se llegó ("Visto hasta 1 h 41 min").
 11. CA-25.11: "Quitar" se ve con el puntero o el foco en su tarjeta, sin mover nada, y se alcanza con teclado y mando.
@@ -799,3 +799,22 @@ Cubre: RNF-06.1. Petición del usuario del 2026-12-23: entrar y salir de pantall
 2. CA-74.2: Si se entró antes de reproducir, al salir del reproductor sigue a pantalla completa. Si se entró en el reproductor, con F o F11, al salir vuelve a la ventana.
 
 **Estado.** implementada (2026-12-23), pendiente de observar en la aplicación.
+
+## HU-75: Recordar la última fuente usada
+
+Cubre: RF-17.1. Petición del usuario del 2026-12-23: que la aplicación recuerde qué fuente eligió, por si quiere retomar su serie o película.
+
+**Historia.** Como espectador, quiero encontrar a la primera la fuente con la que estaba viendo algo, para retomarlo sin buscarla otra vez.
+
+**Criterios de aceptación.**
+
+1. CA-75.1: Al volver a abrir las fuentes de una película o un episodio, la última con la que se vio sale la primera, enfocada y con «La última que usaste», también en el nombre accesible. Con una pulsación se retoma.
+2. CA-75.2: Si llega después que otras y la lista no se ha tocado, sube y toma el foco. Si ya se tocó, lo que se está mirando no se mueve.
+3. CA-75.3: Solo cuenta una fuente que llegó a reproducirse. Al ver otra, la sustituye. Al volver del reproductor a la lista las filas no cambian de sitio.
+4. CA-75.4: Si ya no se ofrece, la lista queda como siempre. Si es un torrent con 0 semillas, se marca sin subirla.
+5. CA-75.5: Respeta los idiomas elegidos: sube aunque no diga el suyo, pero no sale si es de otro.
+6. CA-75.6: Es de cada perfil, se conserva al reabrir y se borra con «Quitar» o con el perfil. No se guarda la dirección.
+7. CA-75.7: Un episodio sin fuente propia sube, enfocado y con «Como el episodio anterior», otro archivo del mismo torrent con el que se vio el que va justo antes, aunque sea de otra temporada. Con las reglas de CA-75.2, CA-75.4 y CA-75.5.
+8. CA-75.8: Si el paquete ofrece dos archivos distintos para el episodio, o falta el índice de alguno, no se propone ninguno. Con fuentes directas tampoco.
+
+**Estado.** implementada (2026-12-23), revisada en lectura con otro modelo antes de CA-75.7; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-122](decisiones.md#ad-122-huella-de-la-última-fuente-usada).

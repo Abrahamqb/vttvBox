@@ -455,6 +455,7 @@ fn history_retains_watched_on_rewatch_and_both_tabs_confirm_removal(cx: &mut Tes
                 duration_secs: Some(100.),
                 updated_at_ms: 100,
                 watched: false,
+                source: None,
             },
         )
         .unwrap();
@@ -571,6 +572,7 @@ fn the_sheet_resumes_wherever_it_was_opened_from(cx: &mut TestAppContext) {
                     duration_secs: Some(600.),
                     updated_at_ms: 1,
                     watched: false,
+                    source: None,
                 },
             )
             .unwrap();

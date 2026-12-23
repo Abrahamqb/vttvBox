@@ -179,3 +179,4 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-119](features/interfaz-adaptativa/decisiones.md#ad-119-la-barra-también-a-un-lado) La barra también a un lado
 - [AD-120](features/streams-por-torrent/decisiones.md#ad-120-mantener-activo-el-motor-de-torrents-si-la-persona-lo-pide) Mantener activo el motor de torrents si la persona lo pide
 - [AD-121](features/proveedor-de-metadatos/decisiones.md#ad-121-imágenes-guardadas-por-título-y-decodificadores-optimizados-en-desarrollo) Imágenes guardadas por título y decodificadores optimizados en desarrollo
+- [AD-122](features/interfaz-adaptativa/decisiones.md#ad-122-huella-de-la-última-fuente-usada) Huella de la última fuente usada

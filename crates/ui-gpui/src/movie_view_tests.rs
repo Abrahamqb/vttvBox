@@ -1492,3 +1492,167 @@ fn the_subtitles_of_a_profile_do_not_pass_to_the_next_one(cx: &mut TestAppContex
     assert_eq!(chosen(&player), 1);
     assert_eq!(player.preferred.lock().unwrap().last().unwrap().0, None);
 }
+
+/// HU-75: la fuente con la que se vio sale primera y enfocada, también si llega después que otras,
+/// y otra pasa a serlo al verla.
+#[gpui::test]
+fn the_last_source_used_comes_first_and_focused(cx: &mut TestAppContext) {
+    let (page, cx, player) = movie_page(cx);
+    let store = infra_store::SqliteStore::open(std::path::Path::new(":memory:")).unwrap();
+    let profile = application::ProfileStore::insert(&store, "Ana").unwrap().id;
+    let progress = ManageProgress::new(Arc::new(store));
+    let movie = page.read_with(cx, |page, _| page.movie.clone());
+    movie.update(cx, |movie, _| {
+        movie.track_progress(Some((progress.clone(), profile)))
+    });
+    let named = |name: &str| Stream {
+        name: name.into(),
+        ..http()
+    };
+    let list = || vec![named("Una"), named("Dos"), named("Tres")];
+    let saved = || {
+        let entries = progress.continue_watching(profile).unwrap();
+        entries.first().and_then(|entry| entry.source.clone())
+    };
+
+    cx.simulate_keystrokes("enter");
+    update_sources(&page, ready(list()), cx);
+    focus_is("sources/row/0-0", cx);
+    assert!(cx.debug_bounds("source-last-0-2").is_none());
+    cx.simulate_keystrokes("down down enter");
+    assert_eq!(saved(), None, "todavía no se ha visto nada");
+    {
+        let mut info = player.info.lock().unwrap();
+        info.state = PlaybackState::Playing;
+        info.position_secs = Some(30.);
+        info.duration_secs = Some(100.);
+    }
+    cx.executor().advance_clock(Duration::from_secs(6));
+    cx.run_until_parked();
+    let back = cx.debug_bounds("player-back").unwrap().center();
+    cx.simulate_click(back, Modifiers::default());
+    assert!(saved().unwrap().contains("Tres"));
+    // Al volver del reproductor nada cambia de sitio.
+    above("source-0-0", "source-0-2", cx);
+
+    cx.simulate_keystrokes("escape enter");
+    update_sources(&page, addons(vec![named("Una")], vec![]), cx);
+    focus_is("sources/row/0-0", cx);
+    update_sources(&page, addons(vec![named("Una")], vec![named("Tres")]), cx);
+    focus_is("sources/row/1-0", cx);
+    above("source-1-0", "source-0-0", cx);
+    assert!(cx.debug_bounds("source-last-1-0").is_some());
+    assert!(cx.debug_bounds("source-last-0-0").is_none());
+}
+
+/// Con un idioma elegido, la última usada sube aunque no diga el suyo; sin semillas se marca, pero
+/// no sube; y si es de otro idioma no sale.
+#[gpui::test]
+fn the_last_source_used_respects_the_languages_and_the_dead_torrents(cx: &mut TestAppContext) {
+    let (page, cx, _) = movie_page(cx);
+    speaks(Some(Language::SpanishLatam), cx);
+    cx.simulate_keystrokes("enter");
+    let movie = page.read_with(cx, |page, _| page.movie.clone());
+    for (last, marked, first) in [
+        ("👤 5 Sin decir", true, "source-0-1"),
+        ("👤 0 Sin decir", true, "source-0-0"),
+        ("👤 5 English", false, "source-0-0"),
+    ] {
+        let mut last = seeded(last);
+        if let StreamSource::Torrent(file) = &mut last.source {
+            file.info_hash = "b".repeat(40);
+        }
+        movie.update(cx, |movie, _| {
+            movie.last_source = ReadSource::new((0, 0), &last)
+                .fingerprint()
+                .map(sources::Remembered::Last);
+        });
+        update_sources(&page, ready(vec![seeded("👤 9 Latino"), last]), cx);
+        assert_eq!(cx.debug_bounds("source-last-0-1").is_some(), marked);
+        let other = if first == "source-0-0" {
+            "source-0-1"
+        } else {
+            "source-0-0"
+        };
+        if marked {
+            above(first, other, cx);
+        } else {
+            assert!(cx.debug_bounds(other).is_none());
+        }
+    }
+    // Sola arriba, no cuenta como una del idioma: se sigue diciendo que no hay ninguna.
+    let mut last = seeded("👤 5 Sin decir");
+    last.name = "Otra".into();
+    movie.update(cx, |movie, _| {
+        movie.last_source = ReadSource::new((0, 0), &last)
+            .fingerprint()
+            .map(sources::Remembered::Last);
+    });
+    update_sources(&page, ready(vec![last]), cx);
+    let row = cx.debug_bounds("source-0-0").unwrap();
+    let notice = cx.debug_bounds("sources-no-language").unwrap();
+    assert!(row.bottom() <= notice.top(), "{row:?} {notice:?}");
+}
+
+/// El siguiente episodio, sin fuente propia, propone la del mismo torrent que el anterior; con
+/// fuente propia manda la suya, y con dos archivos posibles no se propone ninguno.
+#[gpui::test]
+fn the_next_episode_offers_the_same_pack(cx: &mut TestAppContext) {
+    let (page, cx, _) = movie_page(cx);
+    let store = infra_store::SqliteStore::open(std::path::Path::new(":memory:")).unwrap();
+    let profile = application::ProfileStore::insert(&store, "Ana").unwrap().id;
+    let progress = ManageProgress::new(Arc::new(store));
+    let file = |hash: &str, index, text: &str| {
+        let mut stream = seeded(text);
+        if let StreamSource::Torrent(file) = &mut stream.source {
+            file.info_hash = hash.repeat(40);
+            file.file_index = Some(index);
+        }
+        stream
+    };
+    let print = |stream: &Stream| ReadSource::new((0, 0), stream).fingerprint();
+    let movie = page.read_with(cx, |page, _| page.movie.clone());
+    movie.update(cx, |movie, _| {
+        movie.track_progress(Some((progress.clone(), profile)));
+        movie.came_from(print(&file("b", 3, "")));
+    });
+    let other = file("a", 0, "👤 90 Otra");
+    let pack = file("b", 4, "👤 5 Paquete");
+    let list = || ready(vec![other.clone(), pack.clone()]);
+
+    cx.simulate_keystrokes("enter");
+    update_sources(&page, list(), cx);
+    focus_is("sources/row/0-1", cx);
+    above("source-0-1", "source-0-0", cx);
+    assert!(cx.debug_bounds("source-last-0-1").is_some());
+
+    // Otro addon ofrece el mismo archivo: sigue siendo uno solo.
+    let twice = addons(vec![other.clone(), pack.clone()], vec![pack.clone()]);
+    update_sources(&page, twice, cx);
+    assert!(cx.debug_bounds("source-last-0-1").is_some());
+    let unclear = vec![other.clone(), pack.clone(), file("b", 5, "👤 4 Extra")];
+    update_sources(&page, ready(unclear), cx);
+    assert!(cx.debug_bounds("source-last-0-1").is_none());
+    above("source-0-0", "source-0-1", cx);
+    let dead = vec![other.clone(), file("b", 4, "👤 0 Paquete")];
+    update_sources(&page, ready(dead), cx);
+    above("source-0-0", "source-0-1", cx);
+
+    let title = movie.read_with(cx, |movie, _| movie.watch.title().into());
+    let entry = ProgressEntry {
+        title,
+        season: None,
+        episode: None,
+        position_secs: 30.,
+        duration_secs: Some(100.),
+        updated_at_ms: 1,
+        watched: false,
+        source: print(&other),
+    };
+    progress.save(profile, &entry).unwrap();
+    cx.simulate_keystrokes("escape enter");
+    update_sources(&page, list(), cx);
+    focus_is("sources/row/0-0", cx);
+    assert!(cx.debug_bounds("source-last-0-0").is_some());
+    assert!(cx.debug_bounds("source-last-0-1").is_none());
+}

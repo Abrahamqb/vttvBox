@@ -920,3 +920,20 @@ Windows carga el recurso 1 del ejecutable al crear la clase de ventana de GPUI. 
 **Consecuencias.** En una fila larga con la barra a la derecha hay que llegar a su última tarjeta para salir a la barra. CA-72.1, CA-72.2, CA-72.3, CA-72.5 y CA-72.6 valen para la barra arriba.
 
 **Estado** Activa.
+
+## AD-122: Huella de la última fuente usada
+
+**Fecha** 2026-12-23
+
+**Contexto.** El usuario pidió recordar la fuente elegida (HU-75). Contradice RF-17 y AD-56, que solo guardaban el título y la posición. La dirección no se puede guardar: puede llevar credenciales y suele caducar.
+
+**Decisión.**
+- Se guarda una huella junto al avance (columna `source`, migración 15) y se busca en la lista recién pedida. En un torrent es su hash y el archivo; en una directa, el addon, la resolución, el tamaño y el nombre de la versión. Si el nombre de la versión o el del addon lleva una dirección, no se guarda nada.
+- Se escribe con el avance, así que una fuente que no arrancó no cuenta, y se borra con él.
+- Va la primera, por delante del orden de CA-17.10. No se reproduce sola: puede haber dejado de funcionar, y la lista tiene que estar a mano.
+- El siguiente episodio, si no tiene la suya, propone otro archivo del mismo torrent (mismo hash, otro índice). Solo si es inequívoco: sin índice, el motor abriría el video más grande, que puede ser otro episodio.
+- No se propone una versión parecida del mismo addon: no se sabe si se eligió por el doblaje, la edición o porque funcionaba. Para las directas queda por estudiar `behaviorHints.bingeGroup`, que hoy se descarta.
+
+**Consecuencias.** Modifica RF-17, CA-25.8 y AD-56, y el orden de CA-17.10 y CA-66.3 para esa fila. El hash de un torrent dice qué se vio y queda en la base local, como ya ocurría con sus idiomas (AD-106). Si un addon cambia el texto de una fuente directa, no se reconoce; si ofrece varias con el mismo texto y tamaño, se marca la primera. Que el addon señale bien el archivo del episodio no se comprueba. Una versión anterior de la aplicación no abre la base migrada.
+
+**Estado** Activa.
