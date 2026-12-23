@@ -1,18 +1,15 @@
-//! Navegación de escritorio (HU-09): destinos, estado vacío y avatar del perfil. La barra
-//! lateral vive en `sidebar`; el catálogo guarda el destino activo y decide cuándo se oculta
-//! (selector de perfiles y reproductor no la pintan).
+//! Navegación (HU-72): destinos, barra y avatar del perfil. El catálogo guarda el destino
+//! activo; el selector de perfiles y el reproductor no la pintan.
 
-mod sidebar;
 mod topbar;
 
-pub use sidebar::sidebar;
 pub use topbar::topbar;
 
 use crate::input::{self, Spot};
-use crate::screens::profiles::initial;
 use crate::theme;
+use crate::widgets::button::named;
 use domain::Profile;
-use gpui::{ClickEvent, Context, Div, FontWeight, Stateful, Window, div, prelude::*};
+use gpui::{ClickEvent, Context, Div, Stateful, Window, prelude::*};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Destination {
@@ -57,33 +54,10 @@ impl Destination {
         }
     }
 
-    /// Clave de foco del destino: la misma en la barra lateral y en la superior (HU-09, HU-10).
+    /// Clave de foco del destino.
     pub(crate) fn spot_key(self) -> String {
         format!("shell/{}", self.key())
     }
-}
-
-/// Un destino de navegación, común a la barra lateral y a la superior: botón accesible con
-/// su nombre, clave de foco y acción de selección compartidas para que no diverjan.
-pub(crate) fn nav_item<V: 'static>(
-    destination: Destination,
-    name: &'static str,
-    el: Stateful<Div>,
-    current: bool,
-    cx: &mut Context<V>,
-    select: impl Fn(&mut V, Destination, &mut Window, &mut Context<V>) + 'static,
-) -> Stateful<Div> {
-    input::clickable(
-        el.role(gpui::accesskit::Role::Button).aria_label(name),
-        // Mientras una pantalla carga, el foco espera en el destino elegido (CA-54.7).
-        if current {
-            Spot::new(destination.spot_key()).meanwhile()
-        } else {
-            Spot::new(destination.spot_key())
-        },
-        cx,
-        move |this, _: &ClickEvent, window, cx| select(this, destination, window, cx),
-    )
 }
 
 /// Avatar del perfil activo, arriba a la derecha: abre el cambio de perfil (CA-09.4).
@@ -92,21 +66,18 @@ pub fn avatar<V: 'static>(
     cx: &mut Context<V>,
     on_click: impl Fn(&mut V, &ClickEvent, &mut Window, &mut Context<V>) + 'static,
 ) -> Stateful<Div> {
-    let circle = div()
-        .id("avatar")
-        .size_10()
-        .rounded_full()
-        .bg(theme::avatar(profile.id.0))
-        .flex()
-        .items_center()
-        .justify_center()
-        .font_weight(FontWeight::BOLD)
-        .child(initial(&profile.name));
+    let circle = named(
+        crate::widgets::avatar::avatar(profile.id.0)
+            .size_10()
+            .id("avatar"),
+        format!("Perfil: {}", profile.name),
+        Some("shell/avatar"),
+    );
     input::clickable(
         circle
             .cursor_pointer()
             .hover(|el| el.border_2().border_color(theme::text_secondary())),
-        Spot::new("shell/avatar"),
+        Spot::new("shell/avatar").in_bar(),
         cx,
         on_click,
     )
@@ -117,56 +88,32 @@ mod tests {
     use super::*;
     use gpui::{Modifiers, TestAppContext};
 
-    struct Bar {
-        top: bool,
-        picked: Option<Destination>,
-    }
+    struct Bar(Option<Destination>);
 
     impl Render for Bar {
         fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-            let select =
-                |this: &mut Self, to, _: &mut Window, _: &mut Context<Self>| this.picked = Some(to);
-            if self.top {
-                let profile = Profile {
-                    id: domain::ProfileId(1),
-                    name: "Ana".into(),
-                    preferences: Default::default(),
-                };
-                topbar(Destination::Home, &profile, cx, select, |_, _, _, _| {})
-            } else {
-                sidebar(Destination::Home, cx, select)
-            }
+            let profile = Profile {
+                id: domain::ProfileId(1),
+                name: "Ana".into(),
+                preferences: Default::default(),
+            };
+            topbar(
+                Destination::Home,
+                &profile,
+                cx,
+                |this, to, _, _| this.0 = Some(to),
+                |_, _, _, _| {},
+            )
         }
     }
 
-    /// La barra lateral y la superior comparten clave de foco y acción (HU-09): cada destino
-    /// que pinta una responde a la clave `Destination::spot_key` y elige ese mismo destino.
-    fn check(top: bool, cx: &mut TestAppContext) {
-        {
-            let (bar, cx) = cx.add_window_view(|_, _| Bar { top, picked: None });
-            let painted: Vec<_> = Destination::ALL
-                .into_iter()
-                .filter(|d| cx.update(|_, cx| input::is_painted_for_test(&d.spot_key(), cx)))
-                .collect();
-            assert!(painted.len() >= 5, "barra superior={top}: {painted:?}");
-            for d in painted {
-                let at = cx.update(|_, cx| input::center_for_test(&d.spot_key(), cx));
-                cx.simulate_click(at, Modifiers::default());
-                assert_eq!(
-                    bar.read_with(cx, |b, _| b.picked),
-                    Some(d),
-                    "superior={top}"
-                );
-            }
+    #[gpui::test]
+    fn every_destination_is_in_the_bar_and_a_click_picks_it(cx: &mut TestAppContext) {
+        let (bar, cx) = cx.add_window_view(|_, _| Bar(None));
+        for to in Destination::ALL {
+            let at = cx.update(|_, cx| input::center_for_test(&to.spot_key(), cx));
+            cx.simulate_click(at, Modifiers::default());
+            assert_eq!(bar.read_with(cx, |bar, _| bar.0), Some(to));
         }
-    }
-    #[gpui::test]
-    fn the_side_bar_registers_each_destination_under_its_shared_spot(cx: &mut TestAppContext) {
-        check(false, cx);
-    }
-
-    #[gpui::test]
-    fn the_top_bar_registers_each_destination_under_its_shared_spot(cx: &mut TestAppContext) {
-        check(true, cx);
     }
 }

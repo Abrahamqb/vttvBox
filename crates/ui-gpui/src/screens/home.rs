@@ -190,23 +190,61 @@ pub(super) fn hero_title_size(name: &str, window: &Window, cx: &gpui::App) -> f3
 /// Ancho de la columna de texto de la portada: la parte densa del oscurecido menos el margen.
 fn hero_column(window: &Window) -> Pixels {
     window.viewport_size().width * theme::text_edge(window)
-        - theme::content_left(window).to_pixels(window.rem_size())
+        - rems(theme::LEFT).to_pixels(window.rem_size())
+}
+
+/// La foto de una tarjeta de «Continuar viendo», igual en Inicio y en Biblioteca.
+fn resume_photo(
+    art: &Art,
+    images: &HashMap<String, Arc<Image>>,
+    (kind, id): (TitleKind, u64),
+    waiting: bool,
+) -> Picture {
+    match backdrop(art, images, kind, id) {
+        Some(image) => Picture::Ready(image),
+        None if waiting => Picture::Pending,
+        None => Picture::Missing,
+    }
+}
+
+/// Unas cuatro tarjetas apaisadas y el asomo de la siguiente.
+fn resume_width(window: &Window) -> gpui::Rems {
+    let width = f32::from(window.viewport_size().width) / f32::from(window.rem_size());
+    rems(((width - 8.) / 4.4).clamp(14., 24.))
 }
 
 impl CatalogView {
-    pub(super) fn home(
-        &mut self,
-        header: Div,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let viewport = window.viewport_size();
-        let rem = f32::from(window.rem_size());
-        let left = theme::content_left(window);
-        let featured = self.featured.iter().map(|title| (title.kind, title.id));
-        let resume: Vec<_> = (self.library.home_entries().iter().take(RESUME_ART))
+    /// Los títulos de «Continuar viendo» que llevan foto.
+    fn resume_keys(&self) -> Vec<(TitleKind, u64)> {
+        (self.library.home_entries().iter().take(RESUME_ART))
             .map(|entry| (entry.title.kind, entry.title.id))
-            .collect();
+            .collect()
+    }
+
+    /// Biblioteca, con las mismas fotos que Inicio en «Continuar viendo».
+    pub(super) fn library_screen(&mut self, window: &Window, cx: &mut Context<Self>) -> Div {
+        let resume = self.resume_keys();
+        if self.art_ready {
+            for &(kind, id) in &resume {
+                self.want_art(kind, id, cx);
+            }
+        }
+        let waiting_art = matches!(self.state, State::Ready(_)) && self.service.is_some();
+        let (art, images, no_photo) = (&self.art, &self.posters, &self.no_photo);
+        let photo = |entry: &application::ProgressEntry| {
+            let key = (entry.title.kind, entry.title.id);
+            let waiting = waiting_art && resume.contains(&key) && !no_photo.contains(&key);
+            resume_photo(art, images, key, waiting)
+        };
+        let width = resume_width(window);
+        self.library.render(window, cx, Self::open, (&photo, width))
+    }
+
+    pub(super) fn home(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let viewport = window.viewport_size();
+        let left = rems(theme::LEFT);
+        let featured = self.featured.iter().map(|title| (title.kind, title.id));
+        let resume = self.resume_keys();
         let shown: Vec<_> = featured.chain(resume.iter().copied()).collect();
         if self.art_ready {
             self.drop_art(&shown, window, cx);
@@ -214,8 +252,7 @@ impl CatalogView {
                 self.want_art(kind, id, cx);
             }
         }
-        // Unas cuatro tarjetas apaisadas y el asomo de la siguiente.
-        let width = rems(((f32::from(viewport.width) / rem - 8.) / 4.4).clamp(14., 24.));
+        let width = resume_width(window);
         let height = px(f32::from(viewport.height) * theme::HERO_HEIGHT);
         let wide = f32::from(viewport.width) >= WIDE;
         // «Continuar viendo» es local: también se ve sin conexión. Mientras carga son bloques.
@@ -224,13 +261,8 @@ impl CatalogView {
         let (resume_row, confirm) = self.library.home_row(
             &|entry| {
                 let key = (entry.title.kind, entry.title.id);
-                match backdrop(art, images, key.0, key.1) {
-                    Some(image) => Picture::Ready(image),
-                    None if waiting_art && resume.contains(&key) && !no_photo.contains(&key) => {
-                        Picture::Pending
-                    }
-                    None => Picture::Missing,
-                }
+                let waiting = waiting_art && resume.contains(&key) && !no_photo.contains(&key);
+                resume_photo(art, images, key, waiting)
             },
             width,
             window,
@@ -345,7 +377,6 @@ impl CatalogView {
         if self.art_ready {
             self.fetch_posters(wanted, cx);
         }
-        body = body.child(div().absolute().top_0().left_0().w_full().child(header));
         let page = div().id("home").size_full().overflow_y_scroll();
         div()
             .size_full()
@@ -784,7 +815,7 @@ impl CatalogView {
     fn offline(&self, message: String, cx: &mut Context<Self>) -> Div {
         let retry = self.service.is_some().then(|| {
             input::clickable(
-                button("home-retry", "Reintentar", theme::selection_fill()),
+                button("home-retry", "Reintentar", theme::surface_2()),
                 Spot::new("home/retry").initial(),
                 cx,
                 |this, _, _, cx| this.start_load(cx),

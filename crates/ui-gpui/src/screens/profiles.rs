@@ -5,7 +5,8 @@
 use crate::input::{self, Spot, actions::GoBack};
 use crate::screens::library::Languages;
 use crate::theme;
-use crate::widgets::button::{RING_ROOM, button};
+use crate::widgets::avatar::avatar;
+use crate::widgets::button::{RING_ROOM, button, confirm_button};
 use crate::widgets::collection_name::{actions, card, scrim};
 use crate::widgets::icon::{self, glyph};
 use crate::widgets::selectable::narrow_chip;
@@ -381,21 +382,6 @@ impl ProfilesView {
         self.name.update(cx, |field, cx| field.set_text(name, cx));
     }
 
-    fn avatar(profile: &Profile, size: f32, text: f32) -> Div {
-        div()
-            .w(px(size))
-            .h(px(size))
-            .flex_shrink_0()
-            .rounded_full()
-            .bg(theme::avatar(profile.id.0))
-            .flex()
-            .items_center()
-            .justify_center()
-            .text_size(px(text))
-            .font_weight(FontWeight::BOLD)
-            .child(initial(&profile.name))
-    }
-
     fn tile(&self, index: usize, profile: &Profile, cx: &mut Context<Self>) -> Div {
         let target = profile.clone();
         let spot =
@@ -403,8 +389,11 @@ impl ProfilesView {
         // El foco de partida es el primer perfil (CA-23.8).
         let spot = if index == 0 { spot.initial() } else { spot };
         // Un tono sólido por perfil: el resaltado del ratón es un borde, no el gris de `hover`.
-        let circle = Self::avatar(profile, AVATAR, 64.)
+        let circle = avatar(profile.id.0)
+            .size(px(AVATAR))
             .id(("profile", index))
+            .role(gpui::accesskit::Role::Button)
+            .aria_label(profile.name.clone())
             .cursor_pointer()
             .hover(|el| el.border_4().border_color(theme::text_secondary()));
         let circle = input::clickable(circle, spot, cx, move |this, _: &ClickEvent, _, cx| {
@@ -477,7 +466,7 @@ impl ProfilesView {
         });
         let field = self.name.clone();
         let save = input::clickable(
-            button("save", save, theme::selection_fill()).debug_selector(|| "profiles-save".into()),
+            confirm_button("save", save).debug_selector(|| "profiles-save".into()),
             self.spot("profiles/save"),
             cx,
             |this, _: &ClickEvent, _, cx| this.submit(cx),
@@ -611,8 +600,7 @@ impl ProfilesView {
     /// Antes de entrar por primera vez: una sola pantalla y un solo botón.
     fn question(&self, profile: &Profile, cx: &mut Context<Self>) -> Div {
         let proceed = input::clickable(
-            button("continue", "Continuar", theme::selection_fill())
-                .debug_selector(|| "profiles-continue".into()),
+            confirm_button("continue", "Continuar").debug_selector(|| "profiles-continue".into()),
             self.spot("profiles/continue"),
             cx,
             |this, _: &ClickEvent, _, cx| this.answer(cx),
@@ -661,7 +649,7 @@ impl ProfilesView {
                 actions()
                     // La acción segura es el foco de partida.
                     .child(input::clickable(
-                        button("confirm-cancel", "Cancelar", theme::selection_fill()),
+                        button("confirm-cancel", "Cancelar", theme::surface_2()),
                         Spot::new("profiles/confirm-cancel")
                             .in_dialog(CONFIRM)
                             .initial(),
@@ -778,15 +766,6 @@ impl Render for ProfilesView {
             .when(!self.inline(), |page| page.pt_16().pb_6())
             .bg(theme::bg())
             .text_color(theme::text())
-            .child(
-                div()
-                    .absolute()
-                    .top_6()
-                    .left_8()
-                    .text_xl()
-                    .font_weight(FontWeight::BOLD)
-                    .child("vttvBox"),
-            )
             .children(body)
             .children(self.notice.clone().map(|message| {
                 let notice = div()
@@ -803,7 +782,7 @@ impl Render for ProfilesView {
                     notice.child("Abriendo…")
                 } else if self.service.is_err() {
                     notice.child(input::clickable(
-                        button("retry-store", "Reintentar", theme::selection_fill()),
+                        button("retry-store", "Reintentar", theme::surface_2()),
                         Spot::new("profiles/retry").initial(),
                         cx,
                         |this, _: &ClickEvent, _, cx| {

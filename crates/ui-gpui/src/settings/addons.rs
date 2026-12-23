@@ -5,7 +5,7 @@
 use crate::input::{self, Spot};
 use crate::theme;
 use crate::widgets::button::icon_button;
-use crate::widgets::button::{button, plain_button};
+use crate::widgets::button::{button, confirm_button, plain_button};
 use crate::widgets::collection_name::{actions, card, scrim};
 use crate::widgets::icon;
 use crate::widgets::text_field::{Submit, TextField};
@@ -312,7 +312,7 @@ impl AddonsPanel {
             .justify_center()
             .children(
                 self.accepted
-                    .then(|| div().size(px(10.)).rounded_sm().bg(theme::accent())),
+                    .then(|| div().size(px(10.)).rounded_sm().bg(theme::ivory())),
             );
         input::clickable(
             theme::pointer(div().id("addons-accept"))
@@ -342,7 +342,7 @@ impl Render for AddonsPanel {
         let can_install = self.can_install(cx);
         let install = if can_install {
             input::clickable(
-                button("install", "Instalar", theme::selection_fill()),
+                confirm_button("install", "Instalar"),
                 Spot::new("addons/install"),
                 cx,
                 |panel, _: &ClickEvent, _, cx| panel.install(cx),

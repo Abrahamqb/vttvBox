@@ -4,12 +4,17 @@ use crate::input::{self, Spot};
 use crate::screens::movie::runtime;
 use crate::theme;
 use crate::widgets::poster_card::Picture;
-use crate::widgets::{button::icon_button, icon, row::scroll_row, skeleton};
+use crate::widgets::{
+    button::{RING_ROOM, icon_button},
+    icon,
+    row::scroll_row,
+    skeleton,
+};
 use application::ProgressEntry;
 use gpui::SharedString;
 use gpui::{
-    Context, Div, FontWeight, ObjectFit, Rems, ScrollHandle, Window, div, img, prelude::*, px,
-    relative, rems,
+    AnyElement, Context, Div, FontWeight, ObjectFit, Rems, Rgba, ScrollHandle, Window, div, img,
+    linear_color_stop, linear_gradient, prelude::*, px, relative, rems,
 };
 
 pub(crate) type EntryAction<V> = fn(&mut V, ProgressEntry, &mut Window, &mut Context<V>);
@@ -63,6 +68,33 @@ pub(crate) fn row<V: 'static>(
                 .overflow_hidden()
                 .when(!pending, |face| face.bg(theme::surface_2()))
                 .child(picture)
+                // La barra se lee también sobre una foto clara.
+                .child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .bottom_0()
+                        .h(rems(3.))
+                        .rounded_b_md()
+                        .bg(linear_gradient(
+                            0.,
+                            linear_color_stop(
+                                Rgba {
+                                    a: 0.8,
+                                    ..theme::bg()
+                                },
+                                0.,
+                            ),
+                            linear_color_stop(
+                                Rgba {
+                                    a: 0.,
+                                    ..theme::bg()
+                                },
+                                1.,
+                            ),
+                        )),
+                )
                 .children(
                     bar(entry).map(|bar| div().absolute().left_3().right_3().bottom_2().child(bar)),
                 );
@@ -161,23 +193,50 @@ pub(crate) fn title(entry: &ProgressEntry) -> String {
 }
 
 pub(crate) fn bar(entry: &ProgressEntry) -> Option<Div> {
-    let duration = entry.duration_secs?;
-    let fraction = (entry.position_secs / duration).clamp(0., 1.) as f32;
-    Some(
-        div()
-            .debug_selector(|| "progress-bar".into())
-            .w_full()
-            .h(px(4.))
-            .rounded_full()
-            .bg(theme::border())
-            .child(
-                div()
-                    .w(relative(fraction))
-                    .h_full()
-                    .rounded_full()
-                    .bg(theme::ivory()),
-            ),
-    )
+    Some(track(entry.position_secs, entry.duration_secs?))
+}
+
+fn track(position: f64, duration: f64) -> Div {
+    let fraction = (position / duration).clamp(0., 1.) as f32;
+    div()
+        .debug_selector(|| "progress-bar".into())
+        .w_full()
+        .h(px(4.))
+        .rounded_full()
+        .bg(theme::progress_track())
+        .child(
+            div()
+                .w(relative(fraction))
+                .h_full()
+                .rounded_full()
+                .bg(theme::ivory()),
+        )
+}
+
+/// Posición y duración de lo que se dejó a medias, para la ficha.
+pub(crate) type Resume = (f64, f64);
+
+/// Sin duración, o ya pasada, no hay avance que enseñar.
+pub(crate) fn resume(position: f64, duration: Option<f64>) -> Option<Resume> {
+    duration
+        .filter(|duration| *duration > position)
+        .map(|duration| (position, duration))
+}
+
+/// El botón de una ficha con su avance debajo, del mismo ancho (CA-70.6).
+pub(crate) fn with_bar(button: AnyElement, resume: Option<Resume>) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .flex_none()
+        .child(button)
+        // El botón ya trae alrededor el aire del anillo de foco.
+        .children(resume.map(|(at, total)| div().mx(px(RING_ROOM)).mt_1().child(track(at, total))))
+}
+
+/// «Quedan 1 h 5 min».
+pub(crate) fn left_text((position, duration): Resume) -> String {
+    progress_text(position, Some(duration))
 }
 
 /// Lo que falta si se conoce la duración; si no, hasta dónde se llegó.
@@ -198,7 +257,15 @@ fn progress_text(position: f64, duration: Option<f64>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::progress_text;
+    use super::{progress_text, resume};
+
+    /// CA-70.6: sin duración, o ya pasada, no hay avance que enseñar.
+    #[test]
+    fn what_is_left_shows_only_with_a_known_duration() {
+        assert_eq!(resume(6100., Some(8800.)), Some((6100., 8800.)));
+        assert_eq!(resume(6100., None), None);
+        assert_eq!(resume(700., Some(600.)), None);
+    }
 
     #[test]
     fn progress_reads_as_time_left_or_time_seen() {

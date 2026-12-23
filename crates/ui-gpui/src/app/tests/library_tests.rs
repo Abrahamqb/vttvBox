@@ -225,6 +225,30 @@ fn saved_tabs_open_titles_and_removals_only_affect_the_current_profile(cx: &mut 
     assert!(cx.debug_bounds("saved-empty").is_some());
 }
 
+/// CA-70.9: el resumen reúne lo guardado, abre su ficha y no muestra lo que está vacío.
+#[gpui::test]
+fn the_library_summary_shows_only_the_lists_with_titles(cx: &mut TestAppContext) {
+    let cx = open(cx);
+    click("shell/library", cx);
+    marked("summary-empty", cx);
+    click("shell/home", cx);
+    click("catalog/movie/0", cx);
+    click("add-to/open", cx);
+    click("add-to/watchlist", cx);
+    click("add-to/close", cx);
+    click("movie/back", cx);
+
+    click("shell/library", cx);
+    assert!(cx.debug_bounds("summary-empty").is_none());
+    let painted = |key: &str, cx: &mut VisualTestContext| {
+        cx.update(|_, cx| input::is_painted_for_test(key, cx))
+    };
+    assert!(!painted("library/summary/favorites/Movie/1", cx));
+    click("library/summary/watchlist/Movie/1", cx);
+    click("movie/back", cx);
+    focused("library/summary/watchlist/Movie/1", cx);
+}
+
 #[gpui::test]
 fn two_favorites_clicks_restore_the_unmarked_state_and_empty_store(cx: &mut TestAppContext) {
     let lists = Arc::new(Lists::default());
@@ -276,15 +300,15 @@ fn failed_favorites_removal_shows_the_error_and_keeps_the_mark(cx: &mut TestAppC
 }
 
 #[gpui::test]
-fn sidebar_click_respects_add_to_modal_and_navigation_leaves_no_registration(
+fn a_click_outside_respects_add_to_modal_and_navigation_leaves_no_registration(
     cx: &mut TestAppContext,
 ) {
     let cx = open(cx);
     click("catalog/movie/0", cx);
     click("add-to/open", cx);
 
-    // La barra queda bajo el velo: el clic cierra el panel y no navega (CA-56.5).
-    click("shell/library", cx);
+    // Fuera del panel está el velo: el clic lo cierra y no llega a «Volver» (CA-56.5).
+    click("movie/back", cx);
     focused("add-to/open", cx);
     cx.update(|_, cx| assert_eq!(input::top_dialog(cx), None));
 

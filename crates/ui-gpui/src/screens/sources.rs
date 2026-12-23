@@ -7,7 +7,7 @@ use crate::movie_view::checks::{self, Check, FileKey};
 use crate::movie_view::labels::{self, Label};
 use crate::theme;
 use crate::torrent_panel::Engine;
-use crate::widgets::button::{RING_ROOM, button, icon_button};
+use crate::widgets::button::{RING_ROOM, button, confirm_button, icon_button};
 use crate::widgets::icon::{self, glyph};
 use crate::widgets::row::fading_row;
 use crate::widgets::selectable::tab_chip;
@@ -561,6 +561,8 @@ impl Panel<'_> {
                 tab == self.tab,
             )
             .flex_shrink_0()
+            // La fila ya separa sus elementos: así quedan como los demás filtros.
+            .mr(px(-8.))
             .debug_selector(move || selector.clone());
             input::clickable(chip, spot, cx, move |view, _, _, cx| {
                 view.choose_tab(tab, cx)
@@ -613,7 +615,7 @@ impl Panel<'_> {
                         .child("El motor de torrents está apagado."),
                 )
                 .child(input::clickable(
-                    button("sources-engine-on", "Activar", theme::selection_fill())
+                    button("sources-engine-on", "Activar", theme::surface_2())
                         .text_color(theme::text())
                         .role(gpui::accesskit::Role::Button)
                         .aria_label("Activar el motor de torrents"),
@@ -662,7 +664,7 @@ impl Panel<'_> {
                 )
                 .child("Las fuentes para ver títulos vienen de los addons que instales.")
                 .child(input::clickable(
-                    button("sources-addons", "Ir a Addons", theme::selection_fill())
+                    confirm_button("sources-addons", "Ir a Addons")
                         .role(gpui::accesskit::Role::Button)
                         .aria_label("Ir a Addons"),
                     Spot::new("sources/addons").in_dialog(DIALOG).initial(),
@@ -859,14 +861,20 @@ fn between(none_in: Option<Language>, unknown: bool) -> Div {
     let heading = unknown.then(|| {
         div()
             .debug_selector(|| "sources-unknown".into())
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(theme::text())
             .child("No dicen su idioma")
     });
+    // En una sola línea: con dos, a 1280 × 720 no caben seis fuentes (CA-52.3).
     secondary()
         .flex()
-        .flex_col()
+        .flex_wrap()
+        .justify_between()
+        .gap_x_4()
         .flex_shrink_0()
-        .children(notice)
+        .py_1()
         .children(heading)
+        .children(notice)
 }
 
 /// Hijos de la lista antes de la primera fila.
@@ -954,7 +962,8 @@ fn pinned(
     }
 }
 
-/// Dos líneas de alto fijo: resolución en su columna; tamaño, semillas y addon; y la versión.
+/// Dos líneas de alto fijo: resolución en su columna; el nombre de la versión; y sus datos con el
+/// addon al final (CA-70.5).
 fn row(source: &Source, engine_on: bool) -> gpui::Stateful<Div> {
     let (addon, n) = source.id;
     let torrent = matches!(source.stream.source, StreamSource::Torrent(_));
@@ -973,6 +982,7 @@ fn row(source: &Source, engine_on: bool) -> gpui::Stateful<Div> {
         .gap_2()
         .text_sm()
         .whitespace_nowrap()
+        .text_color(theme::text_secondary())
         .children(source.size.clone().map(|size| {
             div()
                 .debug_selector(move || format!("source-size-{addon}-{n}"))
@@ -990,6 +1000,7 @@ fn row(source: &Source, engine_on: bool) -> gpui::Stateful<Div> {
                 icon::VOLUME
             };
             fact(data, audio.text.clone())
+                .text_color(theme::text())
                 .debug_selector(move || format!("source-audio-{addon}-{n}"))
         }))
         .children(source.note.map(|note| {
@@ -999,6 +1010,7 @@ fn row(source: &Source, engine_on: bool) -> gpui::Stateful<Div> {
         }))
         .children(source.subtitles.as_ref().map(|(text, _)| {
             fact(icon::CAPTIONS, text.clone())
+                .text_color(theme::text())
                 .debug_selector(move || format!("source-subtitles-{addon}-{n}"))
         }))
         .when(torrent && !engine_on, |line| {
@@ -1031,7 +1043,7 @@ fn row(source: &Source, engine_on: bool) -> gpui::Stateful<Div> {
         .bg(theme::surface_2())
         .child(
             div()
-                .w(rems(3.5))
+                .w(rems(4.))
                 .flex_none()
                 .text_lg()
                 .font_weight(FontWeight::SEMIBOLD)
@@ -1042,14 +1054,8 @@ fn row(source: &Source, engine_on: bool) -> gpui::Stateful<Div> {
                 .flex_1()
                 .min_w_0()
                 .overflow_hidden()
-                .child(facts)
-                .child(
-                    div()
-                        .text_sm()
-                        .text_color(theme::text_secondary())
-                        .truncate()
-                        .child(source.version.clone()),
-                ),
+                .child(div().truncate().child(source.version.clone()))
+                .child(facts),
         )
 }
 

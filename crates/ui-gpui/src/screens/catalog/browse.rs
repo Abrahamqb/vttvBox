@@ -4,11 +4,11 @@
 //! lo que se ve, con un tope de descargas a la vez y de imágenes en memoria.
 
 use super::CatalogView;
-use crate::input::{self, Spot};
+use crate::input::{self, Spot, nav::Dir};
 use crate::theme;
 use crate::widgets::button::{RING_ROOM, button};
 use crate::widgets::poster_card::{self, Card, Picture, poster_card};
-use crate::widgets::row::scroll_row;
+use crate::widgets::row::fading_row;
 use crate::widgets::selectable::chip;
 use crate::widgets::skeleton;
 use application::{CatalogEntry, CatalogPage, Genre, MetadataError};
@@ -107,7 +107,7 @@ fn measure(scroll: &ScrollHandle, viewport: Size<gpui::Pixels>, rem: f32, len: u
         f32::from(bounds.width)
     } else {
         // El margen de la pantalla menos el aire de las tarjetas, que sobresale a los lados.
-        f32::from(viewport.width) - (theme::left_rems(px(rem)) + theme::EDGE - 0.5) * rem
+        f32::from(viewport.width) - (theme::LEFT + theme::EDGE - 0.5) * rem
     };
     let height = if bounds.height > px(0.) {
         f32::from(bounds.height)
@@ -397,6 +397,8 @@ impl CatalogView {
             .max_w_full()
             // «Todo» queda bajo la primera tarjeta, a la que lleva la flecha Arriba.
             .min_w(rems(5.))
+            // La fila ya separa sus elementos: así quedan como los filtros de Biblioteca.
+            .mr(px(-8.))
             .into_any_element()
         });
         let row = match kind {
@@ -405,7 +407,7 @@ impl CatalogView {
         };
         div()
             .ml(px(-RING_ROOM))
-            .child(scroll_row(row, &browse.chips, chips))
+            .child(fading_row(row, &browse.chips, theme::bg(), chips))
             .into_any_element()
     }
 
@@ -503,6 +505,13 @@ impl CatalogView {
                     .and_then(|id| browse.genres.iter().find(|genre| genre.id == id))
                     .map(|genre| genre.name.as_str());
                 let title = entry.title.clone();
+                let spot = Spot::new(key).in_list(&browse.scroll, row);
+                // Según el ancho, el segundo género puede quedar más cerca que «Todo».
+                let spot = if i == 0 {
+                    spot.toward(Dir::Up, format!("catalog/{id}/genre/all"))
+                } else {
+                    spot
+                };
                 cards.push(
                     poster_card(
                         (id, i),
@@ -513,7 +522,7 @@ impl CatalogView {
                             focused,
                             width: card,
                         },
-                        Spot::new(key).in_list(&browse.scroll, row),
+                        spot,
                         cx,
                         move |this, _: &ClickEvent, window, cx| {
                             this.open(title.clone(), window, cx)
@@ -821,12 +830,12 @@ mod tests {
     fn the_window_covers_the_visible_rows_plus_one_on_each_side() {
         let scroll = ScrollHandle::new();
         let viewport = size(px(1000.), px(700.));
-        // 5 columnas de 160 px con 16 px de separación y filas de 308 px.
+        // 5 columnas de 174 px con 16 px de separación y filas de 329 px.
         let at_top = measure(&scroll, viewport, 16., 1000);
         assert_eq!((at_top.cols, at_top.first, at_top.last), (5, 0, 4));
         scroll.set_offset(point(px(0.), px(-3080.)));
         let middle = measure(&scroll, viewport, 16., 1000);
-        assert_eq!((middle.first, middle.last), (9, 14));
+        assert_eq!((middle.first, middle.last), (8, 13));
         // Una lista corta se pinta entera y una vacía no pinta filas.
         assert_eq!(measure(&scroll, viewport, 16., 3).last, 1);
         assert_eq!(measure(&scroll, viewport, 16., 0).last, 0);
@@ -845,10 +854,11 @@ mod tests {
                 let key = format!("catalog/movie/{ix}");
                 f32::from(cx.update(|_, cx| input::center_for_test(&key, cx)).x)
             };
-            // Simétricas respecto a los dos márgenes: 7,5 rem a la izquierda y 1,5 a la derecha.
+            // Simétricas respecto a los dos márgenes: 3 rem a la izquierda y 1,5 a la derecha,
+            // salvo medio píxel de redondeo por columna.
             let sum = x(0, cx) + x(count - 1, cx);
             assert!(
-                (sum - (width + 120. - 24.)).abs() < 1.,
+                (sum - (width + 48. - 24.)).abs() <= count as f32 / 2.,
                 "{width}: {sum} con {count} columnas"
             );
         }

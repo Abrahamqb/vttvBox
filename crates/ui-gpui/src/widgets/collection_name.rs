@@ -3,7 +3,7 @@
 use crate::input::{self, Spot, actions::GoBack};
 use crate::theme;
 use crate::widgets::{
-    button::button,
+    button::{button, confirm_button},
     text_field::{Submit, TextField},
 };
 use gpui::{AnyElement, Context, Div, Entity, FontWeight, accesskit::Role, div, prelude::*, rems};
@@ -122,7 +122,7 @@ pub(crate) fn modal<V: 'static>(
         if deletes {
             button("collection-submit", label, theme::surface_2()).text_color(theme::error())
         } else {
-            button("collection-submit", label, theme::selection_fill())
+            confirm_button("collection-submit", label)
         }
         .role(Role::Button),
         Spot::new("collection-dialog/submit").in_dialog(dialog),

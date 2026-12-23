@@ -4,9 +4,9 @@ use crate::input::{self, Spot};
 use crate::messages::VAULT;
 use crate::theme;
 use crate::widgets::{
-    button::button,
+    button::{RING_ROOM, button},
     collection_name,
-    selectable::selectable,
+    selectable::chip,
     text_field::{Submit, TextField},
 };
 use application::{IMAGE_CHOICES_MB, MetadataSource};
@@ -241,14 +241,20 @@ impl MetadataPanel {
                 _ => format!("{mb} MB"),
             };
             input::clickable(
-                selectable(format!("settings-images-{mb}"), label, mb == chosen),
+                chip(format!("settings-images-{mb}"), label, mb == chosen),
                 Spot::new(format!("settings/images/{mb}")),
                 cx,
                 move |this, _, _, cx| this.choose_space(mb, cx),
             )
         });
         super::group("Espacio para imágenes")
-            .child(div().flex().flex_wrap().gap_2().children(choices))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .ml(px(-RING_ROOM))
+                    .children(choices),
+            )
             .child(super::note(
                 "Se guardan para no descargarlas cada vez. Al llegar al límite se borran primero \
                  las que llevas más tiempo sin ver.",
@@ -264,7 +270,7 @@ impl Render for MetadataPanel {
         };
         let control = |key: &'static str, label: &'static str, action, cx: &mut Context<Self>| {
             input::clickable(
-                button(key, label, theme::selection_fill()),
+                button(key, label, theme::surface_2()),
                 Spot::new(key),
                 cx,
                 move |this, _, _, cx| this.apply(action, cx),
@@ -323,7 +329,7 @@ impl Render for MetadataPanel {
                             button(
                                 "settings/delete-key",
                                 "Quitar clave guardada",
-                                theme::selection_fill(),
+                                theme::surface_2(),
                             ),
                             Spot::new("settings/delete-key"),
                             cx,

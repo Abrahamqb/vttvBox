@@ -13,7 +13,7 @@ use crate::theme;
 use crate::torrent_panel::TorrentPanel;
 use crate::widgets::add_to_panel::AddToPanel;
 use crate::widgets::button::primary_button;
-use crate::widgets::continue_row;
+use crate::widgets::continue_row::{self, Resume};
 use crate::widgets::icon::{self, glyph};
 use crate::widgets::row::scroll_row;
 use crate::widgets::selectable::selectable;
@@ -228,6 +228,14 @@ impl SeriesView {
             Some(episode) => Some((episode, true)),
             None => self.aired(self.season?).next().map(|e| (e.clone(), false)),
         }
+    }
+
+    /// El avance de un episodio a medias; `None` si no se empezó o ya se vio.
+    fn half_seen(&self, episode: &Episode) -> Option<Resume> {
+        let entry = (self.saved.iter())
+            .find(|entry| entry.season.zip(entry.episode) == Some((episode.season, episode.number)))
+            .filter(|entry| !entry.is_watched())?;
+        continue_row::resume(entry.position_secs, entry.duration_secs)
     }
 
     /// La temporada con la que se abre la ficha: la del último visto o la primera regular.
@@ -778,6 +786,9 @@ impl Render for SeriesView {
             (None, true) => back.meanwhile(),
             (None, false) => back.initial(),
         };
+        let resume = target
+            .as_ref()
+            .and_then(|(episode, _)| self.half_seen(episode));
         let play = target.map(|(episode, resuming)| {
             let label = if resuming {
                 format!("Continuar T{} E{}", episode.season, episode.number)
@@ -827,6 +838,7 @@ impl Render for SeriesView {
             .into_any_element(),
             play: play.unwrap_or_else(|| div().into_any_element()),
             add: Some(add_button.into_any_element()),
+            resume,
             body: Some(body.into_any_element()),
             show: match tab {
                 Tab::Episodes => Show::Nothing,
@@ -972,7 +984,7 @@ mod tests {
         fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
             // Como el botón del motor de torrents, que va antes que la serie en la cabecera.
             let activate = input::clickable(
-                button("activate", "Activar", theme::selection_fill()),
+                button("activate", "Activar", theme::surface_2()),
                 Spot::new("torrents/on"),
                 cx,
                 |page, _, _, _| page.consent_requested = true,

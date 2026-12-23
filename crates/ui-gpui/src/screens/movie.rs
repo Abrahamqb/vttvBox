@@ -7,6 +7,7 @@ use crate::screens::profiles::initial;
 use crate::theme;
 use crate::widgets::button::RING_ROOM;
 use crate::widgets::button::button;
+use crate::widgets::continue_row::{Resume, left_text, with_bar};
 use crate::widgets::icon::{self, glyph};
 use crate::widgets::poster_card::{Card, Picture, poster_card};
 use crate::widgets::row::scroll_row;
@@ -14,6 +15,7 @@ use crate::widgets::side_panel::{SidePanel, fading_list};
 use crate::widgets::skeleton;
 use application::{BrowseCatalog, CastPhotos, PhotoCredit};
 use domain::{Title, TitleDetails, TitleKind};
+use gpui::accesskit::Role;
 use gpui::{
     AnyElement, App, AsyncApp, ClickEvent, Context, Div, FontWeight, Image, IndentAdjustment,
     LineFragment, ObjectFit, Pixels, Rgba, ScrollHandle, SharedString, Stateful, WeakEntity,
@@ -48,6 +50,8 @@ pub(crate) struct Controls {
     pub back: AnyElement,
     pub play: AnyElement,
     pub add: Option<AnyElement>,
+    /// Avance de lo que se dejó a medias: la barra bajo el botón y lo que queda en los datos.
+    pub resume: Option<Resume>,
     /// Contenido propio de la vista (en una serie, temporadas y episodios), tras la cabecera.
     pub body: Option<AnyElement>,
     pub show: Show,
@@ -418,7 +422,7 @@ impl Detail {
         } else {
             let synopsis = self.synopsis(&title.synopsis, window, cx);
             let column = window.viewport_size().width * theme::text_edge(window)
-                - theme::content_left(window).to_pixels(window.rem_size());
+                - rems(theme::LEFT).to_pixels(window.rem_size());
             let size = theme::title_size(&title.name, SHEET_TITLE, column, window, cx);
             header((title, size), details, synopsis, controls)
         };
@@ -429,7 +433,7 @@ impl Detail {
             .flex_shrink_0()
             .gap_6()
             .items_start()
-            .pl(theme::content_left(window))
+            .pl(rems(theme::LEFT))
             .pr_6()
             .pt_4()
             .pb_6();
@@ -475,7 +479,7 @@ impl Detail {
                 header
                     .relative()
                     .w(relative(edge))
-                    .pl(theme::content_left(window))
+                    .pl(rems(theme::LEFT))
                     // Deja libre la cabecera de la ventana, que flota encima.
                     .pt(rems(5.5))
                     .pb_4(),
@@ -494,7 +498,7 @@ impl Detail {
         }
         let rem = window.rem_size();
         let column = window.viewport_size().width * theme::text_edge(window)
-            - theme::content_left(window).to_pixels(rem);
+            - rems(theme::LEFT).to_pixels(rem);
         let width = column.min(rems(SYNOPSIS_WIDTH).to_pixels(rem));
         let cut = cut_at(
             text,
@@ -623,7 +627,7 @@ impl Detail {
         });
         // Las columnas se reparten todo el ancho de la fila (CA-57.5).
         let width = f32::from(window.viewport_size().width) / f32::from(window.rem_size())
-            - theme::left_rems(window.rem_size())
+            - theme::LEFT
             - theme::EDGE;
         let (columns, _) = theme::columns(width, CAST_WIDTH, 1.);
         Some(
@@ -869,6 +873,8 @@ fn row_blocks() -> impl IntoElement {
 /// «Volver» discreto, sin caja, con su flecha.
 pub(crate) fn back_link() -> Stateful<Div> {
     theme::pointer(div().id("back"))
+        .role(Role::Button)
+        .aria_label("Volver")
         // El dibujo empieza en el borde de la columna, con el título (CA-57.8).
         .ml(rems(-0.5))
         .px_2()
@@ -902,10 +908,14 @@ fn header(
 ) -> Div {
     let mut facts = vec![];
     facts.extend(title.year.map(|year| year.to_string()));
-    match details.and_then(|d| d.season_count) {
-        Some(seasons) => facts.push(seasons_label(seasons)),
-        None => facts.extend(details.and_then(|d| d.runtime_minutes).map(runtime)),
-    }
+    facts.extend(details.and_then(|d| d.season_count).map(seasons_label));
+    // Lo que queda sustituye a la duración: juntas partían la línea en Televisión.
+    facts.extend(match controls.resume {
+        Some(resume) => Some(left_text(resume)),
+        None => (details.filter(|d| d.season_count.is_none()))
+            .and_then(|d| d.runtime_minutes)
+            .map(runtime),
+    });
     facts.extend(
         details
             .filter(|d| !d.genres.is_empty())
@@ -950,9 +960,9 @@ fn header(
                 // El aire del anillo de foco no desalinea el botón con el texto.
                 .ml(px(-RING_ROOM))
                 .flex()
-                .items_center()
+                .items_start()
                 .gap_2()
-                .child(controls.play)
+                .child(with_bar(controls.play, controls.resume))
                 .children(controls.add),
         )
 }

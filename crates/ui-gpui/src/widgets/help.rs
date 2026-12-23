@@ -3,7 +3,7 @@
 
 use crate::input::{self, Family};
 use crate::theme;
-use crate::widgets::icon::{self, glyph, lucide};
+use crate::widgets::icon::{self, glyph, line_icon};
 use gpui::{App, Div, Stateful, accesskit::Role, div, prelude::*, rems};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -13,9 +13,10 @@ pub(crate) enum Button {
     Back,
 }
 
-const CROSS: &[u8] = lucide!(r#"<circle cx="12" cy="12" r="11"/><path d="m8.5 8.5 7 7m0-7-7 7"/>"#);
+const CROSS: &[u8] =
+    line_icon!(r#"<circle cx="12" cy="12" r="11"/><path d="m8.5 8.5 7 7m0-7-7 7"/>"#);
 const CIRCLE: &[u8] =
-    lucide!(r#"<circle cx="12" cy="12" r="11"/><circle cx="12" cy="12" r="4.5"/>"#);
+    line_icon!(r#"<circle cx="12" cy="12" r="11"/><circle cx="12" cy="12" r="4.5"/>"#);
 
 #[derive(Debug, PartialEq)]
 enum Look {

@@ -1,6 +1,7 @@
 //! Pestañas de Biblioteca y acciones del perfil activo.
 
 mod collections;
+mod summary;
 
 use super::{catalog::CatalogView, library_history};
 use crate::input::{self, Spot};
@@ -21,8 +22,8 @@ use application::{
 pub(super) use collections::DIALOG as COLLECTION_DIALOG;
 use domain::{Preferences, ProfileId, Title};
 use gpui::{
-    App, Context, Div, FontWeight, Global, Image, ObjectFit, ScrollHandle, Window, accesskit::Role,
-    div, img, prelude::*, px, rems,
+    App, Context, Div, FontWeight, Global, Image, ObjectFit, Rems, ScrollHandle, Window,
+    accesskit::Role, div, img, prelude::*, px, rems,
 };
 use std::{collections::HashMap, sync::Arc};
 
@@ -176,6 +177,8 @@ pub(super) struct Library {
     tab: Tab,
     entries: Result<Vec<ProgressEntry>, String>,
     saved: Option<Result<Vec<SavedTitle>, String>>,
+    summary: Option<summary::Summary>,
+    summary_scroll: ScrollHandle,
     collections: collections::Collections,
     posters: HashMap<String, Option<Arc<Image>>>,
     removal: Option<ProgressEntry>,
@@ -194,6 +197,8 @@ impl Library {
             tab: Tab::Summary,
             entries: Ok(Vec::new()),
             saved: None,
+            summary: None,
+            summary_scroll: ScrollHandle::new(),
             collections: collections::Collections::default(),
             posters: HashMap::new(),
             removal: None,
@@ -256,6 +261,7 @@ impl Library {
     pub fn reload(&mut self) {
         self.reload_home();
         self.saved = None;
+        self.summary = None;
         self.remove_error = None;
         self.collections.data = None;
         if matches!(self.tab, Tab::Saved(_) | Tab::Collections) {
@@ -318,6 +324,7 @@ impl Library {
         window: &gpui::Window,
         cx: &mut Context<CatalogView>,
         open: OpenTitle,
+        (photo, width): (continue_row::ArtOf, Rems),
     ) -> Div {
         let tabs = [Tab::Summary]
             .into_iter()
@@ -350,32 +357,30 @@ impl Library {
                 .filter_map(|e| e.title.poster.clone())
                 .collect();
             self.load_posters(urls, cx);
+            self.load_summary(cx);
         }
         let body = match (self.tab, &self.entries) {
             (Tab::Collections, _) => self.render_collections(cx),
             (Tab::Saved(list), _) => self.saved_list(list, open, cx),
             (_, Err(error)) => div().text_color(theme::error()).child(error.clone()),
-            (Tab::Summary, Ok(entries)) => continue_row::row(
-                entries,
-                &self.scroll,
-                // Aquí no se piden fichas: el póster, recortado, hace de imagen apaisada.
-                &|entry| {
-                    let url = entry.title.poster.as_ref();
-                    match url.and_then(|url| self.posters.get(url)?.clone()) {
-                        Some(image) => Picture::Ready(image),
-                        None => Picture::Missing,
-                    }
-                },
-                rems(18.),
-                window,
-                cx,
-                (CatalogView::open_unfinished, Self::request_remove),
-            )
-            .unwrap_or_else(|| {
-                div()
-                    .text_color(theme::text_secondary())
-                    .child("Las reproducciones que dejes a medias aparecerán aquí.")
-            }),
+            (Tab::Summary, Ok(entries)) => {
+                let resume = continue_row::row(
+                    entries,
+                    &self.scroll,
+                    // La misma foto que en Inicio; si no la hay, el póster recortado.
+                    &|entry| match photo(entry) {
+                        Picture::Missing => (entry.title.poster.as_ref())
+                            .and_then(|url| self.posters.get(url)?.clone())
+                            .map_or(Picture::Missing, Picture::Ready),
+                        photo => photo,
+                    },
+                    width,
+                    window,
+                    cx,
+                    (CatalogView::open_unfinished, Self::request_remove),
+                );
+                self.render_summary(resume, open, cx)
+            }
             (Tab::History, Ok(entries)) => {
                 div()
                     .flex_1()
@@ -582,7 +587,7 @@ impl Library {
 
     fn confirm(&self, entry: &ProgressEntry, cx: &mut Context<CatalogView>) -> gpui::AnyElement {
         let cancel = input::clickable(
-            button("library-cancel", "Cancelar", theme::selection_fill()),
+            button("library-cancel", "Cancelar", theme::surface_2()),
             Spot::new("library/cancel").in_dialog(REMOVE).initial(),
             cx,
             |view, _, _, cx| view.library.dismiss(cx),

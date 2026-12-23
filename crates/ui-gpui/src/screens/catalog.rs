@@ -25,8 +25,7 @@ use application::{
 };
 use domain::{Profile, Title, TitleKind};
 use gpui::{
-    Context, Div, Entity, EventEmitter, FontWeight, Image, ScrollHandle, Window, div, prelude::*,
-    px, rems,
+    Context, Div, Entity, EventEmitter, Image, ScrollHandle, Window, div, prelude::*, px, rems,
 };
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -509,42 +508,20 @@ impl CatalogView {
 }
 
 impl CatalogView {
-    /// Marca y, según el modo, barra de televisión o avatar. En Inicio flota sobre la portada.
-    fn header(&mut self, window: &Window, cx: &mut Context<Self>) -> Div {
-        let tv = self.mode == DisplayMode::Television;
-        // El mismo aire en todas las pantallas: la marca y la barra no se mueven (AD-97).
+    /// La barra, igual en los dos modos y en el mismo sitio en todas las pantallas (AD-116).
+    fn header(&mut self, cx: &mut Context<Self>) -> Div {
         div()
             .pt_4()
-            .pl(theme::header_left(window))
             .pr(rems(theme::EDGE))
             .flex()
-            .flex_wrap()
-            .items_center()
-            .gap_4()
-            .child(
-                div()
-                    .when(!tv, |title| title.flex_1())
-                    .text_2xl()
-                    .font_weight(FontWeight::BOLD)
-                    .flex()
-                    .child(div().debug_selector(|| "brand".into()).child("vttvBox")),
-            )
-            .child(if tv {
-                // Sin Configuración en la barra: el avatar la abre (C-4).
-                // En televisión la barra cabe a la derecha o baja a una fila propia.
-                shell::topbar(
-                    self.destination,
-                    &self.profile,
-                    cx,
-                    |this, to, _, cx| this.go(to, cx),
-                    |this, _, _, cx| this.go(Destination::Settings, cx),
-                )
-                .ml_auto()
-            } else {
-                div().child(shell::avatar(&self.profile, cx, |this, _, _, cx| {
-                    this.switch_profile(cx)
-                }))
-            })
+            .justify_end()
+            .child(shell::topbar(
+                self.destination,
+                &self.profile,
+                cx,
+                |this, to, _, cx| this.go(to, cx),
+                |this, _, _, cx| this.switch_profile(cx),
+            ))
     }
 
     #[cfg(test)]
@@ -623,7 +600,7 @@ impl Render for CatalogView {
                 )),
             ],
             (None, Destination::Library) => {
-                vec![fill().child(self.library.render(window, cx, Self::open))]
+                vec![fill().child(self.library_screen(window, cx))]
             }
             (None, Destination::Movies) => {
                 vec![fill().child(self.browse(TitleKind::Movie, window, cx))]
@@ -634,30 +611,13 @@ impl Render for CatalogView {
             (None, Destination::Search) => vec![fill().child(self.search_screen(tv, window, cx))],
             (None, Destination::Home) => Vec::new(),
         };
-        // La ficha lleva su foto dentro de la página: aquí solo se sube la cabecera con ella.
-        let sheet = match &self.opened {
+        // Lo que ha bajado una página que pasa bajo la barra: la de Inicio o la de una ficha.
+        let under = match &self.opened {
             Some(Opened::Movie(movie)) => Some(movie.read(cx).scroll_y()),
             Some(Opened::Series(series)) => Some(series.read(cx).scroll_y(cx)),
-            None => None,
+            None => (self.destination == Destination::Home).then(|| self.home_scroll.offset().y),
         };
-        let at_home = self.opened.is_none() && self.destination == Destination::Home;
-        let header = self.header(window, cx);
-        // Centrada en la banda de la foto y bajo la marca, también donde no hay foto (AD-97); en
-        // ventanas bajas puede pasar de la banda.
-        let rail =
-            div()
-                .absolute()
-                .top_0()
-                .left_0()
-                .h(gpui::relative(theme::HERO_HEIGHT))
-                .min_h(rems(32.))
-                .pt(rems(3.))
-                .flex()
-                .items_center()
-                .pl_4()
-                .children((!tv).then(|| {
-                    shell::sidebar(self.destination, cx, |this, to, _, cx| this.go(to, cx))
-                }));
+        let header = self.header(cx);
         let root = div()
             .size_full()
             .on_action(cx.listener(|this, _: &GoBack, window, cx| this.back(window, cx)))
@@ -665,33 +625,26 @@ impl Render for CatalogView {
             .flex()
             .bg(theme::bg())
             .text_color(theme::text());
-        let root = if at_home || sheet.is_some() {
-            // La foto ocupa la ventana a lo ancho y la barra flota encima de ella.
-            let page = match sheet {
-                None => vec![
-                    div()
-                        .absolute()
-                        .inset_0()
-                        .child(self.home(header, window, cx)),
-                ],
-                Some(scrolled) => vec![
-                    div().absolute().inset_0().flex().children(screen),
-                    div()
-                        .absolute()
-                        .top(scrolled)
-                        .left_0()
-                        .w_full()
-                        .child(header),
-                ],
+        let root = if let Some(offset) = under {
+            // La foto ocupa la ventana a lo ancho y la barra se queda fija encima.
+            let page = if self.opened.is_none() {
+                vec![self.home(window, cx)]
+            } else {
+                screen
+                    .into_iter()
+                    .map(IntoElement::into_any_element)
+                    .collect()
             };
-            root.children(page).child(rail)
+            root.child(div().absolute().inset_0().flex().children(page))
+                .child(theme::under_bar(-offset, window.rem_size()))
+                .child(div().absolute().top_0().left_0().w_full().child(header))
         } else {
             // Las rejillas llegan hasta el borde inferior de la ventana (CA-57.4).
             let grid = matches!(
                 self.destination,
                 Destination::Movies | Destination::Series | Destination::Search
             );
-            root.child(rail).child(
+            root.child(
                 div()
                     .flex_1()
                     .min_w_0()
@@ -704,7 +657,7 @@ impl Render for CatalogView {
                             .flex_1()
                             .min_h_0()
                             .flex()
-                            .pl(theme::content_left(window))
+                            .pl(rems(theme::LEFT))
                             .pr(rems(theme::EDGE))
                             .when(!grid, |body| body.pb_4())
                             .children(screen),
@@ -1115,7 +1068,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn the_mode_changes_without_restart_swaps_the_bars_and_persists(cx: &mut TestAppContext) {
+    fn the_mode_changes_without_restart_and_persists(cx: &mut TestAppContext) {
         cx.update(|cx| cx.bind_keys(input::actions::bindings()));
         let database =
             Arc::new(infra_store::SqliteStore::open(std::path::Path::new(":memory:")).unwrap());
@@ -1126,33 +1079,15 @@ mod tests {
         click("shell/settings", cx);
         click("settings/mode-television", cx);
 
-        // Sin reiniciar: la lateral se va y aparece la superior con cinco destinos y el avatar.
-        assert!(!painted("shell/settings", cx));
-        for key in ["home", "movies", "series", "library", "search", "avatar"] {
-            assert!(painted(&format!("shell/{key}"), cx), "falta shell/{key}");
-        }
+        // Sin reiniciar, con la misma barra y los mismos destinos (CA-72.1).
         assert_eq!(settings.display_mode(), Ok(DisplayMode::Television));
-
-        // «Mi lista» abre la Biblioteca y Buscar su destino; el avatar lleva a Configuración (C-4).
-        click("shell/library", cx);
-        assert_eq!(
-            catalog.read_with(cx, |v, _| v.destination),
-            Destination::Library
-        );
-        click("shell/search", cx);
-        assert_eq!(
-            catalog.read_with(cx, |v, _| v.destination),
-            Destination::Search
-        );
-        click("shell/avatar", cx);
-        assert_eq!(
-            catalog.read_with(cx, |v, _| v.destination),
-            Destination::Settings
-        );
+        for to in Destination::ALL {
+            click(&to.spot_key(), cx);
+            assert_eq!(catalog.read_with(cx, |v, _| v.destination), to);
+        }
 
         // Se vuelve a Escritorio desde el mismo selector.
         click("settings/mode-desktop", cx);
-        assert!(painted("shell/settings", cx));
         assert_eq!(settings.display_mode(), Ok(DisplayMode::Desktop));
 
         // Una apertura nueva (otra sesión) conserva el último modo elegido (CA-10.5).
@@ -1174,10 +1109,7 @@ mod tests {
         let (catalog, cx) = cx.add_window_view(catalog_with(&settings));
         catalog.update(cx, |view, cx| view.go(Destination::Settings, cx));
         cx.run_until_parked();
-        for (key, on) in [
-            ("settings/languages/off", false),
-            ("settings/languages/on", true),
-        ] {
+        for (key, on) in [("settings/languages", false), ("settings/languages", true)] {
             let at = cx.update(|_, cx| input::center_for_test(key, cx));
             cx.simulate_click(at, gpui::Modifiers::default());
             cx.run_until_parked();
@@ -1187,7 +1119,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn the_brand_and_the_navigation_never_move_between_screens(cx: &mut TestAppContext) {
+    fn the_navigation_never_moves_between_screens(cx: &mut TestAppContext) {
         let (catalog, cx) = cx.add_window_view(catalog(3));
         cx.run_until_parked();
         for mode in [DisplayMode::Desktop, DisplayMode::Television] {
@@ -1204,17 +1136,21 @@ mod tests {
                     view.go(screen, cx);
                 });
                 cx.run_until_parked();
-                let brand = cx.debug_bounds("brand").expect("marca").origin;
-                let nav = cx.update(|_, cx| input::center_for_test("shell/home", cx));
-                let here = (brand, nav);
+                let nav = (
+                    cx.debug_bounds("topbar").expect("barra").top_right(),
+                    cx.update(|_, cx| input::center_for_test("shell/avatar", cx)),
+                );
+                let here = nav;
                 assert_eq!(*first.get_or_insert(here), here, "{mode:?} {screen:?}");
             }
             // La ficha, con su foto, tampoco.
             cx.update(|window, cx| catalog.update(cx, |view, cx| view.open(title(1), window, cx)));
             cx.run_until_parked();
-            let brand = cx.debug_bounds("brand").expect("marca").origin;
-            let nav = cx.update(|_, cx| input::center_for_test("shell/home", cx));
-            assert_eq!(Some((brand, nav)), first, "{mode:?} ficha");
+            let nav = (
+                cx.debug_bounds("topbar").expect("barra").top_right(),
+                cx.update(|_, cx| input::center_for_test("shell/avatar", cx)),
+            );
+            assert_eq!(Some(nav), first, "{mode:?} ficha");
             catalog.update(cx, |view, cx| view.close(cx));
         }
     }
@@ -1229,11 +1165,13 @@ mod tests {
         let (catalog, cx) = cx.add_window_view(catalog_with(&settings));
 
         cx.update(|window, cx| input::focus_for_test("shell/home", window, cx));
-        for key in ["movies", "series", "library", "search", "avatar"] {
+        for key in [
+            "search", "movies", "series", "library", "settings", "avatar",
+        ] {
             cx.simulate_keystrokes("right");
             focused(&format!("shell/{key}"), cx);
         }
-        cx.simulate_keystrokes("left enter");
+        cx.simulate_keystrokes("left left left left left enter");
         // Buscar abre con el campo enfocado y el teclado en pantalla a la vista (CA-10.3, CA-22.1).
         focused("search/field", cx);
         cx.update(|_, cx| assert!(input::is_painted_for_test("osk/Ñ", cx)));
@@ -1552,7 +1490,7 @@ mod tests {
             });
             cx.simulate_resize(gpui::size(px(width), px(height)));
             cx.run_until_parked();
-            fits(cx, width, &["home-title", "home-synopsis", "brand"]);
+            fits(cx, width, &["home-title", "home-synopsis"]);
             shaded(cx, &["home-title", "home-synopsis"]);
         }
 
@@ -1593,7 +1531,7 @@ mod tests {
             });
             cx.simulate_resize(gpui::size(px(width), px(height)));
             cx.run_until_parked();
-            fits(cx, width, &["sheet-title", "sheet-synopsis", "brand"]);
+            fits(cx, width, &["sheet-title", "sheet-synopsis"]);
             let hero = cx.debug_bounds("sheet-hero").expect("banda");
             assert_eq!((hero.left(), hero.size.width), (px(0.), px(width)));
             let cast = cx.debug_bounds("movie-cast").expect("reparto");

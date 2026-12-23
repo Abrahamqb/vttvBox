@@ -24,8 +24,10 @@ pub(crate) fn primary_button(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
 ) -> Stateful<Div> {
+    let label = label.into();
     ringed(
         id,
+        label.clone(),
         face()
             .px_8()
             .gap_3()
@@ -33,7 +35,7 @@ pub(crate) fn primary_button(
             .text_color(theme::on_ivory())
             .group_hover(GROUP, |style| style.bg(theme::ivory_hover()))
             .child(svg().data(PLAY).size_5().text_color(theme::on_ivory()))
-            .child(label.into()),
+            .child(label),
     )
 }
 
@@ -42,7 +44,8 @@ pub(crate) fn glass_button(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
 ) -> Stateful<Div> {
-    ringed(id, glass().px_6().child(label.into()))
+    let label = label.into();
+    ringed(id, label.clone(), glass().px_6().child(label))
 }
 
 /// Acción secundaria sin texto junto a las píldoras: redonda y sin caja hasta el puntero.
@@ -56,7 +59,8 @@ pub(crate) fn round_icon_button(
         .w_12()
         .group_hover(GROUP, |style| style.bg(theme::hover()))
         .child(glyph(data, theme::text()).size_6());
-    named(ringed(id, face), name, Some(spot))
+    let name = name.into();
+    named(ringed(id, name.clone(), face), name, Some(spot))
 }
 
 fn glass() -> Div {
@@ -101,7 +105,10 @@ pub(crate) fn icon_text_button(
     color: Rgba,
     tint: Rgba,
 ) -> Stateful<Div> {
+    let label = label.into();
     theme::pointer(plain_face(id, color))
+        .role(Role::Button)
+        .aria_label(label.clone())
         .px_3()
         .py_1()
         .flex()
@@ -109,7 +116,7 @@ pub(crate) fn icon_text_button(
         .gap_2()
         .text_color(tint)
         .child(glyph(data, tint))
-        .child(label.into())
+        .child(label)
 }
 
 /// Nombre de un control sin texto: accesible, y visible con el ratón encima o con el foco.
@@ -163,7 +170,8 @@ impl Render for Hint {
 }
 
 pub(crate) fn hint(name: SharedString) -> Div {
-    div()
+    // El aviso del ratón se pinta fuera de la raíz, que es quien pone la fuente.
+    theme::typeface(div())
         .px_2()
         .py_1()
         .rounded_md()
@@ -247,10 +255,13 @@ fn face() -> Div {
         .font_weight(FontWeight::SEMIBOLD)
 }
 
-/// Elemento enfocable de un botón en píldora: `face` más el aire del anillo.
-fn ringed(id: impl Into<ElementId>, face: Div) -> Stateful<Div> {
+/// Elemento enfocable de un botón en píldora: `face` más el aire del anillo. `name` es lo que oye
+/// un lector de pantalla.
+fn ringed(id: impl Into<ElementId>, name: SharedString, face: Div) -> Stateful<Div> {
     div()
         .id(id)
+        .role(Role::Button)
+        .aria_label(name)
         .flex_none()
         .p(px(RING_ROOM))
         .rounded_full()
@@ -273,13 +284,39 @@ pub(crate) fn plain_button(
     label: impl Into<gpui::SharedString>,
     color: gpui::Rgba,
 ) -> gpui::Stateful<gpui::Div> {
-    plain_face(id, color).px_3().py_1().child(label.into())
+    let label = label.into();
+    plain_face(id, color)
+        .role(Role::Button)
+        .aria_label(label.clone())
+        .px_4()
+        .py_1()
+        .child(label)
+}
+
+/// La acción que confirma un formulario o un diálogo: marfil, como la principal de una ficha
+/// (AD-118). El aire del anillo de foco se descuenta para alinearla con los demás botones.
+pub(crate) fn confirm_button(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+) -> Stateful<Div> {
+    let label = label.into();
+    let face = div()
+        .px_4()
+        .py_1()
+        .rounded_full()
+        .border_1()
+        .border_color(theme::ivory())
+        .bg(theme::ivory())
+        .text_color(theme::on_ivory())
+        .group_hover(GROUP, |style| style.bg(theme::ivory_hover()))
+        .child(label.clone());
+    ringed(id, label, face).m(px(-RING_ROOM))
 }
 
 fn plain_face(id: impl Into<ElementId>, color: Rgba) -> Stateful<Div> {
     div()
         .id(id)
-        .rounded_md()
+        .rounded_full()
         .bg(color)
         .border_1()
         .border_color(theme::border())

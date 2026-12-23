@@ -21,7 +21,7 @@ pub fn marked(
         div().size_5().flex_none().children(selected.then(|| {
             div()
                 .debug_selector(|| "check".into())
-                .child(glyph(icon::CHECK, theme::text()))
+                .child(glyph(icon::CHECK, theme::ivory()))
         }))
     });
     frame(id, selected)
@@ -110,7 +110,7 @@ fn padded_chip(
         .whitespace_nowrap()
         .px(side)
         .py_2()
-        .rounded_md()
+        .rounded_full()
         .map(|face| {
             if selected {
                 face.debug_selector(|| "chip-on".into())
@@ -127,7 +127,7 @@ fn padded_chip(
         .id(id)
         .flex()
         .p(px(RING_ROOM))
-        .rounded_lg()
+        .rounded_full()
         .group(CHIP)
         .cursor_pointer()
         .text_sm()
@@ -154,19 +154,25 @@ fn frame(id: impl Into<gpui::ElementId>, selected: bool) -> gpui::Stateful<gpui:
     div()
         .id(id)
         .px_2()
-        .py_1()
+        .py_1p5()
         .rounded_md()
+        // Una fila de lista elegida va en gris claro con su texto y su marca en marfil: el relleno
+        // marfil taparía la línea de foco (AD-118).
         .bg(if selected {
-            theme::selection_fill()
+            theme::hover()
         } else {
             theme::surface_color()
         })
         .border_1()
         .border_color(if selected {
-            theme::accent()
+            Rgba {
+                a: 0.4,
+                ..theme::ivory()
+            }
         } else {
             theme::surface_color()
         })
+        .when(selected, |row| row.text_color(theme::ivory()))
         .cursor_pointer()
         // La fila en uso conserva su color aunque el puntero esté encima.
         .when(!selected, |row| row.hover(|row| row.bg(theme::hover())))

@@ -559,3 +559,26 @@ Observado con una copia de los datos y fuentes reales sin reproducir ninguna, en
 | HU-66 | CA-66.10 y HU-62: Etiquetas e iconos. | blocked | 2026-12-22 | Observadas «Doblada ES-MX», «EN» y «Sub. IT», también con dos datos, «+1» y el motor apagado. Sin lector de pantalla. |
 | HU-66 | CA-66.11: Bases de las dos versiones. | pass | 2026-12-22 | Copias reales de las versiones 9, 11 y 12, y una 10 como la de la otra versión, llegan a la 14 sin ninguna diferencia en las filas ni columnas que tenían. |
 | HU-66 | CA-66.12: Interruptor. | blocked | 2026-12-22 | Con prueba. |
+
+## Interfaz coherente e identidad (HU-70 y HU-71, AD-118 y AD-114)
+
+Observado con una copia de los datos y vídeo sintético, a 1598 × 892 píxeles (125 %), sobre todo en Escritorio. Lo miró quien lo implementó: falta la observación independiente.
+
+| HU | Criterio | Resultado | Fecha | Evidencia |
+| --- | --- | --- | --- | --- |
+| HU-70 | CA-70.1 y CA-70.2: Marfil para lo elegido y para confirmar. | blocked | 2026-12-22 | Observados navegación, filtros, Configuración, pistas y el consentimiento de torrents. Sin ver los formularios de perfil y colección. |
+| HU-70 | CA-70.3: Pistas numeradas. | blocked | 2026-12-22 | Con prueba. |
+| HU-70 | CA-70.4 y CA-70.9: «Continuar viendo» y Resumen. | blocked | 2026-12-22 | Observados la misma foto, la barra, pendientes y favoritos. Las colecciones, sin observar. |
+| HU-70 | CA-70.5 y CA-70.7: Fuentes y géneros. | blocked | 2026-12-22 | Observados con ratón. Las seis filas de CA-52.3, con prueba. |
+| HU-70 | CA-70.6: Avance bajo «Continuar». | blocked | 2026-12-22 | Observado en una película y en una serie; sin duración y el contraste, con pruebas. |
+| HU-70 | CA-70.10: Botones con nombre. | blocked | 2026-12-22 | Puesto en los constructores compartidos. Sin lector de pantalla. |
+| HU-70 | CA-70.8: Interruptores. | blocked | 2026-12-22 | Observados con ratón y con el foco del teclado. Falta un mando. |
+| HU-71 | CA-71.1, CA-71.2 y CA-71.4: Letra, iconos y grises. | blocked | 2026-12-22 | Observados en Windows; el contraste, con prueba. Sin comprobar en otro sistema. |
+| HU-71 | CA-71.3: Avatares. | blocked | 2026-12-22 | Observados en el selector y arriba. Sin lector de pantalla. |
+| HU-69 | CA-69.1. Recurso de icono de Windows. | pass | 2026-12-22 | El icono que Windows extrae de target/release/vttvbox.exe coincide píxel por píxel con assets/icons/mango/original/redondo/32.png. |
+| HU-69 | CA-69.2. Icono de la ventana. | blocked | 2026-12-22 | Comprobado con el icono anterior (menta). Falta repetirlo con mango. |
+| HU-69 | CA-69.3. Icono X11. | blocked | 2026-12-22 | Sin sesión X11 en este equipo Windows. |
+| HU-72 | CA-72.1 a CA-72.5 y CA-72.8: Barra única y fija. | blocked | 2026-12-22 | Observadas en los dos modos con ratón y teclado, también a la ventana mínima. Falta un mando y un lector de pantalla. |
+| HU-72 | CA-72.6 y CA-72.7: Flechas y posición. | blocked | 2026-12-22 | Con pruebas; las flechas en Inicio, además observadas. |
+| HU-71 | CA-71.5: Marca solo en Acerca de. | blocked | 2026-12-22 | Observada en Televisión, y su ausencia en el selector, Inicio y Películas. Sin lector de pantalla. |
+| HU-71 | CA-71.6: Caras del icono. | blocked | 2026-12-22 | Observadas tres con teclado; el ciclo completo, con prueba. Falta un mando. |

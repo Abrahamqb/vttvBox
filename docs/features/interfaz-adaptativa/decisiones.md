@@ -838,3 +838,69 @@ Usar fuente, Agregar, Quitar, Eliminar, Biblioteca, Audio y subtítulos, video, 
 **Consecuencias.** Sustituye a AD-56 en a dónde lleva la tarjeta. Retomar cuesta una pulsación más. Al salir del reproductor se vuelve a las fuentes y a la ficha, no directo a Inicio.
 
 **Estado** Activa.
+
+## AD-118: Un solo lenguaje para lo elegido y las acciones
+
+**Fecha** 2026-12-22
+
+**Contexto.** El azul marcaba lo elegido en Configuración y en las pistas, y era también el fondo de botones normales, mientras la navegación y los filtros usaban marfil. El usuario aceptó unificarlo.
+
+**Decisión.**
+- Marfil es lo elegido y la acción que confirma. Los demás botones son grises.
+- En una fila de lista, lo elegido lleva el texto y la marca en marfil sobre gris, sin relleno marfil: la línea de foco, que es clara, no se vería encima.
+- Botones y filtros son píldoras. Campos, filas y tarjetas conservan sus esquinas.
+- El Resumen de Biblioteca lee las listas y colecciones con los casos de uso que ya existían, hasta 20 títulos por fila.
+
+**Consecuencias.** Sustituye el color de selección de `diseno.md`, el relleno del menú de AD-92 y su frase por sección, y extiende AD-98 a toda la aplicación. Biblioteca pide las fichas de «Continuar viendo» para tener su foto, con el mismo tope que Inicio; pasado el tope, usa el póster recortado.
+
+**Estado** Activa.
+
+## AD-114: Tipografía, iconos, avatares y grises
+
+**Fecha** 2026-12-22
+
+**Contexto.** La interfaz usaba la letra del sistema, iconos Lucide (AD-86), la inicial como avatar (CA-23.7) y grises azulados. La revisión de diseño propuso cambiarlos y avisó de que chocaban con decisiones anteriores; el usuario respondió «acepto todo hasta lo que choca con mis decisiones», que se entendió como «incluso».
+
+**Decisión.**
+- **Tipografía.** Inter 4.1 (OFL) en tres pesos dentro del ejecutable. No la variable, porque DirectWrite no la encontró por su nombre.
+- **Iconos.** Hugeicons gratuitos (MIT), que ya vienen con trazo de 1,5. Borrar en el teclado, comprobar el idioma y los botones del mando conservan su dibujo: no hay equivalente.
+- **Avatares.** Imagen generada por la aplicación: seis tonos por cuatro esquinas, 24 distintos.
+- **Grises.** Sin matiz: `#121212`, `#1C1C1C`, `#262626`, `#333333` y `#404040`; textos `#F2F2F2`, `#BDBDBD` y `#808080`.
+
+**Consecuencias.** Sustituye el juego de iconos de AD-86, no sus reglas, los avatares de AD-53 y los colores y la tipografía de `diseno.md`. El ejecutable crece 1,2 MB. Las licencias van en `crates/ui-gpui/assets/` y deben acompañar a cualquier distribución. Un título puede ocupar algo más, porque Inter es más ancha que Segoe UI.
+
+**Estado** Activa. Por confirmar por el usuario la interpretación de su respuesta.
+
+## AD-115: Icono de la aplicación
+
+El usuario eligió Menta lisa redondeada el 2026-12-22. Ese mismo día la cambió por mango, el definitivo: `assets/icons/mango/original/redondo/`. La marca se guarda en assets/ en la raíz y se distingue de los controles de AD-114. La versión cuadrada y las ampliaciones son material gráfico y quedan fuera del binario.
+
+Windows carga el recurso 1 del ejecutable al crear la clase de ventana de GPUI. Se declara embed-resource como dependencia directa de compilación, en la misma versión que ya usa GPUI, para compilar el ICO con las herramientas de Windows. En Linux se pasa el PNG a GPUI para X11. El empaquetado para otros escritorios queda separado.
+
+## AD-116: Una sola barra de navegación para los dos modos
+
+**Fecha** 2026-12-22
+
+**Contexto.** Escritorio tenía una barra lateral de iconos (AD-61) y Televisión una superior de nombres (AD-63), con destinos distintos y dos disposiciones que mantener. El usuario prefirió la de Televisión y pidió ver el nombre solo en lo seleccionado.
+
+**Decisión.**
+- Barra superior a la derecha con los seis destinos, y el avatar solo para cambiar de perfil.
+- Fija también en Inicio y en las fichas. Debajo, un degradado hacia el fondo que aparece al bajar: su función es que el contenido no choque con la barra.
+- Las flechas recorren primero la página, como antes. A los lados no se cruza entre el contenido y la barra.
+- El cambio de destino no se anima, porque es muy frecuente.
+
+**Consecuencias.** Sustituye a AD-61, la parte de AD-63 sobre la barra y Configuración (C-4), y la posición de AD-97. Los modos se distinguen por el tamaño y por el teclado en pantalla. Los iconos cambian de sitio al navegar, porque el nombre del actual ocupa más; el borde derecho no se mueve. Con teclado o mando, desde muy abajo hay que subir hasta el principio para llegar a la barra.
+
+**Estado** Activa.
+
+## AD-117: La marca solo en Acerca de
+
+**Fecha** 2026-12-22
+
+**Contexto.** El texto «vttvBox» de la cabecera se cambió por el icono y, al verlo, el usuario prefirió ocultarlo: más limpio. Pidió enseñar icono y nombre en los créditos, y mango como icono definitivo.
+
+**Decisión.** Sin marca en la cabecera ni en el selector de perfiles. En Acerca de van el icono, el nombre y la versión, y pulsar el icono cambia su cara entre las variantes de mango. También se acreditan ahí Inter y Hugeicons, cuyas licencias piden conservar su aviso.
+
+**Consecuencias.** Sustituye la parte de AD-97 sobre la posición de la marca. Las cuatro caras añaden al ejecutable sus PNG de 192 px. La carpeta de menta queda sin uso en la aplicación.
+
+**Estado** Activa.

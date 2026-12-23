@@ -5,11 +5,11 @@ use crate::input::{self, Spot};
 use crate::screens::library::Languages;
 use crate::settings::{group, switch};
 use crate::theme;
-use crate::widgets::button::button;
+use crate::widgets::button::{RING_ROOM, button, confirm_button};
 use crate::widgets::collection_name::{actions, card, scrim};
-use crate::widgets::selectable::selectable;
+use crate::widgets::selectable::chip;
 use application::{CACHE_CHOICES_GB, TORRENT_WARNING, TorrentError, Torrents};
-use gpui::{ClickEvent, Context, Div, FontWeight, SharedString, Window, div, prelude::*};
+use gpui::{ClickEvent, Context, Div, FontWeight, SharedString, Window, div, prelude::*, px};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Engine {
@@ -147,7 +147,7 @@ impl TorrentPanel {
                     .child("El motor de torrents no está disponible."),
             ),
             (Ok(_), Engine::Off | Engine::Failed(_)) => line.child(input::clickable(
-                button("torrents-on", "Activar", theme::selection_fill()),
+                button("torrents-on", "Activar", theme::surface_2()),
                 Spot::new("torrents/on"),
                 cx,
                 |panel, _: &ClickEvent, _, cx| panel.ask(cx),
@@ -175,7 +175,7 @@ impl TorrentPanel {
         let chosen = service.cache_gb();
         let choices = CACHE_CHOICES_GB.map(|gb| {
             input::clickable(
-                selectable(
+                chip(
                     format!("torrents-space-{gb}"),
                     format!("{gb} GB"),
                     gb == chosen,
@@ -190,6 +190,7 @@ impl TorrentPanel {
             switch(
                 "torrents/check",
                 "Comprobar automáticamente",
+                div().text_sm().child("Comprobar automáticamente"),
                 automatic,
                 cx,
                 Self::choose_check,
@@ -198,14 +199,13 @@ impl TorrentPanel {
         panel
             .child(
                 group("Espacio para streaming")
-                    .child(div().flex().flex_wrap().gap_2().children(choices))
+                    .child(div().flex().flex_wrap().ml(px(-RING_ROOM)).children(choices))
                     .child(
                         note().child("Lo que ya viste se borra solo para no pasar de este límite."),
                     ),
             )
             .children(check.map(|check| {
                 group("Idioma de las fuentes")
-                    .child(div().text_sm().child("Comprobar automáticamente"))
                     .child(check)
                     .child(note().child(
                         "Al abrir «Elegir fuente», comprueba el idioma de las 5 con más semillas que no lo dicen.",
@@ -258,11 +258,7 @@ impl Render for TorrentPanel {
                             ),
                         )
                         .child(input::clickable(
-                            button(
-                                "torrents-accept",
-                                "Aceptar y activar",
-                                theme::selection_fill(),
-                            ),
+                            confirm_button("torrents-accept", "Aceptar y activar"),
                             Spot::new("torrents/accept").in_dialog(DIALOG),
                             cx,
                             |panel, _: &ClickEvent, _, cx| panel.accept(cx),
@@ -334,7 +330,7 @@ mod tests {
         });
         cx.run_until_parked();
         assert_eq!(settings.check_languages(), Ok(true));
-        for (key, on) in [("torrents/check/off", false), ("torrents/check/on", true)] {
+        for (key, on) in [("torrents/check", false), ("torrents/check", true)] {
             let at = cx.update(|_, cx| input::center_for_test(key, cx));
             cx.simulate_click(at, gpui::Modifiers::default());
             assert_eq!(settings.check_languages(), Ok(on));

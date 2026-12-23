@@ -11,7 +11,7 @@ use crate::screens::library::{ActiveLibrary, Languages};
 use crate::screens::movie::{Controls, Detail, Show, back_link};
 use crate::screens::sources::{self, StreamsState};
 use crate::torrent_panel::{Engine, TorrentPanel, category};
-use crate::widgets::{add_to_panel::AddToPanel, button::primary_button};
+use crate::widgets::{add_to_panel::AddToPanel, button::primary_button, continue_row};
 use application::{
     BrowseCatalog, Connection, ExternalSubtitle, FALLBACK_ORIGIN, ListStreams, ManageProgress,
     PlaybackState, Player, ProgressEntry, SourcePrefs, SourceTab, StreamError, StreamsError,
@@ -267,6 +267,8 @@ pub struct MovieView {
     progress: Option<(ManageProgress, ProfileId)>,
     /// Dónde retomar lo que se dejó a medias.
     resume: Option<f64>,
+    /// Cuánto dura, si se sabe: la ficha dice lo que queda (CA-70.6).
+    resume_total: Option<f64>,
     /// Se abrió desde Mi biblioteca: cerrar las fuentes o el reproductor vuelve a ella.
     from_library: bool,
     message: Option<String>,
@@ -320,6 +322,7 @@ impl MovieView {
             playing: None,
             progress: None,
             resume: None,
+            resume_total: None,
             from_library: false,
             message: None,
             play_id: 0,
@@ -344,10 +347,11 @@ impl MovieView {
         };
         match service.for_title(*profile, title.kind, title.id) {
             Ok(entries) => {
-                self.resume = (entries.iter())
+                let entry = (entries.iter())
                     .find(|entry| entry.season.zip(entry.episode) == episode)
-                    .filter(|entry| !entry.is_watched())
-                    .map(|entry| entry.position_secs);
+                    .filter(|entry| !entry.is_watched());
+                self.resume = entry.map(|entry| entry.position_secs);
+                self.resume_total = entry.and_then(|entry| entry.duration_secs);
             }
             Err(error) => tracing::warn!(%error, "no se pudo leer el progreso del título"),
         }
@@ -1164,6 +1168,7 @@ impl Render for MovieView {
             )
             .into_any_element(),
             add: add_button.map(IntoElement::into_any_element),
+            resume: (self.resume).and_then(|at| continue_row::resume(at, self.resume_total)),
             body: None,
             show: Show::All,
         };

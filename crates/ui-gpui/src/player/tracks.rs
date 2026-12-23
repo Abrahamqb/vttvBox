@@ -39,6 +39,7 @@ pub(super) fn tracks_panel(
             .into_any_element()
     };
     let audio = &view.info.audio_tracks;
+    let audio_labels = track_labels(audio);
     let scroll = view.tracks.scroll.clone();
     // El foco empieza en la pista que suena, como en las demás listas para elegir.
     let current = audio.iter().position(|track| track.selected).unwrap_or(0);
@@ -52,7 +53,12 @@ pub(super) fn tracks_panel(
                 .in_dialog(TRACKS)
                 .in_list(&scroll, 1 + n);
             input::clickable(
-                track_button(("audio", id as usize), track),
+                marked(
+                    ("audio", id as usize),
+                    audio_labels[n].clone(),
+                    track.selected,
+                    false,
+                ),
                 if n == current { spot.initial() } else { spot },
                 cx,
                 move |view, _: &ClickEvent, _, cx| view.pick_audio(id, cx),
@@ -66,6 +72,7 @@ pub(super) fn tracks_panel(
         audio_rows.push(note("No hay otras pistas de audio."));
     }
     let subtitles = &view.info.subtitle_tracks;
+    let labels = track_labels(subtitles);
     let none_selected = subtitles.iter().all(|t| !t.selected);
     let mut subtitle_rows: Vec<AnyElement> = Vec::new();
     if subtitles.is_empty() {
@@ -87,7 +94,12 @@ pub(super) fn tracks_panel(
         subtitle_rows.extend(subtitles.iter().enumerate().map(|(n, track)| {
             let id = track.id;
             input::clickable(
-                track_button(("sub", id as usize), track),
+                marked(
+                    ("sub", id as usize),
+                    labels[n].clone(),
+                    track.selected,
+                    false,
+                ),
                 Spot::new(format!("player/sub/{id}"))
                     .in_dialog(TRACKS)
                     .in_list(&scroll, first + 1 + n),
@@ -180,8 +192,18 @@ pub(super) fn tracks_panel(
     )
 }
 
-fn track_button(id: impl Into<gpui::ElementId>, track: &Track) -> gpui::Stateful<gpui::Div> {
-    marked(id, track_label(track), track.selected, false)
+/// Los textos de una lista: los que coinciden se numeran, para poder distinguirlos.
+fn track_labels(tracks: &[Track]) -> Vec<String> {
+    let labels: Vec<_> = tracks.iter().map(track_label).collect();
+    (labels.iter().enumerate())
+        .map(|(n, label)| {
+            let same = |labels: &[String]| labels.iter().filter(|other| *other == label).count();
+            match same(&labels) {
+                1 => label.clone(),
+                _ => format!("{label} ({})", same(&labels[..=n])),
+            }
+        })
+        .collect()
 }
 
 /// Texto de una pista: su idioma en español y su título, si dice algo más. Un código que no se
@@ -274,6 +296,20 @@ mod tests {
         ] {
             assert_eq!(track_label(&track(3, lang, title, external)), expected);
         }
+    }
+
+    #[test]
+    fn tracks_with_the_same_text_are_numbered() {
+        let latin = |id| track(id, Some("es-419"), Some("OpenSubtitles"), true);
+        let english = track(2, Some("eng"), None, false);
+        assert_eq!(
+            track_labels(&[latin(1), english, latin(3)]),
+            [
+                "Español latino · OpenSubtitles (1)",
+                "Inglés",
+                "Español latino · OpenSubtitles (2)",
+            ]
+        );
     }
 
     #[test]

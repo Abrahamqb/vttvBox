@@ -137,7 +137,7 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
         PlaybackState::Paused => (icon::PLAY, "Reanudar"),
         _ => (icon::PAUSE, "Pausar"),
     };
-    let fill = theme::selection_fill();
+    let fill = theme::surface_2();
     let pause = match view.info.state {
         PlaybackState::Ended => control(
             icon_text_button("player-pause", pause_icon, pause_label, fill, theme::text())

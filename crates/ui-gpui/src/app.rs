@@ -214,10 +214,10 @@ impl Render for AppRoot {
                 .and_then(|store| store.settings.languages().ok());
             cx.set_global(Languages(languages.unwrap_or(true)));
         }
-        match &self.catalog {
+        crate::theme::typeface(match &self.catalog {
             Some(catalog) => div().size_full().child(catalog.clone()),
             None => div().size_full().child(self.profiles.clone()),
-        }
+        })
     }
 }
 

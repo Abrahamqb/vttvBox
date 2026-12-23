@@ -89,16 +89,23 @@ fn focus(target: Target, window: &mut Window, cx: &mut App) {
         list.scroll_to_item(ix);
     }
     if let Some((page, rect)) = target.page {
-        reveal(&page, rect, f32::from(window.rem_size()) * 3.);
+        let rem = f32::from(window.rem_size());
+        // Una página que empieza arriba del todo pasa bajo la barra: también hay que librarla.
+        let above = if page.bounds().origin.y < px(1.) {
+            7.5
+        } else {
+            3.
+        };
+        reveal(&page, rect, (above * rem, 3. * rem));
     }
     // Puede llamarse mientras se pinta, cuando `refresh` no hace nada: sin otro fotograma no se
     // vería el desplazamiento ni el nombre del botón enfocado.
     window.defer(cx, |window, _| window.refresh());
 }
 
-/// Desplaza la página lo justo para que `rect` se vea con `air` de margen (el título de su
-/// sección). Lo que ya se ve entero arriba del todo deja la página allí (CA-57.3).
-fn reveal(page: &ScrollHandle, rect: Rect, air: f32) {
+/// Desplaza la página lo justo para que `rect` se vea con `air` de margen arriba (el título de su
+/// sección) y abajo. Lo que ya se ve entero arriba del todo deja la página allí (CA-57.3).
+fn reveal(page: &ScrollHandle, rect: Rect, (above, below): (f32, f32)) {
     let view = page.bounds();
     let height = f32::from(view.size.height);
     let scrolled = -f32::from(page.offset().y);
@@ -108,7 +115,7 @@ fn reveal(page: &ScrollHandle, rect: Rect, air: f32) {
         0.
     } else {
         // Si no cabe entero manda el borde de arriba.
-        scrolled.clamp((bottom + air - height).min(top - air), top - air)
+        scrolled.clamp((bottom + below - height).min(top - above), top - above)
     };
     scroll_page(page, wanted);
 }
@@ -273,6 +280,7 @@ impl Nav {
                 p == at
                     || !sideways
                     || (item(p).spot.menu != Some(false)
+                        && item(p).spot.bar == item(at).spot.bar
                         && !item(p).hidden()
                         && window.contains(&item(p).centre()))
             })
@@ -392,6 +400,8 @@ pub struct Spot {
     meanwhile: bool,
     /// Entrada de un menú vertical junto a su contenido; `true` si es la sección en uso.
     menu: Option<bool>,
+    /// De la barra de navegación, fija sobre la página.
+    bar: bool,
     /// Adónde lleva una flecha cuando no vale el vecino por posición.
     toward: Option<(Dir, SharedString)>,
 }
@@ -406,8 +416,15 @@ impl Spot {
             initial: false,
             meanwhile: false,
             menu: None,
+            bar: false,
             toward: None,
         }
+    }
+
+    /// De la barra de navegación: desde el contenido se llega subiendo, no de lado.
+    pub fn in_bar(mut self) -> Self {
+        self.bar = true;
+        self
     }
 
     pub fn in_menu(mut self, current: bool) -> Self {

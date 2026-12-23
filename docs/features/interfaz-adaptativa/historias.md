@@ -702,3 +702,70 @@ Cubre: RNF-06.1. Pedida por el usuario el 2026-12-22 sobre una captura: 33 segun
 7. CA-63.7: Un lector de pantalla recibe el estado sin la velocidad. La animación no pide fotogramas cuando no se ve.
 
 **Estado.** implementada (2026-12-22), revisada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-104](decisiones.md#ad-104-ondas-y-foto-del-título-mientras-carga-el-vídeo).
+
+## HU-70: Que lo mismo se vea igual en todas las pantallas
+
+Cubre: RNF-06.1. Revisión de la interfaz del 2026-12-22, con sus diez puntos aceptados por el usuario.
+
+**Historia.** Como espectador, quiero que un color, una forma o una tarjeta signifiquen lo mismo en toda la aplicación, para no volver a aprenderla en cada pantalla.
+
+**Criterios de aceptación.**
+
+1. CA-70.1: Lo elegido se marca siempre con marfil: relleno en navegación, filtros y opciones cortas; texto y marca en las filas de una lista y en el menú de Configuración; borde en las tarjetas de modo. Ningún botón sin elegir lleva ese aspecto. El azul queda para el campo de texto activo, los enlaces y el avance del reproductor.
+2. CA-70.2: La acción que confirma un formulario o un diálogo es marfil; los demás botones, gris neutro. Botones y filtros tienen forma de píldora, y los filtros la misma separación en todas las pantallas.
+3. CA-70.3: Las pistas de audio o subtítulos con el mismo texto se numeran.
+4. CA-70.4: «Continuar viendo» usa la misma foto y el mismo ancho en Inicio y en Biblioteca, y su barra de avance se distingue sobre una foto clara.
+5. CA-70.5: En «Elegir fuente», el nombre de la fuente va primero y destaca; sus datos y el addon van debajo. «No dicen su idioma» se lee como título de grupo. Sustituye el orden de líneas de CA-52.2 y conserva CA-52.3.
+6. CA-70.6: En una película o un episodio a medias, si se sabe la duración, una barra de avance va pegada bajo el botón «Continuar», de su mismo ancho y sin texto. Lo que queda está en la línea de datos, «Quedan 1 h 5 min»; en una película, en lugar de su duración. La barra se distingue del fondo con 3:1.
+7. CA-70.7: La fila de géneros termina difuminada, sin letras sueltas detrás de la flecha.
+8. CA-70.8: Lo que se enciende o se apaga en Configuración es un interruptor, y se pulsa toda su fila. Cada sección lleva su nombre, sin la frase de CA-53.3.
+9. CA-70.9: El Resumen de Biblioteca muestra, además de lo que está a medias, pendientes, favoritos y colecciones. Lo que está vacío no sale.
+10. CA-70.10: Todo botón con texto da su nombre y su función a un lector de pantalla.
+
+**Estado.** implementada (2026-12-22), sin revisión cruzada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-118](decisiones.md#ad-118-un-solo-lenguaje-para-lo-elegido-y-las-acciones).
+
+## HU-71: Una identidad propia
+
+Cubre: RNF-06.1. Aprobada por el usuario el 2026-12-22, también en lo que contradice decisiones anteriores.
+
+**Historia.** Como espectador, quiero que la aplicación tenga un aspecto propio y sea igual en cualquier sistema.
+
+**Criterios de aceptación.**
+
+1. CA-71.1: Toda la interfaz usa Inter, incluida en la aplicación, sin depender de lo instalado.
+2. CA-71.2: Los iconos son de un solo juego, con el trazo de 1,5 de AD-86.
+3. CA-71.3: Cada perfil tiene un avatar tramado de dos tonos según su id. Sustituye la inicial de CA-23.7. Su nombre se lee al lado, en el aviso del avatar y con un lector de pantalla.
+4. CA-71.4: Fondos, bordes y textos son grises neutros, y conservan 4,5:1.
+5. CA-71.5: La marca no aparece en la cabecera ni en el selector de perfiles. Está en Configuración, Acerca de, con el icono, el nombre y la versión.
+6. CA-71.6: Pulsar ese icono, con ratón, teclado o mando, cambia su cara entre las cuatro de la serie mango. Es un guiño: no cambia el icono de la ventana ni se guarda.
+
+**Estado.** implementada (2026-12-22), sin revisión cruzada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-114](decisiones.md#ad-114-tipografía-iconos-avatares-y-grises) y [AD-117](decisiones.md#ad-117-la-marca-solo-en-acerca-de).
+
+## HU-69: Reconocer la aplicación por su icono
+
+Como espectador quiero reconocer vttvBox entre las aplicaciones abiertas y en el explorador.
+
+1. CA-69.1. El ejecutable de Windows incluye el icono mango redondeado como recurso 1.
+2. CA-69.2. La ventana de Windows usa el mismo icono.
+3. CA-69.3. En X11 la ventana muestra el mismo icono.
+
+Decisión [AD-115](decisiones.md#ad-115-icono-de-la-aplicación).
+
+## HU-72: Una sola barra de navegación
+
+Cubre: RNF-06.1. Petición del usuario del 2026-12-22: no le gustaba la barra lateral y prefería la de Televisión, con el nombre solo en lo seleccionado. Sustituye a CA-09.1, CA-10.2, CA-10.4 y CA-57.1 en lo que se indica.
+
+**Historia.** Como espectador, quiero la misma barra en los dos modos y siempre a mano, para saber dónde estoy y moverme sin volver arriba.
+
+**Criterios de aceptación.**
+
+1. CA-72.1: En Escritorio y en Televisión hay una barra arriba a la derecha con Inicio, Buscar, Películas, Series, Biblioteca y Configuración, y a su lado el avatar. No hay barra lateral.
+2. CA-72.2: Todos los destinos llevan icono. Solo el actual muestra además su nombre, sobre marfil. Un lector de pantalla recibe el nombre de todos y cuál es el actual.
+3. CA-72.3: El nombre de los demás sale debajo al apuntarlos o enfocarlos, sin mover la barra.
+4. CA-72.4: El avatar cambia de perfil en los dos modos.
+5. CA-72.5: La barra no se va al desplazar Inicio ni una ficha. Lo que pasa por debajo se oscurece, y lo que se enfoca con teclado o mando no queda tapado.
+6. CA-72.6: Con las flechas, a la barra se llega subiendo desde el principio de la página; al final de una fila no se salta a ella.
+7. CA-72.7: El avatar y el borde derecho de la barra están en el mismo sitio en todas las pantallas de un modo. El contenido empieza en el mismo margen en los dos.
+8. CA-72.8: En Configuración, la vista previa de cada modo muestra la misma disposición a distinto tamaño.
+
+**Estado.** implementada (2026-12-22), sin revisión cruzada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-116](decisiones.md#ad-116-una-sola-barra-de-navegación-para-los-dos-modos).

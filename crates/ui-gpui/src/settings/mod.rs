@@ -2,6 +2,7 @@
 //! La sección vive en `CatalogView`, que dura toda la sesión, así que se conserva al volver
 //! desde otro destino (CA-27.7). Sin lógica de negocio: cada sección aloja un panel existente.
 
+mod about;
 pub mod addons;
 pub mod general;
 pub mod metadata;
@@ -11,11 +12,13 @@ use crate::theme;
 use crate::torrent_panel::TorrentPanel;
 use crate::widgets::button::button;
 use crate::widgets::icon::{self, glyph};
-use crate::widgets::selectable::selectable;
 use addons::AddonsPanel;
 use gpui::{
     ClickEvent, Context, Div, Entity, FontWeight, Global, ScrollHandle, Stateful, Window,
-    accesskit::Role, div, prelude::*, rems,
+    accesskit::{Role, Toggled},
+    div,
+    prelude::*,
+    rems,
 };
 
 /// Aviso que piden los términos de TMDB (AD-19).
@@ -56,17 +59,6 @@ impl Section {
             Self::Privacy => icon::SHIELD,
             Self::Metadata => icon::LAYOUT_GRID,
             Self::About => icon::INFO,
-        }
-    }
-
-    fn purpose(self) -> &'static str {
-        match self {
-            Self::General => "Cómo se organiza la pantalla y si se usan los idiomas.",
-            Self::Metadata => "De dónde salen los títulos, las fichas y las imágenes.",
-            Self::Addons => "Los addons aportan fuentes y catálogos de terceros.",
-            Self::Profiles => "Cambia de perfil o administra los perfiles.",
-            Self::Privacy => "Qué se conecta a internet y qué datos recibe.",
-            Self::About => "Créditos y textos legales.",
         }
     }
 
@@ -114,10 +106,18 @@ fn entry(section: Section, current: bool) -> Stateful<Div> {
         .h(rems(2.5))
         .px_3()
         .rounded_md()
-        .child(glyph(section.icon(), theme::text()))
+        .child(glyph(
+            section.icon(),
+            if current {
+                theme::ivory()
+            } else {
+                theme::text()
+            },
+        ))
         .child(section.label());
     if current {
-        row.bg(theme::selection_fill())
+        row.bg(theme::surface_2())
+            .text_color(theme::ivory())
             .font_weight(FontWeight::SEMIBOLD)
     } else {
         theme::pointer(row)
@@ -134,28 +134,55 @@ pub(crate) fn group(title: &'static str) -> Div {
         .child(div().font_weight(FontWeight::BOLD).child(title))
 }
 
-/// Las dos fichas de algo que se enciende o se apaga; `name` es lo que oye un lector de pantalla.
+/// Algo que se enciende o se apaga: su nombre y un interruptor, y se pulsa toda la fila. `name` es
+/// lo que oye un lector de pantalla.
 pub(crate) fn switch<V: 'static>(
-    prefix: &'static str,
+    key: &'static str,
     name: &'static str,
+    label: Div,
     on: bool,
     cx: &mut Context<V>,
-    choose: impl Fn(&mut V, bool, &mut Context<V>) + Clone + 'static,
-) -> Div {
-    let options =
-        [(true, "on", "Activado"), (false, "off", "Desactivado")].map(|(value, key, label)| {
-            let choose = choose.clone();
-            input::clickable(
-                selectable(format!("{prefix}-{key}"), label.to_owned(), value == on)
-                    .role(gpui::accesskit::Role::Button)
-                    .aria_label(format!("{name}: {label}"))
-                    .aria_selected(value == on),
-                Spot::new(format!("{prefix}/{key}")),
-                cx,
-                move |view, _: &ClickEvent, _, cx| choose(view, value, cx),
-            )
-        });
-    div().flex().gap_2().children(options)
+    choose: impl Fn(&mut V, bool, &mut Context<V>) + 'static,
+) -> Stateful<Div> {
+    let knob = div().size(rems(1.125)).rounded_full().bg(if on {
+        theme::on_ivory()
+    } else {
+        theme::text_secondary()
+    });
+    let track = div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .w(rems(2.75))
+        .h(rems(1.5))
+        .px(rems(0.1875))
+        .rounded_full()
+        .when(on, |track| track.justify_end())
+        .bg(if on { theme::ivory() } else { theme::hover() })
+        .child(knob);
+    input::clickable(
+        div()
+            .id(key)
+            .role(Role::Switch)
+            .aria_label(name)
+            .aria_toggled(if on { Toggled::True } else { Toggled::False })
+            .self_stretch()
+            .min_h(rems(2.75))
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap_4()
+            // El anillo de foco no toca el texto ni el interruptor, que siguen en su columna.
+            .mx(rems(-0.5))
+            .px_2()
+            .rounded_md()
+            .cursor_pointer()
+            .child(label)
+            .child(track),
+        Spot::new(key),
+        cx,
+        move |view, _: &ClickEvent, _, cx| choose(view, !on, cx),
+    )
 }
 
 fn note(text: &'static str) -> Div {
@@ -205,7 +232,7 @@ pub fn screen<V: 'static>(
                 button(
                     "settings-switch-profile",
                     "Cambiar de perfil",
-                    theme::selection_fill(),
+                    theme::surface_2(),
                 ),
                 Spot::new("settings/switch-profile"),
                 cx,
@@ -226,7 +253,8 @@ pub fn screen<V: 'static>(
         Section::About => div()
             .flex()
             .flex_col()
-            .gap_3()
+            .gap_6()
+            .child(about::brand(cx))
             .child(
                 div()
                     .flex()
@@ -255,6 +283,7 @@ pub fn screen<V: 'static>(
                         },
                     ),
             )
+            .child(group("Tipografía e iconos").child(note("Inter, de The Inter Project Authors, con licencia SIL OFL 1.1. Iconos de Hugeicons, con licencia MIT.")))
             .child(legal("Términos de uso"))
             .child(legal("Retiro de contenido"))
             .child(legal("Contacto")),
@@ -266,22 +295,18 @@ pub fn screen<V: 'static>(
     }
     let scroll = scroll.1.clone();
     let header = div()
-        .flex()
         .flex_none()
-        .flex_col()
-        .gap_1()
-        .child(
-            div()
-                .text_2xl()
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(section.label()),
-        )
-        .child(note(section.purpose()));
+        .text_2xl()
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(section.label());
     let content = input::page(
         div()
             .id("settings-content")
             .flex_1()
             .min_h_0()
+            // Sitio para la línea de foco de lo que empieza en el borde, que se recortaría.
+            .mx(rems(-0.5))
+            .px(rems(0.5))
             .overflow_y_scroll(),
         &scroll,
         |area| area.child(body),
@@ -380,6 +405,28 @@ mod tests {
         focused("settings/switch-profile", cx);
         cx.simulate_keystrokes("left");
         focused("settings/profiles", cx);
+    }
+
+    /// CA-71.6: Enter recorre las cuatro caras y vuelve a la del icono.
+    #[gpui::test]
+    fn the_icon_in_about_changes_its_face_and_comes_back(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let (_, cx) = cx.add_window_view(|_, cx| Host {
+            section: Section::About,
+            addons: cx.new(|cx| AddonsPanel::new(Err("sin almacén".into()), cx)),
+            metadata: cx.new(|cx| metadata::MetadataPanel::new(None, cx)),
+            torrents: cx.new(|_| TorrentPanel::new(Err("sin motor".into()))),
+        });
+        cx.update(|window, cx| input::focus_for_test("settings/about-icon", window, cx));
+        for face in [
+            "about-face-1",
+            "about-face-2",
+            "about-face-3",
+            "about-face-0",
+        ] {
+            cx.simulate_keystrokes("enter");
+            assert!(cx.debug_bounds(face).is_some(), "{face}");
+        }
     }
 
     /// Lo que no cabe en una sección se alcanza desplazando (CA-57.2).

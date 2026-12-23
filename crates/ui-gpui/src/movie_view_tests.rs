@@ -68,7 +68,7 @@ impl Render for MoviePage {
         }
         let torrents = movie.torrents.clone();
         let activate = input::clickable(
-            button("activate", "Activar", theme::selection_fill()),
+            button("activate", "Activar", theme::surface_2()),
             Spot::new("page/activate"),
             cx,
             |page, _, _, _| page.consent_requested = true,
@@ -1135,7 +1135,8 @@ fn the_profile_tab_shows_with_nothing_and_says_so_once_all_answered(cx: &mut Tes
     movie.update(cx, |movie, _| movie.unanswered.clear());
     update_sources(&page, addons(english, vec![]), cx);
     assert!(cx.debug_bounds("sources-more").is_none());
-    above("sources-no-language", "sources-unknown", cx);
+    above("sources-no-language", "source-0-2", cx);
+    above("sources-unknown", "source-0-2", cx);
     assert_eq!(cx.debug_bounds("source-0-2").unwrap(), row);
     focus_is("sources/row/0-2", cx);
 }

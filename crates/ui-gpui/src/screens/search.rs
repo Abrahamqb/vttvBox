@@ -218,9 +218,7 @@ impl CatalogView {
         }
         let rem = window.rem_size();
         let (side, width) = arrange(
-            f32::from(window.viewport_size().width) / f32::from(rem)
-                - theme::left_rems(rem)
-                - theme::EDGE,
+            f32::from(window.viewport_size().width) / f32::from(rem) - theme::LEFT - theme::EDGE,
             keys_shown,
         );
         let (cols, card) = theme::columns(width, poster_card::WIDTH, GAP);

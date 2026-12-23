@@ -167,3 +167,8 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-107](features/idioma-de-fuentes/decisiones.md#ad-107-audio-y-subtítulos-por-separado-en-el-perfil) Audio y subtítulos por separado en el perfil
 - [AD-108](features/idioma-de-fuentes/decisiones.md#ad-108-unión-de-las-dos-versiones-del-idioma-de-las-fuentes) Unión de las dos versiones del idioma de las fuentes
 - [AD-109](features/interfaz-adaptativa/decisiones.md#ad-109-continuar-viendo-abre-la-ficha) «Continuar viendo» abre la ficha
+- [AD-118](features/interfaz-adaptativa/decisiones.md#ad-118-un-solo-lenguaje-para-lo-elegido-y-las-acciones) Un solo lenguaje para lo elegido y las acciones
+- [AD-114](features/interfaz-adaptativa/decisiones.md#ad-114-tipografía-iconos-avatares-y-grises) Tipografía, iconos, avatares y grises
+- [AD-115](features/interfaz-adaptativa/decisiones.md#ad-115-icono-de-la-aplicación) Icono de la aplicación
+- [AD-116](features/interfaz-adaptativa/decisiones.md#ad-116-una-sola-barra-de-navegación-para-los-dos-modos) Una sola barra de navegación para los dos modos
+- [AD-117](features/interfaz-adaptativa/decisiones.md#ad-117-la-marca-solo-en-acerca-de) La marca solo en Acerca de

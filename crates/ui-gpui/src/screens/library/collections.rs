@@ -1,6 +1,6 @@
 //! Rejilla y edición de las colecciones del perfil activo.
 
-use super::{ActiveLibrary, CatalogView, Library, openable};
+use super::{ActiveLibrary, CatalogView, Library, Tab, openable};
 use crate::input::{self, Spot};
 use crate::screens::movie::back_link;
 use crate::theme;
@@ -35,7 +35,7 @@ enum Edit {
 }
 
 impl Content {
-    fn load(opened: Option<CollectionId>, cx: &gpui::App) -> Result<Self, String> {
+    pub(super) fn load(opened: Option<CollectionId>, cx: &gpui::App) -> Result<Self, String> {
         let (profile, service) = ActiveLibrary::collections(cx)?;
         let load = || {
             let collections = service.list(profile)?;
@@ -122,12 +122,7 @@ impl Library {
         cx: &mut Context<CatalogView>,
     ) -> Div {
         let create = input::clickable(
-            button(
-                "collections-new",
-                "Nueva colección",
-                theme::selection_fill(),
-            )
-            .role(Role::Button),
+            button("collections-new", "Nueva colección", theme::surface_2()).role(Role::Button),
             Spot::new("collections/new").initial(),
             cx,
             |view, _, _, cx| view.library.edit_collection_name(None, cx),
@@ -137,44 +132,7 @@ impl Library {
             .iter()
             .enumerate()
             .map(|(index, (collection, poster))| {
-                let id = collection.id;
-                let count = match collection.title_count {
-                    1 => "1 título".to_owned(),
-                    count => format!("{count} títulos"),
-                };
-                input::clickable(
-                    theme::pointer(div().id(("collection", index)))
-                        .role(Role::Button)
-                        .w(rems(10.))
-                        .p_2()
-                        .flex()
-                        .flex_col()
-                        .gap_1()
-                        .rounded_lg()
-                        .bg(theme::surface_color())
-                        .child(self.cover(poster.as_deref()).h(rems(10.)))
-                        .child(
-                            div()
-                                .truncate()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(collection.name.clone()),
-                        )
-                        .child(
-                            div()
-                                .text_sm()
-                                .text_color(theme::text_secondary())
-                                .child(count),
-                        ),
-                    Spot::new(format!("collections/{}", id.0)).in_list(&self.scroll, index),
-                    cx,
-                    move |view, _, window, cx| {
-                        input::open_screen(window, cx);
-                        view.library.collections.opened = Some(id);
-                        view.library.scroll = ScrollHandle::new();
-                        view.library.reload();
-                        cx.notify();
-                    },
-                )
+                self.collection_card(index, collection, poster.as_deref(), &self.scroll, cx)
             });
         div()
             .flex()
@@ -206,6 +164,56 @@ impl Library {
                 )
             })
             .child(self.collection_grid().children(cards))
+    }
+
+    /// Una colección con su portada, su nombre y cuántos títulos tiene; abre su contenido.
+    pub(super) fn collection_card(
+        &self,
+        index: usize,
+        collection: &Collection,
+        poster: Option<&str>,
+        scroll: &ScrollHandle,
+        cx: &mut Context<CatalogView>,
+    ) -> gpui::Stateful<Div> {
+        let id = collection.id;
+        let count = match collection.title_count {
+            1 => "1 título".to_owned(),
+            count => format!("{count} títulos"),
+        };
+        input::clickable(
+            theme::pointer(div().id(("collection", index)))
+                .role(Role::Button)
+                .w(rems(10.))
+                .p_2()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .rounded_lg()
+                .bg(theme::surface_color())
+                .child(self.cover(poster).h(rems(10.)))
+                .child(
+                    div()
+                        .truncate()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(collection.name.clone()),
+                )
+                .child(
+                    div()
+                        .text_sm()
+                        .text_color(theme::text_secondary())
+                        .child(count),
+                ),
+            Spot::new(format!("collections/{}", id.0)).in_list(scroll, index),
+            cx,
+            move |view, _, window, cx| {
+                input::open_screen(window, cx);
+                view.library.tab = Tab::Collections;
+                view.library.collections.opened = Some(id);
+                view.library.scroll = ScrollHandle::new();
+                view.library.reload();
+                cx.notify();
+            },
+        )
     }
 
     fn collection_detail(

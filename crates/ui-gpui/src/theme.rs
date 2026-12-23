@@ -4,11 +4,30 @@
 //! cristal) viven en diseno.md y AD-42, y cada historia los añade cuando los necesite.
 
 use gpui::{
-    App, Div, FontWeight, Image, IndentAdjustment, LineFragment, ObjectFit, Pixels, Rems, Rgba,
-    Stateful, Window, div, hsla, img, linear_color_stop, linear_gradient, prelude::*, px, rems,
-    rgb, rgba,
+    App, Div, FontWeight, Image, IndentAdjustment, LineFragment, ObjectFit, Pixels, Rgba, Stateful,
+    Window, div, hsla, img, linear_color_stop, linear_gradient, prelude::*, px, rems, rgb, rgba,
 };
 use std::sync::Arc;
+
+/// Inter (OFL), incrustada para que la interfaz se vea igual en todos los sistemas (AD-114). Va en
+/// tres archivos porque DirectWrite no encontró la versión variable por su nombre.
+const FONT: &str = "Inter";
+pub fn font_files() -> Vec<std::borrow::Cow<'static, [u8]>> {
+    [
+        include_bytes!("../assets/Inter-Regular.ttf").as_slice(),
+        include_bytes!("../assets/Inter-SemiBold.ttf").as_slice(),
+        include_bytes!("../assets/Inter-Bold.ttf").as_slice(),
+    ]
+    .map(std::borrow::Cow::Borrowed)
+    .to_vec()
+}
+/// Pone la tipografía de la aplicación, con la «a» de un solo piso y las comillas redondas de Inter.
+pub fn typeface(el: Div) -> Div {
+    el.font(gpui::Font {
+        features: gpui::FontFeatures(Arc::new(vec![("cv11".into(), 1), ("ss03".into(), 1)])),
+        ..gpui::font(FONT)
+    })
+}
 
 /// Tamaño base del rem y factor del modo televisión (HU-10).
 pub const BASE_REM: f32 = 16.;
@@ -21,13 +40,13 @@ pub fn scale(mode: application::DisplayMode) -> f32 {
 
 // Superficies.
 pub fn bg() -> Rgba {
-    rgb(0x111315)
+    rgb(0x121212)
 }
 pub fn surface_color() -> Rgba {
-    rgb(0x1B1E21)
+    rgb(0x1C1C1C)
 }
 pub fn surface_2() -> Rgba {
-    rgb(0x25292D)
+    rgb(0x262626)
 }
 /// Fondo del área de vídeo: no es cromo de interfaz.
 pub fn video_bg() -> Rgba {
@@ -35,7 +54,7 @@ pub fn video_bg() -> Rgba {
 }
 /// Fondo de un elemento activable bajo el puntero (CA-12.1).
 pub fn hover() -> Rgba {
-    rgb(0x32373C)
+    rgb(0x333333)
 }
 /// Puntero de mano y fondo resaltado al pasar el ratón sobre un elemento activable. Uno ya
 /// seleccionado que quiere conservar su color no lo usa.
@@ -45,7 +64,7 @@ pub fn pointer(el: Stateful<Div>) -> Stateful<Div> {
 /// Velo plano y uniforme (no degradado) detrás de un diálogo modal: el fondo se lee, pero no
 /// compite con el panel.
 pub fn scrim() -> Rgba {
-    rgba(0x111315D9)
+    rgba(0x121212D9)
 }
 /// Alto de la banda con foto (Inicio y fichas), como parte del alto de la ventana.
 pub const HERO_HEIGHT: f32 = 0.66;
@@ -137,23 +156,26 @@ fn tint_of(photo: &image::RgbImage) -> Rgba {
     hsla(hue, (saturation / weight).min(0.45), 0.1, 1.).into()
 }
 
-/// Aire a la derecha de todas las pantallas y, en Escritorio, a la izquierda de la marca (rem).
+/// Aire a la derecha de todas las pantallas (rem).
 pub const EDGE: f32 = 1.5;
-/// Margen izquierdo del contenido en todas las pantallas (rem): deja sitio a la barra lateral,
-/// que en televisión no está. El modo se reconoce por el tamaño del rem.
-pub fn left_rems(rem: Pixels) -> f32 {
-    if f32::from(rem) > BASE_REM { 3. } else { 7.5 }
-}
-pub fn content_left(window: &Window) -> Rems {
-    rems(left_rems(window.rem_size()))
-}
-/// Donde empieza la marca: en televisión, con el contenido; en escritorio, sobre la barra lateral.
-pub fn header_left(window: &Window) -> Rems {
-    if f32::from(window.rem_size()) > BASE_REM {
-        content_left(window)
-    } else {
-        rems(EDGE)
-    }
+/// Margen izquierdo del contenido en todas las pantallas (rem).
+pub const LEFT: f32 = 3.;
+
+/// Lo que se desplaza se pierde bajo la barra fija, para que no choque con ella. `scrolled` es
+/// cuánto ha bajado la página: arriba del todo no se ve.
+pub fn under_bar(scrolled: Pixels, rem: Pixels) -> Div {
+    let shown = (f32::from(scrolled) / (4. * f32::from(rem))).clamp(0., 1.);
+    div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .w_full()
+        .h(rems(6.5))
+        .bg(linear_gradient(
+            180.,
+            linear_color_stop(Rgba { a: shown, ..bg() }, 0.6),
+            linear_color_stop(Rgba { a: 0., ..bg() }, 1.),
+        ))
 }
 
 /// Columnas de al menos `min` que caben en `width` y el ancho que las hace llenarlo (rem).
@@ -222,7 +244,7 @@ pub fn photo(image: Arc<Image>, tint: Rgba, edge: f32) -> Div {
 /// sin pasar del 60 %. Hasta ahí llega la parte densa del oscurecido.
 pub fn text_edge(window: &Window) -> f32 {
     let rem = window.rem_size();
-    let right: Pixels = content_left(window).to_pixels(rem) + rems(48.).to_pixels(rem);
+    let right: Pixels = rems(LEFT).to_pixels(rem) + rems(48.).to_pixels(rem);
     (f32::from(right) / f32::from(window.viewport_size().width)).min(0.6)
 }
 
@@ -289,13 +311,13 @@ pub(crate) fn contrast_over_white_photo(x: f32, foot: f32, edge: f32) -> f32 {
 
 /// Indicador de un destacado que no se muestra: 3:1 sobre la portada velada.
 pub fn dot_idle() -> Rgba {
-    rgba(0xF2F3F4C0)
+    rgba(0xF2F2F2C0)
 }
 /// Cristal de los paneles flotantes (AD-38).
 pub fn glass_panel() -> Rgba {
     Rgba {
         a: 0.88,
-        ..rgb(0x171A1D)
+        ..rgb(0x181818)
     }
 }
 /// Tinte uniforme para superponer los controles al vídeo (AD-42).
@@ -303,11 +325,16 @@ pub fn video_glass() -> Rgba {
     Rgba { a: 0.72, ..bg() }
 }
 pub fn border() -> Rgba {
-    rgb(0x3A4045)
+    rgb(0x404040)
 }
 /// Borde fino claro de un control de cristal (diseno.md).
 pub fn glass_border() -> Rgba {
-    rgba(0xF2F3F440)
+    rgba(0xF2F2F240)
+}
+
+/// Parte vacía de una barra de avance: 3:1 sobre la página, para que se vea cuánto falta.
+pub fn progress_track() -> Rgba {
+    rgba(0xF2F2F266)
 }
 
 /// Relleno marfil del botón principal y del destino activo de la barra lateral.
@@ -319,18 +346,18 @@ pub fn ivory_hover() -> Rgba {
 }
 /// Texto e icono sobre el marfil.
 pub fn on_ivory() -> Rgba {
-    rgb(0x111315)
+    rgb(0x121212)
 }
 
 // Texto.
 pub fn text() -> Rgba {
-    rgb(0xF2F3F4)
+    rgb(0xF2F2F2)
 }
 pub fn text_secondary() -> Rgba {
-    rgb(0xB8BEC4)
+    rgb(0xBDBDBD)
 }
 pub fn text_disabled() -> Rgba {
-    rgb(0x777F86)
+    rgb(0x808080)
 }
 
 // Color semántico.
@@ -343,15 +370,9 @@ pub fn error() -> Rgba {
 pub fn warning() -> Rgba {
     rgb(0xF2C66D)
 }
-/// Relleno de la selección; va con borde de acento.
+/// Relleno del texto seleccionado en un campo.
 pub fn selection_fill() -> Rgba {
     rgb(0x293746)
-}
-/// Fondo sólido del avatar de un perfil (CA-23.7): uno de seis tonos apagados según su id, con
-/// la inicial en `text()`.
-pub fn avatar(id: i64) -> Rgba {
-    const TONES: [u32; 6] = [0x3B5B8C, 0x6B4A8F, 0x2F6F5E, 0x8A4B3A, 0x7A5F1F, 0x56606B];
-    rgb(TONES[id.rem_euclid(6) as usize])
 }
 
 #[cfg(test)]
@@ -422,12 +443,17 @@ mod tests {
     }
 
     #[test]
-    fn the_initial_reaches_4_5_on_every_avatar_tone() {
-        for id in 0..6 {
-            let ratio = contrast(text(), avatar(id));
-            assert!(ratio >= 4.5, "avatar {id}: {ratio:.2}:1 < 4,5:1");
-        }
-        assert_eq!(avatar(-1), avatar(5));
+    fn a_progress_bar_is_told_apart_from_the_page_and_from_its_track() {
+        let (track, page) = (progress_track(), bg());
+        let mix = |over: f32, under: f32| over * track.a + under * (1. - track.a);
+        let shown = Rgba {
+            r: mix(track.r, page.r),
+            g: mix(track.g, page.g),
+            b: mix(track.b, page.b),
+            a: 1.,
+        };
+        assert!(contrast(shown, page) >= 3.);
+        assert!(contrast(ivory(), shown) >= 3.);
     }
 
     #[test]

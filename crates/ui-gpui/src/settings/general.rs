@@ -5,31 +5,42 @@ use crate::theme;
 use application::DisplayMode;
 use gpui::{ClickEvent, Context, Div, FontWeight, Window, div, prelude::*, px};
 
-fn block(w: f32, h: f32) -> Div {
-    div().w(px(w)).h(px(h)).rounded_sm().bg(theme::hover())
-}
-
-/// Maqueta de la disposición: columna lateral en escritorio, barra arriba en televisión.
+/// Maqueta de la disposición: es la misma en los dos modos, y en Televisión todo es más grande.
 fn preview(mode: DisplayMode) -> Div {
-    let content = div()
-        .flex_1()
+    let size = match mode {
+        DisplayMode::Desktop => 1.,
+        DisplayMode::Television => 1.5,
+    };
+    let block = |w: f32, h: f32| {
+        div()
+            .flex_none()
+            .w(px(w * size))
+            .h(px(h * size))
+            .rounded_sm()
+            .bg(theme::hover())
+    };
+    let bar = div()
+        .flex()
+        .justify_between()
+        .child(block(8., 8.))
+        .child(block(48., 8.).rounded_full().bg(theme::border()));
+    div()
+        .w(px(190.))
+        .h(px(100.))
+        .p_2()
         .flex()
         .flex_col()
-        .gap_1()
-        .child(block(60., 8.))
-        .child(block(110., 30.));
-    let frame = div().w(px(190.)).h(px(100.)).p_2().gap_2().bg(theme::bg());
-    match mode {
-        DisplayMode::Desktop => frame
-            .flex()
-            .child(div().w(px(10.)).h_full().rounded_full().bg(theme::border()))
-            .child(content),
-        DisplayMode::Television => frame
-            .flex()
-            .flex_col()
-            .child(div().h(px(10.)).w_full().rounded_full().bg(theme::border()))
-            .child(content),
-    }
+        .gap(px(8. * size))
+        .overflow_hidden()
+        .bg(theme::bg())
+        .child(bar)
+        .child(block(50., 7.))
+        .child(
+            div()
+                .flex()
+                .gap(px(5. * size))
+                .children((0..6).map(|_| block(24., 34.))),
+        )
 }
 
 /// `choose` recibe el modo elegido, por clic, Enter o mando.
@@ -52,12 +63,8 @@ pub fn general<V: 'static>(
             .flex_col()
             .rounded_md()
             .border_1()
-            .border_color(if on { theme::accent() } else { theme::border() })
-            .bg(if on {
-                theme::selection_fill()
-            } else {
-                theme::surface_color()
-            })
+            .border_color(if on { theme::ivory() } else { theme::border() })
+            .bg(theme::surface_color())
             .child(preview(option))
             .child(
                 div()
@@ -65,7 +72,7 @@ pub fn general<V: 'static>(
                     .justify_between()
                     .child(div().font_weight(FontWeight::BOLD).child(label))
                     .children(
-                        on.then(|| div().text_sm().text_color(theme::accent()).child("Activo")),
+                        on.then(|| div().text_sm().text_color(theme::ivory()).child("Activo")),
                     ),
             );
         let card = if on { card } else { theme::pointer(card) };
@@ -95,10 +102,16 @@ pub fn languages<V: 'static>(
     cx: &mut Context<V>,
     choose: impl Fn(&mut V, bool, &mut Context<V>) + Clone + 'static,
 ) -> Div {
-    super::group("Idioma de audio y subtítulos")
+    let name = "Idioma de audio y subtítulos";
+    let title = div().font_weight(FontWeight::BOLD).child(name);
+    div()
+        .flex()
+        .flex_col()
+        .gap_2()
         .child(super::switch(
             "settings/languages",
-            "Idioma de audio y subtítulos",
+            name,
+            title,
             on,
             cx,
             choose,
