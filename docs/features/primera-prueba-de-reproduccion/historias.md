@@ -36,7 +36,7 @@ Cubre: RF-03.1, RF-12.1, RNF-02.1
 5. CA-02.5: Tras cerrar y volver a abrir la aplicación, el addon agregado sigue en la lista.
 6. CA-02.6: Al quitar un addon, desaparece de la lista y no reaparece tras reiniciar la aplicación.
 7. CA-02.7: Antes de agregar un addon se muestra un aviso que dice que los addons externos no están asociados al proyecto, pueden ser peligrosos y se usan bajo responsabilidad del usuario.
-8. CA-02.8: Si el usuario no acepta el aviso, el addon no se agrega y la lista no cambia.
+8. CA-02.8: Si el usuario nunca ha aceptado el aviso (CA-76.4), el addon no se agrega y la lista no cambia.
 9. CA-02.9: En una instalación nueva y tras usar la aplicación sin activar el motor de torrents, la aplicación no abrió ninguna conexión a redes de torrents y no hay datos de torrents en su directorio de datos. (Texto cambiado el 2026-12-20 por AD-34; antes hablaba de archivos y proceso de un servidor descargado aparte.)
 
 **Estado.** en progreso: CA-02.1 a CA-02.9 tienen `pass` en `docs/04-calidad.md`. AD-21 y AD-22 están aprobadas; CA-02.9 refleja la verificación posterior a AD-34.
@@ -53,7 +53,7 @@ Cubre: RF-04.1, RF-05.1, RNF-04.1
 2. CA-03.2: Al elegir un stream HLS de prueba, se reproducen imagen y sonido sin intervención adicional.
 3. CA-03.3: Al elegir un stream MKV de prueba, se reproducen imagen y sonido sin intervención adicional.
 4. CA-03.4: Al elegir un stream MP4 de prueba, se reproducen imagen y sonido sin intervención adicional.
-5. CA-03.5: Con un addon de prueba que tarda más de 10 segundos en responder y una conexión estable de más de 15 Mbps, la aplicación deja de esperar a los 10 segundos (con 1 segundo de tolerancia), deja su respuesta fuera de la lista y sigue funcionando; si ningún addon dio fuentes, lo dice y ofrece «Reintentar» (cambiado el 2026-12-21, AD-76).
+5. CA-03.5: Con un addon de prueba que tarda más de 45 segundos (AD-124) en responder y una conexión estable de más de 15 Mbps, la aplicación deja de esperar a los 45 segundos (con 1 segundo de tolerancia), deja su respuesta fuera de la lista y sigue funcionando; si ningún addon dio fuentes, lo dice y ofrece «Reintentar» (cambiado el 2026-12-21, AD-76).
 6. CA-03.6: Con la conexión limitada a 15 Mbps o menos, la aplicación espera entre 30 y 60 segundos al mismo addon y luego hace lo mismo que en CA-03.5.
 7. CA-03.7: Al compilar en Windows o Linux de 64 bits (x86_64), en debug o en release, si falta libmpv se descarga sola y queda junto al ejecutable; la aplicación abre sin el aviso de que falta el reproductor. Sin conexión, la compilación termina con un aviso y la siguiente lo intenta de nuevo.
 

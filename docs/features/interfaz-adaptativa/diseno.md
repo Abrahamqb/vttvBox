@@ -61,7 +61,7 @@ Barra lateral vertical persistente a la izquierda con Inicio, Buscar, Películas
 
 ### Televisión / mando
 
-Barra superior horizontal con Inicio, Películas, Series, Biblioteca, Buscar y el avatar del perfil activo. Configuración desde el menú del avatar queda como propuesta (C-4 de AD-39). El foco inicial tiene un contorno sólido visible de 1,5 px (AD-87; se oculta al usar el ratón) con contraste alto y separación de 2 px, distinto de la marca de selección. Las flechas mueven el foco, `OK/Enter` activa y `Back/Escape` vuelve o cierra. En una cuadrícula, el movimiento intenta conservar columna al cambiar de fila y no salta al principio al llegar al borde. Al entrar a un diálogo, el foco va al título o primera acción segura y queda contenido hasta cerrarlo. Al salir, regresa al control que lo abrió.
+Barra superior horizontal con Inicio, Películas, Series, Biblioteca, Buscar y el avatar del perfil activo. Configuración desde el menú del avatar queda como propuesta (C-4 de AD-39). El foco inicial tiene un contorno sólido visible de 2,5 px (AD-125; se oculta al usar el ratón) con contraste alto y separación de 2 px, distinto de la marca de selección. Las flechas mueven el foco, `OK/Enter` activa y `Back/Escape` vuelve o cierra. En una cuadrícula, el movimiento intenta conservar columna al cambiar de fila y no salta al principio al llegar al borde. Al entrar a un diálogo, el foco va al título o primera acción segura y queda contenido hasta cerrarlo. Al salir, regresa al control que lo abrió.
 
 El selector de modo en Configuración cambia navegación, densidad, objetivos de foco y escalado y conserva los datos y el contexto. La detección automática queda como propuesta pendiente de una regla de activación (C-6 de AD-39).
 

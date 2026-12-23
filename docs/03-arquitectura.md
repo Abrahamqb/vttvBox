@@ -180,3 +180,6 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-120](features/streams-por-torrent/decisiones.md#ad-120-mantener-activo-el-motor-de-torrents-si-la-persona-lo-pide) Mantener activo el motor de torrents si la persona lo pide
 - [AD-121](features/proveedor-de-metadatos/decisiones.md#ad-121-imágenes-guardadas-por-título-y-decodificadores-optimizados-en-desarrollo) Imágenes guardadas por título y decodificadores optimizados en desarrollo
 - [AD-122](features/interfaz-adaptativa/decisiones.md#ad-122-huella-de-la-última-fuente-usada) Huella de la última fuente usada
+- [AD-123](features/interfaz-adaptativa/decisiones.md#ad-123-addons-y-torrents-en-una-sola-sección) Addons y torrents en una sola sección
+- [AD-124](features/interfaz-adaptativa/decisiones.md#ad-124-esperar-45-segundos-a-un-addon-también-con-buena-conexión) Esperar 45 segundos a un addon también con buena conexión
+- [AD-125](features/interfaz-adaptativa/decisiones.md#ad-125-un-anillo-de-foco-de-25-px-para-todo) Un anillo de foco de 2,5 px para todo

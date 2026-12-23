@@ -35,7 +35,7 @@ Cubre: RF-04, RF-11.
 5. CA-65.5: Un resultado no mueve las filas bajo la persona (AD-80). Lo que dice el vídeo vale más que lo que dice el addon.
 6. CA-65.6: Los resultados se recuerdan en el dispositivo y esa fuente no se vuelve a comprobar. También se recuerda el idioma de las fuentes por torrent que se reproducen.
 7. CA-65.7: Reproducir, cerrar el panel o apagar el motor cancela las comprobaciones pendientes. Reproducir una fuente que se está comprobando funciona igual que cualquier otra.
-8. CA-65.8: El aviso para encender el motor explica la comprobación, y Configuración → Privacidad tiene un interruptor para la automática, encendido por defecto. El botón manual funciona con él apagado.
+8. CA-65.8: El aviso para encender el motor explica la comprobación, y Configuración → Fuentes tiene un interruptor para la automática, encendido por defecto. El botón manual funciona con él apagado.
 
 **Estado.** implementada (2026-12-22), revisada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-106](decisiones.md#ad-106-comprobar-el-idioma-leyendo-el-principio-del-vídeo).
 

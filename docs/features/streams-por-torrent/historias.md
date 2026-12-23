@@ -20,7 +20,7 @@ Cubre: RF-11.1, RNF-05.1
 4. CA-07.4: Con el motor activo, la aplicación no tiene ningún puerto TCP en escucha.
 5. CA-07.5: Al reiniciar la aplicación, el motor está apagado, salvo que la persona pidiera mantenerlo activo (CA-07.6).
 6. CA-07.6: El aviso trae una casilla «Mantener siempre activo», sin marcar. Si se acepta con ella marcada, el motor se enciende solo, sin volver a preguntar, al abrir la aplicación y entrar en un perfil, y al cambiar de perfil. Cancelar no guarda nada.
-7. CA-07.7: «Desactivar» en Configuración → Privacidad apaga el motor y deja de mantenerlo activo: la próxima vez vuelve a preguntar.
+7. CA-07.7: Apagar el interruptor en Configuración → Fuentes apaga el motor y deja de mantenerlo activo: la próxima vez vuelve a preguntar.
 
 **Estado.** en progreso (2026-12-20): implementada según AD-34 y AD-36. CA-07.1 a CA-07.4 en `pass`; CA-07.5 a CA-07.7 (2026-12-22, AD-120) implementados y sin observar (ver `docs/04-calidad.md`). Falta que el pull request a `main` pase el CI.
 
@@ -82,6 +82,6 @@ Cubre: RF-11.5, RNF-15.1. Pedida por el usuario el 2026-12-21.
 4. CA-43.4: Si el espacio libre del disco no alcanza para el límite, la ventana se reduce; si no cabe el mínimo de AD-78, un error dice que falta espacio.
 5. CA-43.5: Al quitar el torrent, apagar el motor o cerrar la aplicación, también de forma brusca, no quedan datos de torrents en su directorio.
 6. CA-43.6: Una parte ya borrada no se ofrece a otros pares, y pedirla no corta la conexión.
-7. CA-43.7: En Configuración → Privacidad, junto al motor, «Espacio para streaming» permite elegir 2, 4, 8 o 16 GB con teclado, ratón y mando, y se conserva al reiniciar en ese dispositivo.
+7. CA-43.7: En Configuración → Fuentes, junto al motor, «Espacio para streaming» permite elegir 2, 4, 8 o 16 GB con teclado, ratón y mando, y se conserva al reiniciar en ese dispositivo.
 
 **Estado.** en progreso (2026-12-21): ver `docs/04-calidad.md`.

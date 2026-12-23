@@ -63,4 +63,4 @@ Una instalación nueva debe tener 0 addons instalados, el código y la configura
 ### RNF-04.1: Espera a un addon
 
 Refines: RNF-04
-Al consultar a un addon, el sistema debe esperar como máximo 10 segundos con una conexión estable de más de 15 Mbps, y entre 30 y 60 segundos con 15 Mbps o menos o con caídas. Agotado el tiempo, debe mostrar un error y seguir funcionando.
+Al consultar a un addon, el sistema debe esperar como máximo 45 segundos (AD-124) con una conexión estable de más de 15 Mbps, y entre 30 y 60 segundos con 15 Mbps o menos o con caídas. Agotado el tiempo, debe mostrar un error y seguir funcionando.

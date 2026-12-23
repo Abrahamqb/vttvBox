@@ -182,7 +182,7 @@ Cubre: RF-04.2, RF-11.2, RNF-02.2, RNF-04.1. Mockup: 03.
 1. CA-17.1: Reproducir abre un diálogo "Elegir fuente" con nombre y año del título.
 2. CA-17.2: Hay una fila por stream con el nombre del addon que lo ofrece y el nombre del stream.
 3. CA-17.3: Resolución, HDR, idiomas y subtítulos aparecen en una fila solo si el addon o el stream los declaran. Con el addon de prueba sin esos datos, la fila no muestra etiquetas vacías.
-4. CA-17.4: Con 0 addons instalados, el diálogo muestra «Aún no tienes addons» y «Ir a Addons», sin nombres de proveedores (RNF-02.2).
+4. CA-17.4: Con 0 addons instalados, el diálogo muestra «Aún no tienes addons» y «Ir a Fuentes», sin nombres de proveedores (RNF-02.2).
 5. CA-17.5: Con un addon de prueba lento, se muestra un indicador de espera y se respetan los tiempos de CA-03.5 y CA-03.6.
 6. CA-17.6: Con el motor de torrents apagado, los streams de torrent aparecen marcados como que necesitan el motor y ofrecen activarlo (CA-08.2, CA-08.3).
 7. CA-17.7: Las flechas recorren las filas, Enter reproduce y Esc cierra. El mando ofrece las acciones equivalentes. Con el ratón se puede elegir una fila y cerrar el diálogo con el control visible. El pie del diálogo muestra los atajos de teclado.
@@ -381,11 +381,11 @@ Cubre: RF-19.1, RNF-06.1. Mockup: 11.
 
 **Criterios de aceptación.**
 
-1. CA-27.1: Configuración muestra un menú con General, Perfiles y Addons, y se recorre con teclado, ratón y mando. La inclusión de Privacidad queda en CA-27.5.
+1. CA-27.1: Configuración muestra un menú con General, Perfiles y Fuentes (HU-76), y se recorre con teclado, ratón y mando.
 2. CA-27.2: No se muestra ninguna sección sin al menos un control.
 3. CA-27.3: General contiene el selector de modo de HU-10.
 4. CA-27.4: Perfiles lleva a la gestión de HU-23.
-5. CA-27.5: (C-3, aprobada el 2026-12-21) Privacidad contiene el control del motor de torrents de HU-07, y ninguna otra pantalla lo muestra. El aviso de consentimiento aparece en cualquier pantalla que pida encenderlo. CA-07.1 a CA-07.5 siguen vigentes con independencia de la ubicación del control.
+5. CA-27.5: (C-3, aprobada el 2026-12-21; cambiada por HU-76) Fuentes contiene el control del motor de torrents de HU-07, y ninguna otra pantalla lo muestra. El aviso de consentimiento aparece en cualquier pantalla que pida encenderlo. CA-07.1 a CA-07.5 siguen vigentes con independencia de la ubicación del control.
 6. CA-27.6: La sección “Acerca de” no se implementa hasta aprobarse como propuesta. La atribución a TMDB se muestra discretamente en Inicio (CA-15.7).
 7. CA-27.7: La sección elegida se conserva al volver desde otra pantalla dentro de la misma sesión.
 
@@ -399,12 +399,12 @@ Cubre: RF-03.2, RF-12.1, RNF-02.2. Mockup: 12.
 
 **Criterios de aceptación.**
 
-1. CA-28.1: La sección Addons muestra un campo "URL del manifiesto", el aviso "Antes de instalar", una casilla "Entiendo los riesgos", los botones Cancelar e Instalar y la lista "Addons instalados".
+1. CA-28.1: Sustituido por CA-76.1 y CA-76.2: la lista va en Fuentes y el formulario, en el panel «Agregar addon».
 2. CA-28.2: El aviso dice que los addons externos no están asociados a vttvBox, pueden ser peligrosos y se usan bajo responsabilidad del usuario (CA-02.7).
-3. CA-28.3: Instalar está deshabilitado mientras la casilla no esté marcada; sin aceptar no se agrega nada (CA-02.8).
+3. CA-28.3: Sin haber aceptado nunca los riesgos no se agrega nada, y pulsar Instalar dice qué falta (CA-02.8, CA-76.4).
 4. CA-28.4: Con una dirección válida y la casilla marcada, el addon aparece en la lista con su nombre, sin recompilar (CA-02.3).
 5. CA-28.5: Con una dirección inválida, se muestra un error y la lista no cambia (CA-02.4).
-6. CA-28.6: Cancelar vacía el campo y desmarca la casilla.
+6. CA-28.6: Cerrar «Agregar addon» vacía el campo y desmarca la casilla.
 7. CA-28.7: Sin addons, la lista muestra "Aún no tienes addons instalados."
 8. CA-28.8: Cada addon instalado tiene un control para quitarlo (CA-02.6).
 9. CA-28.9: El ejemplo del campo es un dominio reservado `.invalid` y ninguna dirección real está en el código ni en la configuración por defecto (CA-02.2, con su excepción de AD-74).
@@ -487,7 +487,7 @@ Observados en la prueba con addons externos del 2026-12-21 (`docs/04-calidad.md`
 Como espectador, quiero mensajes claros y acciones accesibles para saber cómo continuar.
 
 1. CA-44.1: Los errores muestran acciones según el tipo de fallo y mantienen el detalle técnico en el registro.
-2. CA-44.2: Sin addons, «Ir a Addons» abre Configuración → Addons con teclado y ratón.
+2. CA-44.2: Sin addons, «Ir a Fuentes» abre Configuración → Fuentes con teclado y ratón.
 3. CA-44.3: El botón «Audio y subtítulos» es legible a 1100 y 360 px.
 
 ## HU-45: Ver las fuentes según responde cada addon
@@ -521,7 +521,7 @@ Cubre: RNF-06.1. Petición del usuario del 2026-12-22: el texto de los controles
 5. CA-50.5: Silenciar y volumen son un solo control: en reposo se ve el icono, y la barra aparece con el ratón encima o al cambiar el volumen, sin mover nada. El icono refleja el silencio, y subir el volumen lo quita. No se muestra un porcentaje.
 6. CA-50.6: Con el mando, Y silencia y Menú (Start) alterna la pantalla completa en el reproductor; fuera de él no hacen nada.
 7. CA-50.7: Los botones de solo icono no tienen caja: el fondo y el borde son transparentes, y al pasar el ratón aparece un fondo suave.
-8. CA-50.8: El foco se marca con una línea fina de 1,5 px, con contraste mínimo de 3:1, solo mientras se usa el teclado o el mando. Al mover el ratón o hacer clic se oculta sin perder el foco, y vuelve con la siguiente tecla o botón.
+8. CA-50.8: El foco se marca con una línea de 2,5 px (AD-125), con contraste mínimo de 3:1, solo mientras se usa el teclado o el mando. Al mover el ratón o hacer clic se oculta sin perder el foco, y vuelve con la siguiente tecla o botón.
 
 **Estado.** implementada (2026-12-22), revisada; pendiente de mando físico y de los criterios `blocked`. Decisión [AD-86](decisiones.md#ad-86-controles-habituales-solo-con-icono) y [AD-87](decisiones.md#ad-87-botones-de-icono-sin-caja-y-foco-fino-solo-con-teclado-o-mando).
 
@@ -570,7 +570,7 @@ Cubre: RF-19.1. Petición del usuario del 2026-12-22: rediseñar la navegación 
 **Criterios de aceptación.**
 
 1. CA-53.1: El menú es una lista sin cajas: icono fino y nombre. Solo la sección actual lleva relleno, y se distingue también sin color.
-2. CA-53.2: El orden es General, Catálogo, Addons, Perfiles, Privacidad y Acerca de; esta última va separada de las demás.
+2. CA-53.2: El orden es General, Catálogo, Fuentes, Perfiles y Acerca de (HU-76); esta última va separada de las demás.
 3. CA-53.3: Cada sección empieza con su nombre y una frase que dice para qué sirve. El contenido tiene un ancho máximo de lectura y los botones no se estiran a todo el ancho.
 4. CA-53.4: El menú se queda quieto mientras el contenido se desplaza, y no cambia de sitio ni de tamaño entre secciones.
 5. CA-53.5: Con flechas o mando, derecha entra en el contenido e izquierda vuelve a la sección actual del menú. CA-27.7 se conserva.
@@ -818,3 +818,34 @@ Cubre: RF-17.1. Petición del usuario del 2026-12-23: que la aplicación recuerd
 8. CA-75.8: Si el paquete ofrece dos archivos distintos para el episodio, o falta el índice de alguno, no se propone ninguno. Con fuentes directas tampoco.
 
 **Estado.** implementada (2026-12-23), revisada en lectura con otro modelo antes de CA-75.7; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-122](decisiones.md#ad-122-huella-de-la-última-fuente-usada).
+
+## HU-76: Los addons y los torrents, juntos en Fuentes
+
+Cubre: RF-03, RF-11, RF-12.1, RF-19.1. Petición del usuario del 2026-12-23: unir los dos ajustes, darles un diseño más agradable y no volver a enseñar el aviso a quien ya aceptó los riesgos.
+
+**Historia.** Como espectador, quiero gestionar en un solo sitio de dónde sale lo que veo, sin formularios ni avisos que ya atendí.
+
+**Criterios de aceptación.**
+
+1. CA-76.1: Configuración → Fuentes tiene dos grupos, Addons y Torrents. El motor, el espacio y la comprobación del idioma son filas iguales, y el motor se enciende con un interruptor que abre su aviso (CA-07.1). Privacidad desaparece, y sus textos sobre subtítulos y fotos del reparto pasan a «Acerca de».
+2. CA-76.2: Primero se ven los addons instalados. La dirección, el aviso e «Importar archivo» están en el panel «Agregar addon».
+3. CA-76.3: Cada addon muestra lo que ofrece, su versión y su servidor, nunca su dirección entera, que puede llevar claves.
+4. CA-76.4: Los riesgos se aceptan una vez por dispositivo. Después no salen ni el recuadro ni la casilla, solo el texto del aviso en pequeño. Quien ya tiene addons instalados cuenta como que aceptó.
+5. CA-76.5: «Exportar» avisa antes de que el archivo puede llevar claves. Sin addons no se muestra.
+6. CA-76.6: Todo se alcanza con teclado, ratón y mando. Al subir o bajar no se salta ninguna fila, y tras la casilla se llega a «Instalar».
+
+**Estado.** implementada (2026-12-23), sin revisión cruzada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-123](decisiones.md#ad-123-addons-y-torrents-en-una-sola-sección).
+
+## HU-77: Ver qué perfil está elegido
+
+Cubre: RNF-06.1, RF-16. Petición del usuario del 2026-12-23, probando con un mando de PS4: no se veía el foco en el avatar de la barra ni en el selector de perfiles.
+
+**Historia.** Como espectador, quiero ver desde el sofá qué perfil voy a elegir.
+
+**Criterios de aceptación.**
+
+1. CA-77.1: El avatar de la barra lleva el mismo anillo de foco que los demás destinos, con la barra arriba o a un lado, y la imagen no lo tapa.
+2. CA-77.2: En «¿Quién está viendo?» el elegido lleva el anillo de foco, separado del círculo, y su nombre en negrita; los demás nombres se apagan. Vale también para «Agregar perfil».
+3. CA-77.3: Al mover el foco o pasar el ratón nada cambia de sitio.
+
+**Estado.** implementada (2026-12-23), pendiente de los criterios `blocked` de `docs/04-calidad.md`.

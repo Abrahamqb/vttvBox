@@ -629,7 +629,7 @@ Usar fuente, Agregar, Quitar, Eliminar, Biblioteca, Audio y subtítulos, video, 
 
 **Decisión.**
 - Un botón de solo icono no pinta fondo ni borde en reposo; el fondo suave aparece con el ratón.
-- La línea de foco baja de 3 a 1,5 px en los dos modos. Conserva el color del texto y el contraste de 3:1 (RNF-07.1).
+- La línea de foco baja de 3 a 1,5 px en los dos modos (2,5 desde AD-125). Conserva el color del texto y el contraste de 3:1 (RNF-07.1).
 - Se oculta mientras se usa el ratón y vuelve con la primera tecla o botón del mando. No se quita del todo: sin ella, con el mando no se sabe qué está elegido.
 - La regla es la misma en Escritorio y Televisión. Depende de lo último que se usó, no del modo.
 
@@ -935,5 +935,47 @@ Windows carga el recurso 1 del ejecutable al crear la clase de ventana de GPUI. 
 - No se propone una versión parecida del mismo addon: no se sabe si se eligió por el doblaje, la edición o porque funcionaba. Para las directas queda por estudiar `behaviorHints.bingeGroup`, que hoy se descarta.
 
 **Consecuencias.** Modifica RF-17, CA-25.8 y AD-56, y el orden de CA-17.10 y CA-66.3 para esa fila. El hash de un torrent dice qué se vio y queda en la base local, como ya ocurría con sus idiomas (AD-106). Si un addon cambia el texto de una fuente directa, no se reconoce; si ofrece varias con el mismo texto y tamaño, se marca la primera. Que el addon señale bien el archivo del episodio no se comprueba. Una versión anterior de la aplicación no abre la base migrada.
+
+**Estado** Activa.
+
+## AD-123: Addons y torrents en una sola sección
+
+**Fecha** 2026-12-23
+
+**Contexto.** El usuario pidió unir los addons y los torrents, y no repetir el aviso a quien ya aceptó los riesgos (HU-76). Contradice C-3, que él aprobó el 2026-12-21 (los torrents en Privacidad), CA-53.2 y CA-28.1, y acorta CA-02.7 y CA-28.3, que pedían aceptar en cada instalación.
+
+**Decisión.**
+- La sección se llama Fuentes, como «Elegir fuente». Privacidad solo conservaría dos textos sin controles (CA-27.2), que pasan a «Acerca de».
+- El formulario y la importación van en un panel lateral, porque se usan poco y los dos exigen la misma aceptación.
+- La aceptación se guarda en `settings` (`addons_warning_accepted`) por dispositivo, igual que los addons, que no son de cada perfil. Tener addons cuenta como aceptada, porque instalarlos ya la exigía.
+- `ADDON_WARNING` se sigue leyendo en el panel, en pequeño: `AGENTS.md` §6 y RF-12 piden avisar antes de instalar, y no solo la primera vez.
+- La fila muestra el servidor y no la dirección. Dos configuraciones del mismo addon en el mismo servidor se ven iguales.
+- Al moverse con flechas, lo que está justo delante de una fila ancha, o al revés, ya no cuenta como lejano por tener lejos su centro. Es una regla común a todas las pantallas.
+
+**Consecuencias.** «Instalar» está siempre activo y dice qué falta, en lugar de aparecer deshabilitado. Si cambia el texto del aviso de forma importante, hay que cambiar también la clave guardada para volver a pedirlo.
+
+**Estado** Activa.
+
+## AD-124: Esperar 45 segundos a un addon también con buena conexión
+
+**Fecha** 2026-12-23
+
+**Contexto.** El usuario pidió comprobar que los addons funcionan. Uno que junta varios buscadores tardó entre 18 y 32 s en responder con 160 Mbps, y la aplicación lo descartaba a los 10 (RNF-04, que el usuario fijó el 2026-12-19).
+
+**Decisión.** La espera con conexión estable pasa de 10 a 45 s, la que ya había con conexión lenta. Desde HU-45 cada addon aparece al responder, así que esperar a uno lento no retrasa a los demás.
+
+**Consecuencias.** Cambia RNF-04, RNF-04.1 y CA-03.5, pendiente de que el usuario lo confirme. Si ningún addon responde, el aviso de que no hay fuentes tarda hasta 45 s. Saber si la conexión es lenta ya solo sirve para decirlo en la lista. También se espera más a los subtítulos de respaldo, que llegan con el video ya en marcha.
+
+**Estado** Activa.
+
+## AD-125: Un anillo de foco de 2,5 px para todo
+
+**Fecha** 2026-12-23
+
+**Contexto.** AD-87 lo dejó en 1,5 px porque el usuario lo pidió más fino. Al probarlo con un mando vio que se notaban los píxeles y pidió para toda la aplicación el grosor del selector de perfiles. Medido en su pantalla, al 125 %: GPUI recorta el grosor a píxeles enteros, así que 1,5 quedaba en uno solo.
+
+**Decisión.** 2,5 px en todos los elementos y en los dos modos: 2 píxeles de pantalla al 100 % y 3 al 125 % y al 150 %. El selector de perfiles deja su grosor propio. Bajo el puntero, los avatares llevan el mismo anillo en gris.
+
+**Consecuencias.** Cambia CA-50.8. Sigue saliendo solo con teclado o mando. Es un único valor, `RING` en `input/mod.rs`.
 
 **Estado** Activa.
