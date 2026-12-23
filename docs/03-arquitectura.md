@@ -168,3 +168,4 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-108](features/idioma-de-fuentes/decisiones.md#ad-108-unión-de-las-dos-versiones-del-idioma-de-las-fuentes) Unión de las dos versiones del idioma de las fuentes
 - [AD-109](features/interfaz-adaptativa/decisiones.md#ad-109-continuar-viendo-abre-la-ficha) «Continuar viendo» abre la ficha
 - [AD-110](features/idioma-de-fuentes/decisiones.md#ad-110-varios-idiomas-a-la-vez-y-listas-largas-fluidas) Varios idiomas a la vez y listas largas fluidas
+- [AD-111](features/idioma-de-fuentes/decisiones.md#ad-111-dos-opciones-de-español-sin-castellano) Dos opciones de español, sin «Castellano»

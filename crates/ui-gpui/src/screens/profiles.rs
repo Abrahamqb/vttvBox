@@ -35,7 +35,7 @@ const AUDIO: [(&str, Option<AudioPreference>, &str); 6] = [
     (
         "profiles/audio/spain",
         Some(AudioPreference::Language(Language::SpanishSpain)),
-        "Castellano",
+        "España",
     ),
     (
         "profiles/audio/english",
@@ -65,7 +65,7 @@ const SUBTITLES: [(&str, Option<Language>, &str); 4] = [
     (
         "profiles/subtitles/spain",
         Some(Language::SpanishSpain),
-        "Castellano",
+        "España",
     ),
     (
         "profiles/subtitles/english",

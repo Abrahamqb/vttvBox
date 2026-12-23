@@ -353,6 +353,10 @@ impl ReadSources {
                 unknown: Vec::new(),
             };
         }
+        // Con las dos variantes elegidas, un español sin precisar es una de ellas.
+        let any_spanish = Language::SPANISH_VARIANTS
+            .iter()
+            .all(|variant| languages.contains(variant));
         let mut shown = Vec::new();
         let mut unknown = Vec::new();
         for source in &self.0 {
@@ -365,6 +369,7 @@ impl ReadSources {
                 .filter_map(|&language| behind_in_tab(language, &found))
                 .min();
             if let Some(behind) = behind {
+                let behind = if any_spanish { 0 } else { behind };
                 let torrent = matches!(source.stream.source, StreamSource::Torrent(_));
                 let no_seeders = torrent && source.seeders == Some(0);
                 shown.push(((no_seeders, behind), source));
@@ -380,6 +385,7 @@ impl ReadSources {
     }
 
     /// Cuántas fuentes se ven en la pestaña de cada idioma que alguna declara, de más a menos.
+    /// Un español sin precisar cuenta en sus dos variantes y no es un idioma aparte (AD-111).
     pub fn language_counts(
         &self,
         known: &dyn Fn(&Stream) -> Option<Vec<Language>>,
@@ -395,6 +401,10 @@ impl ReadSources {
             .copied()
             .filter(|language| language.name().is_some())
             .collect();
+        if languages.contains(&Language::Spanish) {
+            languages.retain(|&language| language != Language::Spanish);
+            languages.extend(Language::SPANISH_VARIANTS);
+        }
         languages.sort_unstable();
         languages.dedup();
         let mut counts: Vec<_> = languages
@@ -1203,6 +1213,9 @@ mod tests {
             ]
         );
         assert_eq!(of(Language::English).0, ["👤 90 English"]);
+        // Las dos variantes son lo mismo que «español».
+        let variants = SourceTab::Languages(Language::SPANISH_VARIANTS.into());
+        assert_eq!(tab(&report, variants, &none), of(Language::Spanish));
         // Varios: las de cualquiera, sin apartar otras que antes.
         let two = SourceTab::language(Language::SpanishLatam).toggled(Language::English);
         assert_eq!(
@@ -1263,7 +1276,6 @@ mod tests {
         assert_eq!(
             report.language_counts(&none),
             [
-                (Language::Spanish, 3),
                 (Language::SpanishLatam, 2),
                 (Language::SpanishSpain, 2),
                 (Language::English, 1),

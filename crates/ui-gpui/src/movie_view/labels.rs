@@ -132,10 +132,11 @@ fn code(language: Language) -> String {
     }
 }
 
-/// El idioma entero, para el nombre accesible.
-fn spoken(language: Language) -> String {
+/// El idioma entero, para una frase o el nombre accesible.
+pub(crate) fn spoken(language: Language) -> String {
     match language {
         Language::SpanishLatam => "español latino".into(),
+        Language::SpanishSpain => "español de España".into(),
         other => other.name().unwrap_or("otro idioma").to_lowercase(),
     }
 }
@@ -291,7 +292,7 @@ mod tests {
         );
         assert_eq!(
             spoken(audio(&[Cast, Lat], Some(Cast), Some(En))),
-            "doblada al castellano y 1 idioma más"
+            "doblada al español de España y 1 idioma más"
         );
         assert_eq!(spoken(audio(&[En], None, Some(En))), "audio inglés");
         assert_eq!(

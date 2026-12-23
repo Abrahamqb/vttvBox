@@ -148,11 +148,14 @@ impl Language {
             .filter(|language| language.name().is_some())
     }
 
+    /// Las dos variantes del español, que se eligen por separado (AD-111).
+    pub const SPANISH_VARIANTS: [Self; 2] = [Self::SpanishLatam, Self::SpanishSpain];
+
     /// Nombre en español; `None` si no se conoce.
     pub fn name(self) -> Option<&'static str> {
         match self {
-            Self::SpanishLatam => Some("Latino"),
-            Self::SpanishSpain => Some("Castellano"),
+            Self::SpanishLatam => Some("Español (Latino)"),
+            Self::SpanishSpain => Some("Español (España)"),
             Self::Spanish => Some("Español"),
             Self::English => Some("Inglés"),
             Self::Japanese => Some("Japonés"),

@@ -190,10 +190,7 @@ fn track_button(id: impl Into<gpui::ElementId>, track: &Track) -> gpui::Stateful
 fn track_label(track: &Track) -> String {
     let title = track.title.as_deref();
     let language = Language::of_track(track.lang.as_deref(), title);
-    let name = language.and_then(|language| match language {
-        Language::SpanishLatam => Some("Español latino"),
-        other => other.name(),
-    });
+    let name = language.and_then(Language::name);
     let base = match (name, language) {
         (Some(name), Some(language)) => match title.filter(|title| !language.is_all_of(title)) {
             Some(title) => format!("{name} · {title}"),
@@ -241,29 +238,34 @@ mod tests {
         for (lang, title, external, expected) in [
             (Some("eng"), None, false, "Inglés"),
             (Some("spa"), Some("Español"), false, "Español"),
-            (Some("spa"), Some("Latino"), false, "Español latino"),
-            (Some("spa"), Some("Español (LAT)"), false, "Español latino"),
-            (Some("spa"), Some("Castellano"), false, "Castellano"),
+            (Some("spa"), Some("Latino"), false, "Español (Latino)"),
+            (
+                Some("spa"),
+                Some("Español (LAT)"),
+                false,
+                "Español (Latino)",
+            ),
+            (Some("spa"), Some("Castellano"), false, "Español (España)"),
             (
                 Some("es-ES"),
                 Some("Español de España"),
                 false,
-                "Castellano",
+                "Español (España)",
             ),
-            (None, Some("Latino"), false, "Español latino"),
+            (None, Some("Latino"), false, "Español (Latino)"),
             (Some("fre"), Some("French"), false, "Francés"),
             (Some("eng"), Some("SDH"), false, "Inglés · SDH"),
             (
                 Some("spa"),
                 Some("Latino 5.1"),
                 false,
-                "Español latino · Latino 5.1",
+                "Español (Latino) · Latino 5.1",
             ),
             (
                 Some("es-419"),
                 Some("OpenSubtitles"),
                 true,
-                "Español latino · OpenSubtitles",
+                "Español (Latino) · OpenSubtitles",
             ),
             (Some("fra"), None, true, "Francés · del addon"),
             (Some("tlh"), None, false, "tlh"),

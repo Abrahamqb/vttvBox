@@ -1146,6 +1146,21 @@ fn without_a_language_all_is_chosen_and_the_order_is_the_classic(cx: &mut TestAp
     above(ALL_TAB, ENGLISH_TAB, cx);
 }
 
+/// AD-111: no hay un «Español» aparte; una fuente que solo dice eso ofrece las dos variantes, y un
+/// perfil que lo tenía empieza con las dos marcadas.
+#[gpui::test]
+fn plain_spanish_is_offered_as_its_two_variants(cx: &mut TestAppContext) {
+    let (page, cx, _) = movie_page(cx);
+    speaks(Some(Language::Spanish), cx);
+    click(sources::TRIGGER, cx);
+    update_sources(&page, ready(vec![seeded("👤 9 🇪🇸"), seeded("English")]), cx);
+    chosen(&page, &Language::SPANISH_VARIANTS, cx);
+    click(sources::OPEN_TABS, cx);
+    assert!(cx.debug_bounds(LATINO_TAB).is_some());
+    assert!(cx.debug_bounds("sources/tab/es-ES").is_some());
+    assert!(cx.debug_bounds("sources/tab/es").is_none());
+}
+
 /// CA-66.1: las variantes del español van antes que idiomas con más fuentes.
 #[gpui::test]
 fn the_other_spanish_goes_before_languages_with_more_sources(cx: &mut TestAppContext) {

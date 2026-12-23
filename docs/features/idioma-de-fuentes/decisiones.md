@@ -107,3 +107,15 @@
 **Consecuencias.** Sustituye a AD-108 en las pestañas y en elegir un solo idioma. Cambiar de idioma cuesta una pulsación más. En compilación de desarrollo y con 364 fuentes de prueba, un repintado pasa de 315 a 38 ms, y el que sigue a una comprobación, de unos 850 a unos 40 ms.
 
 **Estado** Activa.
+
+## AD-111: Dos opciones de español, sin «Castellano»
+
+**Fecha** 2026-12-22
+
+**Contexto.** La lista ofrecía Español, Castellano y Latino. El usuario preguntó si las dos primeras no eran lo mismo. Con varios idiomas a la vez (AD-110), «Español» equivale a marcar las otras dos.
+
+**Decisión.** Las variantes se llaman «Español (Latino)» y «Español (España)» en las fuentes y las pistas. En el perfil, «Latino» y «España», porque el nombre largo no cabe en una ventana de 960 × 600. «Español» a secas deja de ofrecerse como filtro: una fuente que no precisa cuenta en las dos. Un perfil que lo tenía empieza con las dos marcadas. Las palabras que se reconocen en el texto de las fuentes, «castellano» incluida, no cambian.
+
+**Consecuencias.** Lo guardado no se toca: se interpreta al leerlo. Una pista que solo dice «español» se sigue llamando así, y un perfil que tenía ese audio lo conserva.
+
+**Estado** Activa.

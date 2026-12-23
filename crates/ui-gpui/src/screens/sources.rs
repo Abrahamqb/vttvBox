@@ -374,11 +374,12 @@ pub(crate) fn tabs(
     chosen: &SourceTab,
     table: &Table,
 ) -> Vec<(Option<Language>, Option<usize>)> {
-    let mut tabs = if profile.is_some() {
-        vec![profile, None]
-    } else {
-        vec![None]
-    };
+    // Un perfil en «español» a secas tiene elegidas las dos variantes, que ya van en `chosen`.
+    let mut tabs: Vec<_> = (profile.filter(|&language| language != Language::Spanish))
+        .map(Some)
+        .into_iter()
+        .chain([None])
+        .collect();
     for &language in others.iter().chain(chosen.languages()) {
         if !tabs.contains(&Some(language)) {
             tabs.push(Some(language));
@@ -971,11 +972,7 @@ fn retry(cx: &mut Context<MovieView>) -> gpui::Stateful<Div> {
 fn between(none_in: Option<&SourceTab>, unknown: bool) -> Div {
     let notice = none_in.map(|tab| {
         let names: Vec<_> = (tab.languages().iter())
-            .map(|language| {
-                language
-                    .name()
-                    .map_or_else(|| "ese idioma".into(), str::to_lowercase)
-            })
+            .map(|&language| labels::spoken(language))
             .collect();
         div()
             .debug_selector(|| "sources-no-language".into())
