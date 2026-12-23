@@ -11,7 +11,7 @@ Abres la aplicación, eliges quién está viendo y sigues donde te quedaste. vtt
 ## Sigue justo donde te quedaste
 
 <img src="assets/icons/mango/original/redondo/192.png" width="52" align="left" alt="">
-Pausaste a mitad de la película y te fuiste a dormir. Mañana estará primera en la fila, con lo que falta a la vista. <b>Continuar</b> te lleva al mismo punto.<br clear="left"><br>
+Pausaste a mitad de la película y te fuiste a dormir. Mañana estará primera en la fila, con lo que falta a la vista.<br clear="left"><br>
 
 <p><img src="docs/readme/ficha.webp" width="100%" alt="Ficha de la película Spring. El botón Continuar lleva debajo una barra con el avance, y arriba se lee que quedan 3 minutos."></p>
 
