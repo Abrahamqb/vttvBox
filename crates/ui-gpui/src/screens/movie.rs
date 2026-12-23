@@ -421,20 +421,20 @@ impl Detail {
             header_blocks(controls.back)
         } else {
             let synopsis = self.synopsis(&title.synopsis, window, cx);
-            let column = window.viewport_size().width * theme::text_edge(window)
-                - rems(theme::LEFT).to_pixels(window.rem_size());
+            let column = window.viewport_size().width * theme::text_edge(window, cx)
+                - rems(theme::left(cx)).to_pixels(window.rem_size());
             let size = theme::title_size(&title.name, SHEET_TITLE, column, window, cx);
             header((title, size), details, synopsis, controls)
         };
-        let hero = self.hero(header, window, waiting);
+        let hero = self.hero(header, window, waiting, cx);
         let rows = div()
             .flex()
             .flex_col()
             .flex_shrink_0()
             .gap_6()
             .items_start()
-            .pl(rems(theme::LEFT))
-            .pr_6()
+            .pl(rems(theme::left(cx)))
+            .pr(rems(theme::right(cx)))
             .pt_4()
             .pb_6();
         let cast = details
@@ -460,8 +460,8 @@ impl Detail {
     }
 
     /// La banda con la foto, bajo el oscurecido, y la cabecera del título encima.
-    fn hero(&self, header: Div, window: &Window, waiting: bool) -> Div {
-        let edge = theme::text_edge(window);
+    fn hero(&self, header: Div, window: &Window, waiting: bool, cx: &App) -> Div {
+        let edge = theme::text_edge(window, cx);
         let photo = (self.backdrop.clone().filter(|_| !waiting))
             .map(|image| theme::photo(image, self.tint, edge));
         div()
@@ -479,7 +479,7 @@ impl Detail {
                 header
                     .relative()
                     .w(relative(edge))
-                    .pl(rems(theme::LEFT))
+                    .pl(rems(theme::left(cx)))
                     // Deja libre la cabecera de la ventana, que flota encima.
                     .pt(rems(5.5))
                     .pb_4(),
@@ -497,8 +497,8 @@ impl Detail {
             return None;
         }
         let rem = window.rem_size();
-        let column = window.viewport_size().width * theme::text_edge(window)
-            - rems(theme::LEFT).to_pixels(rem);
+        let column = window.viewport_size().width * theme::text_edge(window, cx)
+            - rems(theme::left(cx)).to_pixels(rem);
         let width = column.min(rems(SYNOPSIS_WIDTH).to_pixels(rem));
         let cut = cut_at(
             text,
@@ -627,8 +627,8 @@ impl Detail {
         });
         // Las columnas se reparten todo el ancho de la fila (CA-57.5).
         let width = f32::from(window.viewport_size().width) / f32::from(window.rem_size())
-            - theme::LEFT
-            - theme::EDGE;
+            - theme::left(cx)
+            - theme::right(cx);
         let (columns, _) = theme::columns(width, CAST_WIDTH, 1.);
         Some(
             section("movie-cast", headed.then_some("Reparto"))

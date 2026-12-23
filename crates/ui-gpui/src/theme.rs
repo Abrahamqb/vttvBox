@@ -3,9 +3,11 @@
 //! Solo se declara lo que alguien usa; los valores aún sin consumidor (radios, escala de 4 px,
 //! cristal) viven en diseno.md y AD-42, y cada historia los añade cuando los necesite.
 
+use application::NavPlace;
 use gpui::{
-    App, Div, FontWeight, Image, IndentAdjustment, LineFragment, ObjectFit, Pixels, Rgba, Stateful,
-    Window, div, hsla, img, linear_color_stop, linear_gradient, prelude::*, px, rems, rgb, rgba,
+    App, Div, FontWeight, Global, Image, IndentAdjustment, LineFragment, ObjectFit, Pixels, Rgba,
+    Stateful, Window, div, hsla, img, linear_color_stop, linear_gradient, prelude::*, px, rems,
+    rgb, rgba,
 };
 use std::sync::Arc;
 
@@ -156,10 +158,31 @@ fn tint_of(photo: &image::RgbImage) -> Rgba {
     hsla(hue, (saturation / weight).min(0.45), 0.1, 1.).into()
 }
 
+/// Dónde va la barra de navegación, para que cada pantalla le deje sitio (AD-119).
+pub struct Nav(pub NavPlace);
+
+impl Global for Nav {}
+
+pub fn nav(cx: &App) -> NavPlace {
+    cx.try_global::<Nav>().map_or(NavPlace::Top, |nav| nav.0)
+}
+
+/// Margen del lado donde está la barra vertical: ella y aire (rem).
+const RAIL: f32 = 5.5;
+
 /// Aire a la derecha de todas las pantallas (rem).
-pub const EDGE: f32 = 1.5;
+pub fn right(cx: &App) -> f32 {
+    if nav(cx) == NavPlace::Right {
+        RAIL
+    } else {
+        1.5
+    }
+}
+
 /// Margen izquierdo del contenido en todas las pantallas (rem).
-pub const LEFT: f32 = 3.;
+pub fn left(cx: &App) -> f32 {
+    if nav(cx) == NavPlace::Left { RAIL } else { 3. }
+}
 
 /// Lo que se desplaza se pierde bajo la barra fija, para que no choque con ella. `scrolled` es
 /// cuánto ha bajado la página: arriba del todo no se ve.
@@ -242,9 +265,9 @@ pub fn photo(image: Arc<Image>, tint: Rgba, edge: f32) -> Div {
 
 /// Dónde acaba la columna de texto sobre una foto, en fracción del ancho: a 48 rem del margen y
 /// sin pasar del 60 %. Hasta ahí llega la parte densa del oscurecido.
-pub fn text_edge(window: &Window) -> f32 {
+pub fn text_edge(window: &Window, cx: &App) -> f32 {
     let rem = window.rem_size();
-    let right: Pixels = rems(LEFT).to_pixels(rem) + rems(48.).to_pixels(rem);
+    let right: Pixels = rems(left(cx)).to_pixels(rem) + rems(48.).to_pixels(rem);
     (f32::from(right) / f32::from(window.viewport_size().width)).min(0.6)
 }
 

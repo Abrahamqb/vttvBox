@@ -1,11 +1,13 @@
-//! Barra de navegación, arriba y a la derecha en los dos modos (HU-72, AD-116): un icono por
-//! destino, y el nombre solo en el actual. El de los demás sale al apuntarlos o enfocarlos.
+//! Barra de navegación (HU-72, AD-116): un icono por destino. Arriba, el actual lleva además su
+//! nombre; a un lado de la ventana es vertical y solo de iconos (HU-73, AD-119). Los nombres que
+//! no se ven salen al apuntarlos o enfocarlos.
 
-use super::{Destination, avatar};
-use crate::input::{self, Spot};
+use super::{Destination, avatar, side};
+use crate::input::{self, Dir, Spot};
 use crate::theme;
 use crate::widgets::button::{RING_ROOM, focus_hint, tooltip};
 use crate::widgets::icon::{glyph, line_icon};
+use application::NavPlace;
 use domain::Profile;
 use gpui::{
     ClickEvent, Context, Div, Stateful, Window, accesskit::Role, div, prelude::*, px, rems,
@@ -45,6 +47,13 @@ fn item<V: 'static>(
 ) -> Stateful<Div> {
     let name = destination.label();
     let key = destination.spot_key();
+    let side = side(theme::nav(cx));
+    let named = on && side.is_none();
+    // El nombre sale hacia el contenido.
+    let beside = side.map(|side| match side {
+        Dir::Left => Dir::Right,
+        _ => Dir::Left,
+    });
     let tint = if on { theme::on_ivory() } else { theme::text() };
     let face = div()
         .h(rems(2.5))
@@ -58,7 +67,8 @@ fn item<V: 'static>(
         .child(glyph(icon(destination), tint))
         .map(|face| {
             if on {
-                face.px_4().bg(theme::ivory()).child(name)
+                face.bg(theme::ivory())
+                    .when(named, |face| face.px_4().child(name))
             } else {
                 face.group_hover(GROUP, |style| style.bg(theme::hover()))
             }
@@ -73,12 +83,12 @@ fn item<V: 'static>(
         .rounded_full()
         .group(GROUP)
         .child(face)
-        .when(!on, |item| {
-            item.cursor_pointer()
-                .tooltip(tooltip(name.into()))
-                .child(focus_hint(&key, name.into(), false))
+        .when(!on, |item| item.cursor_pointer())
+        .when(!named, |item| {
+            item.tooltip(tooltip(name.into()))
+                .child(focus_hint(&key, name.into(), beside))
         });
-    let spot = Spot::new(key).in_bar();
+    let spot = Spot::new(key).in_bar(side);
     input::clickable(
         item,
         // Mientras una pantalla carga, el foco espera en el destino elegido (CA-54.7).
@@ -97,15 +107,18 @@ pub fn topbar<V: 'static>(
     on_avatar: impl Fn(&mut V, &ClickEvent, &mut Window, &mut Context<V>) + 'static,
 ) -> Div {
     let items = Destination::ALL.map(|to| item(to, to == active, cx, select.clone()));
+    let vertical = theme::nav(cx) != NavPlace::Top;
     div()
         .flex()
         .flex_none()
+        .when(vertical, |bar| bar.flex_col())
         .items_center()
         .gap_4()
         .child(
             div()
                 .debug_selector(|| "topbar".into())
                 .flex()
+                .when(vertical, |bar| bar.flex_col())
                 .items_center()
                 .rounded_full()
                 .bg(theme::surface_color())

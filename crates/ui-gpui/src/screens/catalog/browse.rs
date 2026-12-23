@@ -106,8 +106,8 @@ fn measure(scroll: &ScrollHandle, viewport: Size<gpui::Pixels>, rem: f32, len: u
     let width = if bounds.width > px(0.) {
         f32::from(bounds.width)
     } else {
-        // El margen de la pantalla menos el aire de las tarjetas, que sobresale a los lados.
-        f32::from(viewport.width) - (theme::LEFT + theme::EDGE - 0.5) * rem
+        // Los márgenes con la barra arriba, menos el aire de las tarjetas, que sobresale.
+        f32::from(viewport.width) - 4. * rem
     };
     let height = if bounds.height > px(0.) {
         f32::from(bounds.height)

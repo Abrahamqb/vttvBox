@@ -202,7 +202,7 @@ const WIDE: f32 = 1500.;
 
 /// Tamaño (rem) del título de la portada: el de siempre, o menor si así cabe entero (CA-57.2).
 pub(super) fn hero_title_size(name: &str, window: &Window, cx: &gpui::App) -> f32 {
-    let width = hero_column(window).min(rems(TITLE_WIDTH).to_pixels(window.rem_size()));
+    let width = hero_column(window, cx).min(rems(TITLE_WIDTH).to_pixels(window.rem_size()));
     let big = if f32::from(window.viewport_size().width) >= WIDE {
         4.5
     } else {
@@ -212,9 +212,9 @@ pub(super) fn hero_title_size(name: &str, window: &Window, cx: &gpui::App) -> f3
 }
 
 /// Ancho de la columna de texto de la portada: la parte densa del oscurecido menos el margen.
-fn hero_column(window: &Window) -> Pixels {
-    window.viewport_size().width * theme::text_edge(window)
-        - rems(theme::LEFT).to_pixels(window.rem_size())
+fn hero_column(window: &Window, cx: &gpui::App) -> Pixels {
+    window.viewport_size().width * theme::text_edge(window, cx)
+        - rems(theme::left(cx)).to_pixels(window.rem_size())
 }
 
 /// Unas cuatro tarjetas apaisadas y el asomo de la siguiente.
@@ -252,7 +252,7 @@ impl CatalogView {
 
     pub(super) fn home(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let viewport = window.viewport_size();
-        let left = rems(theme::LEFT);
+        let (left, right) = (rems(theme::left(cx)), rems(theme::right(cx)));
         let featured = self.featured.iter().map(|title| (title.kind, title.id));
         let resume = self.resume_keys(RESUME_ART);
         let shown: Vec<_> = featured.chain(resume.iter().copied()).collect();
@@ -282,7 +282,7 @@ impl CatalogView {
                 .flex_col()
                 .gap_6()
                 .pl(left)
-                .pr_6()
+                .pr(right)
                 .pt_5()
                 .pb_4()
         };
@@ -357,11 +357,11 @@ impl CatalogView {
                 let first_row = !has_featured && resume_row.is_none();
                 let hero = match featured {
                     Some(title) => {
-                        let edge = theme::text_edge(window);
+                        let edge = theme::text_edge(window, cx);
                         let (add, dialog) = self.add_to.render(&title, cx, |view| &mut view.add_to);
                         add_dialog = dialog;
                         let big = hero_title_size(&title.name, window, cx);
-                        let column = (hero_column(window), window.rem_size());
+                        let column = (hero_column(window, cx), window.rem_size());
                         Some(
                             self.hero(&title, (left, edge, column), height, (wide, big), add, cx)
                                 .into_any_element(),
@@ -996,7 +996,7 @@ impl CatalogView {
         let dots = (self.featured.len() > 1).then(|| {
             div()
                 .absolute()
-                .right_6()
+                .right(rems(theme::right(cx)))
                 .bottom_4()
                 .flex()
                 .items_center()

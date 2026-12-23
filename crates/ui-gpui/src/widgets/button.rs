@@ -1,5 +1,6 @@
 //! Botones de la interfaz.
 
+use crate::input::Dir;
 use crate::widgets::icon::glyph;
 use crate::{input, theme};
 use gpui::{
@@ -129,7 +130,7 @@ pub(crate) fn named(
     el.role(Role::Button)
         .aria_label(name.clone())
         .tooltip(tooltip_of(name.clone(), spot))
-        .children(spot.map(|key| focus_hint(key, name, false)))
+        .children(spot.map(|key| focus_hint(key, name, None)))
 }
 
 /// El nombre al pasar el ratón.
@@ -188,8 +189,12 @@ const HINT_LAYER: usize = usize::MAX - 1;
 
 /// El mismo nombre mientras `key` tiene el foco, que el aviso de GPUI no cubre. Se pinta aparte:
 /// no mueve nada, no lo recorta una lista, no captura clics y no se sale de la ventana. Va
-/// debajo del control (o encima si no cabe); con `beside`, a su derecha.
-pub(crate) fn focus_hint(key: &str, name: SharedString, beside: bool) -> impl IntoElement + use<> {
+/// debajo del control (o encima si no cabe); con `beside`, a ese lado.
+pub(crate) fn focus_hint(
+    key: &str,
+    name: SharedString,
+    beside: Option<Dir>,
+) -> impl IntoElement + use<> {
     let key = SharedString::from(key.to_owned());
     hint_while(
         move |window, cx| input::is_focused(&key, window, cx),
@@ -202,7 +207,7 @@ pub(crate) fn focus_hint(key: &str, name: SharedString, beside: bool) -> impl In
 pub(crate) fn hint_while<F: Fn(&mut Window, &mut App) -> bool + 'static>(
     focused: F,
     name: SharedString,
-    beside: bool,
+    beside: Option<Dir>,
 ) -> impl IntoElement + use<F> {
     canvas(
         move |bounds, window, cx| {
@@ -218,8 +223,11 @@ pub(crate) fn hint_while<F: Fn(&mut Window, &mut App) -> bool + 'static>(
                 .debug_selector(move || format!("hint-{selector}"))
                 .into_any_element();
             let size = hint.layout_as_root(AvailableSpace::min_size(), window, cx);
-            let at = if beside {
-                point(bounds.right() + gap, bounds.center().y - size.height / 2.)
+            let middle = bounds.center().y - size.height / 2.;
+            let at = if beside == Some(Dir::Right) {
+                point(bounds.right() + gap, middle)
+            } else if beside == Some(Dir::Left) {
+                point(bounds.left() - gap - size.width, middle)
             } else {
                 let below = bounds.bottom() + gap;
                 let y = if below + size.height <= view.height {

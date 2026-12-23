@@ -904,3 +904,19 @@ Windows carga el recurso 1 del ejecutable al crear la clase de ventana de GPUI. 
 **Consecuencias.** Sustituye la parte de AD-97 sobre la posición de la marca. Las cuatro caras añaden al ejecutable sus PNG de 192 px. La carpeta de menta queda sin uso en la aplicación.
 
 **Estado** Activa.
+
+## AD-119: La barra también a un lado
+
+**Fecha** 2026-12-22
+
+**Contexto.** AD-116 dejó una sola barra, arriba. El usuario pidió poder ponerla vertical, a la izquierda o a la derecha, solo con iconos (HU-73).
+
+**Decisión.**
+- Es la misma barra girada, no otra: mismos destinos, iconos y avatar. AD-116 sigue siendo la disposición por defecto.
+- Es una preferencia del dispositivo (`nav_place` en `settings`, AD-52), como el modo de pantalla, y no de cada perfil.
+- Las pantallas preguntan sus márgenes a `theme::left` y `theme::right`, que crecen en el lado de la barra. La foto no se recorta: la barra flota sobre ella, y sin degradado, porque el contenido ya no pasa por debajo.
+- Las flechas llegan a la barra por su lado y no subiendo. Desde una fila o una rejilla se va directo al destino actual, sin pasar por lo que quede en diagonal.
+
+**Consecuencias.** En una fila larga con la barra a la derecha hay que llegar a su última tarjeta para salir a la barra. CA-72.1, CA-72.2, CA-72.3, CA-72.5 y CA-72.6 valen para la barra arriba.
+
+**Estado** Activa.

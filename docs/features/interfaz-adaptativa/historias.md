@@ -770,3 +770,19 @@ Cubre: RNF-06.1. Petición del usuario del 2026-12-22: no le gustaba la barra la
 8. CA-72.8: En Configuración, la vista previa de cada modo muestra la misma disposición a distinto tamaño.
 
 **Estado.** implementada (2026-12-22), sin revisión cruzada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-116](decisiones.md#ad-116-una-sola-barra-de-navegación-para-los-dos-modos).
+
+## HU-73: Barra de navegación a un lado
+
+Cubre: RNF-06.1. Petición del usuario del 2026-12-22: poder poner la barra vertical, a la izquierda o a la derecha, y en ese caso solo con iconos, por espacio.
+
+**Historia.** Como espectador, quiero elegir dónde va la barra de navegación, para aprovechar el alto de mi pantalla.
+
+**Criterios de aceptación.**
+
+1. CA-73.1: En Configuración → General se elige Arriba, Izquierda o Derecha. Cambia al momento, se recuerda al reabrir y vale para los dos modos. Sin elegir, va arriba.
+2. CA-73.2: A un lado, la barra es vertical, centrada, con los seis destinos y el avatar debajo. Ninguno muestra su nombre; el actual va sobre marfil. Cabe entera en la ventana mínima en los dos modos.
+3. CA-73.3: El nombre de cualquier destino sale hacia el contenido al enfocarlo, y junto al puntero al apuntarlo. Un lector de pantalla recibe los mismos nombres que con la barra arriba.
+4. CA-73.4: Con las flechas se llega a la barra saliendo de la página por su lado, al destino actual. Arriba y abajo la recorren, y hacia el otro lado se vuelve al contenido.
+5. CA-73.5: Ninguna pantalla deja su contenido debajo de la barra. La foto de Inicio y de las fichas sigue ocupando todo el ancho.
+
+**Estado.** implementada (2026-12-22), pendiente de observar en la aplicación. Decisión [AD-119](decisiones.md#ad-119-la-barra-también-a-un-lado).

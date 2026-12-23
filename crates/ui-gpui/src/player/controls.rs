@@ -315,7 +315,7 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
                             .child(hint_while(
                                 move |window, _| focus.is_focused(window),
                                 name.into(),
-                                false,
+                                None,
                             ));
                             let shown = crate::input::ring_visible(cx);
                             let button = crate::input::focus_ring(button, shown);

@@ -3,12 +3,21 @@
 use domain::{Language, Preferences, Profile, ProfileId};
 use std::sync::Arc;
 
-/// Modo de pantalla: barra lateral (escritorio) o barra superior (televisión).
+/// Modo de pantalla: en televisión todo es más grande (AD-116).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum DisplayMode {
     #[default]
     Desktop,
     Television,
+}
+
+/// Dónde va la barra de navegación (HU-73). A los lados es vertical y solo de iconos.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum NavPlace {
+    #[default]
+    Top,
+    Left,
+    Right,
 }
 
 /// Los idiomas que se ven en «Elegir fuente».
@@ -93,6 +102,9 @@ pub trait SettingsStore: Send + Sync {
     /// `None` si no hay preferencia guardada o su valor no se reconoce.
     fn display_mode(&self) -> Result<Option<DisplayMode>, SettingsError>;
     fn set_display_mode(&self, mode: DisplayMode) -> Result<(), SettingsError>;
+    /// `None` si no se ha elegido o su valor no se reconoce.
+    fn nav_place(&self) -> Result<Option<NavPlace>, SettingsError>;
+    fn set_nav_place(&self, place: NavPlace) -> Result<(), SettingsError>;
     /// Disco para ver torrents, en GB; `None` si no se ha elegido (HU-43).
     fn cache_gb(&self) -> Result<Option<u32>, SettingsError>;
     fn set_cache_gb(&self, gb: u32) -> Result<(), SettingsError>;
@@ -126,6 +138,15 @@ impl ManageSettings {
 
     pub fn set_display_mode(&self, mode: DisplayMode) -> Result<(), SettingsError> {
         self.0.set_display_mode(mode)
+    }
+
+    /// Arriba mientras no se elija otro sitio.
+    pub fn nav_place(&self) -> Result<NavPlace, SettingsError> {
+        Ok(self.0.nav_place()?.unwrap_or_default())
+    }
+
+    pub fn set_nav_place(&self, place: NavPlace) -> Result<(), SettingsError> {
+        self.0.set_nav_place(place)
     }
 
     pub fn cache_gb(&self) -> Result<Option<u32>, SettingsError> {
@@ -212,6 +233,15 @@ mod tests {
                 return Err(SettingsError::Storage("sin acceso".into()));
             }
             *self.mode.lock().unwrap() = Some(mode);
+            Ok(())
+        }
+
+        // Lo prueba el adaptador, en `infra-store`.
+        fn nav_place(&self) -> Result<Option<NavPlace>, SettingsError> {
+            Ok(None)
+        }
+
+        fn set_nav_place(&self, _: NavPlace) -> Result<(), SettingsError> {
             Ok(())
         }
 

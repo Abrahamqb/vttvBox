@@ -591,3 +591,6 @@ Observado con una copia de los datos y vídeo sintético, a 1598 × 892 píxeles
 | HU-72 | CA-72.6 y CA-72.7: Flechas y posición. | blocked | 2026-12-22 | Con pruebas; las flechas en Inicio, además observadas. |
 | HU-71 | CA-71.5: Marca solo en Acerca de. | blocked | 2026-12-22 | Observada en Televisión, y su ausencia en el selector, Inicio y Películas. Sin lector de pantalla. |
 | HU-71 | CA-71.6: Caras del icono. | blocked | 2026-12-22 | Observadas tres con teclado; el ciclo completo, con prueba. Falta un mando. |
+| HU-73 | CA-73.1, CA-73.2 y CA-73.4: Sitio de la barra, forma y flechas. | blocked | 2026-12-22 | No observado en la app. `the_side_bar_fits_beside_the_content_and_is_reached_sideways` y `defaults_to_desktop_and_persists_across_reopening`. |
+| HU-73 | CA-73.3: Nombres hacia el contenido. | blocked | 2026-12-22 | No observado en la app. Sin lector de pantalla. |
+| HU-73 | CA-73.5: Nada debajo de la barra. | blocked | 2026-12-22 | No observado en la app. `text_over_a_photo_stays_inside_the_dense_shade` recorre los tres sitios. |

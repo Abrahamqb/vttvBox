@@ -14,7 +14,8 @@ use gpui::{
     FocusHandle, Global, MouseDownEvent, MouseMoveEvent, Pixels, Point, ScrollHandle, SharedString,
     Size, Stateful, StyleRefinement, Window, canvas, deferred, div, point, prelude::*, px,
 };
-use nav::{Dir, Rect};
+pub(crate) use nav::Dir;
+use nav::Rect;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -275,30 +276,49 @@ impl Nav {
         // A los lados no se salta a algo que no se ve, como una tarjeta oculta de otra fila o la
         // cabecera que ya subió con la página.
         let window = Bounds::new(Point::default(), window);
+        let side = (0..pool.len()).find_map(|p| item(p).spot.side);
+        let from_bar = item(at).spot.bar;
+        // De la barra vertical solo se sale hacia el contenido.
+        let leaving = from_bar
+            && matches!(
+                (side, dir),
+                (Some(Dir::Left), Dir::Right) | (Some(Dir::Right), Dir::Left)
+            );
         let reach: Vec<usize> = (0..pool.len())
             .filter(|&p| {
+                let bar = item(p).spot.bar;
+                let visible = item(p).spot.menu != Some(false)
+                    && !item(p).hidden()
+                    && window.contains(&item(p).centre());
                 p == at
-                    || !sideways
-                    || (item(p).spot.menu != Some(false)
-                        && item(p).spot.bar == item(at).spot.bar
-                        && !item(p).hidden()
-                        && window.contains(&item(p).centre()))
+                    || ((!sideways || visible)
+                        && match side {
+                            Some(_) if leaving => !bar,
+                            Some(_) => bar == from_bar,
+                            None => !sideways || bar == from_bar,
+                        })
             })
             .collect();
         let rects: Vec<Rect> = reach.iter().map(|&p| item(p).rect).collect();
         let from = reach.iter().position(|&p| p == at)?;
         let found = nav::next(&rects, from, dir).map(|to| reach[to]);
+        let beside = found.filter(|&to| {
+            let (a, b) = (item(at).rect, item(to).rect);
+            a.y < b.y + b.h && b.y < a.y + a.h
+        });
         // Desde el contenido, salir por la izquierda de su fila vuelve a la entrada en uso del
         // menú y no a lo que quede en diagonal (CA-53.5).
-        if dir == Dir::Left && item(at).spot.menu.is_none() {
-            let current = (0..pool.len()).find(|&p| item(p).spot.menu == Some(true));
-            let beside = found.filter(|&to| {
-                let (a, b) = (item(at).rect, item(to).rect);
-                a.y < b.y + b.h && b.y < a.y + a.h
-            });
-            return beside.or(current).or(found);
-        }
-        found
+        let menu = (0..pool.len())
+            .filter(|_| dir == Dir::Left && !from_bar && item(at).spot.menu.is_none())
+            .find(|&p| item(p).spot.menu == Some(true));
+        // Hacia la barra vertical se llega al destino en uso (CA-73.4). Desde una fila o una
+        // rejilla, sin pasar por lo que quede en diagonal.
+        let toward_bar = !from_bar && side == Some(dir);
+        let found = found.filter(|_| !toward_bar || item(at).spot.list.is_none());
+        let bar = (0..pool.len())
+            .filter(|_| toward_bar)
+            .find(|&p| item(p).spot.bar && item(p).spot.meanwhile);
+        beside.or(menu).or(found).or(bar)
     }
 
     /// Posición en `pool` del foco de partida.
@@ -402,6 +422,8 @@ pub struct Spot {
     menu: Option<bool>,
     /// De la barra de navegación, fija sobre la página.
     bar: bool,
+    /// El lado de la ventana en el que está esa barra, si es vertical.
+    side: Option<Dir>,
     /// Adónde lleva una flecha cuando no vale el vecino por posición.
     toward: Option<(Dir, SharedString)>,
 }
@@ -417,13 +439,16 @@ impl Spot {
             meanwhile: false,
             menu: None,
             bar: false,
+            side: None,
             toward: None,
         }
     }
 
-    /// De la barra de navegación: desde el contenido se llega subiendo, no de lado.
-    pub fn in_bar(mut self) -> Self {
+    /// De la barra de navegación: desde el contenido se llega subiendo, no de lado. Si está en un
+    /// `side` de la ventana, al revés: se llega saliendo por él.
+    pub fn in_bar(mut self, side: Option<Dir>) -> Self {
         self.bar = true;
+        self.side = side;
         self
     }
 

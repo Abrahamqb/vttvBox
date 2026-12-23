@@ -2,13 +2,14 @@
 //! cada perfil (AD-101, AD-108).
 
 use crate::SqliteStore;
-use application::{DisplayMode, SettingsError, SettingsStore, SourcePrefs, SourceTab};
+use application::{DisplayMode, NavPlace, SettingsError, SettingsStore, SourcePrefs, SourceTab};
 use domain::{Language, ProfileId};
 use rusqlite::OptionalExtension;
 use rusqlite::types::ValueRef;
 use serde_json::{Value, json};
 
 const DISPLAY_MODE: &str = "display_mode";
+const NAV_PLACE: &str = "nav_place";
 const CACHE_GB: &str = "torrent_cache_gb";
 const IMAGE_MB: &str = "image_cache_mb";
 const CHECK_LANGUAGES: &str = "check_source_languages";
@@ -20,23 +21,11 @@ fn error(e: impl std::fmt::Display) -> SettingsError {
 
 impl SettingsStore for SqliteStore {
     fn display_mode(&self) -> Result<Option<DisplayMode>, SettingsError> {
-        let mode = self
-            .conn()
-            .map_err(error)?
-            .query_row(
-                "SELECT value FROM settings WHERE key = ?1",
-                [DISPLAY_MODE],
-                |row| {
-                    Ok(match row.get_ref(0)? {
-                        ValueRef::Text(b"desktop") => Some(DisplayMode::Desktop),
-                        ValueRef::Text(b"television") => Some(DisplayMode::Television),
-                        _ => None,
-                    })
-                },
-            )
-            .optional()
-            .map_err(error)?;
-        Ok(mode.flatten())
+        Ok(match self.text(DISPLAY_MODE)?.as_deref() {
+            Some("desktop") => Some(DisplayMode::Desktop),
+            Some("television") => Some(DisplayMode::Television),
+            _ => None,
+        })
     }
 
     fn set_display_mode(&self, mode: DisplayMode) -> Result<(), SettingsError> {
@@ -45,6 +34,24 @@ impl SettingsStore for SqliteStore {
             DisplayMode::Television => "television",
         };
         self.save_setting(DISPLAY_MODE, value)
+    }
+
+    fn nav_place(&self) -> Result<Option<NavPlace>, SettingsError> {
+        Ok(match self.text(NAV_PLACE)?.as_deref() {
+            Some("top") => Some(NavPlace::Top),
+            Some("left") => Some(NavPlace::Left),
+            Some("right") => Some(NavPlace::Right),
+            _ => None,
+        })
+    }
+
+    fn set_nav_place(&self, place: NavPlace) -> Result<(), SettingsError> {
+        let value = match place {
+            NavPlace::Top => "top",
+            NavPlace::Left => "left",
+            NavPlace::Right => "right",
+        };
+        self.save_setting(NAV_PLACE, value)
     }
 
     fn cache_gb(&self) -> Result<Option<u32>, SettingsError> {
@@ -159,20 +166,23 @@ fn tab(saved: &Value) -> Option<SourceTab> {
 
 impl SqliteStore {
     fn number(&self, key: &str) -> Result<Option<u32>, SettingsError> {
-        let number = self
+        Ok(self.text(key)?.and_then(|text| text.parse().ok()))
+    }
+
+    /// Lo guardado en `key`; `None` si no hay nada o no es texto.
+    fn text(&self, key: &str) -> Result<Option<String>, SettingsError> {
+        let text = self
             .conn()
             .map_err(error)?
             .query_row("SELECT value FROM settings WHERE key = ?1", [key], |row| {
                 Ok(match row.get_ref(0)? {
-                    ValueRef::Text(text) => std::str::from_utf8(text)
-                        .ok()
-                        .and_then(|text| text.parse().ok()),
+                    ValueRef::Text(text) => std::str::from_utf8(text).ok().map(str::to_owned),
                     _ => None,
                 })
             })
             .optional()
             .map_err(error)?;
-        Ok(number.flatten())
+        Ok(text.flatten())
     }
 
     pub(super) fn save_setting(&self, key: &str, value: &str) -> Result<(), SettingsError> {
@@ -207,11 +217,17 @@ mod tests {
             settings.set_cache_gb(8).unwrap();
             assert_eq!(settings.image_mb(), Ok(None));
             settings.set_image_mb(256).unwrap();
+            assert_eq!(settings.nav_place(), Ok(NavPlace::Top));
+            for place in [NavPlace::Left, NavPlace::Top, NavPlace::Right] {
+                settings.set_nav_place(place).unwrap();
+                assert_eq!(settings.nav_place(), Ok(place));
+            }
             drop(settings);
             let settings = ManageSettings::new(Arc::new(SqliteStore::open(path).unwrap()));
             assert_eq!(settings.display_mode(), Ok(DisplayMode::Television));
             assert_eq!(settings.cache_gb(), Ok(Some(8)));
             assert_eq!(settings.image_mb(), Ok(Some(256)));
+            assert_eq!(settings.nav_place(), Ok(NavPlace::Right));
         });
     }
 

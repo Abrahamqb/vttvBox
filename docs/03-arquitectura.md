@@ -176,3 +176,4 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-115](features/interfaz-adaptativa/decisiones.md#ad-115-icono-de-la-aplicación) Icono de la aplicación
 - [AD-116](features/interfaz-adaptativa/decisiones.md#ad-116-una-sola-barra-de-navegación-para-los-dos-modos) Una sola barra de navegación para los dos modos
 - [AD-117](features/interfaz-adaptativa/decisiones.md#ad-117-la-marca-solo-en-acerca-de) La marca solo en Acerca de
+- [AD-119](features/interfaz-adaptativa/decisiones.md#ad-119-la-barra-también-a-un-lado) La barra también a un lado

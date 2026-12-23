@@ -2,11 +2,13 @@
 
 use crate::input::{self, Spot};
 use crate::theme;
-use application::DisplayMode;
-use gpui::{ClickEvent, Context, Div, FontWeight, Window, div, prelude::*, px};
+use crate::widgets::button::RING_ROOM;
+use crate::widgets::selectable::chip;
+use application::{DisplayMode, NavPlace};
+use gpui::{App, ClickEvent, Context, Div, FontWeight, Window, div, prelude::*, px};
 
 /// Maqueta de la disposición: es la misma en los dos modos, y en Televisión todo es más grande.
-fn preview(mode: DisplayMode) -> Div {
+fn preview(mode: DisplayMode, cx: &App) -> Div {
     let size = match mode {
         DisplayMode::Desktop => 1.,
         DisplayMode::Television => 1.5,
@@ -19,15 +21,34 @@ fn preview(mode: DisplayMode) -> Div {
             .rounded_sm()
             .bg(theme::hover())
     };
-    let bar = div()
-        .flex()
-        .justify_between()
-        .child(block(8., 8.))
-        .child(block(48., 8.).rounded_full().bg(theme::border()));
+    let place = theme::nav(cx);
+    let pill = |w, h| block(w, h).rounded_full().bg(theme::border());
+    let bar = match place {
+        NavPlace::Top => div()
+            .flex()
+            .justify_between()
+            .child(block(8., 8.))
+            .child(pill(48., 8.)),
+        _ => div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .map(|bar| match place {
+                NavPlace::Left => bar.left_2(),
+                _ => bar.right_2(),
+            })
+            .flex()
+            .items_center()
+            .child(pill(8., 48.)),
+    };
+    let margin = px(8. + 13. * size);
     div()
+        .relative()
         .w(px(190.))
         .h(px(100.))
         .p_2()
+        .when(place == NavPlace::Left, |page| page.pl(margin))
+        .when(place == NavPlace::Right, |page| page.pr(margin))
         .flex()
         .flex_col()
         .gap(px(8. * size))
@@ -65,7 +86,7 @@ pub fn general<V: 'static>(
             .border_1()
             .border_color(if on { theme::ivory() } else { theme::border() })
             .bg(theme::surface_color())
-            .child(preview(option))
+            .child(preview(option, cx))
             .child(
                 div()
                     .flex()
@@ -94,6 +115,39 @@ pub fn general<V: 'static>(
                 .child("Modo de pantalla"),
         )
         .child(div().flex().flex_wrap().gap_3().children(cards))
+}
+
+/// Dónde va la barra de navegación (HU-73).
+pub fn nav_place<V: 'static>(
+    cx: &mut Context<V>,
+    choose: impl Fn(&mut V, NavPlace, &mut Context<V>) + Clone + 'static,
+) -> Div {
+    let chosen = theme::nav(cx);
+    let choices = [
+        (NavPlace::Top, "settings/nav-top", "Arriba"),
+        (NavPlace::Left, "settings/nav-left", "Izquierda"),
+        (NavPlace::Right, "settings/nav-right", "Derecha"),
+    ]
+    .map(|(place, key, label)| {
+        let choose = choose.clone();
+        input::clickable(
+            chip(key, label.into(), place == chosen),
+            Spot::new(key),
+            cx,
+            move |this, _: &ClickEvent, _, cx| choose(this, place, cx),
+        )
+    });
+    super::group("Barra de navegación")
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .ml(px(-RING_ROOM))
+                .children(choices),
+        )
+        .child(super::note(
+            "A los lados es vertical y solo muestra los iconos.",
+        ))
 }
 
 /// Interruptor de todo lo del idioma de audio y subtítulos (HU-61).

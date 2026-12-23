@@ -54,7 +54,7 @@ pub use search::{
     SearchTitles,
 };
 pub use settings::{
-    DisplayMode, ManageSettings, SettingsError, SettingsStore, SourcePrefs, SourceTab,
+    DisplayMode, ManageSettings, NavPlace, SettingsError, SettingsStore, SourcePrefs, SourceTab,
 };
 pub use streams::{
     AddonStreams, Connection, FoundSubtitle, ListStreams, ReadSource, ReadSources, StreamError,

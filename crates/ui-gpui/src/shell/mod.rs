@@ -5,9 +5,10 @@ mod topbar;
 
 pub use topbar::topbar;
 
-use crate::input::{self, Spot};
+use crate::input::{self, Dir, Spot};
 use crate::theme;
 use crate::widgets::button::named;
+use application::NavPlace;
 use domain::Profile;
 use gpui::{ClickEvent, Context, Div, Stateful, Window, prelude::*};
 
@@ -60,7 +61,16 @@ impl Destination {
     }
 }
 
-/// Avatar del perfil activo, arriba a la derecha: abre el cambio de perfil (CA-09.4).
+/// El lado de la ventana en el que está la barra, si es vertical.
+fn side(place: NavPlace) -> Option<Dir> {
+    match place {
+        NavPlace::Top => None,
+        NavPlace::Left => Some(Dir::Left),
+        NavPlace::Right => Some(Dir::Right),
+    }
+}
+
+/// Avatar del perfil activo, al final de la barra: abre el cambio de perfil (CA-09.4).
 pub fn avatar<V: 'static>(
     profile: &Profile,
     cx: &mut Context<V>,
@@ -77,7 +87,7 @@ pub fn avatar<V: 'static>(
         circle
             .cursor_pointer()
             .hover(|el| el.border_2().border_color(theme::text_secondary())),
-        Spot::new("shell/avatar").in_bar(),
+        Spot::new("shell/avatar").in_bar(side(theme::nav(cx))),
         cx,
         on_click,
     )

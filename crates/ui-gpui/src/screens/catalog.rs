@@ -21,7 +21,7 @@ use crate::widgets::add_to_panel::AddToPanel;
 use application::ProgressEntry;
 use application::{
     BrowseCatalog, Catalog, DiscoverCatalog, DisplayMode, Home, ListStreams, ManageSettings,
-    MetadataError, Player,
+    MetadataError, NavPlace, Player,
 };
 use domain::{Profile, Title, TitleKind};
 use gpui::{
@@ -158,6 +158,8 @@ impl CatalogView {
             .ok()
             .and_then(|settings| settings.display_mode().ok())
             .unwrap_or_default();
+        let place = (settings.as_ref().ok()).and_then(|settings| settings.nav_place().ok());
+        cx.set_global(theme::Nav(place.unwrap_or_default()));
         let addons = cx.new(|cx| AddonsPanel::new(addons, cx));
         let torrents = cx.new(|_| TorrentPanel::new(torrents));
         // El aviso y el control se pintan desde aquí: un cambio del motor repinta la ventana.
@@ -277,6 +279,20 @@ impl CatalogView {
             .and_then(|s| s.set_display_mode(mode).map_err(|error| error.to_string()))
         {
             tracing::warn!(%error, "no se pudo guardar el modo de pantalla");
+        }
+        cx.notify();
+    }
+
+    /// Como `set_mode`: rige al instante (CA-73.1).
+    fn set_nav_place(&mut self, place: NavPlace, cx: &mut Context<Self>) {
+        cx.set_global(theme::Nav(place));
+        if let Err(error) = self
+            .settings
+            .as_ref()
+            .map_err(Clone::clone)
+            .and_then(|s| s.set_nav_place(place).map_err(|error| error.to_string()))
+        {
+            tracing::warn!(%error, "no se pudo guardar el sitio de la barra");
         }
         cx.notify();
     }
@@ -535,18 +551,28 @@ impl CatalogView {
 impl CatalogView {
     /// La barra, igual en los dos modos y en el mismo sitio en todas las pantallas (AD-116).
     fn header(&mut self, cx: &mut Context<Self>) -> Div {
-        div()
-            .pt_4()
-            .pr(rems(theme::EDGE))
-            .flex()
-            .justify_end()
-            .child(shell::topbar(
-                self.destination,
-                &self.profile,
-                cx,
-                |this, to, _, cx| this.go(to, cx),
-                |this, _, _, cx| this.switch_profile(cx),
-            ))
+        let place = theme::nav(cx);
+        let strip = match place {
+            NavPlace::Top => div().pt_4().pr(rems(theme::right(cx))).flex().justify_end(),
+            // Flota a un lado, centrada, sobre el margen que le dejan las pantallas.
+            NavPlace::Left | NavPlace::Right => div()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .map(|rail| match place {
+                    NavPlace::Left => rail.left_4(),
+                    _ => rail.right_4(),
+                })
+                .flex()
+                .items_center(),
+        };
+        strip.child(shell::topbar(
+            self.destination,
+            &self.profile,
+            cx,
+            |this, to, _, cx| this.go(to, cx),
+            |this, _, _, cx| this.switch_profile(cx),
+        ))
     }
 
     #[cfg(test)]
@@ -609,6 +635,7 @@ impl Render for CatalogView {
                             cx,
                             |this, mode, _, cx| this.set_mode(mode, cx),
                         ))
+                        .child(settings::general::nav_place(cx, Self::set_nav_place))
                         .child(settings::general::languages(
                             Languages::on(cx),
                             cx,
@@ -643,6 +670,7 @@ impl Render for CatalogView {
             None => (self.destination == Destination::Home).then(|| self.home_scroll.offset().y),
         };
         let header = self.header(cx);
+        let on_top = theme::nav(cx) == NavPlace::Top;
         let root = div()
             .size_full()
             .on_action(cx.listener(|this, _: &GoBack, window, cx| this.back(window, cx)))
@@ -660,15 +688,24 @@ impl Render for CatalogView {
                     .map(IntoElement::into_any_element)
                     .collect()
             };
-            root.child(div().absolute().inset_0().flex().children(page))
-                .child(theme::under_bar(-offset, window.rem_size()))
-                .child(div().absolute().top_0().left_0().w_full().child(header))
+            let root = root.child(div().absolute().inset_0().flex().children(page));
+            if on_top {
+                root.child(theme::under_bar(-offset, window.rem_size()))
+                    .child(div().absolute().top_0().left_0().w_full().child(header))
+            } else {
+                root.child(header)
+            }
         } else {
             // Las rejillas llegan hasta el borde inferior de la ventana (CA-57.4).
             let grid = matches!(
                 self.destination,
                 Destination::Movies | Destination::Series | Destination::Search
             );
+            let (above, beside) = if on_top {
+                (Some(header), None)
+            } else {
+                (None, Some(header))
+            };
             root.child(
                 div()
                     .flex_1()
@@ -676,18 +713,20 @@ impl Render for CatalogView {
                     .flex()
                     .flex_col()
                     .gap_3()
-                    .child(header)
+                    .when(!on_top, |page| page.pt_6())
+                    .children(above)
                     .child(
                         div()
                             .flex_1()
                             .min_h_0()
                             .flex()
-                            .pl(rems(theme::LEFT))
-                            .pr(rems(theme::EDGE))
+                            .pl(rems(theme::left(cx)))
+                            .pr(rems(theme::right(cx)))
                             .when(!grid, |body| body.pb_4())
                             .children(screen),
                     ),
             )
+            .children(beside)
         };
         // Aviso de consentimiento de torrents (AD-34): superpuesto, desde cualquier pantalla.
         input::root(root.child(self.torrents.clone()), cx)
@@ -1180,6 +1219,70 @@ mod tests {
         }
     }
 
+    /// HU-73: a un lado, la barra es vertical, cabe, no tapa el contenido y se llega de lado.
+    #[gpui::test]
+    fn the_side_bar_fits_beside_the_content_and_is_reached_sideways(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let database =
+            Arc::new(infra_store::SqliteStore::open(std::path::Path::new(":memory:")).unwrap());
+        let settings = ManageSettings::new(database);
+        let (_, cx) = cx.add_window_view(catalog_with(&settings));
+        click("shell/settings", cx);
+        click("settings/nav-left", cx);
+        assert_eq!(settings.nav_place(), Ok(NavPlace::Left));
+
+        // Una apertura nueva la recuerda.
+        let (catalog, cx) = cx.add_window_view(catalog_with(&settings));
+        cx.simulate_resize(gpui::size(px(960.), px(600.)));
+        for (place, toward, away) in [
+            (NavPlace::Left, "left", "right"),
+            (NavPlace::Right, "right", "left"),
+        ] {
+            for mode in [DisplayMode::Desktop, DisplayMode::Television] {
+                catalog.update(cx, |view, cx| {
+                    view.mode = mode;
+                    if theme::nav(cx) != place {
+                        view.set_nav_place(place, cx);
+                    }
+                    view.go(Destination::Settings, cx);
+                });
+                cx.run_until_parked();
+                let bar = cx.debug_bounds("topbar").expect("barra");
+                assert!(bar.size.height > bar.size.width * 4., "vertical: {bar:?}");
+                let avatar = cx.update(|_, cx| input::center_for_test("shell/avatar", cx));
+                assert!(bar.top() > px(0.) && avatar.y > bar.bottom() && avatar.y < px(580.));
+                let (left, right, rem) = cx.update(|window, cx| {
+                    let rem = f32::from(window.rem_size());
+                    (theme::left(cx) * rem, theme::right(cx) * rem, rem)
+                });
+                let clear = match place {
+                    NavPlace::Left => left - f32::from(bar.right()),
+                    _ => f32::from(bar.left()) - (960. - right),
+                };
+                assert!(clear >= rem, "{place:?} {mode:?}: aire {clear}");
+            }
+            // Se sale por su lado hasta el destino en uso, se recorre y se vuelve.
+            cx.update(|window, cx| input::focus_for_test("settings/mode-desktop", window, cx));
+            for _ in 0..4 {
+                cx.simulate_keystrokes(toward);
+            }
+            focused("shell/settings", cx);
+            cx.simulate_keystrokes("up");
+            focused("shell/library", cx);
+            cx.simulate_keystrokes("down down down");
+            focused("shell/avatar", cx);
+            cx.simulate_keystrokes(away);
+            let at = cx.update(|window, cx| input::focused(window, cx)).unwrap();
+            assert!(at.starts_with("settings/"), "vuelve al contenido: {at}");
+        }
+        // Al volver arriba no se llega de lado.
+        click("settings/nav-top", cx);
+        cx.update(|window, cx| input::focus_for_test("settings/mode-television", window, cx));
+        cx.simulate_keystrokes("right right right");
+        let at = cx.update(|window, cx| input::focused(window, cx)).unwrap();
+        assert!(at.starts_with("settings/"), "{at}");
+    }
+
     #[gpui::test]
     fn the_top_bar_is_walked_with_the_arrows(cx: &mut TestAppContext) {
         cx.update(|cx| cx.bind_keys(input::actions::bindings()));
@@ -1481,7 +1584,7 @@ mod tests {
         // Con foto, la capa de oscurecido se pinta, cubre el texto y lo deja a 4,5:1 aunque la
         // foto sea blanca. GPUI no deja leer píxeles en las pruebas: el color se calcula.
         let shaded = |cx: &mut gpui::VisualTestContext, selectors: &[&'static str]| {
-            let edge = cx.update(|window, _| theme::text_edge(window));
+            let edge = cx.update(|window, cx| theme::text_edge(window, cx));
             let shade = cx
                 .debug_bounds("photo-shade")
                 .expect("oscurecido sobre la foto");
@@ -1498,7 +1601,7 @@ mod tests {
             }
         };
         let fits = |cx: &mut gpui::VisualTestContext, width: f32, selectors: &[&'static str]| {
-            let edge = cx.update(|window, _| theme::text_edge(window));
+            let edge = cx.update(|window, cx| theme::text_edge(window, cx));
             for &selector in selectors {
                 let bounds = cx.debug_bounds(selector).expect(selector);
                 assert!(
@@ -1508,15 +1611,17 @@ mod tests {
                 );
             }
         };
-        for (mode, width, height) in screens {
-            view.update(cx, |view, cx| {
-                view.mode = mode;
-                cx.notify();
-            });
-            cx.simulate_resize(gpui::size(px(width), px(height)));
-            cx.run_until_parked();
-            fits(cx, width, &["home-title", "home-synopsis"]);
-            shaded(cx, &["home-title", "home-synopsis"]);
+        for place in [NavPlace::Left, NavPlace::Right, NavPlace::Top] {
+            for (mode, width, height) in screens {
+                view.update(cx, |view, cx| {
+                    view.mode = mode;
+                    view.set_nav_place(place, cx);
+                });
+                cx.simulate_resize(gpui::size(px(width), px(height)));
+                cx.run_until_parked();
+                fits(cx, width, &["home-title", "home-synopsis"]);
+                shaded(cx, &["home-title", "home-synopsis"]);
+            }
         }
 
         cx.update(|window, cx| view.update(cx, |view, cx| view.open(title(1), window, cx)));
