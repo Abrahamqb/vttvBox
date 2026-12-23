@@ -351,6 +351,7 @@ Cubre: RF-17.1, RNF-11.1. Mockups: 01, 06 y 09.
 12. CA-25.12: Elegir una tarjeta de "Continuar viendo" abre la ficha del título, no las fuentes. El botón principal dice "Continuar" y tiene el foco; en una serie es el episodio de esa tarjeta y se ve su temporada. Volver regresa a donde se estaba.
 13. CA-25.13: La ficha de una película a medias dice "Continuar" y retoma donde iba, se abra desde donde se abra. Terminada, dice "Reproducir" y empieza de cero.
 14. CA-25.14: Si la ficha no se puede cargar, un episodio a medias se puede continuar igual.
+15. CA-25.15: En "Continuar viendo" de la Biblioteca cada tarjeta muestra la foto apaisada del título, la misma que en Inicio, y no su póster recortado. Sin foto muestra el nombre.
 
 **Estado.** cerrada (2026-12-21), con revisión cruzada aplicada. La integración de la fila en Inicio sigue en HU-15.
 

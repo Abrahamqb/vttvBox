@@ -8,7 +8,6 @@ use crate::theme;
 use crate::widgets::button::icon_button;
 use crate::widgets::collection_name::{actions, card, scrim};
 use crate::widgets::icon;
-use crate::widgets::poster_card::Picture;
 use crate::widgets::{
     button::{RING_ROOM, button},
     continue_row,
@@ -215,9 +214,9 @@ impl Library {
             .unwrap_or_default();
     }
 
-    #[cfg(test)]
-    pub fn poster_requested(&self, url: &str) -> bool {
-        self.posters.contains_key(url)
+    /// Si se ve la pestaña con «Continuar viendo».
+    pub fn shows_resume(&self) -> bool {
+        self.tab == Tab::Summary
     }
 
     /// Entradas de «Continuar viendo» de Inicio.
@@ -315,6 +314,7 @@ impl Library {
 
     pub fn render(
         &mut self,
+        art: continue_row::ArtOf,
         window: &gpui::Window,
         cx: &mut Context<CatalogView>,
         open: OpenTitle,
@@ -342,15 +342,6 @@ impl Library {
                 )
             });
         let tabs: Vec<_> = tabs.collect();
-        if self.tab == Tab::Summary
-            && let Ok(entries) = &self.entries
-        {
-            let urls: Vec<_> = entries
-                .iter()
-                .filter_map(|e| e.title.poster.clone())
-                .collect();
-            self.load_posters(urls, cx);
-        }
         let body = match (self.tab, &self.entries) {
             (Tab::Collections, _) => self.render_collections(cx),
             (Tab::Saved(list), _) => self.saved_list(list, open, cx),
@@ -358,14 +349,7 @@ impl Library {
             (Tab::Summary, Ok(entries)) => continue_row::row(
                 entries,
                 &self.scroll,
-                // Aquí no se piden fichas: el póster, recortado, hace de imagen apaisada.
-                &|entry| {
-                    let url = entry.title.poster.as_ref();
-                    match url.and_then(|url| self.posters.get(url)?.clone()) {
-                        Some(image) => Picture::Ready(image),
-                        None => Picture::Missing,
-                    }
-                },
+                art,
                 rems(18.),
                 window,
                 cx,

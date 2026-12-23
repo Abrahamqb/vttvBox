@@ -458,22 +458,14 @@ fn history_retains_watched_on_rewatch_and_both_tabs_confirm_removal(cx: &mut Tes
             },
         )
         .unwrap();
-    // Sin AppRoot no hay sesión de biblioteca: se pone la que da los pósteres.
-    cx.update(|_, cx| {
-        cx.set_global(ActiveLibrary(Some(LibrarySession {
-            profile,
-            preferences: Default::default(),
-            service: Err("sin listas".into()),
-            collections: Err("sin colecciones".into()),
-            catalog: Some(BrowseCatalog::new(Arc::new(Sources))),
-            settings: None,
-        })));
+    catalog.update(cx, |view, _| {
+        view.service = Some(BrowseCatalog::new(Arc::new(Sources)));
     });
     click("library/summary", cx);
     assert!(visible("continue/0", cx));
     assert!(
-        catalog.read_with(cx, |view, _| view.library.poster_requested("poster-4")),
-        "el Resumen pide el póster de cada tarjeta"
+        catalog.read_with(cx, |view, _| view.art.contains_key(&(TitleKind::Series, 4))),
+        "el Resumen pide la foto apaisada de cada tarjeta, no su póster"
     );
     assert!(
         cx.debug_bounds("remove-0-hidden").is_some(),

@@ -648,7 +648,7 @@ impl Render for CatalogView {
                 )),
             ],
             (None, Destination::Library) => {
-                vec![fill().child(self.library.render(window, cx, Self::open))]
+                vec![fill().child(self.library_screen(window, cx))]
             }
             (None, Destination::Movies) => {
                 vec![fill().child(self.browse(TitleKind::Movie, window, cx))]

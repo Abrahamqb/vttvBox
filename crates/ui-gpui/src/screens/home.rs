@@ -13,13 +13,13 @@ use crate::widgets::button::{RING_ROOM, button, glass_button, primary_button};
 use crate::widgets::poster_card::{self, Card, Picture, poster_card};
 use crate::widgets::row::scroll_row;
 use crate::widgets::skeleton;
-use application::{CatalogEntry, Home, SavedHome};
+use application::{CatalogEntry, Home, ProgressEntry, SavedHome};
 use domain::{Title, TitleDetails, TitleKind};
 use gpui::{
     AnyElement, ClickEvent, Context, Div, FontWeight, Image, Pixels, ScrollHandle, SharedString,
     Window, canvas, div, prelude::*, px, rems,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
@@ -30,6 +30,8 @@ pub(super) type Art = HashMap<(TitleKind, u64), Option<TitleDetails>>;
 /// «Continuar viendo» con foto: los demás quedan con su nombre.
 // shortcut: cada foto de 1280 px decodificada pesa unos 3,6 MB; reducir el tamaño si hacen falta más.
 const RESUME_ART: usize = 8;
+/// Lo mismo en Biblioteca, donde la fila es lo único que se ve. Al volver a Inicio se sueltan.
+const LIBRARY_ART: usize = 24;
 /// Lo que la portada espera a su foto antes de salir sin ella (CA-54.2).
 /// Ancho máximo del título sobre la foto (rem).
 const TITLE_WIDTH: f32 = 48.;
@@ -54,6 +56,28 @@ fn backdrop(
 ) -> Option<Arc<Image>> {
     let url = art.get(&(kind, id))?.as_ref()?.backdrop.as_ref()?;
     images.get(url).cloned()
+}
+
+/// Fichas, imágenes en memoria y títulos sin foto.
+type Photos<'a> = (
+    &'a Art,
+    &'a HashMap<String, Arc<Image>>,
+    &'a HashSet<(TitleKind, u64)>,
+);
+
+/// Imagen apaisada de una entrada de «Continuar viendo»: su foto, un bloque si es de las `asked`
+/// y aún puede llegar, o su nombre.
+fn resume_picture(
+    (art, images, no_photo): Photos,
+    asked: &[(TitleKind, u64)],
+    entry: &ProgressEntry,
+) -> Picture {
+    let key = (entry.title.kind, entry.title.id);
+    match backdrop(art, images, key.0, key.1) {
+        Some(image) => Picture::Ready(image),
+        None if asked.contains(&key) && !no_photo.contains(&key) => Picture::Pending,
+        None => Picture::Missing,
+    }
 }
 
 /// Las tarjetas de una fila que se pintan con su desplazamiento y este ancho.
@@ -194,6 +218,30 @@ fn hero_column(window: &Window) -> Pixels {
 }
 
 impl CatalogView {
+    /// Los primeros `max` títulos de «Continuar viendo».
+    fn resume_keys(&self, max: usize) -> Vec<(TitleKind, u64)> {
+        (self.library.home_entries().iter().take(max))
+            .map(|entry| (entry.title.kind, entry.title.id))
+            .collect()
+    }
+
+    /// Biblioteca, con las mismas fotos apaisadas que Inicio en «Continuar viendo».
+    pub(super) fn library_screen(&mut self, window: &Window, cx: &mut Context<Self>) -> Div {
+        let mut resume = Vec::new();
+        if self.service.is_some() && self.library.shows_resume() {
+            resume = self.resume_keys(LIBRARY_ART);
+            // Si Inicio falló no hay medida de la conexión que esperar.
+            if self.art_ready || matches!(self.state, State::Failed(_)) {
+                for &(kind, id) in &resume {
+                    self.want_art(kind, id, cx);
+                }
+            }
+        }
+        let photos = (&self.art, &self.posters, &self.no_photo);
+        let picture = |entry: &ProgressEntry| resume_picture(photos, &resume, entry);
+        self.library.render(&picture, window, cx, Self::open)
+    }
+
     pub(super) fn home(
         &mut self,
         header: Div,
@@ -204,9 +252,7 @@ impl CatalogView {
         let rem = f32::from(window.rem_size());
         let left = theme::content_left(window);
         let featured = self.featured.iter().map(|title| (title.kind, title.id));
-        let resume: Vec<_> = (self.library.home_entries().iter().take(RESUME_ART))
-            .map(|entry| (entry.title.kind, entry.title.id))
-            .collect();
+        let resume = self.resume_keys(RESUME_ART);
         let shown: Vec<_> = featured.chain(resume.iter().copied()).collect();
         if self.art_ready {
             self.drop_art(&shown, window, cx);
@@ -221,18 +267,10 @@ impl CatalogView {
         let wide = f32::from(viewport.width) >= WIDE;
         // «Continuar viendo» es local: también se ve sin conexión. Mientras carga son bloques.
         let waiting_art = matches!(self.state, State::Ready(_)) && self.service.is_some();
-        let (art, images, no_photo) = (&self.art, &self.posters, &self.no_photo);
+        let photos = (&self.art, &self.posters, &self.no_photo);
+        let asked = if waiting_art { &resume[..] } else { &[] };
         let (resume_row, confirm) = self.library.home_row(
-            &|entry| {
-                let key = (entry.title.kind, entry.title.id);
-                match backdrop(art, images, key.0, key.1) {
-                    Some(image) => Picture::Ready(image),
-                    None if waiting_art && resume.contains(&key) && !no_photo.contains(&key) => {
-                        Picture::Pending
-                    }
-                    None => Picture::Missing,
-                }
-            },
+            &|entry| resume_picture(photos, asked, entry),
             width,
             window,
             cx,
@@ -888,9 +926,12 @@ impl CatalogView {
             let at = (self.featured.iter()).position(|t| (t.kind, t.id) == *key);
             at.unwrap_or(usize::MAX)
         };
-        // Sin las que fallaron: su ficha puede ser todavía la guardada.
+        let resume = self.resume_keys(RESUME_ART);
+        // Sin las que fallaron: su ficha puede ser todavía la guardada. Tampoco las que solo se
+        // ven en Biblioteca.
         let mut art: Vec<_> = (self.art.iter())
             .filter(|(key, _)| !self.no_photo.contains(key))
+            .filter(|(key, _)| featured(key) != usize::MAX || resume.contains(key))
             .filter_map(|(key, details)| Some((featured(key), details.clone()?)))
             .collect();
         art.sort_by_key(|(at, _)| *at);
