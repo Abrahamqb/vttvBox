@@ -270,4 +270,40 @@ mod tests {
         let tmdb = build(MetadataSource::Tmdb, Some("clave-falsa"));
         assert!(!tmdb.suggests_related() && !tmdb.shows_portraits());
     }
+
+    #[test]
+    fn each_provider_keeps_its_own_last_home() {
+        let dir = std::env::temp_dir().join(format!("vttvbox-homes-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = Arc::new(SqliteStore::open(std::path::Path::new(":memory:")).unwrap());
+        let setup = ProviderSetup::new(store.clone(), store).with_homes(dir.join("vttvbox.db"));
+        let build = |source, key| setup.build(source, key, false).unwrap().catalog;
+        let sources = [
+            (MetadataSource::Cinemeta, None, "Cinemeta"),
+            (MetadataSource::Tmdb, Some("clave-falsa"), "TMDB"),
+        ];
+        for (source, key, name) in sources {
+            let title = domain::Title {
+                id: 1,
+                kind: domain::TitleKind::Movie,
+                name: name.into(),
+                year: Some(2026),
+                synopsis: "Sinopsis".into(),
+                poster: Some("cartel".into()),
+                original_language: None,
+            };
+            let popular = application::Catalog {
+                movies: vec![title],
+                series: Vec::new(),
+            };
+            let art = Vec::new();
+            build(source, key).save_home(&application::SavedHome { popular, art });
+        }
+        // Otra construcción, como al volver a abrir el programa.
+        for (source, key, name) in sources {
+            let (home, _) = build(source, key).saved_home().expect(name);
+            assert_eq!(home.featured[0].name, name);
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }
