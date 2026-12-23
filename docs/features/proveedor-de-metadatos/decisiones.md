@@ -92,5 +92,6 @@ Pedida por el usuario el 2026-12-21 (HU-49). El mismo día el usuario pidió pod
 - Caducan a los 180 días porque los términos de la API de TMDB prohíben guardar lo obtenido de ella más de 6 meses (consultados el 2026-12-21). La limpieza corre con la primera imagen de cada sesión. Se aplica igual a las de MetaHub.
 - Esos términos piden también borrar lo guardado al dejar de usar la API. Quitar la clave no borra todavía las imágenes: queda pendiente antes de distribuir.
 - La caché es del dispositivo, no de cada perfil, y no depende del proveedor: la portada de un título guardado con TMDB que se vio con Cinemeta puede seguir siendo la de MetaHub al volver a TMDB, hasta que caduque.
+- Desde el 2026-12-22 las rejillas, Inicio y Buscar miran primero el disco, fuera del cupo de descargas y sin esperar a la medida de AD-25, que solo afecta a la red (CA-49.6). El usuario vio que lo guardado tardaba como lo nuevo. Las dos listas de Inicio se piden a la vez.
 - No se guardan en disco las fotos de Wikimedia (AD-83), que siguen en memoria, ni las listas y fichas: abrir el programa sigue necesitando conexión.
 - No contradice la regla de neutralidad de `AGENTS.md` §6: son imágenes de metadatos en el dispositivo del usuario, no streams ni servidores propios.

@@ -40,9 +40,16 @@ impl BrowseCatalog {
     /// Carga ambas listas. Descarta los títulos sin póster, nombre o sinopsis, porque
     /// cada elemento debe mostrar las tres cosas (CA-01.2, AD-17).
     pub fn load(&self) -> Result<Catalog, MetadataError> {
+        // A la vez: con una conexión lenta, una tras otra tardan el doble en abrir Inicio.
+        let (movies, series) = std::thread::scope(|scope| {
+            let movies = scope.spawn(|| self.list(TitleKind::Movie));
+            let series = self.list(TitleKind::Series);
+            (movies.join(), series)
+        });
         Ok(Catalog {
-            movies: self.list(TitleKind::Movie)?,
-            series: self.list(TitleKind::Series)?,
+            movies: movies
+                .map_err(|_| MetadataError::Unavailable("la consulta se interrumpió".into()))??,
+            series: series?,
         })
     }
 
@@ -58,6 +65,16 @@ impl BrowseCatalog {
             .cloned()
             .collect();
         Ok(Home { featured, popular })
+    }
+
+    /// Si hay dónde guardar imágenes: sin eso no vale la pena mirar.
+    pub fn keeps_images(&self) -> bool {
+        self.images.is_some()
+    }
+
+    /// La imagen guardada en el dispositivo, sin usar la red (CA-49.6). Toca el disco.
+    pub fn saved_poster(&self, poster: &str) -> Option<Vec<u8>> {
+        self.images.as_ref()?.get(poster)
     }
 
     pub fn poster(&self, poster: &str) -> Result<Vec<u8>, MetadataError> {
@@ -337,6 +354,8 @@ mod tests {
         saved.put("visto", b"del disco");
         let catalog = service(Ok(vec![])).with_images(saved.clone());
         assert_eq!(catalog.poster("visto").unwrap(), b"del disco");
+        assert_eq!(catalog.saved_poster("visto").unwrap(), b"del disco");
+        assert_eq!(catalog.saved_poster("nuevo"), None);
         assert_eq!(catalog.poster("nuevo").unwrap(), b"nuevo");
         assert_eq!(saved.get("nuevo").unwrap(), b"nuevo");
     }

@@ -43,3 +43,4 @@ Como espectador quiero que las portadas que ya vi se guarden, para que no se des
 - CA-49.3 Una imagen descargada hace más de 180 días se borra al volver a usar el programa y se descarga de nuevo si hace falta.
 - CA-49.4 Una respuesta que no es una imagen no se guarda. Si no se puede leer o escribir en el disco, las imágenes se descargan como antes, sin aviso.
 - CA-49.5 En Configuración → Catálogo se elige el espacio entre 128 MB, 256 MB, 512 MB y 1 GB, con ratón, teclado y mando. La elección persiste al reabrir, y bajarla libera el espacio en el momento.
+- CA-49.6 Una portada ya guardada se muestra en cuanto se conoce su título, sin esperar a la medida de la conexión ni a que terminen otras descargas.

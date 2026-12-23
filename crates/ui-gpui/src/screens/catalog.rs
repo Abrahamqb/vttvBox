@@ -60,6 +60,8 @@ pub struct CatalogView {
     /// Pósters que pidió la rejilla, del más antiguo al más nuevo, para liberar los viejos.
     poster_order: VecDeque<String>,
     requested: HashSet<String>,
+    /// Los que no están guardados en el dispositivo: hay que descargarlos.
+    unsaved: HashSet<String>,
     inflight: usize,
     /// Pósters que no se pudieron bajar: su tarjeta muestra el nombre y no un bloque.
     failed: HashSet<String>,
@@ -177,6 +179,7 @@ impl CatalogView {
             posters: HashMap::new(),
             poster_order: VecDeque::new(),
             requested: HashSet::new(),
+            unsaved: HashSet::new(),
             inflight: 0,
             failed: HashSet::new(),
             in_view: HashSet::new(),

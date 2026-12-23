@@ -341,9 +341,12 @@ impl CatalogView {
             }
         }
         self.in_view = wanted.iter().cloned().collect();
-        // Primero se mide la conexión y luego se descarga en masa (AD-25).
+        // Primero se mide la conexión y luego se descarga en masa (AD-25). Lo guardado no usa la
+        // red y no espera.
         if self.art_ready {
             self.fetch_posters(wanted, cx);
+        } else {
+            self.load_saved(wanted, cx);
         }
         body = body.child(div().absolute().top_0().left_0().w_full().child(header));
         let page = div().id("home").size_full().overflow_y_scroll();
