@@ -183,3 +183,4 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-123](features/interfaz-adaptativa/decisiones.md#ad-123-addons-y-torrents-en-una-sola-sección) Addons y torrents en una sola sección
 - [AD-124](features/interfaz-adaptativa/decisiones.md#ad-124-esperar-45-segundos-a-un-addon-también-con-buena-conexión) Esperar 45 segundos a un addon también con buena conexión
 - [AD-125](features/interfaz-adaptativa/decisiones.md#ad-125-un-anillo-de-foco-de-25-px-para-todo) Un anillo de foco de 2,5 px para todo
+- [AD-126](features/addons-completos/decisiones.md#ad-126-subtítulos-de-los-addons-instalados) Subtítulos de los addons instalados

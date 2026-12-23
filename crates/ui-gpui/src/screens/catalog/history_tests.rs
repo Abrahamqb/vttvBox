@@ -71,6 +71,15 @@ impl StreamProvider for Sources {
     fn subtitle(&self, _: &Subtitle, _: Duration) -> Result<String, StreamError> {
         Ok(String::new())
     }
+
+    fn subtitles(
+        &self,
+        _: &Addon,
+        _: &StreamTarget,
+        _: Duration,
+    ) -> Result<Vec<FoundSubtitle>, StreamError> {
+        Ok(Vec::new())
+    }
 }
 
 fn spanish() -> Subtitle {

@@ -122,6 +122,15 @@ impl StreamProvider for StremioAddons {
         let body = get_with_retries(&request, wait).map_err(stream_error)?;
         decode_subtitle(&body)
     }
+
+    fn subtitles(
+        &self,
+        addon: &Addon,
+        target: &StreamTarget,
+        wait: Duration,
+    ) -> Result<Vec<FoundSubtitle>, StreamError> {
+        find_subtitles(&addon.manifest_url, target, wait)
+    }
 }
 
 /// Servicio público de subtítulos que se usa de respaldo (HU-41, AD-74). Habla el protocolo de
@@ -153,27 +162,36 @@ impl SubtitleFinder for FallbackSubtitles {
         target: &StreamTarget,
         wait: Duration,
     ) -> Result<Vec<FoundSubtitle>, StreamError> {
-        let url = resource_url(&self.manifest_url, "subtitles", target)
-            .map_err(|why| StreamError::InvalidResponse(why.into()))?;
-        let request = Request::get(url.as_str())
-            .body(())
-            .map_err(|_| StreamError::InvalidResponse("dirección no válida".into()))?;
-        let body = get_with_retries(&request, wait).map_err(stream_error)?;
-        let body: SubtitlesBody = serde_json::from_slice(&body).map_err(|_| {
-            StreamError::InvalidResponse("no es una respuesta de subtítulos".into())
-        })?;
-        Ok(body
-            .subtitles
-            .into_iter()
-            .filter_map(|raw| {
-                let file_name = raw.get("subtitleFileName").and_then(|name| name.as_str());
-                Some(FoundSubtitle {
-                    file_name: file_name.unwrap_or_default().to_owned(),
-                    subtitle: parse_subtitle(raw)?,
-                })
-            })
-            .collect())
+        find_subtitles(&self.manifest_url, target, wait)
     }
+}
+
+fn find_subtitles(
+    manifest_url: &str,
+    target: &StreamTarget,
+    wait: Duration,
+) -> Result<Vec<FoundSubtitle>, StreamError> {
+    let url = resource_url(manifest_url, "subtitles", target)
+        .map_err(|why| StreamError::InvalidResponse(why.into()))?;
+    let request = Request::get(url.as_str())
+        .body(())
+        .map_err(|_| StreamError::InvalidResponse("dirección no válida".into()))?;
+    let body = get_with_retries(&request, wait).map_err(stream_error)?;
+    let body: SubtitlesBody = serde_json::from_slice(&body)
+        .map_err(|_| StreamError::InvalidResponse("no es una respuesta de subtítulos".into()))?;
+    Ok(body
+        .subtitles
+        .into_iter()
+        .filter_map(|raw| {
+            // El protocolo no define dónde va el nombre del archivo; estos son los dos que se usan.
+            let name = |key| raw.get(key).and_then(|name| name.as_str());
+            let file_name = name("subtitleFileName").or_else(|| name("title"));
+            Some(FoundSubtitle {
+                file_name: file_name.unwrap_or_default().to_owned(),
+                subtitle: parse_subtitle(raw)?,
+            })
+        })
+        .collect())
 }
 
 #[derive(Deserialize)]

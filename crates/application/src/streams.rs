@@ -66,9 +66,17 @@ pub trait StreamProvider: Send + Sync {
     /// Descarga el archivo de un subtítulo que ofrece un addon (AD-28), como texto en UTF-8.
     /// Espera como máximo `wait`.
     fn subtitle(&self, subtitle: &Subtitle, wait: Duration) -> Result<String, StreamError>;
+
+    /// Subtítulos de `target` que ofrece `addon` (HU-36). Espera como máximo `wait`.
+    fn subtitles(
+        &self,
+        addon: &Addon,
+        target: &StreamTarget,
+        wait: Duration,
+    ) -> Result<Vec<FoundSubtitle>, StreamError>;
 }
 
-/// Subtítulo del servicio de respaldo, con el nombre de su archivo (puede venir vacío).
+/// Subtítulo de un addon o del servicio de respaldo, con el nombre de su archivo (puede venir vacío).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FoundSubtitle {
     pub file_name: String,
@@ -85,7 +93,16 @@ pub trait SubtitleFinder: Send + Sync {
     ) -> Result<Vec<FoundSubtitle>, StreamError>;
 }
 
-/// Idiomas del respaldo, en el orden en que se ofrecen sin preferencia (AD-74).
+/// Lo que se espera a los subtítulos de un addon: retrasan al respaldo, no al video.
+const SUBTITLES_WAIT: Duration = Duration::from_secs(15);
+
+/// Lo que respondió un addon al pedirle subtítulos, listo para ofrecer.
+pub struct AddonSubtitles {
+    pub addon: String,
+    pub result: Result<Vec<Subtitle>, StreamError>,
+}
+
+/// Idiomas que se ofrecen, en el orden en que salen sin preferencia (AD-74).
 const FALLBACK_LANGS: [Language; 4] = [
     Language::Spanish,
     Language::SpanishLatam,
@@ -93,7 +110,7 @@ const FALLBACK_LANGS: [Language; 4] = [
     Language::English,
 ];
 
-/// El idioma de un subtítulo del respaldo; `None` si no es de los que se ofrecen.
+/// El idioma de un subtítulo; `None` si no se reconoce.
 fn fallback_language(code: &str, file_name: &str) -> Option<Language> {
     match code.to_ascii_lowercase().as_str() {
         // «spa» no dice qué español es; a veces lo dice el nombre de su versión.
@@ -102,11 +119,11 @@ fn fallback_language(code: &str, file_name: &str) -> Option<Language> {
         "spa" => Language::of_track(Some(code), Some(file_name)),
         "spl" => Some(Language::SpanishLatam),
         "spn" => Some(Language::SpanishSpain),
-        "eng" => Some(Language::English),
-        _ => None,
+        // Los demás códigos, como «es-MX», y los idiomas que no se ofrecen.
+        _ => Language::of_track(Some(code), None),
     }
 }
-/// Subtítulos del respaldo por idioma: el servicio puede tener decenas y se descargan todos.
+/// Subtítulos por idioma de cada origen: puede tener decenas y se descargan todos.
 const FALLBACK_PER_LANG: usize = 3;
 /// Cómo dice el nombre de un archivo que sus subtítulos son forzados.
 const FORCED: [&str; 3] = ["forced", "forzado", "forzados"];
@@ -463,12 +480,27 @@ fn rank(stream: &Stream) -> (u8, Reverse<u32>, Reverse<u16>) {
 /// Si el manifiesto declara que sirve streams de `kind` (HU-37). Un addon instalado antes de
 /// guardar esos datos no los tiene y se sigue consultando.
 fn offers_streams(addon: &Addon, kind: TitleKind) -> bool {
-    let kind = match kind {
+    declares(&addon.resources, "stream") && declares(&addon.types, type_name(kind))
+}
+
+/// Lo mismo con los subtítulos, pero sin suponerlos: de uno sin esos datos solo se esperan streams.
+fn offers_subtitles(addon: &Addon, kind: TitleKind) -> bool {
+    addon
+        .resources
+        .iter()
+        .any(|resource| resource == "subtitles")
+        && declares(&addon.types, type_name(kind))
+}
+
+fn declares(list: &[String], wanted: &str) -> bool {
+    list.is_empty() || list.iter().any(|x| x == wanted)
+}
+
+const fn type_name(kind: TitleKind) -> &'static str {
+    match kind {
         TitleKind::Movie => "movie",
         TitleKind::Series => "series",
-    };
-    let has = |list: &[String], wanted: &str| list.is_empty() || list.iter().any(|x| x == wanted);
-    has(&addon.resources, "stream") && has(&addon.types, kind)
+    }
 }
 
 /// Lo necesario para preguntar a los addons de uno en uno (AD-80).
@@ -566,19 +598,61 @@ impl ListStreams {
         let Some(finder) = &self.subtitles else {
             return Ok(vec![]);
         };
-        let Some(imdb_id) = self.metadata.imdb_id(title.kind, title.id)? else {
+        let Some(target) = self.target(title, episode)? else {
             return Ok(vec![]);
         };
-        let target = match episode {
+        let found = finder.find(&target, connection.addon_wait())?;
+        Ok(pick_fallback(found, release, wanted))
+    }
+
+    /// `None` si el título no tiene id de IMDb.
+    fn target(
+        &self,
+        title: &Title,
+        episode: Option<&Episode>,
+    ) -> Result<Option<StreamTarget>, MetadataError> {
+        let imdb_id = self.metadata.imdb_id(title.kind, title.id)?;
+        Ok(imdb_id.map(|imdb_id| match episode {
             None => StreamTarget::Movie { imdb_id },
             Some(episode) => StreamTarget::Episode {
                 imdb_id,
                 season: episode.season,
                 episode: episode.number,
             },
+        }))
+    }
+
+    /// Pide subtítulos a la vez a los addons instalados que los declaran (HU-36), elegidos como
+    /// los del respaldo. `each` recibe cada respuesta al llegar, para no esperar al más lento.
+    pub fn addon_subtitles(
+        &self,
+        title: &Title,
+        episode: Option<&Episode>,
+        release: &str,
+        wanted: Option<Language>,
+        each: impl Fn(AddonSubtitles) + Sync,
+    ) -> Result<(), StreamsError> {
+        let mut addons = self.addons.list()?;
+        addons.retain(|addon| offers_subtitles(addon, title.kind));
+        if addons.is_empty() {
+            return Ok(());
+        }
+        let Some(target) = self.target(title, episode)? else {
+            return Ok(());
         };
-        let found = finder.find(&target, connection.addon_wait())?;
-        Ok(pick_fallback(found, release, wanted))
+        std::thread::scope(|scope| {
+            for addon in addons {
+                let (target, each) = (&target, &each);
+                scope.spawn(move || {
+                    let found = self.provider.subtitles(&addon, target, SUBTITLES_WAIT);
+                    each(AddonSubtitles {
+                        addon: addon.name,
+                        result: found.map(|found| pick_fallback(found, release, wanted)),
+                    });
+                });
+            }
+        });
+        Ok(())
     }
 
     /// Mide la conexión con `poster` (AD-25). Se llama al arrancar, con el primer póster
@@ -785,17 +859,41 @@ mod tests {
             reply
         }
 
+        fn subtitles(
+            &self,
+            addon: &Addon,
+            target: &StreamTarget,
+            wait: Duration,
+        ) -> Result<Vec<FoundSubtitle>, StreamError> {
+            let asked = (addon.name.clone(), target.clone(), wait);
+            self.asked.lock().unwrap().push(asked);
+            if addon.name.contains("caido") {
+                return Err(StreamError::TimedOut);
+            }
+            Ok(vec![
+                found("comun", "spa", ""),
+                found(&addon.name, "es-MX", ""),
+                found("frances", "fra", ""),
+            ])
+        }
+
         fn subtitle(&self, subtitle: &Subtitle, wait: Duration) -> Result<String, StreamError> {
             Ok(format!("{}|{}", subtitle.url, wait.as_secs()))
         }
     }
 
+    /// Los que se llaman «sub…» solo declaran subtítulos.
     fn addon(name: &str) -> Addon {
+        let resources = if name.starts_with("sub") {
+            vec!["subtitles".into()]
+        } else {
+            Vec::new()
+        };
         Addon {
             manifest_url: format!("http://127.0.0.1:1/{name}/manifest.json"),
             name: name.into(),
             version: None,
-            resources: Vec::new(),
+            resources,
             types: Vec::new(),
         }
     }
@@ -969,6 +1067,34 @@ mod tests {
         assert_eq!(urls(Some(English))[0], "en");
         // Sin preferencia el orden es el de siempre: solo el parecido con la fuente.
         assert_eq!(urls(None)[..3], ["es", "sdh", "forced"]);
+    }
+
+    /// HU-36: solo a los que los declaran, con espera corta; el fallo de uno no quita los de otro.
+    #[test]
+    fn subtitles_are_asked_to_the_addons_that_declare_them() {
+        let addons = ["fuentes", "sub-a", "sub-caido"];
+        let (service, provider) = service(Some("tt1"), &addons, FakeProvider::default());
+        let wanted = Some(Language::SpanishLatam);
+        let replies = Mutex::new(vec![]);
+        service
+            .addon_subtitles(&movie(), None, "", wanted, |reply| {
+                replies.lock().unwrap().push(reply);
+            })
+            .unwrap();
+        let mut replies = replies.into_inner().unwrap();
+        replies.sort_by(|a, b| a.addon.cmp(&b.addon));
+        assert_eq!(replies.len(), 2);
+        let urls: Vec<_> = (replies[0].result.iter().flatten())
+            .map(|s| s.url.as_str())
+            .collect();
+        assert_eq!(urls, ["sub-a", "comun"]);
+        assert!(matches!(replies[1].result, Err(StreamError::TimedOut)));
+        let asked = provider.asked.lock().unwrap();
+        assert!(
+            asked
+                .iter()
+                .all(|(name, _, wait)| name != "fuentes" && *wait == SUBTITLES_WAIT)
+        );
     }
 
     #[test]

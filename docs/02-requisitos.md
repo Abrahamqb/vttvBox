@@ -166,9 +166,9 @@ Fuente: hallazgo de la prueba con addons externos del 2026-12-21, sin declaraci�
 
 ### RF-25: Subtítulos pedidos a los addons
 
-Estado: propuesta.
+Estado: aprobado el 2026-12-23 (HU-36, AD-126).
 
-Pedir subtítulos a los addons que declaran ese recurso y ofrecerlos en el selector de pistas. Posible revisión de AD-28.
+Pedir subtítulos a los addons que declaran ese recurso y ofrecerlos en el selector de pistas. Complementa AD-28.
 Fuente: RF-07 y la prueba del 2026-12-21.
 
 ### RF-26: Pedir a cada addon solo lo que declara

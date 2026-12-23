@@ -57,9 +57,9 @@ pub use settings::{
     DisplayMode, ManageSettings, NavPlace, SettingsError, SettingsStore, SourcePrefs, SourceTab,
 };
 pub use streams::{
-    AddonStreams, Connection, FoundSubtitle, ListStreams, ReadSource, ReadSources, StreamError,
-    StreamProvider, StreamTarget, StreamsError, StreamsQuery, StreamsReport, SubtitleFinder,
-    TabSources,
+    AddonStreams, AddonSubtitles, Connection, FoundSubtitle, ListStreams, ReadSource, ReadSources,
+    StreamError, StreamProvider, StreamTarget, StreamsError, StreamsQuery, StreamsReport,
+    SubtitleFinder, TabSources,
 };
 pub use torrents::{
     CACHE_CHOICES_GB, LanguageMemory, SourceCodes, SourceLanguages, TORRENT_WARNING, TorrentEngine,

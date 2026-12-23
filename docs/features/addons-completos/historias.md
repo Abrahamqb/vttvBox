@@ -22,20 +22,21 @@ Cubre: RF-24.1. **Sin aprobar. No planificar.**
 
 **Estado.** propuesta.
 
-## HU-36: Pedir subtítulos a los addons (propuesta)
+## HU-36: Pedir subtítulos a los addons
 
-Cubre: RF-25.1, RF-07. **Sin aprobar. No planificar.**
+Cubre: RF-25.1, RF-07. Aprobada por el usuario el 2026-12-23.
 
 **Historia.** Como espectador, quiero que la aplicación pida subtítulos a mis addons de subtítulos y los ofrezca al reproducir, para elegir uno aunque el stream no traiga ninguno.
 
 **Criterios de aceptación.**
 
-1. CA-36.1: Con un addon que declara el recurso de subtítulos, al abrir una reproducción la aplicación le pide subtítulos del título (y del episodio, si es una serie).
-2. CA-36.2: Los subtítulos recibidos aparecen en el selector de pistas, agrupados por origen, junto con los del propio stream, y se pueden activar, cambiar y quitar (CA-05.x).
-3. CA-36.3: Un addon de subtítulos que falla o tarda más que su espera no retrasa el video ni deja un error en la ficha.
-4. CA-36.4: Sin addons de subtítulos instalados, el selector se comporta como hoy.
+1. CA-36.1: Al reproducir se piden subtítulos del título, y del episodio si es una serie, a los addons instalados que los declaran para ese tipo.
+2. CA-36.2: Los recibidos aparecen en el selector de pistas con el nombre del addon, junto a los del propio stream, y se pueden activar, cambiar y quitar (CA-05.x). De cada addon salen hasta 3 por idioma, en español y en inglés, con los más parecidos a la fuente primero.
+3. CA-36.3: Un addon de subtítulos que falla o tarda más de 15 segundos no retrasa el video ni deja un error en pantalla.
+4. CA-36.4: Sin addons de subtítulos instalados, el selector se comporta como antes.
+5. CA-36.5: OpenSubtitles (HU-41) solo se consulta si ni el stream ni los addons dieron con qué cumplir.
 
-**Estado.** propuesta. Posible revisión de AD-28 (subtítulos solo desde el stream); queda registrada en `decisiones.md` (AD-46) y AD-28 no se cambia.
+**Estado.** implementada (2026-12-23); pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-126](decisiones.md#ad-126-subtítulos-de-los-addons-instalados).
 
 ## HU-37: Pedir a cada addon solo lo que declara
 
@@ -94,7 +95,7 @@ Cubre: RF-25.2, RF-07. Pedida por el usuario el 2026-12-21.
 2. CA-41.2: Si el addon o el video ya traen subtítulos, no se consulta el servicio.
 3. CA-41.3: Un fallo del servicio no retrasa ni detiene el video y no muestra ningún error.
 4. CA-41.4: Ningún subtítulo se activa solo: lo elige el usuario, como hoy.
-5. CA-41.5: Configuración → Acerca de (HU-76) muestra «Si una fuente no trae subtítulos, o ninguno en el idioma de tu perfil, vttvBox los busca en OpenSubtitles. El servicio recibe tu dirección IP y el título o episodio.» (AD-74, AD-79).
+5. CA-41.5: Configuración → Acerca de (HU-76) muestra «Se piden a tus addons que los ofrecen. Si aun así falta el idioma de tu perfil, vttvBox los busca en OpenSubtitles. Quien los sirve recibe tu dirección IP y el título o episodio.» (AD-74, AD-79).
 
 **Estado.** en progreso (2026-12-21): implementada según AD-74, con pruebas automáticas. Falta la observación en la aplicación (ver `docs/04-calidad.md`).
 

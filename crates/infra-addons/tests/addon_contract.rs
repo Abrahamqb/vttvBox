@@ -518,6 +518,40 @@ async fn fallback_subtitles_are_requested_for_the_episode_and_validated() {
     assert!(matches!(missing, Err(StreamError::Unavailable(_))));
 }
 
+/// HU-36: a un addon instalado se le pregunta en su propia dirección, con lo que lleve.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_installed_addon_is_asked_for_subtitles_at_its_own_address() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/secreto-del-usuario/subtitles/movie/tt1.json"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json!({"subtitles": [
+                {"id": "1", "url": "https://127.0.0.1:1/1", "lang": "spa", "title": "Peli.2010.WEB"}
+            ]})),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    let addon = Addon {
+        manifest_url: format!("{}{MANIFEST}", server.uri()),
+        name: "Subtítulos".into(),
+        version: None,
+        resources: vec!["subtitles".into()],
+        types: vec![],
+    };
+    let found = tokio::task::spawn_blocking(move || {
+        let movie = StreamTarget::Movie {
+            imdb_id: "tt1".into(),
+        };
+        StremioAddons.subtitles(&addon, &movie, Duration::from_secs(5))
+    })
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(found[0].file_name, "Peli.2010.WEB");
+    assert_eq!(found[0].subtitle.lang, "spa");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "usa la red: consulta el servicio real de respaldo"]
 async fn the_real_fallback_service_answers_and_its_files_are_readable() {

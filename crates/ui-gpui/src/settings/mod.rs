@@ -326,7 +326,7 @@ pub fn screen<V: 'static>(
             .flex_col()
             .gap_6()
             .child(about::brand(cx))
-            .child(group("Subtítulos").child(note("Si una fuente no trae subtítulos, o ninguno en el idioma de tu perfil, vttvBox los busca en OpenSubtitles. El servicio recibe tu dirección IP y el título o episodio.")))
+            .child(group("Subtítulos").child(note("Se piden a tus addons que los ofrecen. Si aun así falta el idioma de tu perfil, vttvBox los busca en OpenSubtitles. Quien los sirve recibe tu dirección IP y el título o episodio.")))
             .when(
                 metadata.read(cx).source == application::MetadataSource::Cinemeta,
                 |view| view.child(group("Fotos del reparto").child(note("Las fotos del reparto se piden a Wikidata y Wikimedia Commons. Reciben tu dirección IP y qué ficha abres."))),

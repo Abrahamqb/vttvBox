@@ -33,7 +33,7 @@
 
 **Consecuencias.** Mientras tanto, HU-36 es solo una propuesta y el código sigue como está.
 
-**Estado** Propuesta.
+**Estado** Sustituida por AD-126.
 
 ## AD-74: OpenSubtitles v3 como servicio de subtítulos de respaldo
 
@@ -95,5 +95,21 @@ Configuración → Privacidad explica cuándo se consulta OpenSubtitles y qué d
 - Las direcciones se escriben completas, porque sin su configuración muchos addons no funcionan. Pueden llevar claves: se avisa junto a los botones y no se escriben en el registro.
 
 **Límites.** El selector de archivos es del sistema y no se maneja con el mando. El archivo lo crea y lo elige la persona: la aplicación no trae ni enlaza ninguna lista (`AGENTS.md` §6).
+
+**Estado** Activa.
+
+## AD-126: Subtítulos de los addons instalados
+
+**Fecha** 2026-12-23
+
+**Contexto.** El usuario probó dos addons que ofrecen subtítulos y no hacían nada. Aprobó HU-36, que complementa AD-28: además de los que trae cada stream, se piden al recurso `subtitles` de los addons.
+
+**Decisión.**
+- Se consultan siempre que se reproduce, aunque el video ya traiga: la persona instaló el addon para eso. OpenSubtitles sigue siendo el último recurso (AD-74).
+- Se eligen con la misma regla que los de OpenSubtitles (AD-74): 3 por idioma, español e inglés, los de nombre más parecido a la fuente primero. Un addon puede devolver casi 200 y cada uno que se ofrece se descarga.
+- La espera es de 15 s y no los 45 de AD-124, porque retrasa a OpenSubtitles.
+- Se activa solo el mejor para el perfil, con el orden de CA-60.3: medio, addons, OpenSubtitles.
+
+**Consecuencias.** El addon recibe la dirección IP y el título o episodio, como ya pasa al pedirle fuentes; «Acerca de» lo dice. Los subtítulos en otros idiomas que ofrezca un addon no salen.
 
 **Estado** Activa.

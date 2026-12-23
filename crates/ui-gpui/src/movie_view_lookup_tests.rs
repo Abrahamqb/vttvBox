@@ -2,8 +2,8 @@
 
 use super::*;
 use application::{
-    AddonError, AddonStore, ConnectionMonitor, LinkProbe, MetadataError, MetadataProvider,
-    SpeedSample, StreamProvider, StreamTarget,
+    AddonError, AddonStore, ConnectionMonitor, FoundSubtitle, LinkProbe, MetadataError,
+    MetadataProvider, SpeedSample, StreamProvider, StreamTarget, SubtitleFinder,
 };
 use domain::{Addon, TitleDetails};
 use gpui::Bounds;
@@ -14,6 +14,9 @@ struct Fakes {
     addons: Vec<Option<usize>>,
     asked: Mutex<Vec<String>>,
     subtitles: Mutex<usize>,
+    /// Los addons declaran subtítulos, y cuántas veces se consultó el respaldo.
+    offers_subtitles: Mutex<bool>,
+    fallback: Mutex<usize>,
     /// Idioma original que da la ficha; Cinemeta no da ninguno.
     original: Option<Language>,
     /// Fichas pedidas.
@@ -76,7 +79,10 @@ impl AddonStore for Fakes {
                 manifest_url: format!("http://127.0.0.1/{i}/manifest.json"),
                 name: i.to_string(),
                 version: None,
-                resources: Vec::new(),
+                resources: match *self.offers_subtitles.lock().unwrap() {
+                    true => vec!["stream".into(), "subtitles".into()],
+                    false => Vec::new(),
+                },
                 types: Vec::new(),
             })
             .collect())
@@ -109,6 +115,31 @@ impl StreamProvider for Fakes {
     fn subtitle(&self, _: &Subtitle, _: Duration) -> Result<String, StreamError> {
         *self.subtitles.lock().unwrap() += 1;
         Ok(String::new())
+    }
+    fn subtitles(
+        &self,
+        _: &Addon,
+        _: &StreamTarget,
+        _: Duration,
+    ) -> Result<Vec<FoundSubtitle>, StreamError> {
+        Ok(vec![spanish()])
+    }
+}
+
+fn spanish() -> FoundSubtitle {
+    FoundSubtitle {
+        file_name: String::new(),
+        subtitle: Subtitle {
+            url: "http://127.0.0.1/otro.srt".into(),
+            lang: "spa".into(),
+        },
+    }
+}
+
+impl SubtitleFinder for Fakes {
+    fn find(&self, _: &StreamTarget, _: Duration) -> Result<Vec<FoundSubtitle>, StreamError> {
+        *self.fallback.lock().unwrap() += 1;
+        Ok(vec![spanish()])
     }
 }
 
@@ -161,6 +192,8 @@ fn open_as<'a>(
         addons: addons.iter().map(|&(_, count)| count).collect(),
         asked: Mutex::default(),
         subtitles: Mutex::default(),
+        offers_subtitles: Mutex::default(),
+        fallback: Mutex::default(),
         original,
         sheets: Mutex::default(),
     });
@@ -169,7 +202,8 @@ fn open_as<'a>(
         fakes.clone(),
         fakes.clone(),
         Arc::new(ConnectionMonitor::new(fakes.clone())),
-    );
+    )
+    .with_fallback_subtitles(fakes.clone());
     let movie = page.read_with(cx, |page, _| page.movie.clone());
     movie.update(cx, |movie, _| {
         movie.service = Ok(service);
@@ -293,6 +327,48 @@ fn choosing_early_cancels_the_rest_and_going_back_asks_again(cx: &mut TestAppCon
     it.advance(60);
     assert!(it.painted("source-0-0"));
     assert!(!it.painted("sources-more"));
+}
+
+/// CA-36.1, 36.2 y 36.4: los de un addon se añaden con su nombre y evitan el respaldo.
+#[gpui::test]
+fn subtitles_come_from_the_addons_before_the_fallback(cx: &mut TestAppContext) {
+    let wants = domain::Preferences {
+        audio: None,
+        subtitles: Some(Language::SpanishLatam),
+    };
+    let mut it = open_as(cx, &[(0, Some(1))], wants, None);
+    let english = application::Track {
+        id: 1,
+        lang: Some("eng".into()),
+        title: None,
+        selected: false,
+        external: false,
+        forced: false,
+        hearing_impaired: false,
+    };
+    let from = |it: &Lookup<'_>, origin: &str| {
+        let added = Call::AddSubtitle(Some("es".into()), Some(origin.into()));
+        it.player.calls.lock().unwrap().contains(&added)
+    };
+    for (offers, origin, fallback) in [(true, "0", 0), (false, "OpenSubtitles", 1)] {
+        *it.fakes.offers_subtitles.lock().unwrap() = offers;
+        assert!(!from(&it, origin));
+        click("sources/row/0-0", it.cx);
+        {
+            let mut info = it.player.info.lock().unwrap();
+            info.state = PlaybackState::Playing;
+            info.position_secs = Some(1.);
+            info.subtitle_tracks = vec![english.clone()];
+        }
+        for _ in 0..4 {
+            it.advance(1);
+        }
+        assert!(from(&it, origin), "{origin}");
+        assert_eq!(*it.fakes.fallback.lock().unwrap(), fallback);
+        let back = it.cx.debug_bounds("player-back").unwrap().center();
+        it.cx.simulate_click(back, Modifiers::default());
+        it.cx.run_until_parked();
+    }
 }
 
 #[gpui::test]
