@@ -252,13 +252,13 @@ pub struct MovieView {
     subtitles: Option<Language>,
     /// Idioma original del título, para decir qué fuentes están dobladas (HU-62).
     title_language: Option<Language>,
-    /// La pestaña guardada del perfil; `None` sigue su audio (CA-66.6).
+    /// Los idiomas guardados del perfil; `None` sigue su audio (CA-66.6).
     tab: Option<SourceTab>,
-    /// Los idiomas con pestaña, en el orden en que aparecieron, que no cambia (CA-66.2).
+    /// Los idiomas que se ofrecen, en el orden en que aparecieron, que no cambia (CA-66.2).
     tabs: Vec<Language>,
     tabs_scroll: ScrollHandle,
-    /// Falta mostrar la pestaña guardada, que puede quedar fuera de la vista.
-    reveal_tab: bool,
+    /// Se ven los idiomas en lugar de las fuentes (AD-110).
+    choosing: bool,
     add_to: AddToPanel,
     detail: Detail,
     streams_scroll: ScrollHandle,
@@ -314,7 +314,7 @@ impl MovieView {
             tab: None,
             tabs: Vec::new(),
             tabs_scroll: ScrollHandle::new(),
-            reveal_tab: false,
+            choosing: false,
             add_to: AddToPanel::default(),
             detail: Detail::new(),
             streams_scroll: ScrollHandle::new(),
@@ -415,7 +415,7 @@ impl MovieView {
         self.tab = ActiveLibrary::source_prefs(cx).tab;
         self.tabs.clear();
         self.tabs_scroll = ScrollHandle::new();
-        self.reveal_tab = true;
+        self.choosing = false;
         self.streams_scroll = ScrollHandle::new();
         self.lookup.clear();
         self.query = None;
@@ -495,19 +495,35 @@ impl MovieView {
         }));
     }
 
-    /// La pestaña que se ve: la guardada o la del audio del perfil.
+    /// Los idiomas que se ven: los guardados o el del audio del perfil.
     fn shown_tab(&self, cx: &gpui::App) -> SourceTab {
         if !Languages::on(cx) {
             return SourceTab::All;
         }
-        SourcePrefs { tab: self.tab }.shown(self.language)
+        SourcePrefs {
+            tab: self.tab.clone(),
+        }
+        .shown(self.language)
     }
 
-    /// Cambia de pestaña, vuelve arriba y la guarda para el perfil.
-    pub(crate) fn choose_tab(&mut self, tab: SourceTab, cx: &mut Context<Self>) {
-        let changed = self.shown_tab(cx) != tab;
+    /// Abre la lista de idiomas en lugar de la de fuentes.
+    pub(crate) fn choose_languages(&mut self, cx: &mut Context<Self>) {
+        self.choosing = true;
+        self.tabs_scroll = ScrollHandle::new();
+        let first = self.shown_tab(cx).languages().first().copied();
+        input::refocus(sources::tab_key(first), cx);
+        cx.notify();
+    }
+
+    /// Marca o desmarca un idioma, o elige todas, y lo guarda para el perfil. La lista vuelve
+    /// arriba.
+    pub(crate) fn choose_tab(&mut self, language: Option<Language>, cx: &mut Context<Self>) {
+        let before = self.shown_tab(cx);
+        let tab = language.map_or(SourceTab::All, |language| before.toggled(language));
+        let changed = before != tab;
         self.tab = Some(tab);
-        ActiveLibrary::set_source_prefs(SourcePrefs { tab: self.tab }, cx);
+        let tab = self.tab.clone();
+        ActiveLibrary::set_source_prefs(SourcePrefs { tab }, cx);
         if changed {
             self.listing.reorder(cx.background_executor().now());
             self.streams_scroll.set_offset(Default::default());
@@ -603,6 +619,7 @@ impl MovieView {
     fn close_sources(&mut self, cx: &mut Context<Self>) {
         input::close_dialog(sources::DIALOG, cx);
         self.sources_open = false;
+        self.choosing = false;
         // Reproducir o cerrar el panel (CA-65.7).
         self.cancel_checks();
         self.lookup.clear();
@@ -622,6 +639,12 @@ impl MovieView {
     }
 
     pub(crate) fn dismiss_sources(&mut self, cx: &mut Context<Self>) {
+        if self.choosing {
+            self.choosing = false;
+            input::refocus(sources::OPEN_TABS, cx);
+            cx.notify();
+            return;
+        }
         self.close_sources(cx);
         if self.from_library || matches!(self.watch, Watch::Episode(..)) {
             cx.emit(Back);
@@ -1061,7 +1084,7 @@ impl Render for MovieView {
         let tab = self.shown_tab(cx);
         let profile = self.language.filter(|_| languages);
         let key = sources::TableKey {
-            tab,
+            tab: tab.clone(),
             profile,
             original: self.title_language,
             subtitles: self.subtitles,
@@ -1084,22 +1107,17 @@ impl Render for MovieView {
         new.sort_by_key(|&language| near.distance(&[language]));
         self.tabs.append(&mut new);
         let tabs = if languages {
-            sources::tabs(profile, &self.tabs, tab, &table)
+            sources::tabs(profile, &self.tabs, &tab, &table)
         } else {
             Vec::new()
         };
-        if self.reveal_tab && table.total > 0 {
-            self.reveal_tab = false;
-            if let Some(at) = tabs.iter().position(|&(of, _)| of == tab) {
-                self.tabs_scroll.scroll_to_item(at);
-            }
-        }
-        let notice = table.none_in(tab, searching).is_some();
+        let notice = table.none_in(&tab, searching);
         let anchor = match &self.streams {
             StreamsState::Ready(_) if self.sources_open => self.listing.sync(
                 table.rows.iter().map(|source| source.id).collect(),
                 (table.slots(lead, notice), notice),
                 &self.streams_scroll,
+                self.choosing,
                 window,
                 cx,
             ),
@@ -1128,6 +1146,9 @@ impl Render for MovieView {
                 tabs,
                 tab,
                 tabs_scroll: &self.tabs_scroll,
+                choosing: self.choosing,
+                rem: f32::from(window.rem_size()),
+                window_height: f32::from(window.viewport_size().height),
                 scroll: &self.streams_scroll,
                 searching,
                 anchor,

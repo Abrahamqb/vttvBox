@@ -11,16 +11,47 @@ pub enum DisplayMode {
     Television,
 }
 
-/// Pestaña de idioma de «Elegir fuente».
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Los idiomas que se ven en «Elegir fuente».
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SourceTab {
     /// Todas las fuentes, sin priorizar ningún idioma.
     All,
-    Language(Language),
+    /// Uno o varios (AD-110), sin repetir.
+    Languages(Vec<Language>),
+}
+
+impl SourceTab {
+    pub fn language(language: Language) -> Self {
+        Self::Languages(vec![language])
+    }
+
+    /// Los elegidos; ninguno son todas las fuentes.
+    pub fn languages(&self) -> &[Language] {
+        match self {
+            Self::All => &[],
+            Self::Languages(languages) => languages,
+        }
+    }
+
+    /// Con `language` añadido o, si ya estaba, quitado. Sin ninguno, todas.
+    pub fn toggled(&self, language: Language) -> Self {
+        let mut languages = self.languages().to_vec();
+        match languages.iter().position(|&of| of == language) {
+            Some(at) => {
+                languages.remove(at);
+            }
+            None => languages.push(language),
+        }
+        if languages.is_empty() {
+            Self::All
+        } else {
+            Self::Languages(languages)
+        }
+    }
 }
 
 /// Lo que guarda un perfil de «Elegir fuente». Su audio y sus subtítulos van en `Preferences`.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SourcePrefs {
     /// La pestaña elegida; `None` sigue el audio del perfil.
     pub tab: Option<SourceTab>,
@@ -28,9 +59,27 @@ pub struct SourcePrefs {
 
 impl SourcePrefs {
     /// La pestaña que toca, con `audio` el idioma del perfil (ya resuelto si es el original).
+    /// «Español» a secas, de antes o del título, son sus dos variantes (AD-111).
     pub fn shown(self, audio: Option<Language>) -> SourceTab {
-        self.tab
-            .unwrap_or_else(|| audio.map_or(SourceTab::All, SourceTab::Language))
+        let tab = self
+            .tab
+            .unwrap_or_else(|| audio.map_or(SourceTab::All, SourceTab::language));
+        if !tab.languages().contains(&Language::Spanish) {
+            return tab;
+        }
+        let mut languages = Vec::new();
+        for &language in tab.languages() {
+            let variants: &[_] = match language {
+                Language::Spanish => &Language::SPANISH_VARIANTS,
+                _ => &[language],
+            };
+            for &variant in variants {
+                if !languages.contains(&variant) {
+                    languages.push(variant);
+                }
+            }
+        }
+        SourceTab::Languages(languages)
     }
 }
 
@@ -215,7 +264,7 @@ mod tests {
                 .unwrap()
                 .iter()
                 .rfind(|(id, _)| *id == profile)
-                .map(|&(_, prefs)| prefs))
+                .map(|(_, prefs)| prefs.clone()))
         }
 
         fn set_source_prefs(
@@ -387,12 +436,37 @@ mod tests {
     fn without_a_chosen_tab_the_audio_of_the_profile_rules() {
         let french = Language::Other(*b"fra");
         let follows = SourcePrefs::default();
-        assert_eq!(follows.shown(None), SourceTab::All);
-        assert_eq!(follows.shown(Some(french)), SourceTab::Language(french));
+        assert_eq!(follows.clone().shown(None), SourceTab::All);
+        assert_eq!(
+            follows.clone().shown(Some(french)),
+            SourceTab::language(french)
+        );
         let all = SourcePrefs {
             tab: Some(SourceTab::All),
         };
         assert_eq!(all.shown(Some(french)), SourceTab::All);
+        let spanish = SourcePrefs {
+            tab: Some(SourceTab::Languages(vec![
+                Language::SpanishSpain,
+                Language::Spanish,
+                french,
+            ])),
+        };
+        assert_eq!(
+            spanish.shown(None).languages(),
+            [Language::SpanishSpain, Language::SpanishLatam, french]
+        );
+        assert_eq!(
+            follows.shown(Some(Language::Spanish)).languages(),
+            Language::SPANISH_VARIANTS
+        );
+        let both = SourceTab::language(french).toggled(Language::English);
+        assert_eq!(both.languages(), [french, Language::English]);
+        assert_eq!(both.toggled(french), SourceTab::language(Language::English));
+        assert_eq!(
+            both.toggled(french).toggled(Language::English),
+            SourceTab::All
+        );
     }
 
     #[test]

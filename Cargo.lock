@@ -3331,6 +3331,7 @@ dependencies = [
  "application",
  "domain",
  "rusqlite",
+ "serde",
  "serde_json",
  "unicase",
 ]

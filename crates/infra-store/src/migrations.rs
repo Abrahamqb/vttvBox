@@ -405,7 +405,7 @@ mod tests {
             let profiles = application::ProfileStore::list(&store).unwrap();
             let japanese = AudioPreference::Language(Language::Japanese);
             assert_eq!(profiles[0].preferences.audio, Some(japanese));
-            let korean = SourceTab::Language(Language::Other(*b"kor"));
+            let korean = SourceTab::language(Language::Other(*b"kor"));
             assert_eq!(
                 store.source_prefs(profiles[0].id),
                 Ok(Some(SourcePrefs { tab: Some(korean) }))

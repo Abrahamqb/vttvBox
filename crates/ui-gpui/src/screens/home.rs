@@ -13,13 +13,13 @@ use crate::widgets::button::{RING_ROOM, button, glass_button, primary_button};
 use crate::widgets::poster_card::{self, Card, Picture, poster_card};
 use crate::widgets::row::scroll_row;
 use crate::widgets::skeleton;
-use application::CatalogEntry;
+use application::{CatalogEntry, Home, ProgressEntry, SavedHome};
 use domain::{Title, TitleDetails, TitleKind};
 use gpui::{
     AnyElement, ClickEvent, Context, Div, FontWeight, Image, Pixels, ScrollHandle, SharedString,
     Window, canvas, div, prelude::*, px, rems,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
@@ -30,6 +30,8 @@ pub(super) type Art = HashMap<(TitleKind, u64), Option<TitleDetails>>;
 /// «Continuar viendo» con foto: los demás quedan con su nombre.
 // shortcut: cada foto de 1280 px decodificada pesa unos 3,6 MB; reducir el tamaño si hacen falta más.
 const RESUME_ART: usize = 8;
+/// Lo mismo en Biblioteca, donde la fila es lo único que se ve. Al volver a Inicio se sueltan.
+const LIBRARY_ART: usize = 24;
 /// Lo que la portada espera a su foto antes de salir sin ella (CA-54.2).
 /// Ancho máximo del título sobre la foto (rem).
 const TITLE_WIDTH: f32 = 48.;
@@ -54,6 +56,28 @@ fn backdrop(
 ) -> Option<Arc<Image>> {
     let url = art.get(&(kind, id))?.as_ref()?.backdrop.as_ref()?;
     images.get(url).cloned()
+}
+
+/// Fichas, imágenes en memoria y títulos sin foto.
+type Photos<'a> = (
+    &'a Art,
+    &'a HashMap<String, Arc<Image>>,
+    &'a HashSet<(TitleKind, u64)>,
+);
+
+/// Imagen apaisada de una entrada de «Continuar viendo»: su foto, un bloque si es de las `asked`
+/// y aún puede llegar, o su nombre.
+fn resume_picture(
+    (art, images, no_photo): Photos,
+    asked: &[(TitleKind, u64)],
+    entry: &ProgressEntry,
+) -> Picture {
+    let key = (entry.title.kind, entry.title.id);
+    match backdrop(art, images, key.0, key.1) {
+        Some(image) => Picture::Ready(image),
+        None if asked.contains(&key) && !no_photo.contains(&key) => Picture::Pending,
+        None => Picture::Missing,
+    }
 }
 
 /// Las tarjetas de una fila que se pintan con su desplazamiento y este ancho.
@@ -193,20 +217,6 @@ fn hero_column(window: &Window) -> Pixels {
         - rems(theme::LEFT).to_pixels(window.rem_size())
 }
 
-/// La foto de una tarjeta de «Continuar viendo», igual en Inicio y en Biblioteca.
-fn resume_photo(
-    art: &Art,
-    images: &HashMap<String, Arc<Image>>,
-    (kind, id): (TitleKind, u64),
-    waiting: bool,
-) -> Picture {
-    match backdrop(art, images, kind, id) {
-        Some(image) => Picture::Ready(image),
-        None if waiting => Picture::Pending,
-        None => Picture::Missing,
-    }
-}
-
 /// Unas cuatro tarjetas apaisadas y el asomo de la siguiente.
 fn resume_width(window: &Window) -> gpui::Rems {
     let width = f32::from(window.viewport_size().width) / f32::from(window.rem_size());
@@ -214,56 +224,54 @@ fn resume_width(window: &Window) -> gpui::Rems {
 }
 
 impl CatalogView {
-    /// Los títulos de «Continuar viendo» que llevan foto.
-    fn resume_keys(&self) -> Vec<(TitleKind, u64)> {
-        (self.library.home_entries().iter().take(RESUME_ART))
+    /// Los primeros `max` títulos de «Continuar viendo».
+    fn resume_keys(&self, max: usize) -> Vec<(TitleKind, u64)> {
+        (self.library.home_entries().iter().take(max))
             .map(|entry| (entry.title.kind, entry.title.id))
             .collect()
     }
 
-    /// Biblioteca, con las mismas fotos que Inicio en «Continuar viendo».
+    /// Biblioteca, con las mismas fotos apaisadas que Inicio en «Continuar viendo».
     pub(super) fn library_screen(&mut self, window: &Window, cx: &mut Context<Self>) -> Div {
-        let resume = self.resume_keys();
-        if self.art_ready {
-            for &(kind, id) in &resume {
-                self.want_art(kind, id, cx);
+        let mut resume = Vec::new();
+        if self.service.is_some() && self.library.shows_resume() {
+            resume = self.resume_keys(LIBRARY_ART);
+            // Si Inicio falló no hay medida de la conexión que esperar.
+            if self.art_ready || matches!(self.state, State::Failed(_)) {
+                for &(kind, id) in &resume {
+                    self.want_art(kind, id, cx);
+                }
             }
         }
-        let waiting_art = matches!(self.state, State::Ready(_)) && self.service.is_some();
-        let (art, images, no_photo) = (&self.art, &self.posters, &self.no_photo);
-        let photo = |entry: &application::ProgressEntry| {
-            let key = (entry.title.kind, entry.title.id);
-            let waiting = waiting_art && resume.contains(&key) && !no_photo.contains(&key);
-            resume_photo(art, images, key, waiting)
-        };
+        let photos = (&self.art, &self.posters, &self.no_photo);
+        let picture = |entry: &ProgressEntry| resume_picture(photos, &resume, entry);
         let width = resume_width(window);
-        self.library.render(window, cx, Self::open, (&photo, width))
+        self.library
+            .render(window, cx, Self::open, (&picture, width))
     }
 
     pub(super) fn home(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let viewport = window.viewport_size();
         let left = rems(theme::LEFT);
         let featured = self.featured.iter().map(|title| (title.kind, title.id));
-        let resume = self.resume_keys();
+        let resume = self.resume_keys(RESUME_ART);
         let shown: Vec<_> = featured.chain(resume.iter().copied()).collect();
         if self.art_ready {
             self.drop_art(&shown, window, cx);
             for &(kind, id) in &shown {
                 self.want_art(kind, id, cx);
             }
+            self.save_home(cx);
         }
         let width = resume_width(window);
         let height = px(f32::from(viewport.height) * theme::HERO_HEIGHT);
         let wide = f32::from(viewport.width) >= WIDE;
         // «Continuar viendo» es local: también se ve sin conexión. Mientras carga son bloques.
         let waiting_art = matches!(self.state, State::Ready(_)) && self.service.is_some();
-        let (art, images, no_photo) = (&self.art, &self.posters, &self.no_photo);
+        let photos = (&self.art, &self.posters, &self.no_photo);
+        let asked = if waiting_art { &resume[..] } else { &[] };
         let (resume_row, confirm) = self.library.home_row(
-            &|entry| {
-                let key = (entry.title.kind, entry.title.id);
-                let waiting = waiting_art && resume.contains(&key) && !no_photo.contains(&key);
-                resume_photo(art, images, key, waiting)
-            },
+            &|entry| resume_picture(photos, asked, entry),
             width,
             window,
             cx,
@@ -373,9 +381,12 @@ impl CatalogView {
             }
         }
         self.in_view = wanted.iter().cloned().collect();
-        // Primero se mide la conexión y luego se descarga en masa (AD-25).
+        // Primero se mide la conexión y luego se descarga en masa (AD-25). Lo guardado no usa la
+        // red y no espera.
         if self.art_ready {
             self.fetch_posters(wanted, cx);
+        } else {
+            self.load_saved(wanted, cx);
         }
         let page = div().id("home").size_full().overflow_y_scroll();
         div()
@@ -721,6 +732,7 @@ impl CatalogView {
             .collect();
         for key in gone {
             self.no_photo.remove(&key);
+            self.saved_art.remove(&key);
             let Some(url) = self.art.remove(&key).flatten().and_then(|d| d.backdrop) else {
                 continue;
             };
@@ -736,10 +748,13 @@ impl CatalogView {
         let Some(service) = self.service.clone() else {
             return;
         };
-        if self.art.contains_key(&(kind, id)) {
-            return;
+        // Una ficha guardada se sigue viendo mientras llega la nueva.
+        if !self.saved_art.remove(&(kind, id)) {
+            if self.art.contains_key(&(kind, id)) {
+                return;
+            }
+            self.art.insert((kind, id), None);
         }
-        self.art.insert((kind, id), None);
         cx.spawn(async move |this, cx| {
             let metadata = service.clone();
             let details = cx
@@ -758,12 +773,19 @@ impl CatalogView {
             let url = details.backdrop.clone();
             // Si el título salió de Inicio mientras tanto, nada de lo suyo se guarda.
             let wanted = this.update(cx, |view, cx| {
-                let slot = view.art.get_mut(&(kind, id))?;
-                *slot = Some(details);
+                let old = view.art.get_mut(&(kind, id))?.replace(details);
+                let new = url.as_ref();
+                if let Some(old) = (old.and_then(|d| d.backdrop)).filter(|old| Some(old) != new) {
+                    view.tints.remove(&old);
+                    view.stale.extend(view.posters.remove(&old));
+                }
+                view.home_unsaved = true;
+                view.save_home(cx);
                 cx.notify();
-                Some(())
+                Some(new.is_some_and(|url| view.posters.contains_key(url)))
             });
-            if !matches!(wanted, Ok(Some(()))) {
+            // `true`: la foto guardada sigue siendo la suya.
+            if !matches!(wanted, Ok(Some(false))) {
                 return;
             }
             let Some(url) = url else {
@@ -807,8 +829,120 @@ impl CatalogView {
     fn give_up_photo(&mut self, key: (TitleKind, u64), cx: &mut Context<Self>) {
         if self.art.contains_key(&key) {
             self.no_photo.insert(key);
+            self.save_home(cx);
             cx.notify();
         }
+    }
+
+    /// Muestra `home`. Si reemplaza a otro, conserva el destacado elegido si sigue en la lista.
+    pub(super) fn show_home(&mut self, home: Home, cx: &mut Context<Self>) {
+        if matches!(&self.state, State::Ready(shown) if *shown == home.popular) {
+            return;
+        }
+        let kept = (self.featured.get(self.featured_at)).and_then(|old| {
+            (home.featured.iter()).position(|t| (t.kind, t.id) == (old.kind, old.id))
+        });
+        self.hero_at = kept.filter(|_| self.hero_at == Some(self.featured_at));
+        self.featured_at = kept.unwrap_or(0);
+        self.featured = home.featured;
+        if self.hero_at.is_none() {
+            self.start_hero_wait(cx);
+        }
+        // Las filas por género no dependen de estas listas.
+        let lists = [&home.popular.movies, &home.popular.series];
+        for ((_, row), list) in self.home_rows.iter_mut().zip(lists) {
+            *row = popular(list, &row.scroll);
+        }
+        self.state = State::Ready(home.popular);
+        cx.notify();
+    }
+
+    /// El último Inicio, con las fotos que haya en el disco; las demás esperan a la red.
+    pub(super) fn show_saved(
+        &mut self,
+        home: Home,
+        art: Vec<TitleDetails>,
+        cx: &mut Context<Self>,
+    ) {
+        let mut urls = Vec::new();
+        for details in art {
+            let key = (details.title.kind, details.title.id);
+            urls.extend(details.backdrop.clone().map(|url| (key, url)));
+            self.saved_art.insert(key);
+            self.art.insert(key, Some(details));
+        }
+        self.show_home(home, cx);
+        let Some(service) = self.service.clone() else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            for (key, url) in urls {
+                let (service, wanted) = (service.clone(), url.clone());
+                let saved = cx
+                    .background_executor()
+                    .spawn(async move {
+                        let bytes = service.saved_poster(&wanted)?;
+                        Some((theme::photo_tint(&bytes), bytes))
+                    })
+                    .await;
+                let Some((tint, bytes)) = saved else { continue };
+                let shown = this.update(cx, |view, cx| {
+                    // Pudo salir de Inicio, o cambiar de foto, mientras se leía.
+                    let current = view.art.get(&key).and_then(Option::as_ref);
+                    if current.is_some_and(|details| details.backdrop.as_ref() == Some(&url)) {
+                        view.tints.insert(url.clone(), tint);
+                        let image = Arc::new(crate::widgets::picture(bytes));
+                        view.posters.entry(url).or_insert(image);
+                        cx.notify();
+                    }
+                });
+                if shown.is_err() {
+                    return;
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// Guarda Inicio cuando sus listas y todas sus fichas son de esta sesión: así la fecha del
+    /// archivo es la de todo lo que contiene.
+    // shortcut: un archivo por proveedor y no por perfil; con varios perfiles, las fotos de
+    // «Continuar viendo» del otro perfil se piden otra vez. Separarlo si se nota.
+    fn save_home(&mut self, cx: &mut Context<Self>) {
+        let pending = |(key, details): (_, &Option<TitleDetails>)| {
+            details.is_none() && !self.no_photo.contains(key)
+        };
+        if !(self.home_fresh && self.home_unsaved && self.art_ready)
+            || !self.saved_art.is_empty()
+            || self.art.iter().any(pending)
+        {
+            return;
+        }
+        let (Some(service), State::Ready(popular)) = (self.service.clone(), &self.state) else {
+            return;
+        };
+        // Primero los destacados: sus fotos son las primeras que se ven al abrir.
+        let featured = |key: &(TitleKind, u64)| {
+            let at = (self.featured.iter()).position(|t| (t.kind, t.id) == *key);
+            at.unwrap_or(usize::MAX)
+        };
+        let resume = self.resume_keys(RESUME_ART);
+        // Sin las que fallaron: su ficha puede ser todavía la guardada. Tampoco las que solo se
+        // ven en Biblioteca.
+        let mut art: Vec<_> = (self.art.iter())
+            .filter(|(key, _)| !self.no_photo.contains(key))
+            .filter(|(key, _)| featured(key) != usize::MAX || resume.contains(key))
+            .filter_map(|(key, details)| Some((featured(key), details.clone()?)))
+            .collect();
+        art.sort_by_key(|(at, _)| *at);
+        let home = SavedHome {
+            popular: popular.clone(),
+            art: art.into_iter().map(|(_, details)| details).collect(),
+        };
+        self.home_unsaved = false;
+        cx.background_executor()
+            .spawn(async move { service.save_home(&home) })
+            .detach();
     }
 
     /// Sin conexión: el mensaje y Reintentar; el resto de la aplicación sigue funcionando.

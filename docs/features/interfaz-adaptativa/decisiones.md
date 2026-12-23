@@ -851,7 +851,7 @@ Usar fuente, Agregar, Quitar, Eliminar, Biblioteca, Audio y subtítulos, video, 
 - Botones y filtros son píldoras. Campos, filas y tarjetas conservan sus esquinas.
 - El Resumen de Biblioteca lee las listas y colecciones con los casos de uso que ya existían, hasta 20 títulos por fila.
 
-**Consecuencias.** Sustituye el color de selección de `diseno.md`, el relleno del menú de AD-92 y su frase por sección, y extiende AD-98 a toda la aplicación. Biblioteca pide las fichas de «Continuar viendo» para tener su foto, con el mismo tope que Inicio; pasado el tope, usa el póster recortado.
+**Consecuencias.** Sustituye el color de selección de `diseno.md`, el relleno del menú de AD-92 y su frase por sección, y extiende AD-98 a toda la aplicación. Las fotos de «Continuar viendo» en Biblioteca siguen CA-25.15: hasta 24, y sin foto se ve el nombre.
 
 **Estado** Activa.
 

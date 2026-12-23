@@ -10,7 +10,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
 
 /// TMDB prohíbe guardar lo suyo más de 6 meses.
-const MAX_AGE: Duration = Duration::from_secs(180 * 24 * 60 * 60);
+pub(crate) const MAX_AGE: Duration = Duration::from_secs(180 * 24 * 60 * 60);
 const EXTENSION: &str = "img";
 
 /// Un archivo por imagen: su fecha de modificación es la de descarga y la de acceso, la del

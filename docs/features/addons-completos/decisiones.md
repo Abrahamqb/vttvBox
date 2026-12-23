@@ -80,3 +80,20 @@ Configuración → Privacidad explica cuándo se consulta OpenSubtitles y qué d
 - La lista aparece completa cuando han respondido todos o ha vencido su espera, como antes: no hay llegada por partes, así que no se mueve bajo el foco. Si se añade, el foco deberá seguir a la fuente y no a la posición (las claves de fila son hoy por posición). Desde el 2026-12-21 llegan por partes: ver AD-80.
 
 **Estado** Activa. Sustituye el error por addon de CA-03.5, CA-03.6 y CA-37.4.
+
+## AD-113: Lista de addons en un archivo JSON
+
+**Fecha** 2026-12-22
+
+**Contexto.** El usuario pidió exportar e importar los addons con JSON y dos botones en su apartado (HU-67).
+
+**Decisión.**
+- El formato es `{"addons": [{"name": "…", "manifestUrl": "…"}]}`. El nombre solo sirve para reconocer el addon; la versión, los recursos y los tipos se leen del manifiesto al importar.
+- El puerto `AddonFile` está en `application` y el adaptador `JsonAddons` en `infra-store`. El selector de archivos es el del sistema, que ya da GPUI: no hay dependencias nuevas.
+- Importar pasa por las mismas comprobaciones que instalar: aviso aceptado (RF-12.1) y manifiesto válido. Se consultan 8 a la vez.
+- Los ya instalados se dejan como están, y ninguno se quita: importar solo agrega.
+- Las direcciones se escriben completas, porque sin su configuración muchos addons no funcionan. Pueden llevar claves: se avisa junto a los botones y no se escriben en el registro.
+
+**Límites.** El selector de archivos es del sistema y no se maneja con el mando. El archivo lo crea y lo elige la persona: la aplicación no trae ni enlaza ninguna lista (`AGENTS.md` §6).
+
+**Estado** Activa.

@@ -8,4 +8,4 @@
 
 1. Puerto `ImageCache`, adaptador `DiskImages`, caso de uso `ImageSpace`, conexión en la raíz de composición y selector en Configuración → Catálogo.
 2. Observar en Windows, con una carpeta de datos temporal, dos aperturas seguidas.
-3. Pendiente: borrar las imágenes al quitar la clave de TMDB (AD-84), antes de distribuir.
+3. Pendiente: borrar las imágenes y el Inicio guardado al quitar la clave de TMDB (AD-84, AD-112), antes de distribuir.

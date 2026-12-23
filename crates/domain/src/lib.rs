@@ -33,7 +33,7 @@ pub struct Title {
     pub synopsis: String,
     /// Dirección de la imagen del póster, si el proveedor la tiene.
     pub poster: Option<String>,
-    /// Idioma en que se hizo, si el proveedor lo da (CA-60.2). No se guarda en el dispositivo.
+    /// Idioma en que se hizo, si el proveedor lo da (CA-60.2). No se guarda en la biblioteca.
     pub original_language: Option<Language>,
 }
 

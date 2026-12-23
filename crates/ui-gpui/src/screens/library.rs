@@ -9,7 +9,6 @@ use crate::theme;
 use crate::widgets::button::icon_button;
 use crate::widgets::collection_name::{actions, card, scrim};
 use crate::widgets::icon;
-use crate::widgets::poster_card::Picture;
 use crate::widgets::{
     button::{RING_ROOM, button},
     continue_row,
@@ -220,9 +219,9 @@ impl Library {
             .unwrap_or_default();
     }
 
-    #[cfg(test)]
-    pub fn poster_requested(&self, url: &str) -> bool {
-        self.posters.contains_key(url)
+    /// Si se ve la pestaña con «Continuar viendo».
+    pub fn shows_resume(&self) -> bool {
+        self.tab == Tab::Summary
     }
 
     /// Entradas de «Continuar viendo» de Inicio.
@@ -349,14 +348,7 @@ impl Library {
                 )
             });
         let tabs: Vec<_> = tabs.collect();
-        if self.tab == Tab::Summary
-            && let Ok(entries) = &self.entries
-        {
-            let urls: Vec<_> = entries
-                .iter()
-                .filter_map(|e| e.title.poster.clone())
-                .collect();
-            self.load_posters(urls, cx);
+        if self.tab == Tab::Summary {
             self.load_summary(cx);
         }
         let body = match (self.tab, &self.entries) {
@@ -367,13 +359,7 @@ impl Library {
                 let resume = continue_row::row(
                     entries,
                     &self.scroll,
-                    // La misma foto que en Inicio; si no la hay, el póster recortado.
-                    &|entry| match photo(entry) {
-                        Picture::Missing => (entry.title.poster.as_ref())
-                            .and_then(|url| self.posters.get(url)?.clone())
-                            .map_or(Picture::Missing, Picture::Ready),
-                        photo => photo,
-                    },
+                    photo,
                     width,
                     window,
                     cx,

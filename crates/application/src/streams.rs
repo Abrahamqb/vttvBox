@@ -214,22 +214,64 @@ pub struct StreamsReport {
     pub mbps: Option<f64>,
 }
 
-/// Los idiomas de audio de una fuente, para ordenar, filtrar y etiquetar: lo comprobado en el
-/// video si dice alguno y, si no, lo que declara su texto (CA-65.5).
-pub fn audio_languages(stream: &Stream, checked: Option<Vec<Language>>) -> Vec<Language> {
-    checked
-        .filter(|found| !found.is_empty())
-        .unwrap_or_else(|| stream.languages())
+/// Una fuente con lo que dice su texto ya leído. Leerlo es lo caro de una lista larga y no cambia,
+/// a diferencia de lo comprobado en el vídeo.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadSource {
+    /// La posición del addon y la del stream dentro de su respuesta, como en `ranked`.
+    pub id: (usize, usize),
+    pub stream: Stream,
+    /// Idiomas de audio que declara.
+    pub audio: Vec<Language>,
+    /// Idiomas de subtítulos que declara.
+    pub subtitles: Vec<Language>,
+    pub many_dubs: bool,
+    pub seeders: Option<u32>,
+    pub size: Option<u64>,
+    pub resolution: u16,
+    pub version: String,
 }
 
-/// Las fuentes de una pestaña, en dos grupos (CA-66.3 y 66.4). Cada una va con su posición, como
-/// en `ranked`.
+impl ReadSource {
+    pub fn new(id: (usize, usize), stream: &Stream) -> Self {
+        Self {
+            id,
+            audio: stream.languages(),
+            subtitles: stream.subtitle_languages(),
+            many_dubs: stream.many_dubs(),
+            seeders: stream.seeders(),
+            size: stream.size(),
+            resolution: stream.resolution(),
+            version: stream.version_name(),
+            stream: stream.clone(),
+        }
+    }
+
+    /// Los idiomas de audio, para ordenar, filtrar y etiquetar: lo comprobado en el video si dice
+    /// alguno y, si no, lo que declara su texto (CA-65.5).
+    pub fn languages(&self, checked: Option<Vec<Language>>) -> Vec<Language> {
+        checked
+            .filter(|found| !found.is_empty())
+            .unwrap_or_else(|| self.audio.clone())
+    }
+
+    /// Si el texto no dice todo el audio que trae: nada, o «multi audio».
+    pub fn unsaid(&self) -> bool {
+        self.many_dubs || self.audio.is_empty()
+    }
+}
+
+/// Las fuentes de un informe, ya leídas y en el orden de CA-17.10.
+#[derive(Debug, Default)]
+pub struct ReadSources(Vec<ReadSource>);
+
+/// Las fuentes de una pestaña, en dos grupos (CA-66.3 y 66.4).
 #[derive(Debug, Default)]
 pub struct TabSources<'a> {
     /// Las de la pestaña, ya ordenadas.
-    pub shown: Vec<((usize, usize), &'a Stream)>,
+    pub shown: Vec<&'a ReadSource>,
     /// Las que no dicen su idioma y las «multi audio», para la última fila.
-    pub unknown: Vec<((usize, usize), &'a Stream)>,
+    pub unknown: Vec<&'a ReadSource>,
 }
 
 /// Cuánto hay que bajar en la pestaña de `language` una fuente que trae `found`; `None` si no es
@@ -270,33 +312,69 @@ impl StreamsReport {
         all.into_iter()
     }
 
+    pub fn read(&self) -> ReadSources {
+        ReadSources(
+            self.ranked()
+                .map(|(id, stream)| ReadSource::new(id, stream))
+                .collect(),
+        )
+    }
+
+    /// Addons que fallaron y por qué.
+    pub fn failures(&self) -> impl Iterator<Item = (&str, &StreamError)> {
+        self.addons
+            .iter()
+            .filter_map(|a| a.result.as_ref().err().map(|e| (a.addon.as_str(), e)))
+    }
+}
+
+impl ReadSources {
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
     /// Las fuentes de `tab`; `known` son los idiomas ya comprobados. «Todas»: todas en el orden
-    /// de CA-17.10, sin priorizar ningún idioma. Un idioma: las que lo traen y, aparte, las que
+    /// de CA-17.10, sin priorizar ningún idioma. Con idiomas: las que traen alguno y, aparte, las que
     /// no se sabe; las de otros no salen. Cada grupo en el orden de CA-17.10, con las de 0
     /// semillas al final del suyo.
     pub fn in_tab<'a>(
         &'a self,
-        tab: SourceTab,
+        tab: &SourceTab,
         known: &dyn Fn(&Stream) -> Option<Vec<Language>>,
     ) -> TabSources<'a> {
-        let classic = self.ranked();
-        let SourceTab::Language(language) = tab else {
+        let languages = tab.languages();
+        if languages.is_empty() {
             return TabSources {
-                shown: classic.collect(),
+                shown: self.0.iter().collect(),
                 unknown: Vec::new(),
             };
-        };
+        }
+        // Con las dos variantes elegidas, un español sin precisar es una de ellas.
+        let any_spanish = Language::SPANISH_VARIANTS
+            .iter()
+            .all(|variant| languages.contains(variant));
         let mut shown = Vec::new();
         let mut unknown = Vec::new();
-        for (id, stream) in classic {
-            let checked = known(stream).filter(|found| !found.is_empty());
+        for source in &self.0 {
+            let checked = known(&source.stream).filter(|found| !found.is_empty());
             // Lo comprobado dice qué trae: ya no importa que se anuncie como «multi audio».
-            let many_dubs = checked.is_none() && stream.many_dubs();
-            let found = audio_languages(stream, checked);
-            if let Some(behind) = behind_in_tab(language, &found) {
-                shown.push(((rank(stream).0 == NO_SEEDERS, behind), (id, stream)));
+            let many_dubs = checked.is_none() && source.many_dubs;
+            let found = source.languages(checked);
+            let behind = languages
+                .iter()
+                .filter_map(|&language| behind_in_tab(language, &found))
+                .min();
+            if let Some(behind) = behind {
+                let behind = if any_spanish { 0 } else { behind };
+                let torrent = matches!(source.stream.source, StreamSource::Torrent(_));
+                let no_seeders = torrent && source.seeders == Some(0);
+                shown.push(((no_seeders, behind), source));
             } else if many_dubs || found.iter().all(|found| found.name().is_none()) {
-                unknown.push((id, stream));
+                unknown.push(source);
             }
         }
         shown.sort_by_key(|&(key, _)| key);
@@ -307,13 +385,15 @@ impl StreamsReport {
     }
 
     /// Cuántas fuentes se ven en la pestaña de cada idioma que alguna declara, de más a menos.
+    /// Un español sin precisar cuenta en sus dos variantes y no es un idioma aparte (AD-111).
     pub fn language_counts(
         &self,
         known: &dyn Fn(&Stream) -> Option<Vec<Language>>,
     ) -> Vec<(Language, usize)> {
         let found: Vec<_> = self
-            .streams()
-            .map(|stream| audio_languages(stream, known(stream)))
+            .0
+            .iter()
+            .map(|source| source.languages(known(&source.stream)))
             .collect();
         let mut languages: Vec<_> = found
             .iter()
@@ -321,6 +401,10 @@ impl StreamsReport {
             .copied()
             .filter(|language| language.name().is_some())
             .collect();
+        if languages.contains(&Language::Spanish) {
+            languages.retain(|&language| language != Language::Spanish);
+            languages.extend(Language::SPANISH_VARIANTS);
+        }
         languages.sort_unstable();
         languages.dedup();
         let mut counts: Vec<_> = languages
@@ -336,17 +420,7 @@ impl StreamsReport {
         counts.sort_by_key(|&(_, count)| Reverse(count));
         counts
     }
-
-    /// Addons que fallaron y por qué.
-    pub fn failures(&self) -> impl Iterator<Item = (&str, &StreamError)> {
-        self.addons
-            .iter()
-            .filter_map(|a| a.result.as_ref().err().map(|e| (a.addon.as_str(), e)))
-    }
 }
-
-/// Grupo de `rank` de los torrents con 0 semillas, que van al final.
-const NO_SEEDERS: u8 = 3;
 
 /// Lugar de un stream en la lista; el orden es estable.
 fn rank(stream: &Stream) -> (u8, Reverse<u32>, Reverse<u16>) {
@@ -354,7 +428,7 @@ fn rank(stream: &Stream) -> (u8, Reverse<u32>, Reverse<u16>) {
         return (0, Reverse(0), Reverse(0));
     }
     let (group, seeders) = match stream.seeders() {
-        Some(0) => (NO_SEEDERS, 0),
+        Some(0) => (3, 0),
         Some(seeders) => (1, seeders),
         None => (2, 0),
     };
@@ -1082,10 +1156,11 @@ mod tests {
         tab: SourceTab,
         known: &dyn Fn(&Stream) -> Option<Vec<Language>>,
     ) -> (Vec<String>, Vec<String>) {
-        let found = report.in_tab(tab, known);
-        let names = |rows: Vec<(_, &Stream)>| {
+        let read = report.read();
+        let found = read.in_tab(&tab, known);
+        let names = |rows: Vec<&ReadSource>| {
             rows.into_iter()
-                .map(|(_, stream): ((usize, usize), _)| stream.name.clone())
+                .map(|source| source.stream.name.clone())
                 .collect()
         };
         (names(found.shown), names(found.unknown))
@@ -1107,7 +1182,7 @@ mod tests {
             torrent("👤 5"),
         ]);
         let none = |_: &Stream| None;
-        let of = |language| tab(&report, SourceTab::Language(language), &none);
+        let of = |language| tab(&report, SourceTab::language(language), &none);
         let unknown = ["👤 80", "👤 45 Multi Audio 🇫🇷", "👤 5", "👤 0"];
         let (shown, apart) = of(Language::SpanishLatam);
         assert_eq!(
@@ -1138,6 +1213,27 @@ mod tests {
             ]
         );
         assert_eq!(of(Language::English).0, ["👤 90 English"]);
+        // Las dos variantes son lo mismo que «español».
+        let variants = SourceTab::Languages(Language::SPANISH_VARIANTS.into());
+        assert_eq!(tab(&report, variants, &none), of(Language::Spanish));
+        // Varios: las de cualquiera, sin apartar otras que antes.
+        let two = SourceTab::language(Language::SpanishLatam).toggled(Language::English);
+        assert_eq!(
+            tab(&report, two, &none),
+            (
+                [
+                    "👤 90 English",
+                    "👤 50 Latino",
+                    "👤 40 Multi Audio Latino",
+                    "👤 60 🇪🇸",
+                    "👤 0 Latino",
+                    "👤 0 🇪🇸",
+                ]
+                .map(String::from)
+                .into(),
+                unknown.map(String::from).into()
+            )
+        );
         // «Todas»: el orden clásico entero, sin apartar ninguna.
         let (all, apart) = tab(&report, SourceTab::All, &none);
         let classic: Vec<_> = report.streams().map(|s| s.name.clone()).collect();
@@ -1160,7 +1256,7 @@ mod tests {
             _ => Some(vec![]),
         };
         assert_eq!(
-            tab(&report, SourceTab::Language(Language::SpanishLatam), &known),
+            tab(&report, SourceTab::language(Language::SpanishLatam), &known),
             (vec!["👤 9".into()], vec!["👤 6 Multi Audio".into()])
         );
     }
@@ -1176,17 +1272,17 @@ mod tests {
             torrent("👤 4 🇸🇪"),
         ]);
         let none = |_: &Stream| None;
+        let report = report.read();
         assert_eq!(
             report.language_counts(&none),
             [
-                (Language::Spanish, 3),
                 (Language::SpanishLatam, 2),
                 (Language::SpanishSpain, 2),
                 (Language::English, 1),
             ]
         );
         for (language, count) in report.language_counts(&none) {
-            let shown = report.in_tab(SourceTab::Language(language), &none).shown;
+            let shown = report.in_tab(&SourceTab::language(language), &none).shown;
             assert_eq!(shown.len(), count, "{language:?}");
         }
     }

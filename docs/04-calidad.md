@@ -269,6 +269,7 @@ Criterios de `docs/features/interfaz-adaptativa/historias.md`, registrados el 20
 | HU-25 | CA-25.12: La tarjeta abre la ficha con «Continuar» enfocado. | blocked | 2026-12-22 | Observado desde Inicio con teclado, en una película y en una serie con dos episodios a medias: se ofreció el de la tarjeta, no el último visto, y Volver regresó a ella. Falta un mando. |
 | HU-25 | CA-25.13: La ficha de película retoma desde cualquier sitio. | blocked | 2026-12-22 | Observado el botón «Continuar». El salto y la película terminada, con pruebas. |
 | HU-25 | CA-25.14: Continuar un episodio sin ficha. | blocked | 2026-12-22 | Con prueba. |
+| HU-25 | CA-25.15: Foto apaisada en la Biblioteca. | blocked | 2026-12-22 | El usuario vio los pósteres recortados. El arreglo no se ha observado en la app. `history_retains_watched_on_rewatch_and_both_tabs_confirm_removal`. |
 | HU-26 | CA-26.1: "Nueva colección" pide un nombre y crea la colección, que aparece en "Mis colecciones" con la cantidad de títulos. | pass | 2026-12-21 | La prueba de GPUI abre el campo, rechaza el nombre vacío y crea la colección. Se ve el recuento en [Mis colecciones](features/interfaz-adaptativa/evidencia/hu26-01-mis-colecciones.png). |
 | HU-26 | CA-26.2: El panel "Agregar a" de las fichas lista las colecciones, con su estado marcado o no, y permite crear una nueva. | pass | 2026-12-21 | La prueba de GPUI observa una casilla de colección desmarcada y luego marcada. Crea otra desde el panel y agrega el mismo título. |
 | HU-26 | CA-26.3: Abrir una colección muestra sus títulos en rejilla; con 0 títulos, muestra un mensaje que lo indica. | pass | 2026-12-21 | La prueba de GPUI abre una colección vacía y comprueba el mensaje. Desde una colección con títulos abre una ficha y vuelve al título enfocado. |
@@ -449,6 +450,8 @@ Observado en un binario de depuración con datos temporales, sin `.env` y sin cl
 | HU-49 | CA-49.3: Lo descargado hace más de 180 días se borra. | blocked | 2026-12-21 | No observado en la app. `old_downloads_and_leftovers_are_removed_on_the_next_session`. |
 | HU-49 | CA-49.4: Lo que no es imagen no se guarda; sin disco se descarga como antes. | blocked | 2026-12-21 | No se provocó en la app. `an_unusable_folder_is_not_an_error`. |
 | HU-49 | CA-49.5: El espacio se elige en Configuración → Catálogo y persiste. | blocked | 2026-12-21 | Selector no observado en pantalla; ratón y mando sin probar. `the_image_space_is_chosen_with_the_keyboard_and_remembered` y `the_image_space_starts_at_512_mb_and_is_remembered_and_applied`. |
+| HU-49 | CA-49.6: Lo guardado no espera a la red. | blocked | 2026-12-22 | No observado en la app. `a_saved_poster_does_not_wait_for_the_downloads`. |
+| HU-49 | CA-49.7: El último Inicio se ve sin esperar a la red y luego se renueva. | blocked | 2026-12-22 | No observado en la app. `the_last_home_is_shown_without_the_network_and_then_renewed`, `a_rejected_key_is_reported_even_with_a_saved_home` y `the_last_home_survives_reopening_until_it_expires_or_breaks`. |
 | HU-50 | CA-50.1: Controles del reproductor con icono según el estado. | pass | 2026-12-22 | Observados en Televisión y Escritorio en marcha, en pausa y en silencio, con «Audio y subtítulos» solo con icono. |
 | HU-50 | CA-50.2: Iconos en el resto de la aplicación. | pass | 2026-12-22 | Observados Inicio, Biblioteca, «Agregar a», teclado en pantalla, panel de pistas y barras en la versión unida. |
 | HU-50 | CA-50.3: Confirmar un borrado conserva su texto. | blocked | 2026-12-22 | Revisado en el código; no observado en la versión final. |
@@ -551,7 +554,7 @@ Observado con una copia de los datos y fuentes reales sin reproducir ninguna, en
 
 | HU | Criterio | Resultado | Fecha | Evidencia |
 | --- | --- | --- | --- | --- |
-| HU-66 | CA-66.1 a CA-66.4: Pestañas, cuentas y grupos. | blocked | 2026-12-22 | Observados Latino, «Todas» e Inglés con teclado, y Español y Castellano junto al del perfil. Falta un mando. |
+| HU-66 | CA-66.1 a CA-66.4: Idiomas, cuentas y grupos. | blocked | 2026-12-22 | El botón y la selección múltiple de AD-110, con pruebas (`choosing_languages_keeps_the_focus_and_the_list_returns_to_the_top`, `a_long_list_paints_only_what_is_near_the_view`); falta verlos en la aplicación y con un mando. Los grupos y el orden se observaron con las pestañas anteriores. |
 | HU-66 | CA-66.5: Comprobación de las que no lo dicen. | blocked | 2026-12-22 | Observada sin mover filas. El paso de una fila a otro grupo, con prueba. |
 | HU-66 | CA-66.6: Se recuerda por perfil. | blocked | 2026-12-22 | Con prueba. |
 | HU-66 | CA-66.7 y CA-66.8: Pregunta inicial y más idiomas. | blocked | 2026-12-22 | Observada la pantalla y que no sale a quien ya eligió. Guardar y «Más idiomas», con pruebas. |
@@ -559,6 +562,12 @@ Observado con una copia de los datos y fuentes reales sin reproducir ninguna, en
 | HU-66 | CA-66.10 y HU-62: Etiquetas e iconos. | blocked | 2026-12-22 | Observadas «Doblada ES-MX», «EN» y «Sub. IT», también con dos datos, «+1» y el motor apagado. Sin lector de pantalla. |
 | HU-66 | CA-66.11: Bases de las dos versiones. | pass | 2026-12-22 | Copias reales de las versiones 9, 11 y 12, y una 10 como la de la otra versión, llegan a la 14 sin ninguna diferencia en las filas ni columnas que tenían. |
 | HU-66 | CA-66.12: Interruptor. | blocked | 2026-12-22 | Con prueba. |
+| HU-67 | CA-67.1: Exportar escribe los addons instalados. | blocked | 2026-12-22 | No observado en la app. `an_exported_addon_comes_back_by_importing_after_accepting` y `a_written_list_is_read_back_and_other_files_are_rejected`. |
+| HU-67 | CA-67.2: Importar instala los que faltan, tras aceptar los riesgos. | blocked | 2026-12-22 | No observado en la app. `an_exported_addon_comes_back_by_importing_after_accepting`. |
+| HU-67 | CA-67.3: Lo instalado no cambia y un fallo no impide el resto. | blocked | 2026-12-22 | No observado en la app. `an_exported_list_is_imported_in_order_without_touching_what_is_installed`. |
+| HU-67 | CA-67.4: Un archivo que no sirve no cambia nada. | blocked | 2026-12-22 | No observado en la app. `an_empty_or_huge_list_is_rejected_without_asking_anyone` y `a_written_list_is_read_back_and_other_files_are_rejected`. |
+| HU-67 | CA-67.5: Aviso de que el archivo puede llevar claves. | blocked | 2026-12-22 | No observado en la app. |
+| HU-67 | CA-67.6: Cancelar no cambia nada. | blocked | 2026-12-22 | No observado en la app. `an_exported_addon_comes_back_by_importing_after_accepting` (al exportar). |
 
 ## Interfaz coherente e identidad (HU-70 y HU-71, AD-118 y AD-114)
 

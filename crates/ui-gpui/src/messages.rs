@@ -100,6 +100,38 @@ pub fn addon(error: &AddonError, installing: bool) -> &'static str {
     }
 }
 
+/// Fallo al exportar o importar la lista de addons.
+pub fn addon_file(error: &AddonError, importing: bool) -> &'static str {
+    match error {
+        AddonError::WarningNotAccepted => "Marca «Entiendo los riesgos» para importar.",
+        AddonError::InvalidFile(_) => "Ese archivo no es una lista de addons de vttvBox.",
+        _ if importing => "No se pudo importar el archivo. Inténtalo de nuevo.",
+        _ => "No se pudo guardar el archivo. Prueba en otra carpeta.",
+    }
+}
+
+/// Lo que se importó, y aparte lo que falló, si algo falló.
+pub fn imported(result: &application::Imported) -> (String, Option<String>) {
+    let mut done = match result.added {
+        0 => "No se agregó ningún addon.".to_owned(),
+        1 => "Se agregó 1 addon.".to_owned(),
+        n => format!("Se agregaron {n} addons."),
+    };
+    match result.kept {
+        0 => {}
+        1 => done.push_str(" 1 ya estaba instalado."),
+        n => done.push_str(&format!(" {n} ya estaban instalados.")),
+    }
+    let names: Vec<_> = (result.failed.iter())
+        .map(|name| if name.is_empty() { "sin nombre" } else { name })
+        .collect();
+    let failed = (!names.is_empty()).then(|| {
+        let names = names.join(", ");
+        format!("No se pudieron agregar: {names}. Revisa sus direcciones o inténtalo más tarde.")
+    });
+    (done, failed)
+}
+
 pub fn store(error: &AddonError) -> &'static str {
     match error {
         AddonError::NewerDatabase(_) => {

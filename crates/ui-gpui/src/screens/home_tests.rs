@@ -3,9 +3,10 @@
 use super::super::browse::fake::{DRAMA, Fake};
 use super::*;
 use crate::compose::Services;
-use application::{BrowseCatalog, MetadataError, MetadataProvider};
+use application::{BrowseCatalog, HomeCache, ImageCache, MetadataError, MetadataProvider};
 use domain::{Episode, Profile};
 use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext, size};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 type Cx = VisualTestContext;
@@ -14,6 +15,8 @@ type Cx = VisualTestContext;
 #[derive(Default)]
 struct Covers {
     broken: AtomicBool,
+    /// Sin red: ni listas ni fichas.
+    offline: AtomicBool,
     /// Populares propias en lugar de las dos con foto.
     popular: Vec<u64>,
 }
@@ -30,8 +33,45 @@ fn title(id: u64) -> Title {
     }
 }
 
+impl Covers {
+    fn online(&self) -> Result<(), MetadataError> {
+        match self.offline.load(Ordering::SeqCst) {
+            true => Err(MetadataError::Offline("sin red".into())),
+            false => Ok(()),
+        }
+    }
+}
+
+/// Disco falso: el último Inicio y las imágenes.
+#[derive(Default)]
+struct Disk {
+    home: Mutex<Option<SavedHome>>,
+    images: Mutex<HashMap<String, Vec<u8>>>,
+}
+
+impl HomeCache for Disk {
+    fn get(&self) -> Option<SavedHome> {
+        self.home.lock().unwrap().clone()
+    }
+    fn put(&self, home: &SavedHome) {
+        *self.home.lock().unwrap() = Some(home.clone());
+    }
+}
+
+impl ImageCache for Disk {
+    fn get(&self, url: &str) -> Option<Vec<u8>> {
+        self.images.lock().unwrap().get(url).cloned()
+    }
+    fn put(&self, url: &str, bytes: &[u8]) {
+        let mut images = self.images.lock().unwrap();
+        images.insert(url.into(), bytes.into());
+    }
+    fn set_limit(&self, _: u64) {}
+}
+
 impl MetadataProvider for Covers {
     fn list(&self, kind: TitleKind) -> Result<Vec<Title>, MetadataError> {
+        self.online()?;
         Ok(match kind {
             TitleKind::Movie if !self.popular.is_empty() => {
                 self.popular.iter().map(|&id| title(id)).collect()
@@ -58,6 +98,7 @@ impl MetadataProvider for Covers {
     }
 
     fn details(&self, _: TitleKind, id: u64) -> Result<TitleDetails, MetadataError> {
+        self.online()?;
         Ok(TitleDetails {
             title: title(id),
             backdrop: Some(format!("foto-{id}")),
@@ -82,12 +123,12 @@ fn open<'a>(
     discover: &Arc<Fake>,
     cx: &'a mut TestAppContext,
 ) -> (Entity<CatalogView>, &'a mut Cx) {
-    open_holding(popular, discover, None, cx)
+    open_holding(BrowseCatalog::new(popular), discover, None, cx)
 }
 
 /// Como `open`, con la ficha de `held` pedida y sin respuesta: su foto no llega.
 fn open_holding<'a>(
-    popular: Arc<dyn MetadataProvider>,
+    catalog: BrowseCatalog,
     discover: &Arc<Fake>,
     held: Option<u64>,
     cx: &'a mut TestAppContext,
@@ -96,7 +137,7 @@ fn open_holding<'a>(
     let discover = discover.clone();
     cx.add_window_view(move |_, cx| {
         let services = Services {
-            catalog: Ok(BrowseCatalog::new(popular.clone())),
+            catalog: Ok(catalog.clone()),
             discover: Ok(discover.discover()),
             store: Err("sin almacén".into()),
             search: Err("sin búsqueda".into()),
@@ -293,7 +334,12 @@ fn a_failed_row_offers_retry_and_keeps_the_others(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_cover_waits_for_its_photo_and_gives_up_after_four_seconds(cx: &mut TestAppContext) {
     let fake = Fake::new(10);
-    let (_, cx) = open_holding(Arc::new(Covers::default()), &fake, Some(901), cx);
+    let (_, cx) = open_holding(
+        BrowseCatalog::new(Arc::new(Covers::default())),
+        &fake,
+        Some(901),
+        cx,
+    );
     settle(cx);
     assert!(!painted("home/play", cx) && cx.debug_bounds("home-hero").is_none());
     let blocks = cx.debug_bounds("home-hero-loading").expect("bloques");
@@ -350,7 +396,12 @@ fn a_photo_that_fails_does_not_hold_the_cover(cx: &mut TestAppContext) {
 #[gpui::test]
 fn content_that_arrives_does_not_take_the_focus_the_person_moved(cx: &mut TestAppContext) {
     let fake = Fake::new(10);
-    let (_, cx) = open_holding(Arc::new(Covers::default()), &fake, Some(901), cx);
+    let (_, cx) = open_holding(
+        BrowseCatalog::new(Arc::new(Covers::default())),
+        &fake,
+        Some(901),
+        cx,
+    );
     settle(cx);
     cx.simulate_keystrokes("down");
     let moved = cx.update(|window, cx| input::focused(window, cx));
@@ -383,4 +434,68 @@ fn the_image_limit_never_releases_what_is_in_view(cx: &mut TestAppContext) {
         assert!(view.requested.len() <= 140, "{}", view.requested.len());
         assert!(view.requested.contains("visible"));
     });
+}
+
+/// CA-49.7: la segunda apertura no necesita la red, y lo que llega de ella reemplaza lo guardado.
+#[gpui::test]
+fn the_last_home_is_shown_without_the_network_and_then_renewed(cx: &mut TestAppContext) {
+    let fake = Fake::new(10);
+    let disk = Arc::new(Disk::default());
+    let catalog = |covers: Covers| {
+        BrowseCatalog::new(Arc::new(covers))
+            .with_images(disk.clone())
+            .with_home(disk.clone())
+    };
+    let saved = || {
+        let home = HomeCache::get(&*disk).expect("Inicio guardado");
+        let art: Vec<_> = home.art.iter().map(|d| d.title.id).collect();
+        let movies: Vec<_> = home.popular.movies.iter().map(|t| t.id).collect();
+        (movies, art)
+    };
+    {
+        let (_, cx) = open_holding(catalog(Covers::default()), &fake, None, cx);
+        settle(cx);
+    }
+    assert_eq!(saved(), (vec![901, 902], vec![901, 902]));
+
+    let offline = Covers {
+        offline: true.into(),
+        broken: true.into(),
+        ..Covers::default()
+    };
+    {
+        let (view, cx) = open_holding(catalog(offline), &fake, None, cx);
+        settle(cx);
+        assert!(painted("home/play", cx) && !painted("home/retry", cx));
+        view.read_with(cx, |view, _| {
+            assert!(view.posters.contains_key("foto-901") && view.tints.contains_key("foto-901"));
+            assert!(view.posters.contains_key("cartel-902"));
+        });
+    }
+    assert_eq!(saved().1, [901, 902], "sin red no se reescribe");
+
+    let renewed = Covers {
+        popular: vec![903, 901],
+        ..Covers::default()
+    };
+    let (view, cx) = open_holding(catalog(renewed), &fake, None, cx);
+    settle(cx);
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.home_rows[0].1.entries[0].title.id, 903);
+        // El destacado que se veía no cambia debajo de la persona.
+        assert_eq!((view.featured_at, view.hero_at), (1, Some(1)));
+    });
+    assert_eq!(saved(), (vec![903, 901], vec![903, 901]));
+}
+
+#[gpui::test]
+fn a_rejected_key_is_reported_even_with_a_saved_home(cx: &mut TestAppContext) {
+    let fake = Fake::new(10);
+    let (view, cx) = open(Arc::new(Covers::default()), &fake, cx);
+    settle(cx);
+    view.update(cx, |view, cx| {
+        view.loaded(Err(MetadataError::Unauthorized), cx)
+    });
+    settle(cx);
+    assert!(painted("home/retry", cx));
 }

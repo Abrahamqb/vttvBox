@@ -12,8 +12,9 @@ use application::{ManageCollections, ManageLibrary, ManageProgress};
 use infra_addons::{FallbackSubtitles, StremioAddons};
 use infra_meta::{CinemetaClient, ConfigError, TmdbClient, WikimediaClient};
 use infra_player::MpvPlayer;
-use infra_store::{DiskImages, SqliteStore};
+use infra_store::{DiskHome, DiskImages, JsonAddons, SqliteStore};
 use infra_streaming::RqbitEngine;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 /// Servicios que arma la raíz de composición y que la interfaz reparte a sus vistas.
@@ -45,13 +46,18 @@ pub fn compose() -> (Services, Result<ManageLibrary, String>, OpenStore) {
             settings.clone(),
         );
         let services = StoreServices {
-            addons: ManageAddons::new(Arc::new(StremioAddons), store.clone()),
+            addons: ManageAddons::new(Arc::new(StremioAddons), store.clone())
+                .with_file(Arc::new(JsonAddons)),
             profiles: ManageProfiles::new(store.clone()),
             progress: ManageProgress::new(store.clone()),
             collections: ManageCollections::new(store.clone()),
             settings,
             languages: store.clone(),
-            setup: Some(ProviderSetup::new(store.clone(), store).with_images(images)),
+            setup: Some(
+                ProviderSetup::new(store.clone(), store)
+                    .with_images(images)
+                    .with_homes(path.clone()),
+            ),
             streams: Err(crate::messages::TITLES.into()),
         };
         Ok((services, library))
@@ -120,6 +126,8 @@ pub struct ProviderSetup {
     db: Arc<dyn MetadataStore>,
     addons: Arc<dyn AddonStore>,
     pub images: Option<ImageSpace>,
+    /// Base de datos, junto a la que se guarda el último Inicio de cada proveedor.
+    homes: Option<PathBuf>,
     /// Las pruebas lo apuntan a un servidor falso.
     pub(crate) tmdb_api: String,
 }
@@ -139,12 +147,18 @@ impl ProviderSetup {
             db,
             addons,
             images: None,
+            homes: None,
             tmdb_api: infra_meta::API_BASE.into(),
         }
     }
 
     pub fn with_images(mut self, images: ImageSpace) -> Self {
         self.images = Some(images);
+        self
+    }
+
+    pub fn with_homes(mut self, database: PathBuf) -> Self {
+        self.homes = Some(database);
         self
     }
 
@@ -208,6 +222,13 @@ impl ProviderSetup {
         if let Some(images) = &self.images {
             catalog = catalog.with_images(images.cache());
         }
+        if let Some(database) = &self.homes {
+            let file = match source {
+                MetadataSource::Cinemeta => "home-cinemeta.json",
+                MetadataSource::Tmdb => "home-tmdb.json",
+            };
+            catalog = catalog.with_home(Arc::new(DiskHome::new(database.with_file_name(file))));
+        }
         ProviderServices {
             source,
             catalog,
@@ -249,5 +270,41 @@ mod tests {
         assert!(cinemeta.suggests_related() && cinemeta.shows_portraits());
         let tmdb = build(MetadataSource::Tmdb, Some("clave-falsa"));
         assert!(!tmdb.suggests_related() && !tmdb.shows_portraits());
+    }
+
+    #[test]
+    fn each_provider_keeps_its_own_last_home() {
+        let dir = std::env::temp_dir().join(format!("vttvbox-homes-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = Arc::new(SqliteStore::open(std::path::Path::new(":memory:")).unwrap());
+        let setup = ProviderSetup::new(store.clone(), store).with_homes(dir.join("vttvbox.db"));
+        let build = |source, key| setup.build(source, key, false).unwrap().catalog;
+        let sources = [
+            (MetadataSource::Cinemeta, None, "Cinemeta"),
+            (MetadataSource::Tmdb, Some("clave-falsa"), "TMDB"),
+        ];
+        for (source, key, name) in sources {
+            let title = domain::Title {
+                id: 1,
+                kind: domain::TitleKind::Movie,
+                name: name.into(),
+                year: Some(2026),
+                synopsis: "Sinopsis".into(),
+                poster: Some("cartel".into()),
+                original_language: None,
+            };
+            let popular = application::Catalog {
+                movies: vec![title],
+                series: Vec::new(),
+            };
+            let art = Vec::new();
+            build(source, key).save_home(&application::SavedHome { popular, art });
+        }
+        // Otra construcción, como al volver a abrir el programa.
+        for (source, key, name) in sources {
+            let (home, _) = build(source, key).saved_home().expect(name);
+            assert_eq!(home.featured[0].name, name);
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

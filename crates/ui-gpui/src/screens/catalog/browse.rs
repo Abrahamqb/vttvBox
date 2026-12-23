@@ -11,7 +11,7 @@ use crate::widgets::poster_card::{self, Card, Picture, poster_card};
 use crate::widgets::row::fading_row;
 use crate::widgets::selectable::chip;
 use crate::widgets::skeleton;
-use application::{CatalogEntry, CatalogPage, Genre, MetadataError};
+use application::{BrowseCatalog, CatalogEntry, CatalogPage, Genre, MetadataError};
 use domain::TitleKind;
 use gpui::{
     AnyElement, ClickEvent, Context, ScrollHandle, Size, Window, canvas, div, point, prelude::*,
@@ -310,8 +310,60 @@ impl CatalogView {
         }
     }
 
-    /// Pide los pósters que faltan, sin pasar del tope de descargas a la vez.
+    /// Trae los pósters ya guardados en el dispositivo, sin esperar turno entre las descargas ni a
+    /// que se mida la conexión (CA-49.6). Devuelve los que hay que descargar.
+    pub(in crate::screens) fn load_saved(
+        &mut self,
+        urls: Vec<String>,
+        cx: &mut Context<Self>,
+    ) -> Vec<String> {
+        let Some(service) = self.service.clone().filter(BrowseCatalog::keeps_images) else {
+            return urls;
+        };
+        let (unsaved, unknown): (Vec<_>, Vec<_>) = (urls.into_iter())
+            .filter(|url| !self.requested.contains(url))
+            .partition(|url| self.unsaved.contains(url));
+        if unknown.is_empty() {
+            return unsaved;
+        }
+        self.requested.extend(unknown.iter().cloned());
+        cx.spawn(async move |this, cx| {
+            for url in unknown {
+                let (service, wanted) = (service.clone(), url.clone());
+                let saved = cx
+                    .background_executor()
+                    .spawn(async move { service.saved_poster(&wanted) })
+                    .await;
+                let shown = this.update(cx, |view, cx| {
+                    match saved {
+                        Some(bytes) => view.show_poster(url, bytes, cx),
+                        None => {
+                            view.requested.remove(&url);
+                            view.unsaved.insert(url);
+                        }
+                    }
+                    cx.notify();
+                });
+                if shown.is_err() {
+                    return;
+                }
+            }
+        })
+        .detach();
+        unsaved
+    }
+
+    fn show_poster(&mut self, url: String, bytes: Vec<u8>, cx: &mut Context<Self>) {
+        let image = Arc::new(crate::widgets::picture(bytes));
+        self.posters.insert(url.clone(), image);
+        self.poster_order.push_back(url);
+        self.evict_posters(cx);
+    }
+
+    /// Pide los pósters que faltan: primero al disco y, los demás, sin pasar del tope de
+    /// descargas a la vez.
     pub(in crate::screens) fn fetch_posters(&mut self, urls: Vec<String>, cx: &mut Context<Self>) {
+        let urls = self.load_saved(urls, cx);
         for url in to_request(urls, &self.requested, self.inflight) {
             self.fetch_poster(url, cx);
         }
@@ -337,10 +389,9 @@ impl CatalogView {
                 view.inflight -= 1;
                 match result {
                     Ok(bytes) => {
-                        let image = Arc::new(crate::widgets::picture(bytes));
-                        view.posters.insert(url.clone(), image);
-                        view.poster_order.push_back(url);
-                        view.evict_posters(cx);
+                        // Ya quedó guardado.
+                        view.unsaved.remove(&url);
+                        view.show_poster(url, bytes, cx);
                     }
                     // Un póster fallido ocupa un lugar del tope: al salir se puede pedir de nuevo.
                     Err(error) => {
@@ -741,7 +792,7 @@ mod tests {
     use super::*;
     use crate::compose::Services;
     use crate::shell::Destination;
-    use application::BrowseCatalog;
+    use application::ImageCache;
     use domain::Profile;
     use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext, size};
     use std::sync::atomic::Ordering;
@@ -1001,6 +1052,37 @@ mod tests {
         assert!(loaded >= 20 && requested > 0 && requested < loaded);
         assert_eq!(fake.posters.load(Ordering::SeqCst), requested);
         assert_eq!(catalog.read_with(cx, |view, _| view.inflight), 0);
+    }
+
+    /// CA-49.6: con todas las descargas ocupadas, lo guardado se ve igual y lo demás espera.
+    #[gpui::test]
+    fn a_saved_poster_does_not_wait_for_the_downloads(cx: &mut TestAppContext) {
+        struct Saved;
+        impl ImageCache for Saved {
+            fn get(&self, url: &str) -> Option<Vec<u8>> {
+                (url == "guardado").then(Vec::new)
+            }
+            fn put(&self, _: &str, _: &[u8]) {}
+            fn set_limit(&self, _: u64) {}
+        }
+        let fake = Fake::new(0);
+        let (catalog, cx) = open(&fake, cx);
+        let urls = || ["nuevo", "guardado"].map(String::from).to_vec();
+        catalog.update(cx, |view, cx| {
+            let service = BrowseCatalog::new(fake.clone()).with_images(Arc::new(Saved));
+            view.service = Some(service);
+            view.inflight = MAX_INFLIGHT;
+            view.fetch_posters(urls(), cx);
+        });
+        cx.run_until_parked();
+        catalog.update(cx, |view, cx| {
+            assert!(view.posters.contains_key("guardado"));
+            view.fetch_posters(urls(), cx);
+            assert!(!view.requested.contains("nuevo"), "espera su turno");
+            view.inflight = 0;
+            view.fetch_posters(urls(), cx);
+            assert!(view.requested.contains("nuevo"));
+        });
     }
 
     #[gpui::test]

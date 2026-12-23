@@ -6,6 +6,7 @@ mod browse;
 mod collections;
 mod details;
 mod extras;
+mod home;
 mod images;
 mod library;
 mod link;
@@ -18,7 +19,10 @@ mod settings;
 mod streams;
 mod torrents;
 
-pub use addons::{ADDON_WARNING, AddonError, AddonSource, AddonStore, ManageAddons};
+pub use addons::{
+    ADDON_WARNING, AddonError, AddonFile, AddonLink, AddonSource, AddonStore, Imported,
+    ManageAddons,
+};
 pub use browse::{
     BrowseCatalog, Catalog, CatalogEntry, CatalogPage, CatalogProvider, DiscoverCatalog, Genre,
     Home,
@@ -31,6 +35,7 @@ pub use extras::{
     CastPhoto, CastPhotos, MAX_RELATED, Performer, PhotoCredit, Portrait, PortraitProvider,
     RelatedProvider, fold_name,
 };
+pub use home::{HomeCache, SavedHome};
 pub use images::{IMAGE_CHOICES_MB, ImageCache, ImageSpace};
 pub use library::{LibraryError, LibraryList, LibraryStore, ManageLibrary, SavedTitle};
 pub use link::{
@@ -52,9 +57,9 @@ pub use settings::{
     DisplayMode, ManageSettings, SettingsError, SettingsStore, SourcePrefs, SourceTab,
 };
 pub use streams::{
-    AddonStreams, Connection, FoundSubtitle, ListStreams, StreamError, StreamProvider,
-    StreamTarget, StreamsError, StreamsQuery, StreamsReport, SubtitleFinder, TabSources,
-    audio_languages,
+    AddonStreams, Connection, FoundSubtitle, ListStreams, ReadSource, ReadSources, StreamError,
+    StreamProvider, StreamTarget, StreamsError, StreamsQuery, StreamsReport, SubtitleFinder,
+    TabSources,
 };
 pub use torrents::{
     CACHE_CHOICES_GB, LanguageMemory, SourceCodes, SourceLanguages, TORRENT_WARNING, TorrentEngine,

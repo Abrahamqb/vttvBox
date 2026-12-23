@@ -92,5 +92,17 @@ Pedida por el usuario el 2026-12-21 (HU-49). El mismo día el usuario pidió pod
 - Caducan a los 180 días porque los términos de la API de TMDB prohíben guardar lo obtenido de ella más de 6 meses (consultados el 2026-12-21). La limpieza corre con la primera imagen de cada sesión. Se aplica igual a las de MetaHub.
 - Esos términos piden también borrar lo guardado al dejar de usar la API. Quitar la clave no borra todavía las imágenes: queda pendiente antes de distribuir.
 - La caché es del dispositivo, no de cada perfil, y no depende del proveedor: la portada de un título guardado con TMDB que se vio con Cinemeta puede seguir siendo la de MetaHub al volver a TMDB, hasta que caduque.
-- No se guardan en disco las fotos de Wikimedia (AD-83), que siguen en memoria, ni las listas y fichas: abrir el programa sigue necesitando conexión.
+- Desde el 2026-12-22 las rejillas, Inicio y Buscar miran primero el disco, fuera del cupo de descargas y sin esperar a la medida de AD-25, que solo afecta a la red (CA-49.6). El usuario vio que lo guardado tardaba como lo nuevo. Las dos listas de Inicio se piden a la vez.
+- No se guardan en disco las fotos de Wikimedia (AD-83), que siguen en memoria. Las listas y fichas de Inicio sí se guardan desde el 2026-12-22 (AD-112); las demás no.
 - No contradice la regla de neutralidad de `AGENTS.md` §6: son imágenes de metadatos en el dispositivo del usuario, no streams ni servidores propios.
+
+# AD-112 Último Inicio guardado en disco
+
+Pedida por el usuario el 2026-12-22: con las imágenes ya guardadas, la segunda apertura seguía unos 5 segundos en bloques esperando las listas. Cambia lo que decía AD-84, que dejaba las listas y fichas fuera del disco.
+
+- El puerto `HomeCache` está en `application` y el adaptador `DiskHome` en `infra-store`. Es un archivo JSON por proveedor (`home-cinemeta.json`, `home-tmdb.json`) junto a la base de datos: se reemplaza entero y se puede borrar sin perder perfiles ni biblioteca. `infra-store` usa ahora `serde`, que ya estaba en el espacio de trabajo.
+- Contiene las dos listas de populares y, de las fichas de los destacados y de «Continuar viendo», el título, la foto de fondo, los géneros y la duración. Las filas por género se siguen pidiendo a la red.
+- Al abrir se muestra lo guardado y siempre se piden las listas y fichas nuevas. Solo se escribe cuando todo es de esa sesión: la fecha del archivo vale para todo lo que contiene, y a los 180 días se borra, como las imágenes, por los términos de TMDB.
+- Si la red falla se conserva lo guardado, sin mensaje; Inicio no lo vuelve a intentar hasta abrir el catálogo otra vez. CA-15.8 queda para cuando no hay nada guardado. Una clave rechazada sí muestra el error: ocultarlo dejaría a la persona sin saber por qué falla el resto.
+- El archivo es del dispositivo, no de cada perfil: si dos perfiles se alternan, las fotos de «Continuar viendo» del otro se piden otra vez. El archivo incluye esos títulos, igual que la base de datos.
+- Quitar la clave de TMDB no borra este archivo todavía, igual que las imágenes: queda pendiente antes de distribuir.

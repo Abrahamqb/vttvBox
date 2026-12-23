@@ -104,7 +104,14 @@ impl SettingsStore for SqliteStore {
         let value = match prefs.tab {
             None => json!({}),
             Some(SourceTab::All) => json!({ "tab": ALL }),
-            Some(SourceTab::Language(language)) => json!({ "tab": language.code() }),
+            // Uno solo, como lo guardaban las versiones anteriores.
+            Some(SourceTab::Languages(languages)) => match languages.as_slice() {
+                [one] => json!({ "tab": one.code() }),
+                several => {
+                    let codes: Vec<_> = several.iter().map(|language| language.code()).collect();
+                    json!({ "tab": codes })
+                }
+            },
         };
         let saved = self
             .conn()
@@ -127,15 +134,26 @@ const ALL: &str = "all";
 /// La pestaña guardada o, en lo que guardó la versión publicada, el primer idioma de su filtro.
 /// Lo que no se conoce no elige ninguna.
 fn tab(saved: &Value) -> Option<SourceTab> {
+    if let Some(codes) = saved["tab"].as_array() {
+        let mut languages: Vec<Language> = Vec::new();
+        for language in codes.iter().filter_map(Value::as_str) {
+            if let Some(language) = Language::from_code(language)
+                && !languages.contains(&language)
+            {
+                languages.push(language);
+            }
+        }
+        return (!languages.is_empty()).then_some(SourceTab::Languages(languages));
+    }
     match saved["tab"].as_str() {
         Some(ALL) => Some(SourceTab::All),
-        Some(code) => Language::from_code(code).map(SourceTab::Language),
+        Some(code) => Language::from_code(code).map(SourceTab::language),
         None => saved["only"]
             .as_array()?
             .iter()
             .filter_map(|code| Language::of_track(code.as_str(), None))
             .find(|language| language.name().is_some())
-            .map(SourceTab::Language),
+            .map(SourceTab::language),
     }
 }
 
@@ -205,10 +223,12 @@ mod tests {
             let ana = profiles.create("Ana").unwrap().id;
             let luis = profiles.create("Luis").unwrap().id;
             assert_eq!(store.source_prefs(ana), Ok(None));
-            let french = SourceTab::Language(Language::Other(*b"fra"));
-            for tab in [None, Some(SourceTab::All), Some(french)] {
-                store.set_source_prefs(ana, SourcePrefs { tab }).unwrap();
-                assert_eq!(store.source_prefs(ana), Ok(Some(SourcePrefs { tab })));
+            let french = SourceTab::language(Language::Other(*b"fra"));
+            let two = french.toggled(Language::Japanese);
+            for tab in [None, Some(SourceTab::All), Some(two), Some(french.clone())] {
+                let prefs = SourcePrefs { tab };
+                store.set_source_prefs(ana, prefs.clone()).unwrap();
+                assert_eq!(store.source_prefs(ana), Ok(Some(prefs)));
             }
             assert_eq!(store.source_prefs(luis), Ok(None), "cada perfil, el suyo");
             drop(profiles);
@@ -243,7 +263,7 @@ mod tests {
         };
         let tab = |language| {
             Some(SourcePrefs {
-                tab: Some(SourceTab::Language(language)),
+                tab: Some(SourceTab::language(language)),
             })
         };
         let none = Some(SourcePrefs::default());
@@ -254,9 +274,11 @@ mod tests {
             ),
             (r#"{"only":["xx",4,"fr"]}"#, tab(Language::Other(*b"fra"))),
             (r#"{"only":["es"]}"#, tab(Language::Spanish)),
-            (r#"{"preferred":"ja","only":[]}"#, none),
-            (r#"{"only":"en"}"#, none),
-            (r#"{"tab":"xx"}"#, none),
+            (r#"{"preferred":"ja","only":[]}"#, none.clone()),
+            (r#"{"only":"en"}"#, none.clone()),
+            (r#"{"tab":"xx"}"#, none.clone()),
+            (r#"{"tab":["xx",4]}"#, none),
+            (r#"{"tab":["xx","en","en"]}"#, tab(Language::English)),
             (
                 r#"{"tab":"all"}"#,
                 Some(SourcePrefs {
