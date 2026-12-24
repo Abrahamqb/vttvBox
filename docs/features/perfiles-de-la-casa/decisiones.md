@@ -8,7 +8,7 @@
 Date: 2026-12-24
 Context: no había límite. El usuario pidió 10.
 Decision: `ManageProfiles::create` rechaza el undécimo. No es una restricción de la base de datos, para que quien ya tenga más no pierda ninguno. La pantalla deja de ofrecer «Agregar perfil» al llegar al límite.
-Consequences: «Editar perfiles» pasa a llamarse «Administrar perfiles», porque el nombre anterior no decía que ahí se eliminan. «Eliminar» sale del formulario y queda bajo cada perfil al editar. Amplía CA-23.4. Con más de cuatro fichas el avatar baja de 144 a 112 píxeles, para que diez quepan de una vez en la ventana más pequeña. El panel de los formularios pasa a ser opaco: el cristal de AD-38 dejaba leer el texto de detrás.
+Consequences: «Editar perfiles» pasa a llamarse «Administrar perfiles», porque el nombre anterior no decía que ahí se eliminan. «Eliminar» sale del formulario y queda bajo cada perfil al editar. «Editar» y «Eliminar» son iconos que muestran su nombre al señalarlos o enfocarlos, como los demás botones de solo icono (pedido por el usuario el 2026-12-24). Amplía CA-23.4. Con más de cuatro fichas el avatar baja de 144 a 112 píxeles, para que diez quepan de una vez en la ventana más pequeña. El panel de los formularios pasa a ser opaco: el cristal de AD-38 dejaba leer el texto de detrás.
 Status: active
 
 ## AD-148: Avatares de blobatar dibujados por la aplicación

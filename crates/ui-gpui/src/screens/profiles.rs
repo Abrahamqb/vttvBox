@@ -6,7 +6,7 @@ use crate::input::{self, Spot, actions::GoBack};
 use crate::screens::library::Languages;
 use crate::theme;
 use crate::widgets::avatar::ringed_avatar;
-use crate::widgets::button::{RING_ROOM, button, confirm_button};
+use crate::widgets::button::{RING_ROOM, button, confirm_button, icon_button};
 use crate::widgets::collection_name::{actions, card, scrim};
 use crate::widgets::icon::{self, glyph};
 use crate::widgets::selectable::narrow_chip;
@@ -450,7 +450,9 @@ impl ProfilesView {
         // Alto fijo: el diseño no salta al entrar y salir de «Administrar perfiles».
         .child(
             div()
-                .h(rems(2.))
+                // El botón ya trae aire: sin este ajuste diez perfiles no caben de una vez.
+                .mt(rems(-0.5))
+                .h(rems(2.75))
                 .flex()
                 .justify_center()
                 .gap_1()
@@ -475,14 +477,14 @@ impl ProfilesView {
         );
         let target = profile.clone();
         let edit = input::clickable(
-            text_button(&edit, "Editar", format!("Editar a {}", profile.name)),
+            tile_button(&edit, icon::PENCIL, "Editar", &profile.name),
             spot(&edit),
             cx,
             move |this, _: &ClickEvent, _, cx| this.open_form(Form::Edit(target.clone()), cx),
         );
         let target = profile.clone();
         let delete = input::clickable(
-            text_button(&delete, "Eliminar", format!("Eliminar a {}", profile.name)),
+            tile_button(&delete, icon::TRASH, "Eliminar", &profile.name),
             spot(&delete),
             cx,
             move |this, _: &ClickEvent, _, cx| this.ask_delete(target.clone(), cx),
@@ -763,7 +765,7 @@ impl ProfilesView {
             .items_start()
             .justify_center()
             .gap_x_10()
-            .gap_y_6()
+            .gap_y_3()
             .child(
                 div()
                     .w_full()
@@ -802,19 +804,18 @@ fn tile_key(profile: &Profile) -> SharedString {
     format!("profiles/tile/{}", profile.id.0).into()
 }
 
-/// Un botón pequeño de texto, sin caja hasta el puntero.
-fn text_button(key: &str, label: &'static str, name: String) -> gpui::Stateful<Div> {
-    theme::pointer(div().id(SharedString::from(key.to_owned())))
-        .role(Role::Button)
-        .aria_label(SharedString::from(name))
-        .h_full()
-        .px_2()
-        .rounded_md()
-        .flex()
-        .items_center()
-        .text_sm()
-        .text_color(theme::text_secondary())
-        .child(label)
+/// Acción de un perfil: un icono que muestra `label` al señalarlo o enfocarlo. Un lector de
+/// pantalla oye también de quién es.
+fn tile_button(key: &str, data: &'static [u8], label: &str, of: &str) -> gpui::Stateful<Div> {
+    let id = SharedString::from(key.to_owned());
+    icon_button(
+        id,
+        data,
+        label.to_owned(),
+        Some(key),
+        theme::text_secondary(),
+    )
+    .aria_label(format!("{label} a {of}"))
 }
 
 /// Lo que se pulsa de un perfil.
@@ -1523,6 +1524,22 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// CA-104.4: el icono dice qué hace al enfocarlo, y de quién es a un lector de pantalla.
+    #[gpui::test]
+    fn the_profile_icons_say_what_they_do(cx: &mut TestAppContext) {
+        let (_, cx) = open(&["Ana"], cx);
+        cx.run_until_parked();
+        click("profiles/manage", cx);
+        cx.update(|window, cx| input::focus_for_test("profiles/edit/1", window, cx));
+        cx.simulate_accessibility_activation();
+        cx.simulate_keystrokes("right");
+        cx.run_until_parked();
+        assert!(focused("profiles/delete/1", cx));
+        assert!(cx.debug_bounds("hint-Eliminar").is_some());
+        let (_, focused) = cx.update(|window, _| input::accessible_for_test(window));
+        assert_eq!(focused.as_deref(), Some("Button Eliminar a Ana"));
     }
 
     /// CA-104.4 y CA-104.5: con flechas, Enter y Escape, y el foco queda en algo pintado.
