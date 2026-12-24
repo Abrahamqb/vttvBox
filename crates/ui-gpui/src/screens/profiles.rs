@@ -5,7 +5,7 @@
 use crate::input::{self, Spot, actions::GoBack};
 use crate::screens::library::Languages;
 use crate::theme;
-use crate::widgets::avatar::ringed_avatar;
+use crate::widgets::avatar::{Life, ringed_avatar};
 use crate::widgets::button::{RING_ROOM, button, confirm_button, square};
 use crate::widgets::collection_name::{actions, card, scrim};
 use crate::widgets::icon::{self, glyph};
@@ -454,7 +454,12 @@ impl ProfilesView {
         // El foco de partida es el primer perfil (CA-23.8).
         let spot = if index == 0 { spot.initial() } else { spot };
         let live = self.pointed(cx) == Some(&key) || lit.of(&key) == Some(true);
-        let circle = ringed_avatar(profile.id.0, px(self.sizes().0), px(RING_GAP), Some(live));
+        let circle = ringed_avatar(
+            profile.id.0,
+            px(self.sizes().0),
+            px(RING_GAP),
+            Life::Whole(live),
+        );
         let button = circle_button(circle, key.clone(), profile.name.clone().into(), cx);
         let button = watched(button, key.clone(), cx);
         let circle = input::clickable(button, spot, cx, move |this, _: &ClickEvent, _, cx| {

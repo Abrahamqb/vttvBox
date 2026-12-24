@@ -6,6 +6,7 @@ mod about;
 pub mod addons;
 pub mod general;
 pub mod metadata;
+pub mod performance;
 pub mod storage;
 
 use crate::input::{self, Spot};
@@ -45,17 +46,20 @@ pub enum Section {
     Metadata,
     /// Carpetas de los datos y de lo descargado.
     Storage,
+    /// Lo que se puede apagar para que el equipo trabaje menos.
+    Performance,
     /// Versión y avisos.
     About,
 }
 
 impl Section {
     /// En el orden del menú: lo que se toca para ver algo va arriba (AD-92).
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::General,
         Self::Metadata,
         Self::Sources,
         Self::Storage,
+        Self::Performance,
         Self::Profiles,
         Self::About,
     ];
@@ -67,6 +71,7 @@ impl Section {
             Self::Sources => icon::PUZZLE,
             Self::Metadata => icon::LAYOUT_GRID,
             Self::Storage => icon::HARD_DRIVE,
+            Self::Performance => icon::GAUGE,
             Self::About => icon::INFO,
         }
     }
@@ -78,6 +83,7 @@ impl Section {
             Self::Sources => "Fuentes",
             Self::Metadata => "Catálogo",
             Self::Storage => "Almacenamiento",
+            Self::Performance => "Rendimiento",
             Self::About => "Acerca de",
         }
     }
@@ -90,6 +96,7 @@ impl Section {
             Self::Sources => "sources",
             Self::Metadata => "metadata",
             Self::Storage => "storage",
+            Self::Performance => "performance",
             Self::About => "about",
         }
     }
@@ -294,7 +301,7 @@ fn legal(title: &'static str) -> Div {
 /// `switch_profile` lleva a la gestión de perfiles de HU-23.
 pub fn screen<V: 'static>(
     section: Section,
-    general: Div,
+    (general, performance): (Div, Div),
     (addons, metadata): (&Entity<AddonsPanel>, &Entity<metadata::MetadataPanel>),
     (torrents, storage): (&Entity<TorrentPanel>, &Entity<storage::StoragePanel>),
     cx: &mut Context<V>,
@@ -335,6 +342,7 @@ pub fn screen<V: 'static>(
             .child(torrents.update(cx, |panel, cx| panel.control(cx))),
         Section::Metadata => div().w_full().child(metadata.clone()),
         Section::Storage => div().w_full().child(storage.clone()),
+        Section::Performance => performance,
         Section::About => div()
             .flex()
             .flex_col()
@@ -458,7 +466,7 @@ mod tests {
             );
             let screen = screen(
                 self.section,
-                general,
+                (general, div()),
                 (&self.addons, &self.metadata),
                 (&self.torrents, &self.storage),
                 cx,

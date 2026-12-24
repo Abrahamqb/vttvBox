@@ -8,7 +8,7 @@ pub use topbar::topbar;
 use crate::input::{self, Dir, Spot};
 use crate::theme;
 use crate::widgets::{
-    avatar::ringed_avatar,
+    avatar::{Life, ringed_avatar},
     button::{RING_ROOM, named},
 };
 use application::NavPlace;
@@ -89,7 +89,7 @@ pub fn avatar<V: 'static>(
     on_click: impl Fn(&mut V, &ClickEvent, &mut Window, &mut Context<V>) + 'static,
 ) -> Stateful<Div> {
     let circle = named(
-        ringed_avatar(profile.id.0, rems(2.5), px(RING_ROOM), None).id("avatar"),
+        ringed_avatar(profile.id.0, rems(2.5), px(RING_ROOM), Life::Eyes).id("avatar"),
         format!("Perfil: {}", profile.name),
         Some("shell/avatar"),
     );

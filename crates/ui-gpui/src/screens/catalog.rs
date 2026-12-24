@@ -19,6 +19,7 @@ use crate::shell::{self, Destination};
 use crate::theme;
 use crate::torrent_panel::{self, Engine, TorrentPanel};
 use crate::widgets::add_to_panel::AddToPanel;
+use crate::widgets::avatar::LiveAvatar;
 use application::ProgressEntry;
 use application::{
     BrowseCatalog, Catalog, DiscoverCatalog, DisplayMode, Home, ListStreams, ManageSettings,
@@ -331,6 +332,20 @@ impl CatalogView {
             .and_then(|s| s.set_skip_intros(on).map_err(|error| error.to_string()))
         {
             tracing::warn!(%error, "no se pudo guardar si se omiten las intros");
+        }
+        cx.notify();
+    }
+
+    /// Como `set_mode`: rige al instante aunque no se pueda guardar (CA-107.3).
+    fn set_live_avatar(&mut self, on: bool, cx: &mut Context<Self>) {
+        cx.set_global(LiveAvatar(on));
+        if let Err(error) = self
+            .settings
+            .as_ref()
+            .map_err(Clone::clone)
+            .and_then(|s| s.set_live_avatar(on).map_err(|error| error.to_string()))
+        {
+            tracing::warn!(%error, "no se pudo guardar si se anima el avatar");
         }
         cx.notify();
     }
@@ -664,26 +679,29 @@ impl Render for CatalogView {
             (None, Destination::Settings) => vec![
                 fill().child(settings::screen(
                     self.section,
-                    gpui::div()
-                        .flex()
-                        .flex_col()
-                        .gap_6()
-                        .child(settings::general::general(
-                            self.mode,
-                            cx,
-                            |this, mode, _, cx| this.set_mode(mode, cx),
-                        ))
-                        .child(settings::general::nav_place(cx, Self::set_nav_place))
-                        .child(settings::general::languages(
-                            Languages::on(cx),
-                            cx,
-                            Self::set_languages,
-                        ))
-                        .child(settings::general::skip_intros(
-                            SkipIntros::on(cx),
-                            cx,
-                            Self::set_skip_intros,
-                        )),
+                    (
+                        gpui::div()
+                            .flex()
+                            .flex_col()
+                            .gap_6()
+                            .child(settings::general::general(
+                                self.mode,
+                                cx,
+                                |this, mode, _, cx| this.set_mode(mode, cx),
+                            ))
+                            .child(settings::general::nav_place(cx, Self::set_nav_place))
+                            .child(settings::general::languages(
+                                Languages::on(cx),
+                                cx,
+                                Self::set_languages,
+                            ))
+                            .child(settings::general::skip_intros(
+                                SkipIntros::on(cx),
+                                cx,
+                                Self::set_skip_intros,
+                            )),
+                        settings::performance::live_avatar(cx, Self::set_live_avatar),
+                    ),
                     (&self.addons, &self.metadata),
                     (&self.torrents, &self.storage),
                     cx,
@@ -1245,6 +1263,32 @@ mod tests {
         }
     }
 
+    /// CA-107.1 a CA-107.3: encendido por defecto, se apaga en Rendimiento, se recuerda y el
+    /// avatar deja de pedir fotogramas.
+    #[gpui::test]
+    fn the_avatar_of_the_bar_is_stopped_in_performance(cx: &mut TestAppContext) {
+        let database =
+            Arc::new(infra_store::SqliteStore::open(std::path::Path::new(":memory:")).unwrap());
+        let settings = ManageSettings::new(database);
+        let (catalog, cx) = cx.add_window_view(catalog_with(&settings));
+        catalog.update(cx, |view, cx| view.go(Destination::Settings, cx));
+        cx.run_until_parked();
+        assert!(cx.update(|_, cx| crate::widgets::avatar::watching_for_test(cx)));
+        click("settings/performance", cx);
+        for on in [false, true] {
+            click("settings/live-avatar", cx);
+            assert_eq!(settings.live_avatar(), Ok(on));
+            assert_eq!(
+                cx.update(|_, cx| crate::widgets::avatar::watching_for_test(cx)),
+                on
+            );
+        }
+        // El sistema manda sobre el interruptor (CA-107.4).
+        cx.update(|_, cx| cx.set_reduce_motion(true));
+        cx.run_until_parked();
+        assert!(!cx.update(|_, cx| crate::widgets::avatar::watching_for_test(cx)));
+    }
+
     #[gpui::test]
     fn the_navigation_never_moves_between_screens(cx: &mut TestAppContext) {
         let (catalog, cx) = cx.add_window_view(catalog(3));
@@ -1401,14 +1445,17 @@ mod tests {
         focused("settings/storage", cx);
         assert_eq!(section(&catalog, cx), Section::Storage);
         cx.simulate_keystrokes("down enter");
+        focused("settings/performance", cx);
+        assert_eq!(section(&catalog, cx), Section::Performance);
+        cx.simulate_keystrokes("down enter");
         focused("settings/profiles", cx);
         assert_eq!(section(&catalog, cx), Section::Profiles);
         cx.simulate_keystrokes("down enter");
         assert_eq!(section(&catalog, cx), Section::About);
-        cx.simulate_keystrokes("up up up up enter");
+        cx.simulate_keystrokes("up up up up up enter");
         assert_eq!(section(&catalog, cx), Section::Metadata);
         cx.update(|_, cx| assert!(input::is_painted_for_test("settings/tmdb", cx)));
-        cx.simulate_keystrokes("down down down down enter");
+        cx.simulate_keystrokes("down down down down down enter");
         assert_eq!(section(&catalog, cx), Section::About);
     }
 

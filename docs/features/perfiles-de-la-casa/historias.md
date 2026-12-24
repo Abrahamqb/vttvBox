@@ -36,3 +36,20 @@ Cubre: RF-09.4 y RNF-11.1.
 5. CA-105.5: Mostrar los avatares no hace ninguna petición de red.
 
 **Estado.** implementada, sin verificar (2026-12-24): falta verla con las animaciones de Windows apagadas. Decisión AD-148.
+
+## HU-107: Un avatar que mira alrededor
+
+Cubre: RF-09.4 y RF-19.1. Petición del usuario del 2026-12-24.
+
+**Historia.** Como persona que usa la aplicación, quiero que mi avatar de la barra esté siempre vivo, y poder apagarlo si prefiero que el equipo trabaje menos.
+
+**Criterios de aceptación.**
+
+1. CA-107.1: El avatar de la barra parpadea y mueve los ojos sin que nadie lo señale, y no cambia de sitio ni de tamaño.
+2. CA-107.2: Configuración tiene una sección Rendimiento con un interruptor para esa animación, encendido por defecto.
+3. CA-107.3: Al apagarlo, el avatar de la barra se queda quieto al instante, y la elección se conserva al reabrir. Los de la pantalla de perfiles siguen animándose al señalarlos.
+4. CA-107.4: Con las animaciones desactivadas en el sistema no se mueve, aunque el interruptor esté encendido, y Rendimiento lo explica.
+5. CA-107.5: Entre un movimiento y el siguiente no se dibuja nada, y con la ventana minimizada tampoco.
+6. CA-107.6: La sección y el interruptor se alcanzan con ratón, con teclado y con mando.
+
+**Estado.** implementada, sin verificar (2026-12-24): faltan un mando y las animaciones de Windows apagadas. Decisión AD-152.

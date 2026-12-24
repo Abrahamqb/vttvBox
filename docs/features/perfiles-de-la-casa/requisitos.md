@@ -20,6 +20,6 @@ Fuente: el usuario no encontró cómo eliminarlos, aunque la opción existía de
 
 ## RF-09.4: Avatar animado
 
-Cada perfil tiene un avatar con carácter, animado al señalarlo.
+Cada perfil tiene un avatar con carácter, animado al señalarlo. El de la barra mueve los ojos siempre, y se puede apagar en Configuración (HU-107).
 Refines: RF-09.
 Fuente: petición del usuario (2026-12-24).

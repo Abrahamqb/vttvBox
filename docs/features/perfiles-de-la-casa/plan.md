@@ -6,7 +6,8 @@
 
 1. HU-104: límite en `application`, mensaje y pantalla.
 2. HU-105: formas generadas, dibujo y animación.
-3. Observar los criterios en Windows. El mando queda bloqueado mientras no haya uno conectado.
+3. HU-107: ojos del avatar de la barra, ajuste guardado y sección Rendimiento.
+4. Observar los criterios en Windows. El mando queda bloqueado mientras no haya uno conectado.
 
 Fuera de esta feature: elegir el personaje a mano y las expresiones.
 

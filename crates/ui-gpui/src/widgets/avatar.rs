@@ -1,13 +1,14 @@
 //! Avatar de un perfil (AD-148): un personaje de blobatar, el mismo para cada id. Sin fondo ni
 //! círculo: la figura es el avatar. Al señalarlo o enfocarlo respira, parpadea y mira alrededor,
-//! con la animación de reposo de blobatar (`idle.ts`) reescrita aquí.
+//! con la animación de reposo de blobatar (`idle.ts`) reescrita aquí. El de la barra mueve los ojos
+//! siempre (AD-152).
 
 mod faces;
 
 use faces::FACES;
 use gpui::{
-    App, Bounds, Div, Global, Length, PathBuilder, Pixels, Window, canvas, div, point, prelude::*,
-    rgb,
+    App, Bounds, Div, Global, Length, PathBuilder, Pixels, Task, Window, canvas, div, point,
+    prelude::*, rgb,
 };
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -108,6 +109,9 @@ fn ease([x1, y1, x2, y2]: [f32; 4], x: f32) -> f32 {
     along(y1, y2, t)
 }
 
+/// Parte del ciclo en que empieza el parpadeo.
+const BLINK: f32 = 0.972;
+
 const IN_OUT: [f32; 4] = [0.42, 0., 0.58, 1.];
 const IN: [f32; 4] = [0.42, 0., 1., 1.];
 const OUT: [f32; 4] = [0., 0., 0.58, 1.];
@@ -137,22 +141,27 @@ struct Frame {
     lift: [f32; 2],
 }
 
+/// Por dónde va, de 0 a `turns`, algo que se repite. En `f64`: tras días abierta, un `f32` ya no
+/// distingue dos fotogramas.
+fn cycle(t: f64, phase: f32, period: f32, turns: f64) -> f32 {
+    ((t + f64::from(phase)) / f64::from(period)).rem_euclid(turns) as f32
+}
+
 /// El fotograma en `t` milisegundos, con amplitud `amp` de 0 a 1.
-fn idle_at(idle: &Idle, t: f32, amp: f32) -> Frame {
+fn idle_at(idle: &Idle, t: f64, amp: f32) -> Frame {
     // Ida y vuelta: la vuelta recorre la misma curva al revés.
     let swing = |phase: f32, period: f32| {
-        let u = ((t + phase) / period).rem_euclid(2.);
+        let u = cycle(t, phase, period, 2.);
         ease(IN_OUT, if u > 1. { 2. - u } else { u })
     };
-    let cycle = |phase: f32, period: f32| ((t + phase) / period).rem_euclid(1.);
     let breathe = swing(idle.phase, BREATHE_MS);
-    let glance = cycle(idle.saccade_phase, idle.saccade);
+    let glance = cycle(t, idle.saccade_phase, idle.saccade, 1.);
     // Un parpadeo corto al final de cada ciclo: cierra y abre.
-    let blink = cycle(idle.blink_phase, idle.blink);
-    let shut = if blink < 0.972 {
+    let blink = cycle(t, idle.blink_phase, idle.blink, 1.);
+    let shut = if blink < BLINK {
         0.
     } else if blink < 0.986 {
-        ease(IN, (blink - 0.972) / 0.014)
+        ease(IN, (blink - BLINK) / 0.014)
     } else {
         1. - ease(OUT, (blink - 0.986) / 0.014)
     };
@@ -173,6 +182,33 @@ fn idle_at(idle: &Idle, t: f32, amp: f32) -> Frame {
         ],
         lift: [1. + 0.04 * amp, -1.5 * amp],
     }
+}
+
+/// Cuánto más lejos miran los ojos de la barra: a su tamaño, la mirada de blobatar no llega a un píxel.
+const FARTHER: f32 = 4.;
+
+/// Solo los ojos: el cuerpo ni respira ni se realza.
+fn eyes_at(idle: &Idle, t: f64) -> Frame {
+    let frame = idle_at(idle, t, 1.);
+    Frame {
+        look: frame.look.map(|to| to * FARTHER),
+        breathe: [1., 1.],
+        bob: 0.,
+        lift: [1., 0.],
+        ..frame
+    }
+}
+
+/// Los milisegundos que los ojos siguen quietos; 0 si se están moviendo.
+fn eyes_rest(idle: &Idle, t: f64) -> f32 {
+    let blink = cycle(t, idle.blink_phase, idle.blink, 1.);
+    let glance = cycle(t, idle.saccade_phase, idle.saccade, 1.);
+    let held = SACCADE
+        .windows(2)
+        .find(|pair| glance < pair[1][0])
+        .filter(|pair| pair[0][1..] == pair[1][1..])
+        .map_or(0., |pair| pair[1][0] - glance);
+    ((BLINK - blink).max(0.) * idle.blink).min(held * idle.saccade)
 }
 
 fn turn([x, y]: [f32; 2], degrees: f32) -> [f32; 2] {
@@ -258,7 +294,7 @@ struct Waking(HashMap<i64, Wake>);
 impl Global for Waking {}
 
 /// Tiempo y amplitud del avatar de `id`; `None` si está quieto y no necesita más fotogramas.
-fn wake(id: i64, active: bool, cx: &mut App) -> Option<(f32, f32)> {
+fn wake(id: i64, active: bool, cx: &mut App) -> Option<(f64, f32)> {
     let now = cx.background_executor().now();
     let waking = &mut cx.default_global::<Waking>().0;
     let old = waking
@@ -277,8 +313,59 @@ fn wake(id: i64, active: bool, cx: &mut App) -> Option<(f32, f32)> {
         return None;
     }
     waking.insert(id, wake);
-    let t = now.saturating_duration_since(wake.since).as_secs_f32() * 1000.;
+    let t = now.saturating_duration_since(wake.since).as_secs_f64() * 1000.;
     Some((t, wake.amp))
+}
+
+/// Si se anima el avatar de la barra (HU-107).
+pub(crate) struct LiveAvatar(pub bool);
+
+impl Global for LiveAvatar {}
+
+impl LiveAvatar {
+    /// Encendido mientras no se apague.
+    pub(crate) fn on(cx: &App) -> bool {
+        cx.try_global::<Self>().is_none_or(|live| live.0)
+    }
+}
+
+/// Los ojos del avatar de la barra: desde cuándo se mueven y la espera hasta el próximo gesto.
+struct Watching {
+    since: Instant,
+    /// Al reemplazarla se cancela la espera anterior.
+    _next: Task<()>,
+}
+
+impl Global for Watching {}
+
+/// El fotograma de ahora. Mientras los ojos están quietos no se pide ninguno: un temporizador
+/// despierta a la vista cuando toca moverlos.
+fn watch(idle: &Idle, window: &Window, cx: &mut App) -> Frame {
+    let now = cx.background_executor().now();
+    let since = cx.try_global::<Watching>().map_or(now, |eyes| eyes.since);
+    let t = now.saturating_duration_since(since).as_secs_f64() * 1000.;
+    let rest = eyes_rest(idle, t);
+    let next = if rest > 0. {
+        let view = window.current_view();
+        let timer = cx
+            .background_executor()
+            .timer(Duration::from_secs_f32(rest / 1000.));
+        cx.spawn(async move |cx| {
+            timer.await;
+            cx.update(|cx| cx.notify(view));
+        })
+    } else {
+        window.request_animation_frame();
+        Task::ready(())
+    };
+    cx.set_global(Watching { since, _next: next });
+    eyes_at(idle, t)
+}
+
+/// Si los ojos de la barra se están animando.
+#[cfg(test)]
+pub(crate) fn watching_for_test(cx: &App) -> bool {
+    cx.has_global::<Watching>()
 }
 
 /// La amplitud del avatar de `id`, si se está animando.
@@ -294,22 +381,39 @@ fn face(id: i64) -> &'static Face {
     &FACES[id.rem_euclid(FACES.len() as i64) as usize]
 }
 
-/// La figura; quien la usa pone el tamaño. `live` es `None` si nunca se anima, y si no dice si
-/// ahora mismo se señala o se enfoca.
-pub(crate) fn avatar(id: i64, live: Option<bool>) -> Div {
+/// Qué se anima de un avatar.
+#[derive(Clone, Copy)]
+pub(crate) enum Life {
+    /// Los ojos, siempre, salvo que se apague en Rendimiento.
+    Eyes,
+    /// Todo él, mientras se señala o se enfoca.
+    Whole(bool),
+}
+
+/// La figura; quien la usa pone el tamaño.
+pub(crate) fn avatar(id: i64, life: Life) -> Div {
     let paint = canvas(
         |_, _, _| {},
         move |bounds, (), window: &mut Window, cx: &mut App| {
             let face = face(id);
-            let moving = live
-                .filter(|_| !cx.reduce_motion())
-                .filter(|_| bounds.intersects(&window.content_mask().bounds))
-                .and_then(|active| wake(id, active, cx));
-            if moving.is_some() {
-                window.request_animation_frame();
-            }
-            let (t, amp) = moving.unwrap_or_default();
-            let frame = idle_at(&face.idle, t, amp);
+            let moves = !cx.reduce_motion() && bounds.intersects(&window.content_mask().bounds);
+            let frame = match life {
+                Life::Eyes if moves && LiveAvatar::on(cx) => watch(&face.idle, window, cx),
+                Life::Eyes => {
+                    if cx.has_global::<Watching>() {
+                        cx.remove_global::<Watching>();
+                    }
+                    idle_at(&face.idle, 0., 0.)
+                }
+                Life::Whole(active) => {
+                    let moving = moves.then(|| wake(id, active, cx)).flatten();
+                    if moving.is_some() {
+                        window.request_animation_frame();
+                    }
+                    let (t, amp) = moving.unwrap_or_default();
+                    idle_at(&face.idle, t, amp)
+                }
+            };
             // Cada forma se pinta aparte: juntas, donde se solapan quedaría un hueco.
             for shape in face.body {
                 fill(window, bounds, shape, face.head, |p| placed(&frame, p));
@@ -327,13 +431,8 @@ pub(crate) fn avatar(id: i64, live: Option<bool>) -> Div {
 
 /// La figura con `room` alrededor para el anillo de foco: se pinta por dentro del elemento, y sin
 /// ese hueco la figura lo taparía. El margen negativo lo descuenta, así que no cambia de sitio.
-pub(crate) fn ringed_avatar(
-    id: i64,
-    size: impl Into<Length>,
-    room: Pixels,
-    live: Option<bool>,
-) -> Div {
-    let face = avatar(id, live)
+pub(crate) fn ringed_avatar(id: i64, size: impl Into<Length>, room: Pixels, life: Life) -> Div {
+    let face = avatar(id, life)
         .size(size.into())
         .debug_selector(|| "avatar-face".into());
     div()
@@ -383,9 +482,101 @@ mod tests {
     fn the_blink_almost_closes_in_the_middle_of_its_window() {
         let idle = &FACES[0].idle;
         // A 0,986 del ciclo, contando el desfase propio.
-        let t = idle.blink * 1.986 - idle.blink_phase;
+        let t = f64::from(idle.blink * 1.986 - idle.blink_phase);
         assert!((idle_at(idle, t, 1.).blink - 0.08).abs() < 0.02);
-        assert_eq!(idle_at(idle, t - idle.blink * 0.5, 1.).blink, 1.);
+        assert_eq!(idle_at(idle, t - f64::from(idle.blink) * 0.5, 1.).blink, 1.);
+    }
+
+    /// CA-107.5: durante la espera los ojos no cambian y, al acabar, se mueven. También tras un mes.
+    #[test]
+    fn the_eyes_hold_still_exactly_while_no_frame_is_asked_for() {
+        for face in &FACES {
+            let idle = &face.idle;
+            for start in [0., 30. * 86_400_000.] {
+                let (mut t, end) = (start, start + 20_000.);
+                let mut rested = 0.;
+                while t < end {
+                    let rest = f64::from(eyes_rest(idle, t));
+                    if rest < 1. {
+                        t += 1.;
+                        continue;
+                    }
+                    let now = eyes_at(idle, t);
+                    for part in [0.3, 0.6, 0.95] {
+                        let later = eyes_at(idle, t + rest * part);
+                        assert_eq!(later.blink, now.blink);
+                        for (a, b) in later.look.iter().zip(now.look) {
+                            assert!((a - b).abs() < 1e-3);
+                        }
+                    }
+                    assert_ne!(eyes_at(idle, t + rest + 30.), now);
+                    rested += rest;
+                    t += rest + 1.;
+                }
+                assert!(rested > 0.75 * 20_000., "quietos {rested} ms de 20 s");
+            }
+        }
+    }
+
+    /// Los puntos del contorno, con las curvas partidas en tramos rectos.
+    fn outline(shape: &[Step]) -> Vec<[f32; 2]> {
+        let mut points: Vec<[f32; 2]> = Vec::new();
+        for step in shape {
+            let from = points.last().copied().unwrap_or_default();
+            let mut curve = |c: [f32; 2], d: [f32; 2], to: [f32; 2]| {
+                points.extend((1..=8u8).map(|i| {
+                    let (t, u) = (f32::from(i) / 8., 1. - f32::from(i) / 8.);
+                    [0, 1].map(|k| {
+                        u * u * u * from[k]
+                            + 3. * u * u * t * c[k]
+                            + 3. * u * t * t * d[k]
+                            + t * t * t * to[k]
+                    })
+                }));
+            };
+            match *step {
+                Step::M(to) | Step::L(to) => points.push(to),
+                Step::Q([a, b, x, y]) => {
+                    let third = |p: f32, c: f32| p + (c - p) * 2. / 3.;
+                    curve(
+                        [third(from[0], a), third(from[1], b)],
+                        [third(x, a), third(y, b)],
+                        [x, y],
+                    );
+                }
+                Step::C([a, b, c, d, x, y]) => curve([a, b], [c, d], [x, y]),
+            }
+        }
+        points
+    }
+
+    fn inside(shape: &[[f32; 2]], [x, y]: [f32; 2]) -> bool {
+        let crossings = (0..shape.len()).filter(|&i| {
+            let ([ax, ay], [bx, by]) = (shape[i], shape[(i + 1) % shape.len()]);
+            (ay > y) != (by > y) && x < ax + (y - ay) / (by - ay) * (bx - ax)
+        });
+        crossings.count() % 2 == 1
+    }
+
+    /// CA-107.1: los ojos de la barra miran lejos sin salirse de la cara.
+    #[test]
+    fn the_farther_look_stays_inside_every_face() {
+        for (n, face) in FACES.iter().enumerate() {
+            let body: Vec<_> = face.body.iter().map(|shape| outline(shape)).collect();
+            for look in SACCADE {
+                let glance = f64::from(look[0] * face.idle.saccade - face.idle.saccade_phase);
+                let frame = eyes_at(&face.idle, glance);
+                for (eye, side) in face.eyes.iter().zip([-1., 1.]) {
+                    for point in outline(eye.shape) {
+                        let at = eye_placed(&frame, eye, side, point);
+                        assert!(
+                            body.iter().any(|shape| inside(shape, at)),
+                            "el ojo de {n} se sale en {at:?}"
+                        );
+                    }
+                }
+            }
+        }
     }
 
     #[test]

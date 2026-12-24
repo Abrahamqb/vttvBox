@@ -99,7 +99,7 @@ Todos los controles tienen nombre accesible, rol, valor y estado; el foco es vis
 
 ## Movimiento
 
-Los márgenes son los de AD-131: 120–180 ms para cambios de estado; 200–300 ms y 24 px como mucho para paneles, diálogos y avisos; hasta 500 ms cuando una foto pasa de una pantalla a otra. Mover el foco es inmediato y ninguna animación retrasa una acción. No animar fondos ni añadir parallax. Las filas pueden desplazarse de forma inmediata o con transición breve. Con “Reducir movimiento” activado, eliminar desplazamientos y transiciones no esenciales; mantener solo cambios instantáneos de estado y feedback de foco.
+Los márgenes son los de AD-131: 120–180 ms para cambios de estado; 200–300 ms y 24 px como mucho para paneles, diálogos y avisos; hasta 500 ms cuando una foto pasa de una pantalla a otra. Mover el foco es inmediato y ninguna animación retrasa una acción. No animar fondos ni añadir parallax. Las filas pueden desplazarse de forma inmediata o con transición breve. Con “Reducir movimiento” activado, eliminar desplazamientos y transiciones no esenciales; mantener solo cambios instantáneos de estado y feedback de foco. Excepción: los ojos del avatar de la barra se mueven siempre, salvo que se apague en Rendimiento (AD-152).
 
 ## Validación pendiente
 

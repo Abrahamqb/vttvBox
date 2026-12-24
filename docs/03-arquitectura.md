@@ -212,3 +212,4 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-149](features/proveedor-de-metadatos/decisiones.md#ad-149-tarjetas-de-proveedor-y-qué-otros-proveedores-sirven) Tarjetas de proveedor y qué otros proveedores sirven
 - [AD-150](features/interfaz-adaptativa/decisiones.md#ad-150-la-acción-que-elimina-no-es-marfil) La acción que elimina no es marfil
 - [AD-151](features/gobierno-del-repositorio/decisiones.md#ad-151-licencia-polyform-noncommercial-100) Licencia PolyForm Noncommercial 1.0.0
+- [AD-152](features/perfiles-de-la-casa/decisiones.md#ad-152-el-avatar-de-la-barra-solo-mueve-los-ojos-y-se-apaga-en-rendimiento) El avatar de la barra solo mueve los ojos, y se apaga en Rendimiento

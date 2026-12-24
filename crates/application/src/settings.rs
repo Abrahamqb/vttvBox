@@ -205,6 +205,18 @@ pub trait SettingsStore: Send + Sync {
     ///
     /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn set_skip_intros(&self, on: bool) -> Result<(), SettingsError>;
+    /// Animar el avatar de la barra; `None` si no se ha elegido (HU-107).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    fn live_avatar(&self) -> Result<Option<bool>, SettingsError>;
+    /// Guarda si se anima el avatar de la barra.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    fn set_live_avatar(&self, on: bool) -> Result<(), SettingsError>;
     /// `None` si el perfil no ha guardado nada aquí.
     ///
     /// # Errors
@@ -374,6 +386,24 @@ impl ManageSettings {
         self.0.set_skip_intros(on)
     }
 
+    /// Encendido mientras no se apague (CA-107.2).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    pub fn live_avatar(&self) -> Result<bool, SettingsError> {
+        Ok(self.0.live_avatar()?.unwrap_or(true))
+    }
+
+    /// Guarda si se anima el avatar de la barra.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    pub fn set_live_avatar(&self, on: bool) -> Result<(), SettingsError> {
+        self.0.set_live_avatar(on)
+    }
+
     /// Lo que el perfil eligió en «Elegir fuente»; `None` si no ha guardado nada.
     ///
     /// # Errors
@@ -511,6 +541,15 @@ pub(crate) mod tests {
         }
 
         fn set_skip_intros(&self, _: bool) -> Result<(), SettingsError> {
+            Ok(())
+        }
+
+        // También.
+        fn live_avatar(&self) -> Result<Option<bool>, SettingsError> {
+            Ok(None)
+        }
+
+        fn set_live_avatar(&self, _: bool) -> Result<(), SettingsError> {
             Ok(())
         }
 

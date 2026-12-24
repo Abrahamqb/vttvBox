@@ -21,3 +21,14 @@ Options:
 Decision: A (elegida por el asistente).
 Consequences: sustituye los avatares de AD-114. El personaje depende del número interno del perfil y no de su nombre: renombrarlo no lo cambia. Con 24, dos perfiles pueden coincidir solo si se crearon y eliminaron muchos entre medias. Las expresiones de la biblioteca (enfado, sorpresa y otras) no se incluyen. La licencia está en `crates/ui-gpui/assets/blobatar/` y «Acerca de» la menciona, igual que la tipografía y los iconos.
 Status: active
+
+## AD-152: El avatar de la barra solo mueve los ojos, y se apaga en Rendimiento
+Date: 2026-12-24
+Context: el usuario pidió que el avatar de la barra esté siempre animado, moviendo los ojos, y poder apagarlo en una sección nueva, Rendimiento, pensada para ajustes parecidos. En GPUI, cada fotograma de la barra vuelve a dibujar la pantalla entera: con la animación completa, Inicio gastaba sin parar el 49 % de un núcleo.
+Options:
+- A) Mover solo los ojos y pedir fotogramas únicamente mientras se mueven, con un temporizador hasta el siguiente gesto.
+- B) La animación completa, con respiración. Nunca para, así que dibuja siempre.
+- C) La animación completa a menos fotogramas por segundo. Gasta menos que B, pero se ve a saltos.
+Decision: A (elegida por el asistente dentro de lo pedido).
+Consequences: gasta entre el 4 y el 8 % de un núcleo. La mirada llega cuatro veces más lejos que en blobatar, porque a 40 px la original no se movía ni un píxel. Es la única animación continua de la interfaz y una excepción a «Movimiento» en `docs/features/interfaz-adaptativa/diseno.md`. El interruptor solo afecta a la barra: los perfiles siguen animándose al señalarlos. No sustituye a «Reducir movimiento» (HU-34), que sigue sin hacer y podrá vivir en la misma sección. Si el sistema pide menos movimiento, manda el sistema.
+Status: active
