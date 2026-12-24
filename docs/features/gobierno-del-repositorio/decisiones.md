@@ -91,5 +91,5 @@ Alternatives considered:
 - B) Pixelarlas. El título seguiría visible en el texto de la interfaz.
 - C) Reescribir también el historial. Exige un force push, que los rulesets bloquean, y rompe las copias del equipo.
 Decision: A (el usuario pidió quitarlas).
-Consequences: los resultados del registro siguen valiendo por lo que describen, sin la imagen. Las capturas siguen en el historial de Git. Las nuevas usan títulos inventados o películas de licencia libre, como las del README.
+Consequences: los resultados del registro siguen valiendo por lo que describen, sin la imagen. Las capturas siguen en el historial de Git. Las nuevas se guardan en `evidencia/`, que `.gitignore` excluye, y no se suben (decisión del usuario, 2026-12-24); las que ya estaban versionadas y no muestran títulos comerciales se conservan. Las imágenes que sí se publican usan títulos inventados o películas de licencia libre, como las del README.
 Status: active

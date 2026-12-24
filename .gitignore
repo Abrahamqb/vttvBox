@@ -58,3 +58,7 @@ experiments/**/target/
 
 # test experimentales que seguramente nunca voy a subir por pereza
 web-Proveedor-test/
+
+# Capturas de verificación: se quedan en cada equipo (AD-138).
+docs/**/evidencia/
+experiments/**/evidence/
