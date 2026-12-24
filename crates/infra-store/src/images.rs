@@ -265,6 +265,16 @@ mod tests {
             images.set_limit(limit);
             images
         }
+
+        fn names(&self) -> Vec<String> {
+            let mut names: Vec<_> = (fs::read_dir(&self.0).unwrap())
+                .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+                // Copias que un antivirus como Kaspersky deja un momento al borrar o renombrar.
+                .filter(|name| !(name.ends_with(".tmp") && name.contains(".IMG")))
+                .collect();
+            names.sort();
+            names
+        }
     }
 
     impl Drop for Folder {
@@ -314,13 +324,7 @@ mod tests {
     fn the_file_is_named_after_the_title_the_size_and_the_weight() {
         const POSTER: &str = "https://images.metahub.space/poster/small/tt0133093/img";
         let folder = Folder::new("names");
-        let names = || {
-            let mut names: Vec<_> = (fs::read_dir(&folder.0).unwrap())
-                .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-                .collect();
-            names.sort();
-            names
-        };
+        let names = || folder.names();
         // Lo que dejó la versión anterior sirve y se renombra, sin descargarlo otra vez.
         fs::create_dir_all(&folder.0).unwrap();
         fs::write(folder.0.join(format!("{}.img", hashed(POSTER))), jpeg(50)).unwrap();
@@ -397,7 +401,7 @@ mod tests {
         let reopened = folder.open(LIMIT);
         assert_eq!(reopened.get("old"), None);
         assert!(reopened.get("new").is_some());
-        assert_eq!(fs::read_dir(&folder.0).unwrap().count(), 1);
+        assert_eq!(folder.names().len(), 1);
     }
 
     #[test]
