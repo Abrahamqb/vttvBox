@@ -99,3 +99,4 @@ Pendiente para la primera descarga pública (el usuario lo aplazó el 2026-12-22
 Preguntas nuevas, que no bloquean y se retoman cuando afecten una decisión:
 
 - Corte `interfaz-adaptativa`: criterio del cambio automático de modo; si "Mi lista" es Pendientes y qué abre el botón "+"; cómo se presenta el tráiler y de dónde sale; qué contiene el engranaje del reproductor; si los addons son globales o por perfil; avatar por defecto; idioma de la interfaz (se junta con la pregunta de idioma de arriba).
+- Feature `listas-propias` (2026-12-24, debatible y sin confirmar): si la aplicación admite listas M3U que aporte cada persona, sin traer ninguna. No forma parte del alcance hasta que se apruebe (`docs/features/listas-propias/`).
