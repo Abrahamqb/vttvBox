@@ -21,7 +21,7 @@ Status: active
 
 ## AD-144: Un cambio de carpeta se termina solo en el equipo donde se pidió
 Date: 2026-12-24
-Context: el cambio de modo se aplica al volver a abrir, y entre medias el USB puede pasar a otro equipo. Además, cerrar la aplicación no borra el vídeo temporal, así que podía quedarse en la carpeta que se dejaba.
+Context: el cambio de modo se aplica al volver a abrir, y entre medias el USB puede pasar a otro equipo. Además, si la aplicación se corta de golpe en Linux o macOS, el vídeo temporal puede quedarse en la carpeta que se dejaba. En Windows el sistema borra el archivo al cerrarse, aunque la aplicación muera (comprobado el 2026-12-24).
 Options:
 - A) Escribir el mismo texto, distinto en cada petición, en `traer-datos` de la carpeta portable y de la carpeta de datos del equipo. Si no coinciden, el cambio espera.
 - B) Comparar rutas. Dos equipos con el mismo nombre de usuario tienen las mismas.

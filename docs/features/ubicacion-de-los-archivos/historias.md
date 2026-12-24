@@ -16,7 +16,7 @@ Cubre: RF-31.
 2. CA-99.2: Cada carpeta tiene un botón que la abre en el explorador de archivos.
 3. CA-99.3: La sección se recorre con teclado y con mando.
 
-**Estado.** implementada, sin verificar (2026-12-24): faltan el vídeo temporal, un botón y el mando.
+**Estado.** implementada, sin verificar (2026-12-24): faltan el mando y recorrer la sección entera con el teclado.
 
 ## HU-100: Elegir dónde va lo descargado
 
@@ -34,4 +34,4 @@ Cubre: RF-31 y RNF-11.3.
 6. CA-100.6: Al cambiar de carpeta, las imágenes guardadas en la anterior se borran.
 7. CA-100.7: Al abrir tras cambiar de carpeta, el vídeo temporal que quedara en la anterior se borra, y nada más de ella.
 
-**Estado.** implementada, sin verificar (2026-12-24): faltan el vídeo temporal, una carpeta de solo lectura y los archivos ajenos con el motor de torrents. Decisiones AD-143 y AD-144.
+**Estado.** implementada, sin verificar (2026-12-24): faltan una carpeta de solo lectura y la limpieza del vídeo en Linux o macOS. Decisiones AD-143 y AD-144.
