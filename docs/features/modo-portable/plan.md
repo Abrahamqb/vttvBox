@@ -12,6 +12,7 @@
 ## Riesgos
 
 - Dentro de un paquete `.app` de macOS o de un AppImage no se puede guardar junto al ejecutable. Hoy no se publica ninguno de los dos: hay que resolverlo al crearlos.
+- Un cambio de modo pedido con una compilación anterior a AD-144 y sin terminar aparece como pedido en otro equipo. Basta con volver a pulsar el interruptor.
 - `cargo clean` borra la carpeta portable de una compilación de desarrollo.
 
 ## Pendiente de verificar
