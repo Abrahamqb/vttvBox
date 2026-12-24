@@ -285,18 +285,10 @@ fn exit_saves_latest_position_and_resume_waits_for_a_fresh_source(cx: &mut TestA
     assert!(visible("continue/0", cx));
     assert!(cx.debug_bounds("progress-bar").is_some());
 
-    // CA-25.12: la tarjeta abre la ficha; sin las fuentes encima y con «Continuar» enfocado.
+    // CA-79.1: la tarjeta retoma con la última fuente, sin ficha ni lista.
+    player.calls.lock().unwrap().clear();
     click("continue/0", cx);
-    assert!(!visible("sources/row/0-0", cx));
-    cx.update(|window, cx| assert!(input::is_focused("movie/play", window, cx)));
-    let resume = |cx: &mut VisualTestContext| {
-        catalog.read_with(cx, |view, cx| {
-            view.opened_movie().unwrap().read(cx).resume_for_test()
-        })
-    };
-    assert_eq!(resume(cx), Some(303.));
-    click("movie/play", cx);
-    click("sources/row/0-0", cx);
+    assert!(player.calls.lock().unwrap().contains(&Call::Load));
     sample(&player, PlaybackState::Loading, 0., 600.);
     cx.executor().advance_clock(Duration::from_secs(1));
     assert!(!player.calls.lock().unwrap().contains(&Call::Seek(303.)));
@@ -316,7 +308,16 @@ fn exit_saves_latest_position_and_resume_waits_for_a_fresh_source(cx: &mut TestA
         "salir antes de que el salto se refleje conserva el avance"
     );
 
-    // Otra fuente de la misma lista también retoma donde iba.
+    assert!(visible("continue/0", cx), "CA-79.4: vuelve a donde estaba");
+
+    // Desde la ficha, otra fuente también retoma donde iba.
+    cx.update(|window, cx| catalog.update(cx, |view, cx| view.open(movie(1), window, cx)));
+    cx.run_until_parked();
+    let resume = catalog.read_with(cx, |view, cx| {
+        view.opened_movie().unwrap().read(cx).resume_for_test()
+    });
+    assert_eq!(resume, Some(303.));
+    click("movie/play", cx);
     player.calls.lock().unwrap().clear();
     click("sources/row/0-0", cx);
     sample(&player, PlaybackState::Paused, 0., 600.);
@@ -560,7 +561,7 @@ fn home_shows_continue_watching_only_with_progress_and_play_opens_the_sources(
         "con progreso aparece"
     );
     click("continue/0", cx);
-    assert!(visible("movie/play", cx) && !visible("sources/row/0-0", cx));
+    assert!(!visible("continue/0", cx) && !visible("sources/row/0-0", cx));
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
     assert!(visible("continue/0", cx), "Volver regresa a Inicio");
@@ -702,4 +703,41 @@ fn the_fallback_is_asked_when_no_subtitle_is_in_the_wanted_language(cx: &mut Tes
     wait(cx);
     assert_eq!(count(&player), 2);
     assert!(cx.debug_bounds("player-notice").is_some());
+}
+
+/// CA-79.2 y CA-79.3: una fuente que ya no está abre la lista; sin ninguna guardada, la ficha.
+#[gpui::test]
+fn without_its_last_source_a_card_opens_the_list_or_the_sheet(cx: &mut TestAppContext) {
+    let (_, player, progress, profile, _, cx) = open(cx);
+    for (id, source) in [(1, None), (2, Some("otra fuente".to_owned()))] {
+        let entry = ProgressEntry {
+            title: (&movie(id)).into(),
+            season: None,
+            episode: None,
+            position_secs: 60.,
+            duration_secs: Some(600.),
+            updated_at_ms: id as i64,
+            watched: false,
+            source,
+        };
+        progress.save(profile, &entry).unwrap();
+    }
+    click("shell/library", cx);
+    click("continue/0", cx);
+    assert!(visible("sources/row/0-0", cx));
+    assert!(
+        player
+            .calls
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|call| *call != Call::Load)
+    );
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    cx.update(|window, cx| assert!(input::is_focused("continue/0", window, cx)));
+
+    click("continue/1", cx);
+    assert!(!visible("sources/row/0-0", cx));
+    cx.update(|window, cx| assert!(input::is_focused("movie/play", window, cx)));
 }

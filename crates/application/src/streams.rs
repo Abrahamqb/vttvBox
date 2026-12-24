@@ -328,6 +328,21 @@ fn behind_in_tab(language: Language, found: &[Language]) -> Option<u8> {
 }
 
 impl StreamsReport {
+    /// La fuente de esa huella (AD-122), si aún se ofrece y no es un torrent sin semillas.
+    pub fn recognized(&self, fingerprint: &str) -> Option<&Stream> {
+        self.streams().find(|stream| {
+            // Leer el texto es lo caro: solo el de las que pueden ser.
+            let start = match &stream.source {
+                StreamSource::Torrent(file) => &file.info_hash,
+                StreamSource::Url(_) => &stream.addon,
+            };
+            fingerprint.starts_with(start.as_str()) && {
+                let source = ReadSource::new((0, 0), stream);
+                source.seeders != Some(0) && source.fingerprint().as_deref() == Some(fingerprint)
+            }
+        })
+    }
+
     /// Con qué seguir en otro episodio tras ver `played` (AD-128): otro archivo de su torrent o,
     /// si no, la fuente que su addon declara equivalente, con los mismos idiomas. `None` si no hay
     /// o si el paquete ofrece dos archivos distintos. Sin contar los torrents sin semillas.
@@ -1510,6 +1525,17 @@ mod tests {
             ..today.clone()
         };
         assert_ne!(print(&torrent(Some(0))), print(&torrent(Some(1))));
+
+        let dead = Stream {
+            description: "👤 0".into(),
+            ..torrent(Some(2))
+        };
+        let offered = one_addon(vec![torrent(Some(0)), dead.clone(), later.clone()]);
+        let found = |stream: &Stream| offered.recognized(&print(stream).unwrap());
+        assert_eq!(found(&today), Some(&later));
+        assert_eq!(found(&torrent(Some(0))), Some(&torrent(Some(0))));
+        assert_eq!(found(&torrent(Some(1))), None);
+        assert_eq!(found(&dead), None);
 
         let same_pack = |stream: &Stream, before: &Stream| {
             ReadSource::new((0, 0), stream).same_pack(&print(before).unwrap())

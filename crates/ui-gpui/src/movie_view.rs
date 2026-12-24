@@ -24,8 +24,8 @@ use domain::{
 };
 use futures::{StreamExt, channel::mpsc};
 use gpui::{
-    AnyWindowHandle, AsyncApp, ClickEvent, Context, Entity, EventEmitter, Pixels, ScrollHandle,
-    Task, WeakEntity, Window, div, prelude::*,
+    AnyWindowHandle, AsyncApp, ClickEvent, Context, Entity, EventEmitter, Image, Pixels,
+    ScrollHandle, Task, WeakEntity, Window, div, prelude::*,
 };
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -284,11 +284,18 @@ impl EventEmitter<OpenTitle> for MovieView {}
 
 impl EventEmitter<PlaybackChanged> for MovieView {}
 
-/// Se pasó a otro episodio y aún no se reproduce (HU-78).
+/// Con qué se quiere ver algo sin elegir.
+enum Wanted {
+    /// La fuente de esta huella (HU-79).
+    Same(String),
+    /// La que sigue a esta en otro episodio (HU-78).
+    After(Box<Stream>),
+}
+
+/// Se va a ver algo sin elegir la fuente y aún no se reproduce.
 struct Switch {
-    /// Con qué se veía el otro, mientras se busca con qué seguir tras la pantalla de apertura;
-    /// `None` si ya elige la persona.
-    from: Option<Stream>,
+    /// Lo que se busca tras la pantalla de apertura; `None` si ya elige la persona.
+    wanted: Option<Wanted>,
     window: AnyWindowHandle,
     /// Si la ventana estaba a pantalla completa antes de reproducir.
     was_fullscreen: bool,
@@ -348,6 +355,8 @@ pub struct MovieView {
     switch: Option<Switch>,
     /// La última fuente reproducida.
     current: Option<Stream>,
+    /// La foto de donde se abrió, mientras la ficha no tenga la suya.
+    art: Option<Arc<Image>>,
     /// Se abrió desde Mi biblioteca: cerrar las fuentes o el reproductor vuelve a ella.
     from_library: bool,
     message: Option<String>,
@@ -409,6 +418,7 @@ impl MovieView {
             asking_around: None,
             switch: None,
             current: None,
+            art: None,
             from_library: false,
             message: None,
             play_id: 0,
@@ -802,6 +812,8 @@ impl MovieView {
                 }
             }
         }
+        // Lo que se busca pudo estar esperando al motor.
+        self.keep_source(cx);
         cx.notify();
     }
 
@@ -1012,48 +1024,90 @@ impl MovieView {
         self.message = None;
         self.reload_resume();
         self.before = ReadSource::new((0, 0), played).fingerprint();
+        let wanted = Wanted::After(Box::new(played.clone()));
+        self.play_wanted(wanted, was_fullscreen, &player, window, cx);
+    }
+
+    /// Retoma con la fuente de esa huella sin pasar por la lista (HU-79). `art` es la foto de la
+    /// tarjeta.
+    pub(crate) fn play_last(
+        &mut self,
+        source: String,
+        art: Option<Arc<Image>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Ok(player) = self.player.clone() else {
+            return self.open_from_library(cx);
+        };
+        self.from_library = true;
+        self.art = art;
+        input::open_screen(window, cx);
+        let was_fullscreen = window.is_fullscreen();
+        self.play_wanted(Wanted::Same(source), was_fullscreen, &player, window, cx);
+    }
+
+    /// Busca `wanted` tras la pantalla de apertura.
+    fn play_wanted(
+        &mut self,
+        wanted: Wanted,
+        was_fullscreen: bool,
+        player: &Arc<dyn Player>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.switch = Some(Switch {
-            from: Some(played.clone()),
+            wanted: Some(wanted),
             window: window.window_handle(),
             was_fullscreen,
         });
-        self.open_player(&player, window, cx)
-            .update(cx, |view, cx| {
-                view.return_to_fullscreen(was_fullscreen);
-                view.wait_for_source(cx);
-            });
+        self.open_player(player, window, cx).update(cx, |view, cx| {
+            view.return_to_fullscreen(was_fullscreen);
+            view.wait_for_source(cx);
+        });
         self.load_sources(cx);
         self.keep_source(cx);
         cx.emit(PlaybackChanged);
     }
 
-    /// Tras pasar de episodio, reproduce la fuente con la que seguir en cuanto llega (AD-128). Si
-    /// ya no puede llegar, abre la lista.
+    /// Reproduce la fuente que se busca en cuanto llega (AD-128, AD-129). Si ya no puede llegar, abre
+    /// la lista.
     fn keep_source(&mut self, cx: &mut Context<Self>) {
         let Some(switch) = &mut self.switch else {
             return;
         };
-        let Some(played) = &switch.from else {
+        let Some(wanted) = &switch.wanted else {
             return;
         };
         let (found, message) = match &self.streams {
             StreamsState::Loading => return,
             StreamsState::Failed { .. } => (None, None),
             StreamsState::Ready(found) => {
-                let next = found.report.continuation(played);
+                let (next, missing) = match wanted {
+                    Wanted::Same(print) => (
+                        found.report.recognized(print).cloned(),
+                        "La última fuente que usaste ya no está disponible. Elige otra.",
+                    ),
+                    Wanted::After(played) => (
+                        found.report.continuation(played),
+                        "La fuente que veías no tiene este episodio. Elige otra.",
+                    ),
+                };
                 if next.is_none() && !self.unanswered.is_empty() {
                     return;
                 }
                 let some = found.report.streams().next().is_some();
-                let missing = "La fuente que veías no tiene este episodio. Elige otra.";
                 (next, some.then(|| missing.to_owned()))
             }
         };
-        switch.from = None;
-        // Con el motor apagado, activarlo pide un permiso que la pantalla de apertura taparía.
-        let engine_on = *self.torrents.read(cx).engine() == Engine::On;
-        let found =
-            found.filter(|stream| engine_on || matches!(stream.source, StreamSource::Url(_)));
+        let torrent = |stream: &Stream| matches!(stream.source, StreamSource::Torrent(_));
+        let engine = self.torrents.read(cx).engine();
+        let blocked = found.as_ref().is_some_and(torrent) && *engine != Engine::On;
+        // Al abrir la aplicación puede estar encendiéndose: `engine_changed` vuelve aquí.
+        if blocked && *engine == Engine::Starting {
+            return;
+        }
+        switch.wanted = None;
         let (window, view) = (switch.window, cx.entity());
         cx.defer(move |cx| {
             let go_on = |_, window: &mut Window, cx: &mut gpui::App| {
@@ -1062,7 +1116,13 @@ impl MovieView {
                         return;
                     }
                     match found {
-                        Some(stream) => view.play(&stream, window, cx),
+                        Some(stream) => {
+                            // Activar el motor pide un permiso, que se ve sobre la lista.
+                            if blocked {
+                                view.choose_for_another(None, window, cx);
+                            }
+                            view.play(&stream, window, cx);
+                        }
                         None => view.choose_for_another(message, window, cx),
                     }
                 });
@@ -1071,7 +1131,7 @@ impl MovieView {
         });
     }
 
-    /// Cambia la pantalla de apertura del otro episodio por su lista de fuentes, que puede seguir
+    /// Cambia la pantalla de apertura por la lista de fuentes, que puede seguir
     /// llegando.
     fn choose_for_another(
         &mut self,
@@ -1080,7 +1140,7 @@ impl MovieView {
         cx: &mut Context<Self>,
     ) {
         if let Some(switch) = &mut self.switch {
-            switch.from = None;
+            switch.wanted = None;
         }
         if let Some(view) = self.playing.take() {
             view.update(cx, |view, cx| view.stop_for_another(window, cx));
@@ -1110,7 +1170,7 @@ impl MovieView {
         Cover {
             title: title.name.clone().into(),
             detail: detail.map(Into::into),
-            art: self.detail.backdrop(),
+            art: self.detail.backdrop().or_else(|| self.art.clone()),
             episode,
         }
     }

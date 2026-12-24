@@ -48,7 +48,7 @@ const OVERDRAW: usize = 2;
 /// Tarjetas que faltan por ver cuando se pide la página siguiente.
 const PREFETCH: usize = 4;
 
-fn backdrop(
+pub(super) fn backdrop(
     art: &Art,
     images: &HashMap<String, Arc<Image>>,
     kind: TitleKind,

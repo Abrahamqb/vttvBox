@@ -429,14 +429,23 @@ impl CatalogView {
         movie
     }
 
-    /// Abre la ficha de lo que se dejó a medias, con «Continuar» como botón principal
-    /// (CA-25.12).
+    /// Retoma lo que se dejó a medias con su última fuente (HU-79). Sin una guardada abre la ficha,
+    /// con «Continuar» como botón principal (CA-25.12).
     pub(super) fn open_unfinished(
         &mut self,
         entry: ProgressEntry,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let (Some(source), Some(watch)) = (entry.source.clone(), Watch::from_progress(&entry)) {
+            let art = home::backdrop(&self.art, &self.posters, entry.title.kind, entry.title.id);
+            input::open_screen(window, cx);
+            let movie = self.movie(watch, window, cx);
+            movie.update(cx, |movie, cx| movie.play_last(source, art, window, cx));
+            self.opened = Some(Opened::Movie(movie));
+            cx.notify();
+            return;
+        }
         // Sin catálogo no hay ficha de serie: se va a las fuentes del episodio.
         if entry.title.kind == TitleKind::Series && self.service.is_none() {
             return self.resume(entry, window, cx);

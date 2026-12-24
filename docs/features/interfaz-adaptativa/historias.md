@@ -348,7 +348,7 @@ Cubre: RF-17.1, RNF-11.1. Mockups: 01, 06 y 09.
 9. CA-25.9: Los datos son del perfil activo (CA-23.6).
 10. CA-25.10: La tarjeta de "Continuar viendo" dice cuánto queda ("Quedan 45 min") o, sin duración, hasta dónde se llegó ("Visto hasta 1 h 41 min").
 11. CA-25.11: "Quitar" se ve con el puntero o el foco en su tarjeta, sin mover nada, y se alcanza con teclado y mando.
-12. CA-25.12: Elegir una tarjeta de "Continuar viendo" abre la ficha del título, no las fuentes. El botón principal dice "Continuar" y tiene el foco; en una serie es el episodio de esa tarjeta y se ve su temporada. Volver regresa a donde se estaba.
+12. CA-25.12: Elegir una tarjeta de "Continuar viendo" que no tiene guardada su última fuente (si la tiene, HU-79) abre la ficha del título, no las fuentes. El botón principal dice "Continuar" y tiene el foco; en una serie es el episodio de esa tarjeta y se ve su temporada. Volver regresa a donde se estaba.
 13. CA-25.13: La ficha de una película a medias dice "Continuar" y retoma donde iba, se abra desde donde se abra. Terminada, dice "Reproducir" y empieza de cero.
 14. CA-25.14: Si la ficha no se puede cargar, un episodio a medias se puede continuar igual.
 15. CA-25.15: En "Continuar viendo" de la Biblioteca cada tarjeta muestra la foto apaisada del título, la misma que en Inicio, y no su póster recortado. Sin foto muestra el nombre.
@@ -866,3 +866,19 @@ Cubre: RF-17.1. Petición del usuario del 2026-12-23: botones a los lados de los
 6. CA-78.6: La pantalla completa se conserva al cambiar. Al salir, la ventana vuelve a como estaba antes del primer episodio.
 
 **Estado.** implementada (2026-12-23), sin revisión cruzada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-128](decisiones.md#ad-128-seguir-con-la-misma-fuente-al-cambiar-de-episodio).
+
+## HU-79: Retomar directamente desde «Continuar viendo»
+
+Cubre: RF-17.1. Petición del usuario del 2026-12-23: que elegir algo en «Continuar viendo» lo reproduzca con la última fuente vista, sin volver a elegirla.
+
+**Historia.** Como espectador, quiero seguir con lo que dejé a medias con una sola pulsación.
+
+**Criterios de aceptación.**
+
+1. CA-79.1: Elegir una tarjeta de «Continuar viendo», en Inicio o en Biblioteca, muestra la pantalla de apertura con su foto y retoma donde iba con la última fuente. Vale para películas y episodios.
+2. CA-79.2: Si esa fuente ya no se ofrece, o es un torrent sin semillas, se abre la lista y lo dice. Si la búsqueda pasa de 20 segundos se puede abrir la lista, como en CA-78.4.
+3. CA-79.3: Sin una fuente guardada se abre la ficha, como en CA-25.12.
+4. CA-79.4: Volver, desde el reproductor o la lista, regresa a la tarjeta.
+5. CA-79.5: Si es un torrent y el motor se está encendiendo, se espera. Si está apagado, se pide el permiso de siempre (CA-07.1) y al darlo se reproduce.
+
+**Estado.** implementada (2026-12-23), sin revisión cruzada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-129](decisiones.md#ad-129-continuar-viendo-reproduce-la-última-fuente).

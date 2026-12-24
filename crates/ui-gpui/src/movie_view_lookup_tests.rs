@@ -23,6 +23,8 @@ struct Fakes {
     sheets: Mutex<usize>,
     /// El addon declara su fuente equivalente en todos los episodios.
     grouped: Mutex<bool>,
+    /// Las fuentes son torrents.
+    torrents: Mutex<bool>,
 }
 
 impl MetadataProvider for Fakes {
@@ -107,7 +109,10 @@ impl StreamProvider for Fakes {
         self.asked.lock().unwrap().push(addon.name.clone());
         let count = self.addons[addon.name.parse::<usize>().unwrap()];
         let count = count.ok_or(StreamError::TimedOut)?;
-        let mut stream = http();
+        let mut stream = match *self.torrents.lock().unwrap() {
+            true => torrent_stream(),
+            false => http(),
+        };
         stream.binge_group = self.grouped.lock().unwrap().then(|| "g".into());
         stream.subtitles.push(Subtitle {
             url: "http://127.0.0.1/prueba.srt".into(),
@@ -211,6 +216,7 @@ fn open_as<'a>(
         original,
         sheets: Mutex::default(),
         grouped: Mutex::default(),
+        torrents: Mutex::default(),
     });
     let service = ListStreams::new(
         fakes.clone(),
@@ -611,4 +617,28 @@ fn a_movie_has_no_episode_buttons(cx: &mut TestAppContext) {
     assert_eq!(it.loads(), 1);
     show_band(&mut it);
     assert!(!it.painted("player-next") && !it.painted("player-previous"));
+}
+
+/// CA-79.5: el permiso del motor se pide sobre la lista, y al darlo se reproduce.
+#[gpui::test]
+fn resuming_a_torrent_with_the_engine_off_asks_for_consent(cx: &mut TestAppContext) {
+    let mut it = open(cx, &[(1, Some(1))]);
+    it.cx.simulate_keystrokes("escape");
+    *it.fakes.torrents.lock().unwrap() = true;
+    let source = ReadSource::new((0, 0), &torrent_stream()).fingerprint();
+    let movie = it.page.read_with(it.cx, |page, _| page.movie.clone());
+    movie.update_in(it.cx, |movie, window, cx| {
+        movie.play_last(source.unwrap(), None, window, cx);
+    });
+    it.cx.run_until_parked();
+    let playing = |it: &mut Lookup| movie.read_with(it.cx, |movie, _| movie.playback().is_some());
+    assert!(playing(&mut it) && it.painted("player-loading"));
+    it.advance(1);
+    assert!(!playing(&mut it));
+    it.cx
+        .update(|_, cx| assert_eq!(input::top_dialog(cx), Some(torrent_panel::DIALOG)));
+    let torrents = movie.read_with(it.cx, |movie, _| movie.torrents.clone());
+    torrents.update(it.cx, |panel, cx| panel.accept(cx));
+    it.cx.run_until_parked();
+    assert!(playing(&mut it));
 }

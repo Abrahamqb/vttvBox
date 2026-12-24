@@ -621,3 +621,6 @@ Observado con una copia de los datos y vídeo sintético, a 1598 × 892 píxeles
 | HU-78 | CA-78.3 y CA-78.4: Seguir con la misma fuente o dejar elegir. | blocked | 2026-12-23 | No observado en la app ni con un addon real. `another_episode_continues_with_the_same_torrent_or_the_same_group`, `without_the_same_source_the_list_stays_open` y `a_slow_search_offers_the_list_and_can_be_left`. |
 | HU-78 | CA-78.5: Teclado y mando. | blocked | 2026-12-23 | Sin mando físico. Las teclas, con las pruebas de CA-78.1; LB y RB, con `the_player_buttons_act_once_per_press_in_both_apis`. |
 | HU-78 | CA-78.6: Pantalla completa. | blocked | 2026-12-23 | No observado en la app. `the_next_episode_plays_with_the_same_source_and_keeps_the_window`. |
+| HU-79 | CA-79.1 y CA-79.4: Retomar desde la tarjeta y volver a ella. | blocked | 2026-12-23 | No observado en la app. `exit_saves_latest_position_and_resume_waits_for_a_fresh_source` y `home_shows_continue_watching_only_with_progress_and_play_opens_the_sources`. |
+| HU-79 | CA-79.2 y CA-79.3: Sin su última fuente. | blocked | 2026-12-23 | No observado en la app. `without_its_last_source_a_card_opens_the_list_or_the_sheet`. |
+| HU-79 | CA-79.5: Torrent con el motor apagado. | blocked | 2026-12-23 | No observado en la app. `resuming_a_torrent_with_the_engine_off_asks_for_consent`. La espera mientras se enciende no tiene prueba. |

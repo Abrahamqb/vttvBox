@@ -996,3 +996,18 @@ Windows carga el recurso 1 del ejecutable al crear la clase de ventana de GPUI. 
 **Consecuencias.** Matiza AD-122. Mientras responde el addon se ve la pantalla de apertura (cambiado el 2026-12-23 a petición del usuario: antes se veía un momento «Elegir fuente»). Que haya otro episodio no asegura que la fuente lo tenga: eso solo se sabe al pulsar.
 
 **Estado** Activa.
+
+## AD-129: «Continuar viendo» reproduce la última fuente
+
+**Fecha** 2026-12-23
+
+**Contexto.** El usuario pidió entrar directo a ver lo que dejó a medias (HU-79). Contradice CA-25.12, que abría la ficha, y AD-122, que no reproducía sola la fuente recordada.
+
+**Decisión.**
+- La tarjeta busca la huella guardada tras la pantalla de apertura y la reproduce en cuanto el addon responde. Se vuelven a pedir las fuentes: la dirección no se guarda.
+- El usuario habló de películas; se aplica también a los episodios, porque comparten fila y un mismo gesto no debe hacer dos cosas.
+- Abrir la ficha y pulsar «Continuar» sigue llevando a la lista, para poder cambiar de fuente. El Historial no cambia.
+
+**Consecuencias.** Matiza AD-122. Desde la tarjeta de una serie ya no se llega a sus episodios: hay que abrirla desde el catálogo o la búsqueda. Lo que tarda en empezar depende del addon.
+
+**Estado** Activa.
