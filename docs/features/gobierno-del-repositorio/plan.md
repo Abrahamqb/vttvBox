@@ -12,17 +12,16 @@
 
 ## Features siguientes
 
-En este orden, cada una con sus propias historias aprobadas antes de empezar:
+Redactadas el 2026-12-24 como propuesta. Ninguna está aprobada ni empezada.
 
-1. **Orden en la documentación:** corregir los errores estructurales que encuentra el comprobador de `groundwork` (56 el 2026-12-24) y ejecutarlo en la CI.
-2. **Documentación del código:** `missing_docs`, `missing_errors_doc` y `missing_panics_doc` crate por crate, empezando por `domain` y `application`. El 2026-12-24 faltaban unos 330 comentarios y 163 secciones de errores.
-3. **Auditoría de seguridad** con `cloudflare/security-audit-skill`, manual y antes de la primera versión. Los informes quedan fuera del repositorio.
-4. **Inglés y traducción** de la aplicación, el código y la documentación. Sin fecha.
+1. [Orden en la documentación](../orden-en-la-documentacion/historias.md): HU-85 y HU-86.
+2. [Documentación del código](../documentacion-del-codigo/historias.md): HU-87 a HU-89.
+3. [Auditoría de seguridad](../auditoria-de-seguridad/historias.md): HU-90 a HU-92.
+4. [Inglés y traducción](../ingles-y-traduccion/historias.md): HU-93 a HU-95. Sin fecha.
 
 ## Pendiente de decidir
 
-- Si el repositorio sigue público mientras faltan la licencia, los textos legales y la revisión de las capturas que pide AD-26.
-- La licencia del proyecto y la firma DCO.
+- La licencia del proyecto y la firma DCO. El usuario lo hablará con el otro integrante (2026-12-24).
 
 ## Autorización
 
