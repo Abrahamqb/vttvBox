@@ -1,0 +1,82 @@
+> Estado: borrador, pendiente de que el usuario revise el texto (el contenido lo aceptó el 2026-12-24)
+> Última actualización: 2026-12-24
+> Modo: new-feature
+
+# Decisiones: gobierno del repositorio
+
+## AD-132: Protecciones de GitHub activas con el repositorio público
+
+Date: 2026-12-24
+Context: AD-14 retiró los rulesets mientras el repositorio fuera privado. Ya es público, `protect-main` y `protect-develop` están activos y `AGENTS.md` seguía diciendo lo contrario.
+Alternatives considered:
+- A) Usar las protecciones gratuitas de GitHub, con los ajustes hechos por una persona propietaria desde el navegador.
+- B) Seguir solo con disciplina. Deja sin usar controles que ya no cuestan nada.
+- C) Activar también las actualizaciones automáticas de Dependabot. Crean ramas propias y chocan con AD-13.
+Decision: A (aceptada por el usuario).
+Consequences:
+- `main` exige pull request y `CI gate` en verde. `main` y `develop` no admiten borrado ni force push. No se crean otras ramas.
+- Repositorio: escaneo y bloqueo de secretos, alertas de Dependabot, reporte privado de vulnerabilidades, CodeQL y aprobación de workflows de colaboradores externos.
+- Organización: verificación en dos pasos obligatoria, y solo los propietarios cambian la visibilidad, borran o transfieren repositorios.
+- No se limita qué métodos de dos pasos se admiten: alguien del equipo podría quedarse sin acceso.
+- Si el repositorio vuelve a ser privado en el plan gratuito, parte de estas protecciones deja de aplicarse y esta decisión se reabre.
+Status: active
+
+## AD-133: Flujo continuo basado en Kanban, sin límite de historias en curso
+
+Date: 2026-12-24
+Context: `00-contexto.md` declaraba un límite de dos historias en curso que el equipo no usa: los commits del 2026-12-21 citan 30 historias distintas. El 2026-12-24 había 321 criterios en `blocked` y 149 en `pass`.
+Alternatives considered:
+- A) Flujo continuo con estados explícitos, sin límite numérico, y verificación obligatoria antes de publicar.
+- B) Kanban con límite. El usuario lo rechazó porque no trabajan con un límite.
+- C) Scrum. No hay fechas, sprints ni product owner.
+Decision: A (aceptada por el usuario).
+Consequences: una historia implementada no está terminada hasta que todos sus criterios están en `pass`. Sin límite, lo pendiente de verificar puede acumularse: la barrera es no publicar una versión con historias sin verificar.
+Status: active
+
+## AD-134: Estándares de ingeniería en una tabla con uso concreto
+
+Date: 2026-12-24
+Context: `AGENTS.md` citaba cuatro normas ISO y repartía las reglas prácticas entre varias secciones. ISO/IEC 25010 clasifica los requisitos no funcionales e ISO/IEC/IEEE 42010 ordena la arquitectura. ISO/IEC 5055 e ISO/IEC/IEEE 29119 solo se nombraban allí.
+Alternatives considered:
+- A) Una tabla en `00-contexto.md` con área, referencia y uso, enlazada desde `AGENTS.md`, sin 5055 ni 29119.
+- B) Conservar las cuatro normas. Dos no gobiernan ningún artefacto.
+Decision: A (el usuario siguió la recomendación del asistente).
+Consequences: Clippy, `cargo deny`, `cargo audit` y el registro de criterios siguen igual. La documentación obligatoria del código, en español, se activa por crates en una feature propia.
+Status: active
+
+## AD-135: Títulos de pull request como frase, sin prefijo
+
+Date: 2026-12-24
+Context: la CI exigía Conventional Commits en el título y aparecían títulos como `feat: Develop`, que no dicen qué cambia.
+Alternatives considered:
+- A) Frase corta con mayúscula inicial y verbo en imperativo, como en `kairo`. Los commits conservan Conventional Commits.
+- B) Mantener el prefijo.
+Decision: A (decisión del usuario).
+Consequences: `.github/scripts/check-pr-title.sh` comprueba mayúscula, longitud, punto final y prefijo. El verbo en imperativo lo revisa una persona. Una versión se titula `Publica la versión <versión>`.
+Status: active
+
+## AD-136: CI en cada push a develop y herramientas fijadas
+
+Date: 2026-12-24
+Context: AD-13 dejó la CI solo en el pull request a `main`. Las acciones usaban etiquetas móviles, Rust era `stable` y `rustsec/audit-check` no podía publicar su informe.
+Alternatives considered:
+- A) CI en push a `develop` y en pull request, acciones por SHA, `rust-toolchain.toml`, `--locked` y herramientas por versión.
+- B) Mantener versiones móviles. La CI puede cambiar de resultado sin que cambie el código.
+Decision: A (aceptada por el usuario).
+Consequences:
+- Subir de versión de Rust o de una herramienta es un cambio explícito. `rust-toolchain.toml` también fija la versión local.
+- `cargo audit` y `cargo deny` se ejecutan directamente.
+- `domain` y `application` se prueban además en Linux y macOS, que es la parte de escritorio de RNF-01. La interfaz en Linux sigue sin verificarse.
+- `clippy::undocumented_unsafe_blocks` pasa a ser un error.
+Status: active
+
+## AD-137: Skill groundwork obligatoria y repositorio al día antes de trabajar
+
+Date: 2026-12-24
+Context: `docs/` ya sigue el formato de `jess-devs/groundwork`, y dos personas trabajan sobre la misma rama.
+Alternatives considered:
+- A) Exigir la skill y comprobar el remoto antes de leer o cambiar código y antes de cada push.
+- B) Dejarlo a criterio de cada sesión.
+Decision: A (decisión del usuario).
+Consequences: quien use un asistente necesita la skill instalada (`npx skills add jess-devs/groundwork -g`). Ante cambios locales o ramas divergentes, la IA se detiene y pregunta.
+Status: active

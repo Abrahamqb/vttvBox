@@ -636,3 +636,19 @@ Observado con una copia de los datos y vídeo sintético, a 1598 × 892 píxeles
 | HU-81 | CA-81.3: El episodio que se ve va primero. | blocked | 2026-12-23 | No observado en la app. `the_next_file_of_the_torrent_is_opened_ahead_and_used` cubre que no empieza sin datos y `only_running_out_of_data_stops_the_reading_ahead`, que se deja al quedarse sin ellos y no por un salto. |
 | HU-81 | CA-81.4: Sin fuente o con un fallo, como antes. | blocked | 2026-12-23 | No observado en la app. `without_a_next_source_the_change_of_episode_is_the_usual_one`, `a_failed_opening_ahead_opens_as_usual` y `a_jump_that_needs_consent_asks_the_addons_that_were_missing`. |
 | HU-81 | CA-81.5: Soltar lo preparado. | blocked | 2026-12-23 | No observado en la app. `what_was_opened_ahead_is_released_on_leaving` y `what_was_opened_ahead_is_released_with_the_engine`. Cambiar de fuente y de perfil no tienen prueba. |
+| HU-82 | CA-82.1: `AGENTS.md` coincide con el estado real. | pass | 2026-12-24 | Leído el archivo: ya no menciona un repositorio privado, enlaza los estándares y el ancla existe. |
+| HU-82 | CA-82.2: Cada estándar indica referencia y uso. | pass | 2026-12-24 | Leída la tabla de `docs/00-contexto.md`: todas las filas tienen las tres columnas. |
+| HU-82 | CA-82.3: Estados de una historia, sin límite en curso. | pass | 2026-12-24 | Leída la sección Metodología de `docs/00-contexto.md`. |
+| HU-82 | CA-82.4: Enlaces relativos existentes. | pass | 2026-12-24 | Un script recorrió los `.md` propios: 0 archivos o anclas inexistentes. |
+| HU-82 | CA-82.5: Capas en `ui-gpui`. | pass | 2026-12-24 | Un script recorrió `crates/ui-gpui/src`: ningún uso de `infra_*` en producción fuera de `compose.rs` y `main.rs`. Se movió el mensaje de `ConfigError` de `messages.rs` a `compose.rs`; las 716 pruebas pasan. |
+| HU-83 | CA-83.1: CI en un push a `develop`. | blocked | 2026-12-24 | Falta el primer push con el workflow nuevo. |
+| HU-83 | CA-83.2: Control de título. | blocked | 2026-12-24 | En local, `check-pr-title.sh` rechaza y acepta los dos ejemplos. Falta observarlo en un pull request. |
+| HU-83 | CA-83.3: Control de autoría. | blocked | 2026-12-24 | En local, `check-authorship.sh` falla con un coautor de IA en un repositorio temporal. Falta observarlo en GitHub. |
+| HU-83 | CA-83.4: Versiones fijadas. | pass | 2026-12-24 | Revisado `ci.yml`: las 11 acciones usan SHA completo, y Rust, Gitleaks y las herramientas de Cargo llevan versión. |
+| HU-83 | CA-83.5: Núcleo en Linux y macOS. | blocked | 2026-12-24 | Falta la primera ejecución del job `núcleo` en GitHub. |
+| HU-84 | CA-84.1: Funciones de seguridad activas. | pass | 2026-12-24 | Activadas en el navegador y confirmadas por la API de GitHub. |
+| HU-84 | CA-84.2: Aprobación de workflows externos. | pass | 2026-12-24 | La API devuelve `all_external_contributors`. |
+| HU-84 | CA-84.3: Visibilidad, borrado y traslado solo para propietarios. | pass | 2026-12-24 | GitHub confirmó los dos cambios en la página de permisos de miembros. |
+| HU-84 | CA-84.4: Verificación en dos pasos obligatoria. | pass | 2026-12-24 | Al recargar la página de seguridad de la organización, la opción aparece marcada y guardada. |
+| HU-84 | CA-84.5: Solo `develop` y `main`. | blocked | 2026-12-24 | El ruleset `solo-develop-y-main` está activo para todas las ramas y sin excepciones. Falta observar el rechazo al intentar crear una rama. |
+| HU-84 | CA-84.6: Análisis de CodeQL. | pass | 2026-12-24 | El primer análisis de `main` (Actions, Python y Rust) terminó bien, sin alertas abiertas. |

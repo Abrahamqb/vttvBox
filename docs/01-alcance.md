@@ -74,7 +74,7 @@ Confirmado por el usuario el 2026-12-18: no hay cuentas, solo perfiles locales s
 
 Ninguna que bloquee los siguientes pasos. El usuario declaró irrelevantes por ahora (2026-12-18) estas cinco, que se retoman cuando afecten una decisión:
 
-- Si hay un paso de revisión de pull requests entre las dos personas y quién aprueba.
+- Si hay un paso de revisión de pull requests entre las dos personas y quién aprueba. Hoy GitHub exige el pull request y la CI, pero ninguna aprobación (AD-132).
 - El idioma en que se publicarán los documentos y la interfaz.
 - Qué licencia tendrá el propio proyecto. Ya no condiciona las dependencias (AD-35).
 - Cuándo se hace la revisión legal con un abogado de propiedad intelectual. Al ofrecer el módulo de torrents (AD-12) se recomienda antes de publicar el repositorio.

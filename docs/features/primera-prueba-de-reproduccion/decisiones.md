@@ -196,7 +196,7 @@ Alternatives considered:
 - B) Ramas de feature con pull request a `develop` (la redacción original). No elegida por el usuario.
 Decision: A (decisión del usuario).
 Consequences:
-- La única revisión es el pull request de `develop` a `main`. Un error en `develop` no se detiene antes de llegar allí, y el CI solo corre en ese pull request.
+- La única revisión es el pull request de `develop` a `main`. Un error en `develop` no se detiene antes de llegar allí, y el CI solo corre en ese pull request (desde AD-136 corre también en cada push a `develop`).
 - Con dos personas en `develop` a la vez, los conflictos se resuelven con `git pull --rebase` antes de cada push.
 - El job `Branch policy` del CI rechaza pull requests que no sean de `develop` a `main`.
 Status: active
@@ -213,7 +213,7 @@ Decision: A (decisión del usuario).
 Consequences:
 - Hoy nada impide técnicamente un push directo a `main` ni fusionar con el CI en rojo. `AGENTS.md` lo declara como regla de disciplina.
 - Al hacer público el repositorio, o con un plan que los aplique, se recrean los rulesets (protección de `main` con pull request y el check `CI gate`, protección de `develop` contra borrado y force push, bloqueo de otras ramas) y esta decisión pasa a `superseded`. El contenido anterior queda en el historial de git (commit `2683673`).
-Status: active
+Status: superseded by AD-132
 
 ## AD-15: Dependencias del workspace para HU-01, con cliente HTTP bloqueante y TLS del sistema
 

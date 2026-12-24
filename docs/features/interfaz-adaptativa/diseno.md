@@ -20,7 +20,7 @@ Este documento reúne las referencias visuales de la interfaz adaptativa de vttv
 | 12 | Addons | [mockups/12-addons.png](mockups/12-addons.png) |
 | 13 | Siguiente episodio (HU-80) | [prototipo](mockups/siguiente-episodio/index.html), con fotogramas de «Caminandes», (CC) Blender Foundation, CC BY |
 
-Los PNG del 01 al 12 se copiaron sin edición desde `C:/Users/jesus/.codex/generated_images/01a2964f-90c3-7772-918a-ad4e7ec15b09`, en orden ascendente de `LastWriteTime`. Se conservaron sus bytes; la tabla siguiente registra SHA-256 del original y se comprobó contra cada copia.
+Los PNG del 01 al 12 se copiaron sin edición desde `~/.codex/generated_images/01a2964f-90c3-7772-918a-ad4e7ec15b09`, en orden ascendente de `LastWriteTime`. Se conservaron sus bytes; la tabla siguiente registra SHA-256 del original y se comprobó contra cada copia.
 
 | Archivo | SHA-256 |
 |---|---|

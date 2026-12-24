@@ -1,5 +1,5 @@
 > Estado: aprobado
-> Última actualización: 2026-12-21
+> Última actualización: 2026-12-24
 > Modo: new-project
 
 # Arquitectura
@@ -72,7 +72,7 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-11](features/primera-prueba-de-reproduccion/decisiones.md#ad-11-reproductor-basado-en-libmpv-compilado-con-licencia-lgpl) Reproductor basado en libmpv, compilado con licencia LGPL (la condición LGPL la retira AD-35)
 - [AD-12](features/primera-prueba-de-reproduccion/decisiones.md#ad-12-stremio-core-embebido-y-stream-server-como-módulo-opcional) `stremio-core` embebido y `stream-server` como módulo opcional (reemplazada por AD-34)
 - [AD-13](features/primera-prueba-de-reproduccion/decisiones.md#ad-13-solo-dos-ramas-trabajo-directo-en-develop-y-pull-request-a-main) Solo dos ramas: trabajo directo en `develop` y pull request a `main`
-- [AD-14](features/primera-prueba-de-reproduccion/decisiones.md#ad-14-retirar-los-rulesets-de-github-mientras-el-repositorio-sea-privado) Retirar los rulesets de GitHub mientras el repositorio sea privado
+- [AD-14](features/primera-prueba-de-reproduccion/decisiones.md#ad-14-retirar-los-rulesets-de-github-mientras-el-repositorio-sea-privado) Retirar los rulesets de GitHub mientras el repositorio sea privado (reemplazada por AD-132)
 - [AD-15](features/primera-prueba-de-reproduccion/decisiones.md#ad-15-dependencias-del-workspace-para-hu-01-con-cliente-http-bloqueante-y-tls-del-sistema) Dependencias del workspace para HU-01, con cliente HTTP bloqueante y TLS del sistema (aprobada)
 - [AD-16](features/primera-prueba-de-reproduccion/decisiones.md#ad-16-las-listas-salen-de-las-populares-de-tmdb-primera-página-en-español-de-españa) Las listas salen de las populares de TMDB, primera página, en español de España (aprobada)
 - [AD-17](features/primera-prueba-de-reproduccion/decisiones.md#ad-17-se-descartan-los-títulos-sin-póster-nombre-o-sinopsis) Se descartan los títulos sin póster, nombre o sinopsis (aprobada)
@@ -189,3 +189,9 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-129](features/interfaz-adaptativa/decisiones.md#ad-129-continuar-viendo-reproduce-la-última-fuente) «Continuar viendo» reproduce la última fuente
 - [AD-130](features/interfaz-adaptativa/decisiones.md#ad-130-el-siguiente-episodio-empieza-al-terminar-el-vídeo) El siguiente episodio empieza al terminar el vídeo
 - [AD-131](features/interfaz-adaptativa/decisiones.md#ad-131-transiciones-más-largas-donde-ayudan-a-orientarse) Transiciones más largas donde ayudan a orientarse
+- [AD-132](features/gobierno-del-repositorio/decisiones.md#ad-132-protecciones-de-github-activas-con-el-repositorio-público) Protecciones de GitHub activas con el repositorio público
+- [AD-133](features/gobierno-del-repositorio/decisiones.md#ad-133-flujo-continuo-basado-en-kanban-sin-límite-de-historias-en-curso) Flujo continuo basado en Kanban, sin límite de historias en curso
+- [AD-134](features/gobierno-del-repositorio/decisiones.md#ad-134-estándares-de-ingeniería-en-una-tabla-con-uso-concreto) Estándares de ingeniería en una tabla con uso concreto
+- [AD-135](features/gobierno-del-repositorio/decisiones.md#ad-135-títulos-de-pull-request-como-frase-sin-prefijo) Títulos de pull request como frase, sin prefijo
+- [AD-136](features/gobierno-del-repositorio/decisiones.md#ad-136-ci-en-cada-push-a-develop-y-herramientas-fijadas) CI en cada push a `develop` y herramientas fijadas
+- [AD-137](features/gobierno-del-repositorio/decisiones.md#ad-137-skill-groundwork-obligatoria-y-repositorio-al-día-antes-de-trabajar) Skill `groundwork` obligatoria y repositorio al día antes de trabajar

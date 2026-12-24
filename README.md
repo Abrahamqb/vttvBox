@@ -53,7 +53,7 @@ vttvBox es la versión 0.1.0 y aún no hay instalador. Lo publicaremos aquí cua
 | Linux x86_64   | La compilación descarga libmpv, pero el funcionamiento no se ha verificado.   |
 | macOS          | Sin verificar. libmpv se debe instalar a mano.                                |
 
-El mando funciona en las pruebas automáticas, pero falta probarlo con más modelos reales. Si algo falla, [cuéntalo en un issue](https://github.com/Abrahamqb/vttvBox/issues).
+El mando funciona en las pruebas automáticas, pero falta probarlo con más modelos reales. Si algo falla, [cuéntalo en un issue](https://github.com/vttvteam/vttvBox/issues).
 
 ## Para quien programa
 
@@ -89,7 +89,7 @@ Necesitas:
 En Linux se necesitan además las bibliotecas de desarrollo que exige GPUI. No se ha verificado una lista para este proyecto.
 
 ```sh
-git clone https://github.com/Abrahamqb/vttvBox.git
+git clone https://github.com/vttvteam/vttvBox.git
 cd vttvBox
 cargo build --release
 ```
@@ -173,8 +173,8 @@ Comprobaciones que ejecuta la integración continua:
 
 ```sh
 cargo fmt --all -- --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
 cargo deny check advisories bans sources
 cargo audit
 ```
