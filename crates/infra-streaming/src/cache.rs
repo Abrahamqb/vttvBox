@@ -23,7 +23,7 @@ const MIN_PIECES: u64 = 32;
 /// Lo que se deja siempre libre en el disco.
 pub(crate) const FREE_RESERVE: u64 = 1 << 30;
 /// Tope de lo que se conserva del principio (cabecera) y del final (índice) de cada archivo.
-const PIN_MAX: u64 = 16 << 20;
+pub(crate) const PIN_MAX: u64 = 16 << 20;
 
 /// Bytes para la ventana: el ajuste, recortado al espacio libre. Un video que cabe entero en
 /// lo que queda no necesita el mínimo.
@@ -192,6 +192,12 @@ impl Ring {
     #[cfg(test)]
     pub(crate) fn pieces(&self) -> usize {
         lock(&self.state).slots.len()
+    }
+
+    /// Lecturas dadas de alta.
+    #[cfg(test)]
+    pub(crate) fn readers(&self) -> usize {
+        lock(&self.state).readers.len()
     }
 
     /// El disco sobre el que escribe `VideoOnlyStorage`.

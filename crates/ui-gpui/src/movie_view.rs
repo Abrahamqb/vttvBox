@@ -2,6 +2,7 @@
 
 pub(crate) mod checks;
 pub(crate) mod labels;
+mod upcoming;
 
 use crate::input::{self, Spot};
 use crate::player::controls::Step;
@@ -30,6 +31,7 @@ use gpui::{
 use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
+use upcoming::{Ahead, Found, Upcoming};
 
 /// Cada cuánto se mira si el medio ya cargó, para saber si trae subtítulos (HU-41).
 const TRACKS_POLL: Duration = Duration::from_millis(500);
@@ -299,6 +301,10 @@ struct Switch {
     window: AnyWindowHandle,
     /// Si la ventana estaba a pantalla completa antes de reproducir.
     was_fullscreen: bool,
+    /// El archivo ya abierto de la fuente que se espera reproducir (HU-81).
+    ahead: Option<Ahead>,
+    /// La lista vino de lo preparado: lo que le falte se pide si llega a verse.
+    unasked: bool,
 }
 
 pub struct MovieView {
@@ -353,6 +359,8 @@ pub struct MovieView {
     around: (Option<Episode>, Option<Episode>),
     asking_around: Option<Task<()>>,
     switch: Option<Switch>,
+    /// Lo preparado para el episodio siguiente (HU-81).
+    upcoming: Option<Upcoming>,
     /// La última fuente reproducida.
     current: Option<Stream>,
     /// La foto de donde se abrió, mientras la ficha no tenga la suya.
@@ -417,6 +425,7 @@ impl MovieView {
             around: (None, None),
             asking_around: None,
             switch: None,
+            upcoming: None,
             current: None,
             art: None,
             from_library: false,
@@ -514,8 +523,8 @@ impl MovieView {
         self.load_sources(cx);
     }
 
-    /// Pide las fuentes de lo que se va a ver.
-    fn load_sources(&mut self, cx: &mut Context<Self>) {
+    /// Deja la lista como recién abierta, sin nada dentro.
+    fn reset_sources(&mut self, cx: &mut Context<Self>) {
         let preferences = ActiveLibrary::preferences(cx);
         self.subtitles = preferences.subtitles;
         let audio = preferences.audio;
@@ -543,6 +552,12 @@ impl MovieView {
         self.listing = sources::Listing::default();
         // Soltar lo de antes cancela sus comprobaciones.
         self.checks = checks::Checks::default();
+    }
+
+    /// Pide las fuentes de lo que se va a ver.
+    fn load_sources(&mut self, cx: &mut Context<Self>) {
+        self.reset_sources(cx);
+        let held = self.held_original();
         self.streams = match self.service.clone() {
             Ok(service) => {
                 let wanted = self.watch.clone();
@@ -590,6 +605,25 @@ impl MovieView {
                 retryable: false,
             },
         };
+        cx.notify();
+    }
+
+    /// Como `load_sources`, con las respuestas que ya trae lo preparado (CA-81.1).
+    fn adopt_sources(&mut self, found: Found, cx: &mut Context<Self>) {
+        // Es la misma serie: su idioma original ya se averiguó.
+        let original = self.title_language;
+        self.reset_sources(cx);
+        self.title_language = self.title_language.or(original);
+        if self.original {
+            self.language = self.language.or(original);
+        }
+        for streams in found.report.addons.iter().flat_map(|a| &a.result) {
+            self.recall(streams, cx);
+        }
+        self.streams = StreamsState::Ready(found.report.into());
+        self.query = Some(found.query);
+        self.unanswered = found.unanswered;
+        self.ask_title_language(cx);
         cx.notify();
     }
 
@@ -762,6 +796,7 @@ impl MovieView {
     }
 
     pub(crate) fn go_to_addons(&mut self, cx: &mut Context<Self>) {
+        self.upcoming = None;
         self.close_sources(cx);
         cx.emit(OpenAddons);
     }
@@ -778,6 +813,7 @@ impl MovieView {
             cx.notify();
             return;
         }
+        self.upcoming = None;
         self.close_sources(cx);
         if self.from_library || matches!(self.watch, Watch::Episode(..)) {
             cx.emit(Back);
@@ -794,6 +830,13 @@ impl MovieView {
     ) {
         if *panel.read(cx).engine() != Engine::On {
             self.cancel_checks();
+            // Apagarlo suelta lo abierto por adelantado (CA-81.5).
+            if let Some(upcoming) = &mut self.upcoming {
+                upcoming.ahead = None;
+            }
+            if let Some(switch) = &mut self.switch {
+                switch.ahead = None;
+            }
         }
         match panel.read(cx).engine() {
             Engine::On => {
@@ -850,13 +893,17 @@ impl MovieView {
                 let panel = self.torrents.read(cx);
                 match (panel.engine(), panel.torrents()) {
                     (Engine::On, Some(torrents)) => {
+                        let ahead = (self.switch.as_mut())
+                            .and_then(|switch| switch.ahead.take())
+                            .filter(|ahead| ahead.file == *file);
                         let playback = self.started(stream, &player, window, cx);
                         let (counting, wanted) = (torrents.clone(), file.clone());
                         playback.update(cx, |view, cx| {
                             view.wait_for_source(cx);
                             view.count_received(Box::new(move || counting.received(&wanted)));
                         });
-                        self.open_torrent(torrents, file.clone(), stream.clone(), player, cx);
+                        let (file, stream) = (file.clone(), stream.clone());
+                        self.open_torrent(torrents, file, stream, ahead, player, cx);
                     }
                     (Engine::Stopping, _) => {
                         self.message = Some("El motor de torrents se está desactivando. Inténtalo de nuevo en unos instantes.".into());
@@ -882,6 +929,10 @@ impl MovieView {
         cx: &mut Context<Self>,
     ) -> Entity<PlayerView> {
         self.play_id += 1;
+        // Con otra fuente lo preparado ya no sirve (CA-81.5).
+        if self.current.as_ref() != Some(stream) {
+            self.upcoming = None;
+        }
         self.current = Some(stream.clone());
         let switch = self.switch.take();
         let open = self.playing.clone();
@@ -945,6 +996,9 @@ impl MovieView {
                 (PlayerAction::Back, _) => movie.leave_player(window, cx),
                 (PlayerAction::ChooseSource, _) => movie.choose_another(window, cx),
                 (PlayerAction::Heard, Some(stream)) => movie.remember_tracks(&stream, view, cx),
+                (&PlayerAction::Watching { ending, starved }, _) => {
+                    movie.prepare_next(ending, starved, cx);
+                }
                 (PlayerAction::Episode(step), Some(stream)) => {
                     movie.go_to(*step, &stream, window, cx);
                 }
@@ -1018,14 +1072,19 @@ impl MovieView {
         let was_fullscreen = view.update(cx, |view, cx| view.stop_for_another(window, cx));
         // Lo que aún llegue de la fuente anterior ya no sirve.
         self.play_id += 1;
-        self.watch = Watch::Episode(self.watch.title().clone(), episode);
+        self.watch = Watch::Episode(self.watch.title().clone(), episode.clone());
         self.around = (None, None);
         self.asking_around = None;
         self.message = None;
         self.reload_resume();
         self.before = ReadSource::new((0, 0), played).fingerprint();
         let wanted = Wanted::After(Box::new(played.clone()));
-        self.play_wanted(wanted, was_fullscreen, &player, window, cx);
+        let now = cx.background_executor().now();
+        // Lo de otro episodio, o lo que ya no vale, se suelta aquí.
+        let prepared = (self.upcoming.take())
+            .filter(|upcoming| upcoming.ready(&episode, now).is_some())
+            .and_then(Upcoming::into_parts);
+        self.play_wanted(wanted, prepared, was_fullscreen, &player, window, cx);
     }
 
     /// Retoma con la fuente de esa huella sin pasar por la lista (HU-79). `art` es la foto de la
@@ -1044,28 +1103,36 @@ impl MovieView {
         self.art = art;
         input::open_screen(window, cx);
         let was_fullscreen = window.is_fullscreen();
-        self.play_wanted(Wanted::Same(source), was_fullscreen, &player, window, cx);
+        let wanted = Wanted::Same(source);
+        self.play_wanted(wanted, None, was_fullscreen, &player, window, cx);
     }
 
-    /// Busca `wanted` tras la pantalla de apertura.
+    /// Busca `wanted` tras la pantalla de apertura, o usa lo ya preparado.
     fn play_wanted(
         &mut self,
         wanted: Wanted,
+        prepared: Option<(Found, Option<Ahead>)>,
         was_fullscreen: bool,
         player: &Arc<dyn Player>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let (found, ahead) = prepared.map_or((None, None), |(found, ahead)| (Some(found), ahead));
         self.switch = Some(Switch {
             wanted: Some(wanted),
             window: window.window_handle(),
             was_fullscreen,
+            unasked: found.is_some(),
+            ahead,
         });
         self.open_player(player, window, cx).update(cx, |view, cx| {
             view.return_to_fullscreen(was_fullscreen);
             view.wait_for_source(cx);
         });
-        self.load_sources(cx);
+        match found {
+            Some(found) => self.adopt_sources(found, cx),
+            None => self.load_sources(cx),
+        }
         self.keep_source(cx);
         cx.emit(PlaybackChanged);
     }
@@ -1141,6 +1208,9 @@ impl MovieView {
     ) {
         if let Some(switch) = &mut self.switch {
             switch.wanted = None;
+            if std::mem::take(&mut switch.unasked) {
+                self.ask_unanswered(cx);
+            }
         }
         if let Some(view) = self.playing.take() {
             view.update(cx, |view, cx| view.stop_for_another(window, cx));
@@ -1197,6 +1267,7 @@ impl MovieView {
         torrents: Torrents,
         file: TorrentFile,
         stream: Stream,
+        ahead: Option<Ahead>,
         player: Arc<dyn Player>,
         cx: &mut Context<Self>,
     ) {
@@ -1204,7 +1275,15 @@ impl MovieView {
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
-                .spawn(async move { torrents.open(&file) })
+                .spawn(async move {
+                    // Lo preparado ya tiene reservado el torrent (HU-81).
+                    if let Some(ahead) = ahead
+                        && let Some(source) = ahead.take().await
+                    {
+                        return Ok(source);
+                    }
+                    torrents.open(&file)
+                })
                 .await;
             let unused = this
                 .update(cx, |view, cx| {
@@ -1378,6 +1457,7 @@ impl MovieView {
     }
 
     fn leave_player(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.upcoming = None;
         self.stop(window, cx);
         if self.from_library || matches!(self.watch, Watch::Episode(..)) {
             cx.emit(Back);
@@ -1427,6 +1507,7 @@ impl MovieView {
             self.dismiss_sources(cx);
             return;
         }
+        self.upcoming = None;
         self.stop(window, cx);
         cx.emit(Back);
     }

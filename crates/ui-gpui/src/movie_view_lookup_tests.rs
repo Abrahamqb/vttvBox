@@ -25,6 +25,8 @@ struct Fakes {
     grouped: Mutex<bool>,
     /// Las fuentes son torrents.
     torrents: Mutex<bool>,
+    /// Cada episodio viene en un torrent distinto.
+    other_torrent: Mutex<bool>,
 }
 
 impl MetadataProvider for Fakes {
@@ -103,7 +105,7 @@ impl StreamProvider for Fakes {
     fn streams(
         &self,
         addon: &Addon,
-        _: &StreamTarget,
+        target: &StreamTarget,
         _: Duration,
     ) -> Result<Vec<Stream>, StreamError> {
         self.asked.lock().unwrap().push(addon.name.clone());
@@ -113,6 +115,15 @@ impl StreamProvider for Fakes {
             true => torrent_stream(),
             false => http(),
         };
+        // El archivo del torrent es el del episodio.
+        if let (StreamSource::Torrent(file), &StreamTarget::Episode { episode, .. }) =
+            (&mut stream.source, target)
+        {
+            file.file_index = Some(episode.into());
+            if *self.other_torrent.lock().unwrap() {
+                file.info_hash = format!("{episode:040}");
+            }
+        }
         stream.binge_group = self.grouped.lock().unwrap().then(|| "g".into());
         stream.subtitles.push(Subtitle {
             url: "http://127.0.0.1/prueba.srt".into(),
@@ -205,7 +216,18 @@ fn open_as<'a>(
     preferences: domain::Preferences,
     original: Option<Language>,
 ) -> Lookup<'a> {
-    let (page, cx, player) = movie_page(cx);
+    let torrents = Torrents::new(Arc::new(TestEngine::default()));
+    open_on(cx, addons, preferences, original, torrents)
+}
+
+fn open_on<'a>(
+    cx: &'a mut TestAppContext,
+    addons: &[(u64, Option<usize>)],
+    preferences: domain::Preferences,
+    original: Option<Language>,
+    torrents: Torrents,
+) -> Lookup<'a> {
+    let (page, cx, player) = movie_page_on(cx, torrents);
     prefers(preferences, cx);
     let fakes = Arc::new(Fakes {
         addons: addons.iter().map(|&(_, count)| count).collect(),
@@ -217,6 +239,7 @@ fn open_as<'a>(
         sheets: Mutex::default(),
         grouped: Mutex::default(),
         torrents: Mutex::default(),
+        other_torrent: Mutex::default(),
     });
     let service = ListStreams::new(
         fakes.clone(),
@@ -495,8 +518,15 @@ fn without_an_original_language_there_is_no_preference(cx: &mut TestAppContext) 
 /// Reproduce el segundo de tres episodios con un addon que tarda un segundo.
 fn play_the_second_episode(cx: &mut TestAppContext, grouped: bool) -> Lookup<'_> {
     let mut it = open(cx, &[(1, Some(2))]);
-    it.cx.simulate_keystrokes("escape");
     *it.fakes.grouped.lock().unwrap() = grouped;
+    play_second(&mut it);
+    it
+}
+
+fn play_second(it: &mut Lookup) {
+    it.cx.simulate_keystrokes("escape");
+    // Lejos del final, para que no se prepare el siguiente.
+    it.player.info.lock().unwrap().duration_secs = Some(3600.);
     let movie = it.page.read_with(it.cx, |page, _| page.movie.clone());
     let catalog = BrowseCatalog::new(it.fakes.clone());
     movie.update(it.cx, |movie, cx| {
@@ -508,7 +538,6 @@ fn play_the_second_episode(cx: &mut TestAppContext, grouped: bool) -> Lookup<'_>
     it.cx.simulate_keystrokes("enter");
     it.advance(1);
     assert_eq!(it.loads(), 1);
-    it
 }
 
 /// Llega el primer fotograma: se va la pantalla de carga y se ve la banda.
@@ -641,4 +670,290 @@ fn resuming_a_torrent_with_the_engine_off_asks_for_consent(cx: &mut TestAppConte
     torrents.update(it.cx, |panel, cx| panel.accept(cx));
     it.cx.run_until_parked();
     assert!(playing(&mut it));
+}
+
+// Preparar el siguiente episodio (HU-81).
+
+/// Qué archivos se abrieron, cuáles por adelantado y cuáles de estos se soltaron.
+#[derive(Default)]
+struct Files {
+    opened: Mutex<Vec<u32>>,
+    ahead: Mutex<Vec<u32>>,
+    released: Mutex<Vec<u32>>,
+    broken: Mutex<bool>,
+}
+
+struct Opened(Arc<Files>, Option<u32>);
+
+impl MediaSource for Opened {
+    fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+        Ok(0)
+    }
+    fn seek(&mut self, offset: u64) -> std::io::Result<u64> {
+        Ok(offset)
+    }
+    fn size(&self) -> Option<u64> {
+        None
+    }
+    fn canceller(&self) -> Box<dyn Fn() + Send + Sync> {
+        Box::new(|| {})
+    }
+}
+
+impl Drop for Opened {
+    fn drop(&mut self) {
+        if let Some(index) = self.1 {
+            self.0.released.lock().unwrap().push(index);
+        }
+    }
+}
+
+struct FilesEngine(Arc<Files>);
+
+impl TorrentEngine for FilesEngine {
+    fn is_on(&self) -> bool {
+        true
+    }
+    fn turn_on(&self) -> Result<(), TorrentError> {
+        Ok(())
+    }
+    fn turn_off(&self) {}
+    fn open(&self, file: &TorrentFile) -> Result<Box<dyn MediaSource>, TorrentError> {
+        self.0.opened.lock().unwrap().extend(file.file_index);
+        Ok(Box::new(Opened(self.0.clone(), None)))
+    }
+    fn prepare(
+        &self,
+        file: &TorrentFile,
+        _: &std::sync::atomic::AtomicBool,
+    ) -> Result<Box<dyn MediaSource>, TorrentError> {
+        if *self.0.broken.lock().unwrap() {
+            return Err(TorrentError::NotFound);
+        }
+        self.0.ahead.lock().unwrap().extend(file.file_index);
+        Ok(Box::new(Opened(self.0.clone(), file.file_index)))
+    }
+}
+
+impl Lookup<'_> {
+    /// El reproductor va por `position` y da tiempo a que se busque.
+    fn reading(&mut self, position: f64, duration: Option<f64>, buffering: Option<u8>) {
+        {
+            let mut info = self.player.info.lock().unwrap();
+            info.state = PlaybackState::Playing;
+            info.position_secs = Some(position);
+            info.duration_secs = duration;
+            info.buffering = buffering;
+        }
+        self.advance(2);
+    }
+
+    fn near_the_end(&mut self) {
+        self.reading(900., Some(1000.), None);
+    }
+
+    /// Pulsa la tecla lejos del final, para que no se prepare también el que venga después.
+    fn jump(&mut self, key: &str) {
+        self.player.info.lock().unwrap().duration_secs = Some(3600.);
+        self.cx.simulate_keystrokes(key);
+        self.cx.run_until_parked();
+    }
+
+    fn choose_source(&mut self) {
+        let view = self.page.read_with(self.cx, |page, cx| {
+            page.movie.read(cx).playback().unwrap().clone()
+        });
+        view.update(self.cx, |_, cx| cx.emit(PlayerAction::ChooseSource));
+        self.cx.run_until_parked();
+    }
+}
+
+/// El segundo episodio, con las fuentes como torrents de un motor encendido.
+fn watch_a_torrent(cx: &mut TestAppContext) -> (Lookup<'_>, Arc<Files>) {
+    watch_a_torrent_from(cx, &[(1, Some(1))])
+}
+
+fn watch_a_torrent_from<'a>(
+    cx: &'a mut TestAppContext,
+    addons: &[(u64, Option<usize>)],
+) -> (Lookup<'a>, Arc<Files>) {
+    let files = Arc::new(Files::default());
+    let torrents = Torrents::new(Arc::new(FilesEngine(files.clone())));
+    let mut it = open_on(cx, addons, Default::default(), None, torrents);
+    *it.fakes.torrents.lock().unwrap() = true;
+    *it.fakes.grouped.lock().unwrap() = true;
+    play_second(&mut it);
+    (it, files)
+}
+
+#[gpui::test]
+fn the_prepared_episode_is_not_asked_again_and_keeps_its_list(cx: &mut TestAppContext) {
+    let mut it = play_the_second_episode(cx, true);
+    let asked = it.asked().len();
+    it.near_the_end();
+    it.near_the_end();
+    assert_eq!(it.asked().len(), asked + 1, "se busca una sola vez");
+    let subtitles = *it.fakes.subtitles.lock().unwrap();
+
+    it.jump("n");
+    assert_eq!((watching(&mut it), it.loads()), ((3, true), 2));
+    assert_eq!(it.asked().len(), asked + 1);
+    it.advance(1);
+    assert!(*it.fakes.subtitles.lock().unwrap() > subtitles);
+    // La lista es la del nuevo episodio y está completa.
+    it.choose_source();
+    assert!(it.painted("source-0-1"));
+    assert!(!it.painted("sources-more"));
+    assert_eq!(it.asked().len(), asked + 1);
+}
+
+#[gpui::test]
+fn the_list_and_the_preparation_do_not_disturb_each_other(cx: &mut TestAppContext) {
+    let mut it = play_the_second_episode(cx, true);
+    let movie = it.page.read_with(it.cx, |page, _| page.movie.clone());
+    movie.update(it.cx, |movie, _| {
+        movie.delays = vec![Duration::from_secs(30)];
+    });
+    let asked = it.asked().len();
+    it.near_the_end();
+    it.choose_source();
+    // La lista es la del episodio que se veía, sin nada pendiente.
+    assert!(it.painted("source-0-1"));
+    assert!(!it.painted("sources-more"));
+    it.advance(31);
+    assert_eq!(it.asked().len(), asked + 1);
+    assert_eq!((watching(&mut it), it.loads()), ((2, false), 1));
+    assert!(it.painted("source-0-1"));
+    // Con la misma fuente lo preparado sigue valiendo.
+    it.jump("enter");
+    it.advance(1);
+    it.jump("n");
+    assert_eq!((watching(&mut it), it.loads()), ((3, true), 3));
+    assert_eq!(it.asked().len(), asked + 1);
+}
+
+#[gpui::test]
+fn a_prepared_address_older_than_ten_minutes_is_asked_again(cx: &mut TestAppContext) {
+    let mut it = play_the_second_episode(cx, true);
+    it.near_the_end();
+    let asked = it.asked().len();
+    it.advance(601);
+    it.jump("n");
+    assert_eq!(it.loads(), 1);
+    it.advance(1);
+    assert_eq!((it.asked().len(), it.loads()), (asked + 1, 2));
+}
+
+#[gpui::test]
+fn without_a_next_source_the_change_of_episode_is_the_usual_one(cx: &mut TestAppContext) {
+    let mut it = play_the_second_episode(cx, false);
+    it.near_the_end();
+    let asked = it.asked().len();
+    it.jump("n");
+    it.advance(1);
+    assert_eq!(it.asked().len(), asked + 1);
+    assert_eq!(watching(&mut it), (3, false));
+    assert!(it.painted("source-0-0"));
+}
+
+#[gpui::test]
+fn the_next_file_of_the_torrent_is_opened_ahead_and_used(cx: &mut TestAppContext) {
+    let (mut it, files) = watch_a_torrent(cx);
+    let asked = it.asked().len();
+    // Sin datos, sin duración o lejos del final no se empieza.
+    it.reading(900., Some(1000.), Some(10));
+    it.reading(900., None, None);
+    it.reading(100., Some(1000.), None);
+    assert_eq!(it.asked().len(), asked);
+    assert!(files.ahead.lock().unwrap().is_empty());
+    it.near_the_end();
+    it.near_the_end();
+    assert_eq!(*files.ahead.lock().unwrap(), [3]);
+    assert!(files.released.lock().unwrap().is_empty());
+
+    it.jump("n");
+    it.advance(1);
+    assert_eq!((watching(&mut it), it.loads()), ((3, true), 2));
+    assert_eq!(*files.opened.lock().unwrap(), [2], "ya estaba abierto");
+    assert_eq!(it.asked().len(), asked + 1);
+}
+
+#[gpui::test]
+fn another_torrent_is_only_remembered(cx: &mut TestAppContext) {
+    let (mut it, files) = watch_a_torrent(cx);
+    *it.fakes.other_torrent.lock().unwrap() = true;
+    let asked = it.asked().len();
+    it.near_the_end();
+    assert!(files.ahead.lock().unwrap().is_empty());
+    it.jump("n");
+    it.advance(1);
+    assert_eq!(*files.opened.lock().unwrap(), [2, 3]);
+    assert_eq!(it.asked().len(), asked + 1);
+}
+
+#[gpui::test]
+fn an_address_or_an_engine_off_open_nothing_ahead(cx: &mut TestAppContext) {
+    let (mut it, files) = watch_a_torrent(cx);
+    *it.fakes.torrents.lock().unwrap() = false;
+    it.near_the_end();
+    assert!(files.ahead.lock().unwrap().is_empty());
+
+    // Otra vez, ahora con torrents y el motor apagado.
+    *it.fakes.torrents.lock().unwrap() = true;
+    let movie = it.page.read_with(it.cx, |page, _| page.movie.clone());
+    movie.update(it.cx, |movie, _| movie.upcoming = None);
+    let torrents = movie.read_with(it.cx, |movie, _| movie.torrents.clone());
+    torrents.update(it.cx, |panel, cx| panel.turn_off(|_| {}, cx));
+    it.cx.run_until_parked();
+    it.near_the_end();
+    assert!(files.ahead.lock().unwrap().is_empty());
+}
+
+#[gpui::test]
+fn what_was_opened_ahead_is_released_on_leaving(cx: &mut TestAppContext) {
+    let (mut it, files) = watch_a_torrent(cx);
+    it.near_the_end();
+    it.cx.simulate_keystrokes("escape");
+    it.cx.run_until_parked();
+    assert_eq!(*files.released.lock().unwrap(), [3]);
+}
+
+#[gpui::test]
+fn what_was_opened_ahead_is_released_with_the_engine(cx: &mut TestAppContext) {
+    let (mut it, files) = watch_a_torrent(cx);
+    it.near_the_end();
+    let movie = it.page.read_with(it.cx, |page, _| page.movie.clone());
+    let torrents = movie.read_with(it.cx, |movie, _| movie.torrents.clone());
+    torrents.update(it.cx, |panel, cx| panel.turn_off(|_| {}, cx));
+    it.cx.run_until_parked();
+    assert_eq!(*files.released.lock().unwrap(), [3]);
+}
+
+/// La lista que se abre para pedir el permiso no se queda buscando a quien no se preguntó.
+#[gpui::test]
+fn a_jump_that_needs_consent_asks_the_addons_that_were_missing(cx: &mut TestAppContext) {
+    let (mut it, _) = watch_a_torrent_from(cx, &[(1, Some(1)), (30, Some(1))]);
+    let asked = it.asked().len();
+    it.near_the_end();
+    let movie = it.page.read_with(it.cx, |page, _| page.movie.clone());
+    let torrents = movie.read_with(it.cx, |movie, _| movie.torrents.clone());
+    torrents.update(it.cx, |panel, cx| panel.turn_off(|_| {}, cx));
+    it.cx.run_until_parked();
+    it.jump("n");
+    assert_eq!(watching(&mut it), (3, false));
+    assert_eq!(it.asked().len(), asked + 1);
+    it.advance(31);
+    assert_eq!(it.asked().len(), asked + 2);
+    assert!(it.painted("source-1-0"));
+}
+
+#[gpui::test]
+fn a_failed_opening_ahead_opens_as_usual(cx: &mut TestAppContext) {
+    let (mut it, files) = watch_a_torrent(cx);
+    *files.broken.lock().unwrap() = true;
+    it.near_the_end();
+    it.jump("n");
+    it.advance(1);
+    assert_eq!((watching(&mut it), it.loads()), ((3, true), 2));
+    assert_eq!(*files.opened.lock().unwrap(), [2, 3]);
 }

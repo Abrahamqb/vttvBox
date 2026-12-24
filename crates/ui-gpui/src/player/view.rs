@@ -34,6 +34,8 @@ const TRACKS_SETTLE: Duration = Duration::from_secs(1);
 /// Cuánto se enseña la barra de volumen tras cambiarlo sin el ratón.
 const VOLUME_FLASH: Duration = Duration::from_millis(1500);
 const REFRESH_INFO: Duration = Duration::from_millis(200);
+/// Cuánto antes del final se prepara el episodio siguiente (CA-81.1).
+const PREPARE_AHEAD_SECS: f64 = 180.;
 /// Mantener izquierda o derecha repite la acción cada 120 ms: con saltos de 10 s serían 80 s por
 /// segundo. Entre dos saltos de teclado o mando hace falta esta pausa; los botones no la usan.
 const SEEK_COOLDOWN: Duration = Duration::from_millis(500);
@@ -47,6 +49,11 @@ pub(crate) enum PlayerAction {
     Heard,
     /// Pasar a otro episodio (HU-78).
     Episode(Step),
+    /// En cada lectura del estado: faltan los últimos minutos o está sin datos (HU-81).
+    Watching {
+        ending: bool,
+        starved: bool,
+    },
 }
 
 /// Si hay episodio antes y después del que se ve.
@@ -358,6 +365,12 @@ impl PlayerView {
         let waiting = self.started && playing && self.info.buffering.is_some();
         if self.stall.tick(cx.background_executor().now(), waiting) {
             cx.notify();
+        }
+        let ending = (self.info.duration_secs.zip(self.info.position_secs))
+            .is_some_and(|(of, at)| of > 0. && of - at <= PREPARE_AHEAD_SECS);
+        let starved = self.info.buffering.is_some();
+        if playing && (ending || starved) {
+            cx.emit(PlayerAction::Watching { ending, starved });
         }
         if !self.heard && playing && !self.info.audio_tracks.is_empty() {
             self.heard = true;
