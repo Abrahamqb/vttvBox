@@ -93,3 +93,15 @@ Alternatives considered:
 Decision: A (el usuario pidió quitarlas).
 Consequences: los resultados del registro siguen valiendo por lo que describen, sin la imagen. Las capturas siguen en el historial de Git. Las nuevas se guardan en `evidencia/`, que `.gitignore` excluye, y no se suben (decisión del usuario, 2026-12-24); las que ya estaban versionadas y no muestran títulos comerciales se conservan. Las imágenes que sí se publican usan títulos inventados o películas de licencia libre, como las del README.
 Status: active
+
+## AD-151: Licencia PolyForm Noncommercial 1.0.0
+
+Date: 2026-12-24
+Context: el repositorio es público y no tenía licencia. El usuario y Abrahamqb quieren que cualquiera pueda modificar el código y hacer forks, y que nadie lo use para comerciar ni lo cierre.
+Alternatives considered:
+- A) PolyForm Noncommercial 1.0.0. Prohíbe el uso comercial y permite modificar y compartir. No obliga a publicar el código de un fork no comercial.
+- B) AGPL-3.0. Obliga a publicar el código, pero permite comerciar.
+- C) AGPL-3.0 con Commons Clause. Busca las dos cosas, pero la combinación es discutible legalmente.
+Decision: A (acordada por el usuario y Abrahamqb, comunicada por el usuario el 2026-12-24).
+Consequences: `LICENSE.md` es el texto oficial de la versión 1.0.0, sin cambios. El proyecto es de código disponible y no se presenta como open source. Un fork cerrado y no comercial está permitido. Lo de terceros conserva su licencia. No sustituye la consulta legal pendiente de `AGENTS.md`, sección 6.
+Status: active

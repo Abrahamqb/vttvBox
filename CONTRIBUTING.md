@@ -7,6 +7,6 @@ Las reglas obligatorias están en [AGENTS.md](AGENTS.md) y se aplican igual a pe
 3. Ejecuta las comprobaciones de la sección 4 de `AGENTS.md`.
 4. Titula el pull request con una frase corta en imperativo, por ejemplo `Añade el salto al siguiente episodio`.
 
-El proyecto todavía no tiene licencia. Está pendiente en [docs/01-alcance.md](docs/01-alcance.md).
+El proyecto usa la licencia [PolyForm Noncommercial 1.0.0](LICENSE.md). Lo que aportes se publica con esa misma licencia.
 
 Para avisar de una vulnerabilidad, usa el [reporte privado](https://github.com/vttvteam/vttvBox/security/advisories/new) y no un issue.

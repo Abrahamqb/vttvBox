@@ -202,6 +202,12 @@ Solo existen las ramas `develop` y `main`. El trabajo se hace en `develop` y lle
 
 </details>
 
+## Licencia
+
+vttvBox usa la licencia [PolyForm Noncommercial 1.0.0](LICENSE.md). Puedes usar, modificar y compartir el código, también en un fork, siempre que no sea con fines comerciales. Manda el texto de la licencia, no este resumen.
+
+Las partes de terceros conservan su propia licencia: `vendor/librqbit` ([Apache 2.0](vendor/LICENSE-APACHE-2.0), © Igor Katson), la letra, los iconos y los avatares ([crates/ui-gpui/assets](crates/ui-gpui/assets/)) y las dependencias.
+
 ## Créditos
 
 Las películas de las capturas son proyectos abiertos de [Blender Studio](https://studio.blender.org/films/): *Sintel*, *Charge*, *Spring*, *Cosmos Laundromat*, *Tears of Steel*, *Sprite Fright*, *Big Buck Bunny* y *Elephants Dream*. © Blender Foundation, con licencia [Creative Commons Atribución 4.0](https://creativecommons.org/licenses/by/4.0/deed.es).

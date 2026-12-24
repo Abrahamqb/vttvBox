@@ -2,7 +2,7 @@
 
 ## librqbit 9.1.0 (AD-78)
 
-Copia del paquete publicado en crates.io (licencia Apache-2.0), sin `webui/`, con `librqbit.patch` aplicado. `webui/` solo la usa la característica `webui`, que no se activa. `Cargo.toml` usa esta copia mediante `[patch.crates-io]`.
+Copia del paquete publicado en crates.io (licencia Apache-2.0: aviso en `LICENSE-librqbit` y texto en `LICENSE-APACHE-2.0`), sin `webui/`, con `librqbit.patch` aplicado. `webui/` solo la usa la característica `webui`, que no se activa. `Cargo.toml` usa esta copia mediante `[patch.crates-io]`.
 
 El parche solo permite elegir cuánto se adelanta la lectura, olvidar una pieza y no servirla a otros, avisar de una pieza rechazada por su hash y no volver a reservar una pieza que se está comprobando.
 
