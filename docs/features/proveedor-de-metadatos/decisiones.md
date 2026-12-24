@@ -122,3 +122,22 @@ Pedida por el usuario el 2026-12-23: las portadas guardadas tardaban como si vin
 - Al primer uso de la sesión se recorre la carpeta y queda un índice en memoria, así que saber que una imagen falta no toca el disco. Los archivos anteriores se renombran, sin descargarlos.
 - Las guardadas que se ven se leen a la vez y se pintan juntas. En la ficha y en los episodios van delante de las que se descargan.
 - Las listas de Películas, Series y los géneros se siguen pidiendo a la red: hasta que llegan no se sabe qué portadas buscar. Solo Inicio guarda las suyas (AD-112).
+
+# AD-148 Tarjetas de proveedor y qué otros proveedores sirven
+
+Pedida por el usuario el 2026-12-24: no entendía el selector y pidió buscar más proveedores gratuitos.
+
+- Cada proveedor es una tarjeta que se elige. La clave de TMDB solo aparece al necesitarla. Sustituye la presentación de CA-46.4 y CA-46.7; validar, guardar, sustituir y borrar la clave no cambia.
+- Un proveedor completo tiene que dar películas y series y reconocer el identificador de IMDb, porque de él dependen las fuentes y la biblioteca (AD-81).
+
+Candidatos comprobados el 2026-12-24:
+
+| Candidato | Clave | Contenido | IMDb | Condiciones | Resultado |
+|---|---|---|---|---|---|
+| Wikidata | no | películas y series | sí: 100 de 100 populares; nombre en español en 75 y artículo en la Wikipedia en español en 87 | CC0 en los datos, CC BY-SA en los textos de Wikipedia | No es un catálogo, pero puede poner en español lo que da Cinemeta. Ya se consulta para las fotos (AD-83) |
+| TVmaze | no | solo series, en inglés | sí: 15 de 15 | CC BY-SA con enlace a TVmaze | Sin películas ni lista de populares, y no añade nada a Cinemeta |
+| AniList | no | anime | no lo da | gratis hasta 150 dólares de ingresos al mes | Sin IMDb no hay fuentes. Depende de HU-38 |
+| Kitsu | no | anime | no lo da | no se encontraron condiciones oficiales | Descartado por eso |
+| Jikan | no | anime | no lo da | lee MyAnimeList sin afiliación | No respondió en dos intentos. Descartado |
+
+- Ningún candidato puede ser hoy un tercer proveedor completo. Lo recomendado es completar Cinemeta con Wikidata y Wikipedia, para tener textos en español sin clave. Necesita la aprobación del usuario y su propia historia, porque amplía a quién se consulta.

@@ -37,12 +37,17 @@ Corte `interfaz-adaptativa` (el usuario aprobó la dirección de diseño el 2026
 - Las imágenes de diseño son referencias y no una especificación literal. Cada elemento que no declaró el usuario queda marcado como `derivado` o `propuesta` en los requisitos, y las propuestas no se implementan sin aprobación. Se aprobó C-2 (atribución discreta a TMDB en Inicio); C-1 (sinopsis al enfocar o pasar el ratón) se aprobó y el usuario la revirtió el 2026-12-21; “Acerca de” sigue como propuesta.
 - "Mi biblioteca" es la biblioteca del perfil (favoritos, pendientes, historial y colecciones). No es la biblioteca de archivos locales de las ideas no elegidas.
 
-Alcance propuesto, sin aprobar para implementar (2026-12-21, `docs/features/addons-completos/`; surgió de la prueba con addons externos del usuario): catálogos de los addons instalados (RF-24, HU-35), subtítulos pedidos a los addons (RF-25, HU-36, posible revisión de AD-28), pedir a cada addon solo lo que declara (RF-26, HU-37), identificadores que no son de IMDb (RF-27, HU-38) y aviso de streams descartados (RF-28, HU-39). No se planifican hasta que el usuario las apruebe.
+Alcance aprobado (2026-12-24; `docs/features/addons-completos/`; surgió de la prueba con addons externos del usuario): catálogos de los addons instalados (RF-24, HU-35), subtítulos pedidos a los addons (RF-25, HU-36, posible revisión de AD-28), pedir a cada addon solo lo que declara (RF-26, HU-37), identificadores que no son de IMDb (RF-27, HU-38) y aviso de streams descartados (RF-28, HU-39). HU-35 a HU-37 ya están hechas; HU-38 y HU-39 esperan la orden de empezar.
 
-Alcance propuesto e implementado por encargo del usuario, con el corte por revisar (2026-12-24): separar datos y caché en Linux y macOS (HU-96, `docs/features/carpetas-de-cada-sistema/`), modo portable (RF-30, HU-97 y HU-98, `docs/features/modo-portable/`), y ver y elegir dónde se guardan los archivos (RF-31, HU-99 y HU-100, `docs/features/ubicacion-de-los-archivos/`).
+Alcance implementado por encargo del usuario y aprobado el 2026-12-24: separar datos y caché en Linux y macOS (HU-96, `docs/features/carpetas-de-cada-sistema/`), modo portable (RF-30, HU-97 y HU-98, `docs/features/modo-portable/`), y ver y elegir dónde se guardan los archivos (RF-31, HU-99 y HU-100, `docs/features/ubicacion-de-los-archivos/`).
+
+Alcance pedido el 2026-12-24: espacio para imágenes dentro de Almacenamiento (HU-101, `docs/features/ubicacion-de-los-archivos/`), hasta 10 perfiles con eliminación a la vista y avatares animados (HU-102 y HU-103, `docs/features/perfiles-de-la-casa/`), y un selector visual de proveedor (HU-104, `docs/features/proveedor-de-metadatos/`).
+
+- Aprobado y todavía sin hacer (2026-12-24): tráiler (RF-20), ajuste de subtítulos (RF-21), búsquedas recientes y búsqueda de personas (RF-22), cambio automático de modo (RF-23), reducir movimiento (RNF-12), preferencias de subtítulos por defecto (las de audio se aprobaron el 2026-12-22, HU-58 y HU-59; salvo el idioma de audio del perfil, HU-64) (HU-29 a HU-34).
 
 ## Fuera del alcance
 
+- **Elementos de los mockups que nadie ha pedido** (2026-12-20): idioma de la interfaz, filtros avanzados y órdenes del catálogo distintos de "Más populares", avatares con imagen propia o incluida, el engranaje de ajustes del reproductor y la sección “Acerca de” en Configuración.
 - **Reproducción de series por episodios en la primera prueba.** La interfaz las lista, pero la prueba de reproducción es con una película. Se aborda en un corte posterior.
 - **Proveedores de contenido adicionales en la primera prueba.** Se agregan después, como addons de terceros instalados por el usuario.
 - **Addons preinstalados o listas de addons.** La aplicación se distribuye sin ninguno. Es una regla legal de neutralidad registrada en `AGENTS.md`.
@@ -53,7 +58,6 @@ Alcance propuesto e implementado por encargo del usuario, con el corte por revis
 - **Incluir, distribuir o preconfigurar addons, o integraciones propias con sitios de contenido.** La aplicación es compatible con ellos, pero el usuario los instala bajo su propia responsabilidad (decisión AD-09, 2026-12-18).
 - **Servidor de streaming en la primera prueba.** Es un módulo opcional y la primera prueba usa streams que no lo necesitan. Se verifica en un corte posterior (RF-11).
 - **Activar el motor de torrents por defecto.** Viene integrado pero apagado en una instalación nueva (AD-34, 2026-12-20; antes, AD-12 lo dejaba fuera de la instalación).
-- **Propuestas de los mockups sin aprobar** (2026-12-20): tráiler (RF-20), ajuste de subtítulos (RF-21), búsquedas recientes y búsqueda de personas (RF-22), cambio automático de modo (RF-23), reducir movimiento (RNF-12), preferencias de subtítulos por defecto (las de audio se aprobaron el 2026-12-22, HU-58 y HU-59; salvo el idioma de audio del perfil, HU-64), idioma de la interfaz, filtros avanzados y órdenes del catálogo distintos de "Más populares", avatares con imagen propia o incluida, el engranaje de ajustes del reproductor y la sección “Acerca de” en Configuración.
 - **Reproducir contenido o mostrar nombres de proveedores que el usuario no instaló.** Los nombres de addons de los mockups (Cine Norte, Luz Films, Archivo Sur) son de ejemplo y no se distribuyen (RNF-02).
 - **Ideas ofrecidas y no elegidas todavía** (fuera del primer corte, 2026-12-18): sincronización con Trakt, Chromecast o DLNA, omitir intros, biblioteca local y Jellyfin o Plex como proveedores.
 

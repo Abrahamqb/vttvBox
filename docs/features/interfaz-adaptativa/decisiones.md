@@ -49,7 +49,7 @@ Los fondos generales de la interfaz serán sólidos y neutros, sin degradados de
 
 **2026-12-21, HU-10.** C-6 (solo elección manual de modo, sin cambio automático) y C-4 (Configuración desde el avatar en televisión) aplicadas por defecto, pendientes de aprobación del usuario ([AD-63](#ad-63-modo-televisión-y-selector-de-modo-de-hu-10)).
 
-**2026-12-21, HU-16.** C-5 (4K y HDR solo en la fila de la fuente que los declara, nunca como atributo de la ficha) aplicada por defecto, pendiente de aprobación del usuario ([AD-67](#ad-67-ficha-de-película-de-hu-16)).
+**2026-12-21, HU-16.** C-5 (4K y HDR solo en la fila de la fuente que los declara, nunca como atributo de la ficha) aplicada por defecto, aprobada por el usuario el 2026-12-24 ([AD-67](#ad-67-ficha-de-película-de-hu-16)).
 
 ## AD-40: Revisión independiente de V2 hecha por Claude Sonnet en lugar de Codex
 
@@ -330,8 +330,8 @@ El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal co
 
 **Decisión.**
 - `settings/mod.rs` pinta el menú (General, Perfiles, Addons, Privacidad, Acerca de) y la sección elegida. La sección es un campo de `CatalogView`, que dura la sesión, y por eso se conserva al volver (CA-27.7). Se recorre con los mismos `Spot` que la barra: teclado, ratón y mando.
-- **C-3 aplicada por defecto, pendiente de aprobación del usuario.** Privacidad aloja el control del motor de torrents y su aviso (CA-27.5, CA-07.1 a CA-07.5 intactos: arranca apagado y pide consentimiento). La cabecera lo conserva fuera de Privacidad porque el aviso de las fuentes (AD-34) lo necesita pintado; con Privacidad a la vista la cabecera lo cede, para no duplicar el control.
-- **C-2 en Acerca de aplicada por defecto, pendiente de aprobación del usuario** (aprobada el 2026-12-21 en AD-39 «pendiente de interfaz»). Acerca de muestra «Metadatos e imágenes: TMDB» y el aviso obligatorio, y tres apartados (Términos de uso, Retiro de contenido, Contacto) con texto provisional marcado «Pendiente» (AGENTS.md §6: antes de cualquier distribución pública).
+- **C-3 aplicada por defecto, aprobada por el usuario el 2026-12-24.** Privacidad aloja el control del motor de torrents y su aviso (CA-27.5, CA-07.1 a CA-07.5 intactos: arranca apagado y pide consentimiento). La cabecera lo conserva fuera de Privacidad porque el aviso de las fuentes (AD-34) lo necesita pintado; con Privacidad a la vista la cabecera lo cede, para no duplicar el control.
+- **C-2 en Acerca de aplicada por defecto, aprobada por el usuario el 2026-12-24** (aprobada el 2026-12-21 en AD-39 «pendiente de interfaz»). Acerca de muestra «Metadatos e imágenes: TMDB» y el aviso obligatorio, y tres apartados (Términos de uso, Retiro de contenido, Contacto) con texto provisional marcado «Pendiente» (AGENTS.md §6: antes de cualquier distribución pública).
 - **Sin logotipo de TMDB.** La FAQ de TMDB exige uno de sus logotipos aprobados, pero la página de recursos (`themoviedb.org/about/logos-attribution`) respondió 403 y no se pudo leer su licencia. Hasta confirmarla no se descarga ni se incluye ningún recurso; queda el texto. Pendiente: el usuario aprueba la licencia o aporta el recurso.
 - **Contradicciones, registradas y seguidas sin esperar:** CA-27.2 prohíbe una sección sin control, pero CA-27.1 y la petición piden General; General muestra «Aún no hay ajustes en esta sección.» hasta que HU-10 añada el selector de modo. CA-27.6 dice que Acerca de no se implementa sin aprobación; la aprobación de TMDB de AD-39 y la petición del usuario la cubren, y los apartados legales son provisionales.
 - **2026-12-21, C-3 aprobada por el usuario; reemplaza el primer punto sobre la cabecera.** La cabecera ya no pinta el control en ninguna pantalla. `TorrentPanel::control` (estado, Activar y Apagar) solo lo llama Privacidad, y el `render` del panel es únicamente el aviso, superpuesto con velo y montado una vez en la raíz de `CatalogView`, que observa el panel. Así el consentimiento aparece sobre una ficha o una fuente sin el control pintado.
@@ -368,8 +368,8 @@ El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal co
 - Selector en Configuración, General (`settings/general.rs`): dos tarjetas con una maqueta de la disposición (columna lateral o barra arriba), la activa con relleno de selección, borde de acento y la palabra «Activo». Se alcanza con teclado, ratón y mando como el resto.
 - Barra superior (`shell/topbar.rs`): Inicio, Películas, Series, Mi lista (la Biblioteca), Buscar y el avatar, con el nombre en texto. Sustituye a la lateral y comparte con ella las mismas claves de foco y las mismas pantallas, por eso CA-10.6 se cumple sin duplicar nada.
 - Escala de televisión: un solo factor (`theme::scale`, 1,25) sobre el rem de la ventana. Todo lo medido en rem (texto, márgenes, controles) crece a la vez; no hay tokens duplicados. El avatar pasó de 40 px a `size_10` (2,5 rem), idéntico en escritorio.
-- **C-6 aplicada por defecto, pendiente de aprobación.** Solo elección manual; el cambio automático por dispositivo no se implementa (falta criterio de detección, RF-23).
-- **C-4 aplicada por defecto, pendiente de aprobación.** En televisión el avatar abre Configuración, porque sin ese acceso la persona no podría volver a Escritorio. El cambio de perfil se alcanza desde Configuración, Perfiles. En escritorio el avatar sigue abriendo el selector de perfiles (CA-23.5).
+- **C-6 aplicada por defecto, aprobada por el usuario el 2026-12-24.** Solo elección manual; el cambio automático por dispositivo no se implementa (falta criterio de detección, RF-23).
+- **C-4 aplicada por defecto, aprobada por el usuario el 2026-12-24.** En televisión el avatar abre Configuración, porque sin ese acceso la persona no podría volver a Escritorio. El cambio de perfil se alcanza desde Configuración, Perfiles. En escritorio el avatar sigue abriendo el selector de perfiles (CA-23.5).
 - **Contradicción, registrada y seguida sin esperar:** CA-09.4 y CA-23.5 dicen que el avatar abre el cambio de perfil; CA-10.4 (propuesta C-4) lo manda a Configuración en televisión. Se prefiere C-4 solo en ese modo.
 - **No implementado:** el escalado de objetivos de foco por pantalla fuera del rem (medidas en px de pantallas existentes) y el margen seguro del 5 % de diseno.md; llegan con la revisión de las 12 pantallas de la fase Z. CA-10.3 espera a HU-22.
 
@@ -873,7 +873,7 @@ Usar fuente, Agregar, Quitar, Eliminar, Biblioteca, Audio y subtítulos, video, 
 
 **Consecuencias.** Sustituye el juego de iconos de AD-86, no sus reglas, los avatares de AD-53 y los colores y la tipografía de `diseno.md`. El ejecutable crece 1,2 MB. Las licencias van en `crates/ui-gpui/assets/` y deben acompañar a cualquier distribución. Un título puede ocupar algo más, porque Inter es más ancha que Segoe UI.
 
-**Estado** Activa. Por confirmar por el usuario la interpretación de su respuesta.
+**Estado** Activa. Los avatares los sustituye AD-147.
 
 ## AD-115: Icono de la aplicación
 
@@ -1064,6 +1064,6 @@ Windows carga el recurso 1 del ejecutable al crear la clase de ventana de GPUI. 
 - Mover el foco con teclado o mando es inmediato: se repite mucho y cualquier espera se nota.
 - Una animación nunca retrasa la acción ni bloquea la entrada.
 
-**Consecuencias.** Cambia la sección «Movimiento» de `diseno.md`. Solo fija los márgenes: animar las pantallas que ya existen necesita su propia historia. Con más movimiento gana importancia HU-34 (reducir movimiento), que sigue sin aprobar.
+**Consecuencias.** Cambia la sección «Movimiento» de `diseno.md`. Solo fija los márgenes: animar las pantallas que ya existen necesita su propia historia. Con más movimiento gana importancia HU-34 (reducir movimiento), aprobada el 2026-12-24 y sin hacer.
 
 **Estado** Activa.

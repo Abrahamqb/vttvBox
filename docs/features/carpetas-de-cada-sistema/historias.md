@@ -1,4 +1,4 @@
-> Estado: borrador, por revisar por el usuario. Pidió redactarla y hacerla el 2026-12-24
+> Estado: aprobado (el usuario aprobó todos los documentos el 2026-12-24)
 > Última actualización: 2026-12-24
 > Modo: new-feature
 

@@ -1,4 +1,4 @@
-> Estado: borrador, por revisar por el usuario. Pidió redactarla y hacerla el 2026-12-24
+> Estado: aprobado (el usuario aprobó todos los documentos el 2026-12-24)
 > Última actualización: 2026-12-24
 > Modo: new-feature
 
@@ -8,6 +8,7 @@
 
 1. HU-99.
 2. HU-100.
+3. HU-101.
 
 ## Fuera de esta feature
 

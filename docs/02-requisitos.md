@@ -127,35 +127,35 @@ Fuente: declaración del usuario del 2026-12-20 (configuración y addons aprobad
 
 ### RF-20: Tráiler
 
-Estado: propuesta (pantallas 02 y 06).
+Estado: aprobado (2026-12-24), sin implementar (pantallas 02 y 06).
 
 Ver el tráiler de un título desde su ficha. No es un stream de addon.
 Fuente: elemento de los mockups, sin declaración del usuario.
 
 ### RF-21: Ajuste de subtítulos
 
-Estado: propuesta (pantalla 05).
+Estado: aprobado (2026-12-24), sin implementar (pantalla 05).
 
 Ajustar la apariencia o el retardo de los subtítulos durante la reproducción.
 Fuente: elemento de los mockups, sin declaración del usuario.
 
 ### RF-22: Búsquedas recientes y búsqueda de personas
 
-Estado: propuesta (pantalla 08).
+Estado: aprobado (2026-12-24), sin implementar (pantalla 08).
 
 Recordar por perfil las últimas búsquedas y permitir buscar personas del reparto.
 Fuente: elementos de los mockups, sin declaración del usuario.
 
 ### RF-23: Cambio automático del modo de navegación
 
-Estado: propuesta (pantalla 11).
+Estado: aprobado (2026-12-24), sin implementar (pantalla 11).
 
 Cambiar de modo según el dispositivo o la pantalla, con un interruptor para desactivarlo. El criterio de detección no está definido.
 Fuente: interruptor del mockup y la palabra "adaptativa" de la declaración del usuario; el criterio es una pregunta abierta.
 
 ### Addons completos (RF-24 a RF-28)
 
-Corte propuesto `addons-completos` (2026-12-21). Son `propuesta` salvo que digan otra cosa: no se planifican ni se implementan sin aprobación. El detalle y las preguntas abiertas están en `docs/features/addons-completos/requisitos.md`.
+Corte propuesto `addons-completos` (2026-12-21). El usuario las aprobó el 2026-12-24. El detalle y las preguntas abiertas están en `docs/features/addons-completos/requisitos.md`.
 
 ### RF-24: Catálogos de los addons
 
@@ -173,21 +173,21 @@ Fuente: RF-07 y la prueba del 2026-12-21.
 
 ### RF-26: Pedir a cada addon solo lo que declara
 
-Estado: propuesta.
+Estado: aprobado (2026-12-24), sin implementar.
 
 Enviar a cada addon solo las peticiones de los recursos y tipos que declara su manifiesto.
 Fuente: hallazgo de la prueba del 2026-12-21.
 
 ### RF-27: Identificadores que no son de IMDb
 
-Estado: propuesta.
+Estado: aprobado (2026-12-24), sin implementar.
 
 Usar en metadatos y streams los prefijos de identificador que declaran los addons, además del de IMDb.
 Fuente: hallazgo de la prueba del 2026-12-21.
 
 ### RF-28: Avisar de los streams descartados
 
-Estado: propuesta.
+Estado: aprobado (2026-12-24), sin implementar.
 
 Avisar o registrar los streams que se descartan por no traer `url` http(s) ni `infoHash`.
 Fuente: hallazgo de la prueba del 2026-12-21.
@@ -288,21 +288,21 @@ Fuente: declaración del usuario (perfiles locales, sin cuentas) y `AGENTS.md` (
 
 Característica ISO/IEC 25010: capacidad de interacción (inclusividad).
 
-Estado: propuesta (pantalla 11). Con el ajuste activo, la interfaz no debe animar posición, tamaño ni opacidad.
+Estado: aprobado (2026-12-24), sin implementar (pantalla 11). Con el ajuste activo, la interfaz no debe animar posición, tamaño ni opacidad.
 Fuente: ajuste del mockup, sin declaración del usuario.
 
 ### RNF-13: Los descartes son observables
 
 Característica ISO/IEC 25010: mantenibilidad (analizabilidad).
 
-Estado: propuesta. Lo que la aplicación descarta de la respuesta de un addon deja constancia verificable.
+Estado: aprobado (2026-12-24), sin implementar. Lo que la aplicación descarta de la respuesta de un addon deja constancia verificable.
 Fuente: RF-28.
 
 ### RNF-14: Sin peticiones a recursos no declarados
 
 Característica ISO/IEC 25010: eficiencia de desempeño (utilización de recursos).
 
-Estado: propuesta. La aplicación no envía a un addon peticiones de un recurso o tipo que su manifiesto no declara.
+Estado: aprobado (2026-12-24), sin implementar. La aplicación no envía a un addon peticiones de un recurso o tipo que su manifiesto no declara.
 Fuente: RF-26.
 
 ### RNF-16: Protección de la credencial

@@ -1,5 +1,5 @@
-> Estado: borrador
-> Última actualización: 2026-12-19
+> Estado: aprobado (el usuario aprobó todos los documentos el 2026-12-24)
+> Última actualización: 2026-12-24
 > Modo: new-project
 
 # Calidad

@@ -1,4 +1,4 @@
-> Estado: borrador, por revisar por el usuario. Pidió redactarla y hacerla el 2026-12-24
+> Estado: aprobado (el usuario aprobó todos los documentos el 2026-12-24)
 > Última actualización: 2026-12-24
 > Modo: new-feature
 
@@ -35,3 +35,17 @@ Cubre: RF-31 y RNF-11.3.
 7. CA-100.7: Al abrir tras cambiar de carpeta, el vídeo temporal que quedara en la anterior se borra, y nada más de ella.
 
 **Estado.** implementada, sin verificar (2026-12-24): faltan una carpeta de solo lectura y la limpieza del vídeo en Linux o macOS. Decisiones AD-143 y AD-144.
+
+## HU-101: Todo el espacio en un solo sitio
+
+Cubre: RF-31.
+
+**Historia.** Como persona que cuida su disco, quiero elegir el espacio para imágenes en Almacenamiento, junto a la carpeta donde se guardan, para no buscarlo en Catálogo.
+
+**Criterios de aceptación.**
+
+1. CA-101.1: Configuración → Almacenamiento ofrece el espacio para imágenes (128 MB, 256 MB, 512 MB y 1 GB) con el actual marcado, y Catálogo ya no lo muestra.
+2. CA-101.2: Elegir otro espacio se conserva al reabrir, y bajarlo libera el espacio en el momento.
+3. CA-101.3: Si no se puede guardar la elección, se dice junto a las opciones y sigue marcada la anterior.
+
+**Estado.** en curso (2026-12-24). Decisión AD-145.

@@ -1,5 +1,5 @@
-> Estado: borrador, pendiente de aprobación (HU-29 a HU-34 son propuestas)
-> Última actualización: 2026-12-20
+> Estado: aprobado (el usuario aprobó todos los documentos el 2026-12-24)
+> Última actualización: 2026-12-24
 > Modo: new-feature
 
 # Historias de usuario: interfaz adaptativa
@@ -170,7 +170,7 @@ Cubre: RF-01.2, RF-10.1. Mockup: 02.
 8. CA-16.8: La foto de fondo cumple CA-14.3.
 9. CA-16.9: La sinopsis de la ficha ocupa como mucho cuatro líneas; si se corta, "Leer más" la muestra entera y "Leer menos" la recoge.
 
-**Estado.** implementada (2026-12-21), pendiente de revisión ([AD-67](decisiones.md#ad-67-ficha-de-película-de-hu-16), sustituido en parte por [AD-70](decisiones.md#ad-70-fichas-con-la-foto-a-sangre-completa): foto a sangre completa). C-5 aplicada por defecto, pendiente de aprobación. Captura con TMDB real y arte pixelado: `evidencia/hu16-03-ficha-a-sangre.png`.
+**Estado.** implementada (2026-12-21), pendiente de revisión ([AD-67](decisiones.md#ad-67-ficha-de-película-de-hu-16), sustituido en parte por [AD-70](decisiones.md#ad-70-fichas-con-la-foto-a-sangre-completa): foto a sangre completa). C-5 aprobada el 2026-12-24. Captura con TMDB real y arte pixelado: `evidencia/hu16-03-ficha-a-sangre.png`.
 
 ## HU-17: Elegir fuente
 
@@ -307,7 +307,7 @@ Cubre: RF-09.1, RNF-11.1. Mockup: 10.
 4. CA-23.4: En "Editar perfiles" se puede renombrar y eliminar un perfil. Eliminar pide confirmación y borra sus datos locales (lista, progreso, historial, colecciones).
 5. CA-23.5: Elegir un perfil abre su Inicio; desde el avatar se cambia de perfil sin reiniciar.
 6. CA-23.6: Lo agregado a la lista, el progreso y las colecciones de un perfil no aparecen en otro.
-7. CA-23.7: Un perfil nuevo tiene un avatar sólido con su inicial.
+7. CA-23.7: Un perfil nuevo tiene un avatar propio, sin inicial (cambiado por AD-114 y HU-103).
 8. CA-23.8: El perfil enfocado se marca con un borde sólido (CA-14.4).
 9. CA-23.9: Tras cerrar y volver a abrir, los perfiles siguen. Al eliminar el último, la aplicación pide crear uno.
 
@@ -414,82 +414,82 @@ Cubre: RF-03.2, RF-12.1, RNF-02.2. Mockup: 12.
 
 **Estado.** Implementada (2026-12-21), cerrada tras la revisión cruzada (2026-12-21). Reubica la gestión de HU-02; se mantienen CA-02.1, CA-02.5 y CA-02.9. Decisión [AD-64](decisiones.md#ad-64-addons-con-aviso-previo-y-campo-de-texto-de-hu-28). Capturas `evidencia/hu28-0N-*.png`.
 
-## HU-29: Cambio automático de modo (propuesta)
+## HU-29: Cambio automático de modo
 
-Cubre: RF-23.1. Mockup: 11. **Sin aprobar. No planificar.**
+Cubre: RF-23.1. Mockup: 11. Aprobada el 2026-12-24.
 
 **Historia.** Como espectador, quiero que la aplicación elija el modo según mi pantalla para no configurarlo.
 
-**Criterios de aceptación.** Provisionales, redactados por el asistente el 2026-12-24 y sin aprobar. Falta decidir cómo se detecta la pantalla.
+**Criterios de aceptación.** Redactados por el asistente y aprobados el 2026-12-24. Falta decidir cómo se detecta la pantalla.
 
 1. CA-29.1: Con el interruptor apagado, la aplicación abre en el modo elegido en HU-10.
 2. CA-29.2: Con el interruptor encendido, la aplicación abre en Televisión cuando se cumple la regla de detección que se apruebe, y en Escritorio cuando no.
 
-**Estado.** propuesta.
+**Estado.** aprobada (2026-12-24), sin implementar.
 
-## HU-30: Ver el tráiler (propuesta)
+## HU-30: Ver el tráiler
 
-Cubre: RF-20.1. Mockups: 02 y 06. **Sin aprobar. No planificar.**
+Cubre: RF-20.1. Mockups: 02 y 06. Aprobada el 2026-12-24.
 
 **Historia.** Como espectador, quiero ver el tráiler de un título desde su ficha.
 
-**Criterios de aceptación.** Provisionales, redactados por el asistente el 2026-12-24 y sin aprobar. Falta decidir de dónde sale y cómo se muestra. El tráiler no es un stream de addon.
+**Criterios de aceptación.** Redactados por el asistente y aprobados el 2026-12-24. Falta decidir de dónde sale y cómo se muestra. El tráiler no es un stream de addon.
 
 1. CA-30.1: La ficha de un título con tráiler ofrece verlo, y al elegirlo se muestra.
 2. CA-30.2: La ficha de un título sin tráiler no ofrece verlo.
 
-**Estado.** propuesta.
+**Estado.** aprobada (2026-12-24), sin implementar.
 
-## HU-31: Búsquedas recientes y personas (propuesta)
+## HU-31: Búsquedas recientes y personas
 
-Cubre: RF-22.1, RNF-11.1. Mockup: 08. **Sin aprobar. No planificar.**
+Cubre: RF-22.1, RNF-11.1. Mockup: 08. Aprobada el 2026-12-24.
 
 **Historia.** Como espectador, quiero ver mis últimas búsquedas y buscar personas del reparto.
 
-**Criterios de aceptación.** Provisionales, redactados por el asistente el 2026-12-24 y sin aprobar.
+**Criterios de aceptación.** Redactados por el asistente y aprobados el 2026-12-24.
 
 1. CA-31.1: Buscar muestra las últimas búsquedas del perfil activo y no las de otro perfil.
 2. CA-31.2: Las búsquedas recientes se pueden borrar, y siguen borradas al reiniciar.
 3. CA-31.3: El chip "Personas" lista nombres y fotos de TMDB que coinciden con el texto.
 
-**Estado.** propuesta.
+**Estado.** aprobada (2026-12-24), sin implementar.
 
-## HU-32: Ajustar subtítulos (propuesta)
+## HU-32: Ajustar subtítulos
 
-Cubre: RF-21.1. Mockup: 05. **Sin aprobar. No planificar.**
+Cubre: RF-21.1. Mockup: 05. Aprobada el 2026-12-24.
 
 **Historia.** Como espectador, quiero ajustar los subtítulos para leerlos mejor.
 
-**Criterios de aceptación.** Provisionales, redactados por el asistente el 2026-12-24 y sin aprobar. Falta decidir qué se ajusta (tamaño, color, retardo).
+**Criterios de aceptación.** Redactados por el asistente y aprobados el 2026-12-24. Falta decidir qué se ajusta (tamaño, color, retardo).
 
 1. CA-32.1: Al cambiar un ajuste durante la reproducción, el subtítulo visible cambia sin reiniciar el vídeo.
 2. CA-32.2: El ajuste elegido sigue al abrir otro vídeo.
 
-**Estado.** propuesta.
+**Estado.** aprobada (2026-12-24), sin implementar.
 
-## HU-33: Preferencias de reproducción, audio y subtítulos (propuesta)
+## HU-33: Preferencias de reproducción, audio y subtítulos
 
-Cubre: RF-19.2. Mockup: 11. **Sin aprobar. No planificar.**
+Cubre: RF-19.2. Mockup: 11. Aprobada el 2026-12-24.
 
 **Historia.** Como espectador, quiero fijar el idioma de audio y de subtítulos por defecto. La parte de audio se aprobó el 2026-12-22 y está en HU-58 y HU-59; quedan los subtítulos. El de audio lo cubre HU-64 desde el 2026-12-22.
 
-**Criterios de aceptación.** Provisionales, redactados por el asistente el 2026-12-24 y sin aprobar. HU-60 ya cubre los subtítulos por perfil, así que esta historia podría retirarse. Las secciones Reproducción y Audio y subtítulos no aparecen en Configuración hasta aprobarse (CA-27.2).
+**Criterios de aceptación.** Redactados por el asistente y aprobados el 2026-12-24. HU-60 ya cubre los subtítulos por perfil, así que esta historia podría retirarse. Las secciones Reproducción y Audio y subtítulos no aparecen en Configuración hasta aprobarse (CA-27.2).
 
 1. CA-33.1: El idioma de audio y el de subtítulos elegidos se activan solos al empezar un vídeo que los trae.
 
-**Estado.** propuesta.
+**Estado.** aprobada (2026-12-24), sin implementar.
 
-## HU-34: Reducir movimiento (propuesta)
+## HU-34: Reducir movimiento
 
-Cubre: RNF-12.1. Mockup: 11. **Sin aprobar. No planificar.**
+Cubre: RNF-12.1. Mockup: 11. Aprobada el 2026-12-24.
 
 **Historia.** Como espectador sensible al movimiento, quiero desactivar las animaciones.
 
-**Criterios de aceptación.** Provisionales, redactados por el asistente el 2026-12-24 y sin aprobar.
+**Criterios de aceptación.** Redactados por el asistente y aprobados el 2026-12-24.
 
 1. CA-34.1: Con el ajuste activo, ninguna animación cambia posición, tamaño ni opacidad.
 
-**Estado.** propuesta.
+**Estado.** aprobada (2026-12-24), sin implementar.
 
 ## Defectos pendientes de corregir
 

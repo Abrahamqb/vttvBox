@@ -1,0 +1,38 @@
+> Estado: aprobado (pedido por el usuario el 2026-12-24)
+> Última actualización: 2026-12-24
+> Modo: new-feature
+
+# Historias de usuario: perfiles de la casa
+
+## HU-102: Tener los perfiles justos
+
+Cubre: RF-09.2 y RF-09.3.
+
+**Historia.** Como persona que comparte el equipo, quiero un número razonable de perfiles y quitar los que sobran, para que la pantalla de entrada sea fácil de leer.
+
+**Criterios de aceptación.**
+
+1. CA-102.1: Con 10 perfiles no se ofrece «Agregar perfil». Al eliminar uno vuelve a ofrecerse.
+2. CA-102.2: Crear un undécimo perfil se rechaza también fuera de la pantalla, sin guardar nada.
+3. CA-102.3: Un dispositivo que ya tuviera más de 10 los conserva todos y puede usarlos, editarlos y eliminarlos.
+4. CA-102.4: En «Editar perfiles», cada perfil muestra «Editar» y «Eliminar». «Eliminar» pregunta antes, con el foco en «Cancelar».
+5. CA-102.5: Eliminar y editar se alcanzan con ratón, con teclado y con mando.
+6. CA-102.6: Con 10 perfiles, la pantalla se ve entera o se desplaza sin cortar nada, en Escritorio y en Televisión.
+
+**Estado.** en curso (2026-12-24). Decisión AD-146.
+
+## HU-103: Un avatar con vida
+
+Cubre: RF-09.4 y RNF-11.1.
+
+**Historia.** Como persona que comparte el equipo, quiero que mi perfil tenga un personaje propio, para reconocerlo sin leer el nombre.
+
+**Criterios de aceptación.**
+
+1. CA-103.1: Cada perfil muestra un personaje de blobatar, el mismo en la pantalla de perfiles y en la barra, y sigue siendo el mismo al renombrarlo y al reabrir.
+2. CA-103.2: Diez perfiles creados seguidos tienen personajes distintos.
+3. CA-103.3: Al señalar o enfocar un perfil, su personaje respira, parpadea y mira alrededor. Los demás están quietos.
+4. CA-103.4: Con las animaciones desactivadas en el sistema, ningún personaje se mueve y el enfocado se sigue distinguiendo por su anillo.
+5. CA-103.5: Mostrar los avatares no hace ninguna petición de red.
+
+**Estado.** en curso (2026-12-24). Decisión AD-147.

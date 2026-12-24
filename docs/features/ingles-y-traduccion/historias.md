@@ -1,4 +1,4 @@
-> Estado: borrador, propuesta sin aprobar
+> Estado: aprobado (el usuario aprobó todos los documentos el 2026-12-24)
 > Última actualización: 2026-12-24
 > Modo: new-feature
 
@@ -18,7 +18,7 @@ Cubre: RF-29.
 4. CA-93.4: Con inglés elegido, un recorrido por todas las pantallas, avisos y errores no muestra textos propios en español.
 5. CA-93.5: Los textos en inglés no se cortan ni se superponen en los modos Escritorio y Televisión.
 
-**Estado.** propuesta (2026-12-24).
+**Estado.** aprobada (2026-12-24), sin implementar.
 
 ## HU-94: Añadir o corregir un idioma sin tocar la interfaz
 
@@ -31,7 +31,7 @@ Cubre: RF-29.
 1. CA-94.1: Los textos de la interfaz están en un único lugar por idioma.
 2. CA-94.2: La CI falla si a un idioma le falta un texto que otro tiene.
 
-**Estado.** propuesta (2026-12-24).
+**Estado.** aprobada (2026-12-24), sin implementar.
 
 ## HU-95: Contribuir desde otro país
 
@@ -45,4 +45,4 @@ Cubre: RNF-03.6.
 2. CA-95.2: Los comentarios públicos del código están en inglés.
 3. CA-95.3: Los documentos nuevos se escriben en inglés, y `AGENTS.md` lo indica.
 
-**Estado.** propuesta (2026-12-24).
+**Estado.** aprobada (2026-12-24), sin implementar.

@@ -1,4 +1,4 @@
-> Estado: borrador, por revisar por el usuario. Pidió redactarla y hacerla el 2026-12-24
+> Estado: aprobado (el usuario aprobó todos los documentos el 2026-12-24)
 > Última actualización: 2026-12-24
 > Modo: new-feature
 
@@ -16,7 +16,7 @@ Cubre: RF-30.
 2. CA-97.2: Una carpeta `vttvBox-datos` vacía empieza sin perfiles: no se copian los datos que haya en el equipo.
 3. CA-97.3: Sin esa carpeta, la aplicación usa la carpeta del sistema, como hasta ahora.
 
-**Estado.** verificada en Windows (2026-12-24), por revisar por el usuario. Decisión AD-142.
+**Estado.** verificada en Windows (2026-12-24), revisada por el usuario. Decisión AD-142.
 
 ## HU-98: Activar el modo portable desde Configuración
 

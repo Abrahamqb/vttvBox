@@ -1,10 +1,10 @@
-> Estado: borrador, pendiente de aprobación (HU-35 a HU-39 son propuestas)
-> Última actualización: 2026-12-21
+> Estado: aprobado (el usuario aprobó todos los documentos el 2026-12-24)
+> Última actualización: 2026-12-24
 > Modo: new-feature
 
 # Historias de usuario: addons completos
 
-Origen: la prueba con addons externos del usuario del 2026-12-21 (`docs/04-calidad.md`). HU-35 a HU-39 son propuestas: **sin aprobar. No planificar ni implementar.** HU-41 la pidió el usuario el 2026-12-21. Las pruebas usan el addon de prueba propio (`experiments/test-addon/`) y `wiremock`; ningún criterio exige contenido protegido ni nombra addons de terceros (RNF-02). Los requisitos están en `requisitos.md`.
+Origen: la prueba con addons externos del usuario del 2026-12-21 (`docs/04-calidad.md`). El usuario aprobó HU-35 a HU-39; HU-38 y HU-39 siguen sin hacer. HU-41 la pidió el usuario el 2026-12-21. Las pruebas usan el addon de prueba propio (`experiments/test-addon/`) y `wiremock`; ningún criterio exige contenido protegido ni nombra addons de terceros (RNF-02). Los requisitos están en `requisitos.md`.
 
 ## HU-35: Ver los catálogos de los addons instalados
 
@@ -54,9 +54,9 @@ Cubre: RF-26.1, RNF-14.1. Aprobada por el usuario el 2026-12-21.
 
 **Estado.** implementada (2026-12-21) para el recurso de streams (AD-76); pendiente de revisión cruzada.
 
-## HU-38: Identificadores que no son de IMDb (propuesta)
+## HU-38: Identificadores que no son de IMDb
 
-Cubre: RF-27.1. **Sin aprobar. No planificar.**
+Cubre: RF-27.1. Aprobada el 2026-12-24.
 
 **Historia.** Como espectador, quiero que los addons que identifican los títulos de otra forma (por ejemplo los de anime) puedan darme fuentes, para no perder sus streams.
 
@@ -67,11 +67,11 @@ Cubre: RF-27.1. **Sin aprobar. No planificar.**
 3. CA-38.3: Los addons que solo usan IMDb siguen recibiendo el identificador de IMDb (AD-23, AD-32).
 4. CA-38.4: Un identificador alterno que no encaja con el formato declarado se descarta antes de entrar al dominio, con validación tipada.
 
-**Estado.** propuesta. Pendiente la decisión de dónde sale el identificador alterno (pregunta abierta de `requisitos.md`).
+**Estado.** aprobada (2026-12-24), sin implementar. Pendiente la decisión de dónde sale el identificador alterno (pregunta abierta de `requisitos.md`).
 
-## HU-39: Avisar de los streams descartados (propuesta)
+## HU-39: Avisar de los streams descartados
 
-Cubre: RF-28.1, RNF-13.1. **Sin aprobar. No planificar.**
+Cubre: RF-28.1, RNF-13.1. Aprobada el 2026-12-24.
 
 **Historia.** Como espectador, quiero saber cuando se descartan streams de un addon, para no creer que el addon no los ofreció.
 
@@ -82,7 +82,7 @@ Cubre: RF-28.1, RNF-13.1. **Sin aprobar. No planificar.**
 3. CA-39.3: Los streams válidos de la misma respuesta se muestran con normalidad.
 4. CA-39.4: Con una respuesta sin descartes, no se emite aviso ni registro de descarte.
 
-**Estado.** propuesta.
+**Estado.** aprobada (2026-12-24), sin implementar.
 
 ## HU-41: Subtítulos de respaldo cuando la fuente no trae ninguno
 

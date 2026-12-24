@@ -454,7 +454,7 @@ Context: el código cita AD-28 y su texto nunca se registró. Esto se deduce de 
 Alternatives considered: no se registraron.
 Decision: [inferido] se ofrecen los subtítulos que trae cada stream, 30 como máximo. La aplicación los descarga con tiempo de espera, límite de 1 MiB y reintentos mientras el vídeo ya se reproduce, y los entrega a mpv como texto.
 Consequences: [inferido] un addon no puede llenar la interfaz ni retener la reproducción. AD-126 la complementa con los subtítulos que se piden a los addons.
-Status: reconstruida, pendiente de que el equipo la confirme
+Status: active (reconstruida; confirmada por el usuario el 2026-12-24)
 
 ## AD-29: Servidor de imágenes configurable para medir la conexión (reconstruida)
 
@@ -463,7 +463,7 @@ Context: el código cita AD-29 junto a AD-25 y su texto nunca se registró. Esto
 Alternatives considered: no se registraron.
 Decision: [inferido] la variable `TMDB_IMAGE_BASE` cambia el servidor de imágenes, para observar la medición de la conexión contra un servidor local de ancho de banda limitado.
 Consequences: [inferido] sin la variable se usa el servidor de TMDB.
-Status: reconstruida, pendiente de que el equipo la confirme
+Status: active (reconstruida; confirmada por el usuario el 2026-12-24)
 
 ## AD-30: Compilación de desarrollo sin información de depuración completa y con el enlazador LLD
 

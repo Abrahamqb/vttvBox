@@ -1,12 +1,12 @@
-> Estado: borrador, propuestas pendientes de aprobación (ninguna se implementa todavía)
-> Última actualización: 2026-12-21
+> Estado: aprobado (el usuario aprobó todos los documentos el 2026-12-24)
+> Última actualización: 2026-12-24
 > Modo: new-feature
 
 # Requisitos: addons completos
 
-Corte propuesto que cubre lo que la prueba con addons externos del usuario (2026-12-21, `docs/04-calidad.md`) mostró que la aplicación todavía no soporta. Cada entrada refina un requisito de `docs/02-requisitos.md` y no amplía su alcance. El usuario aprobó registrarlas como propuestas, igual que HU-29 a HU-34 de `interfaz-adaptativa`: no se planifican ni se implementan sin una aprobación posterior.
+Corte propuesto que cubre lo que la prueba con addons externos del usuario (2026-12-21, `docs/04-calidad.md`) mostró que la aplicación todavía no soporta. Cada entrada refina un requisito de `docs/02-requisitos.md` y no amplía su alcance. El usuario las aprobó el 2026-12-24.
 
-Las entradas son `propuesta` salvo que digan otra cosa. Ningún texto de este corte nombra ni enlaza addons de terceros (AGENTS.md, sección 6, y RNF-02): los ejemplos usan tipos de addon, no nombres.
+Ningún texto de este corte nombra ni enlaza addons de terceros (AGENTS.md, sección 6, y RNF-02): los ejemplos usan tipos de addon, no nombres.
 
 ## Funcionales
 
@@ -41,14 +41,14 @@ Fuente: hallazgo de la prueba del 2026-12-21 (los addons de catálogo y de subt�
 ### RF-27.1: Identificadores que no son de IMDb
 
 Refines: RF-27, RF-04
-Estado: propuesta.
+Estado: aprobado (2026-12-24), sin implementar.
 El sistema debe usar, en metadatos y en la petición de streams, los prefijos de identificador que el addon declara en su manifiesto (por ejemplo los de addons de anime) además del identificador de IMDb, de modo que un título que un addon identifica de otra forma pueda obtener sus fuentes. Hoy las peticiones usan solo el identificador de IMDb (AD-32). [inferido: de dónde sale el identificador alterno no está decidido]
 Fuente: hallazgo de la prueba del 2026-12-21 (no se pudo observar con el addon de anime, que no se instaló).
 
 ### RF-28.1: Avisar de los streams descartados
 
 Refines: RF-28, RF-04
-Estado: propuesta.
+Estado: aprobado (2026-12-24), sin implementar.
 El sistema debe avisar al usuario, o como mínimo registrar con `tracing`, cuántos streams de un addon se descartaron por no traer una `url` http(s) ni un `infoHash`, en lugar de perderlos en silencio. El registro no incluye URLs con credenciales (AGENTS.md, sección 3).
 Fuente: hallazgo de la prueba del 2026-12-21 (por petición directa, un addon devolvió 22 streams y solo 21 eran HTTP).
 
@@ -64,7 +64,7 @@ Fuente: petición del usuario del 2026-12-22 (HU-67).
 Refines: RNF-13
 Característica ISO/IEC 25010: mantenibilidad (analizabilidad).
 
-Estado: propuesta. Toda entrada que la aplicación descarta de la respuesta de un addon deja constancia verificable (aviso o registro), de modo que "no aparece" se pueda distinguir de "se descartó".
+Estado: aprobado (2026-12-24), sin implementar. Toda entrada que la aplicación descarta de la respuesta de un addon deja constancia verificable (aviso o registro), de modo que "no aparece" se pueda distinguir de "se descartó".
 Fuente: RF-28.1.
 
 ### RNF-14.1: Sin peticiones a recursos no declarados
@@ -72,7 +72,7 @@ Fuente: RF-28.1.
 Refines: RNF-14
 Característica ISO/IEC 25010: eficiencia de desempeño (utilización de recursos).
 
-Estado: propuesta. La aplicación no envía a un addon peticiones de un recurso o tipo que su manifiesto no declara.
+Estado: aprobado (2026-12-24), sin implementar. La aplicación no envía a un addon peticiones de un recurso o tipo que su manifiesto no declara.
 Fuente: RF-26.1.
 
 ## Sin requisito todavía

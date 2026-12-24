@@ -1,4 +1,4 @@
-> Estado: borrador, propuesta sin aprobar
+> Estado: aprobado (el usuario aprobó todos los documentos el 2026-12-24)
 > Última actualización: 2026-12-24
 > Modo: new-feature
 
@@ -16,7 +16,7 @@ Cubre: RNF-17.
 2. CA-90.2: Cada entrada indica qué podría dañar y qué control existe hoy, con su ubicación en el código.
 3. CA-90.3: El documento nombra lo que queda fuera de la revisión.
 
-**Estado.** propuesta (2026-12-24).
+**Estado.** aprobada (2026-12-24), sin implementar.
 
 ## HU-91: Auditar antes de publicar
 
@@ -30,7 +30,7 @@ Cubre: RNF-17.
 2. CA-91.2: Cada hallazgo queda como confirmado, descartado o sin confirmar, con su motivo.
 3. CA-91.3: El informe completo no está en el repositorio público.
 
-**Estado.** propuesta (2026-12-24).
+**Estado.** aprobada (2026-12-24), sin implementar.
 
 ## HU-92: Corregir lo confirmado
 
@@ -44,4 +44,4 @@ Cubre: RNF-17.
 2. CA-92.2: Los hallazgos confirmados de menor gravedad tienen una decisión registrada: corregir o aceptar.
 3. CA-92.3: Los detalles que permitan explotar un fallo no se publican antes que su corrección.
 
-**Estado.** propuesta (2026-12-24).
+**Estado.** aprobada (2026-12-24), sin implementar.

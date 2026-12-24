@@ -12,7 +12,7 @@
 ## Pendiente de que el equipo lo revise
 
 - AD-28 y AD-29 se reconstruyeron a partir del código. De AD-27 no quedó ningún rastro.
-- HU-29 a HU-34 tienen criterios provisionales. Siguen sin aprobar, y HU-33 podría retirarse porque HU-60 ya la cubre.
+- El usuario aprobó HU-29 a HU-34 el 2026-12-24, sin implementar. HU-33 sigue abierta, aunque HU-60 y HU-64 ya cubren casi todo lo que pide.
 - RNF-10.1 no tenía historia. Ahora la cubre CA-10.8, que falta observar en las tres resoluciones.
 - En HU-19, las filas `blocked` del 2026-12-20 están después de las `pass` del 2026-12-21, así que el recuento usa las antiguas. No se movieron para no cambiar resultados.
 

@@ -1,0 +1,23 @@
+> Estado: aprobado (pedido por el usuario el 2026-12-24)
+> Última actualización: 2026-12-24
+> Modo: new-feature
+
+# Decisiones: perfiles de la casa
+
+## AD-146: Diez perfiles como máximo, comprobados al crear
+Date: 2026-12-24
+Context: no había límite. El usuario pidió 10.
+Decision: `ManageProfiles::create` rechaza el undécimo. No es una restricción de la base de datos, para que quien ya tenga más no pierda ninguno. La pantalla deja de ofrecer «Agregar perfil» al llegar al límite.
+Consequences: «Eliminar» sale del formulario y queda bajo cada perfil al editar. Amplía CA-23.4.
+Status: active
+
+## AD-147: Avatares de blobatar dibujados por la aplicación
+Date: 2026-12-24
+Context: el usuario pidió usar blobatar (https://blobatar.dev, MIT) con sus animaciones. Es una biblioteca de JavaScript y CSS, y la aplicación no lleva navegador.
+Options:
+- A) Generar una vez 24 personajes con la biblioteca, guardar sus formas en el código y reproducir en GPUI su animación de reposo.
+- B) Llevar a Rust el generador completo. Son varios cientos de líneas para dibujar personajes que nadie distingue de los de A.
+- C) Pedirlos a su servidor. Enviaría un dato de cada perfil por la red, contra RNF-11.
+Decision: A (elegida por el asistente).
+Consequences: sustituye los avatares de AD-114. El personaje depende del número interno del perfil y no de su nombre: renombrarlo no lo cambia. Con 24, dos perfiles pueden coincidir solo si se crearon y eliminaron muchos entre medias. Las expresiones de la biblioteca (enfado, sorpresa y otras) no se incluyen. La licencia acompaña al ejecutable.
+Status: active
