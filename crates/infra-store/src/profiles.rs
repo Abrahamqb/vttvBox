@@ -6,6 +6,8 @@ use domain::{AudioPreference, Language, Preferences, Profile, ProfileId};
 use rusqlite::{Connection, Error, OptionalExtension, Row, ffi::SQLITE_CONSTRAINT_UNIQUE};
 use unicase::UniCase;
 
+/// Añade a la conexión la comparación de nombres sin distinguir mayúsculas, que usan los índices de
+/// perfiles y colecciones.
 pub(super) fn register_name_collation(conn: &Connection) -> rusqlite::Result<()> {
     conn.create_collation("PROFILE_NAME", |left, right| {
         UniCase::unicode(left).cmp(&UniCase::unicode(right))

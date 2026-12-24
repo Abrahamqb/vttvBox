@@ -1,3 +1,5 @@
+//! Proveedor elegido y equivalencias entre identificadores de TMDB e IMDb (HU-46).
+
 use crate::{
     SqliteStore,
     library::{kind_key, read_title},

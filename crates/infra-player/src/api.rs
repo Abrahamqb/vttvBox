@@ -140,12 +140,17 @@ impl Api {
 /// Lo que le interesa al reproductor de un evento de libmpv.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Event {
+    /// No hay ninguno pendiente u ocurrió uno que no interesa.
     None,
+    /// mpv se está cerrando.
     Shutdown,
     /// El medio está abierto y mpv espera a `resume_load` para elegir pistas.
     Opened(u64),
+    /// El medio se abrió y ya se conocen sus pistas.
     FileLoaded,
+    /// El medio llegó al final.
     Ended,
+    /// El medio no se pudo reproducir. Lleva el motivo.
     Failed(String),
     /// Cualquier otro: se ignora, pero se sigue vaciando la cola.
     Other,
@@ -254,6 +259,7 @@ impl Core {
         Ok(())
     }
 
+    /// Deja seguir una carga que mpv detuvo a la espera de respuesta.
     pub fn resume_load(&self, id: u64) {
         // SAFETY: manejador válido; mpv rechaza un `id` que no espera respuesta.
         let code = unsafe { (self.api.hook_continue)(self.handle, id) };
@@ -262,6 +268,7 @@ impl Core {
         }
     }
 
+    /// Ejecuta una orden de mpv. Devuelve el motivo si la rechaza.
     pub fn command(&self, args: &[&str]) -> Result<(), String> {
         let owned = args
             .iter()
@@ -277,6 +284,7 @@ impl Core {
         Ok(())
     }
 
+    /// Cambia una propiedad de mpv. Devuelve el motivo si la rechaza.
     pub fn set_property(&self, name: &str, value: &str) -> Result<(), String> {
         let (n, v) = (cstring(name)?, cstring(value)?);
         // SAFETY: manejador válido y dos cadenas C que viven durante la llamada.

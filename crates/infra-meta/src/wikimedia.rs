@@ -39,6 +39,7 @@ const LICENSE_HOSTS: [&str; 5] = [
     "commons.wikimedia.org",
 ];
 
+/// Adaptador de Wikidata y Wikimedia Commons, para las fotos del reparto (HU-48).
 pub struct WikimediaClient {
     http: Client,
     sparql: String,
@@ -114,6 +115,11 @@ fn invalid() -> Error {
 }
 
 impl WikimediaClient {
+    /// Crea el cliente. No envía ningún dato de la persona.
+    ///
+    /// # Errors
+    ///
+    /// [`ConfigError::Client`] si no se puede crear el cliente HTTP.
     pub fn new() -> Result<Self, ConfigError> {
         let http = Client::builder()
             .timeout(TIMEOUT)

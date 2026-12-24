@@ -18,21 +18,27 @@ use domain::{Episode, Title, TitleDetails, TitleKind};
 use reqwest::blocking::Client;
 use std::time::Duration;
 
+/// Dirección de la API de TMDB.
 pub const API_BASE: &str = "https://api.themoviedb.org/3";
+/// Dirección de los pósters de TMDB.
 pub const IMAGE_BASE: &str = "https://image.tmdb.org/t/p/w342";
+/// Variable de entorno con la clave de TMDB.
 pub const KEY_VAR: &str = "TMDB_API_KEY";
 /// Cambia el servidor de imágenes, para observar la medición de la conexión contra un
 /// servidor local de ancho de banda limitado (AD-25, AD-29). Sin definir, el de TMDB.
 pub const IMAGE_BASE_VAR: &str = "TMDB_IMAGE_BASE";
+/// Espera máxima de cada petición.
 const TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Error al configurar el adaptador.
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
+    /// No hay clave de TMDB.
     #[error(
         "falta la clave de TMDB: define la variable de entorno TMDB_API_KEY (o ponla en un archivo .env) y vuelve a abrir la aplicación"
     )]
     MissingKey,
+    /// No se pudo crear el cliente HTTP. Lleva el motivo.
     #[error("no se pudo crear el cliente HTTP: {0}")]
     Client(String),
 }
@@ -45,16 +51,27 @@ enum Auth {
     Bearer(String),
 }
 
+/// Adaptador de TMDB: catálogo, fichas, búsqueda e imágenes.
 pub struct TmdbClient {
+    /// Cliente HTTP compartido.
     http: Client,
+    /// Dirección de la API.
     api_base: String,
+    /// Dirección de los pósters.
     image_base: String,
     /// Base común de las imágenes de TMDB, sin el segmento de tamaño.
     image_root: String,
+    /// Clave o token.
     auth: Auth,
 }
 
 impl TmdbClient {
+    /// Comprueba con TMDB que la clave vale.
+    ///
+    /// # Errors
+    ///
+    /// [`MetadataError::Unauthorized`] si no vale, y los demás [`MetadataError`] si no se pudo
+    /// comprobar.
     pub fn validate(&self) -> Result<(), MetadataError> {
         #[derive(serde::Deserialize)]
         struct Validation {
@@ -69,6 +86,11 @@ impl TmdbClient {
     }
 
     /// Lee la clave de `TMDB_API_KEY` (AD-18).
+    ///
+    /// # Errors
+    ///
+    /// [`ConfigError::MissingKey`] si la variable falta o está vacía y [`ConfigError::Client`] si
+    /// no se puede crear el cliente HTTP.
     pub fn from_env() -> Result<Self, ConfigError> {
         let key = std::env::var(KEY_VAR).unwrap_or_default();
         let image_base = std::env::var(IMAGE_BASE_VAR)
@@ -78,6 +100,13 @@ impl TmdbClient {
         Self::new(API_BASE, &image_base, &key)
     }
 
+    /// Crea el cliente. Un `key` que empieza por `eyJ` se usa como token v4 y cualquier otro, como
+    /// clave v3.
+    ///
+    /// # Errors
+    ///
+    /// [`ConfigError::MissingKey`] si `key` está vacía y [`ConfigError::Client`] si no se puede
+    /// crear el cliente HTTP.
     pub fn new(api_base: &str, image_base: &str, key: &str) -> Result<Self, ConfigError> {
         let key = key.trim();
         if key.is_empty() {

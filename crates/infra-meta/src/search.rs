@@ -1,3 +1,5 @@
+//! Búsqueda de títulos en TMDB.
+
 use super::{
     TmdbClient,
     browse::{Item, MovieItem, Results, ShowItem},

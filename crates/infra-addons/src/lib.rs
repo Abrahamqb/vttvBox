@@ -37,9 +37,13 @@ use url::Url;
 /// Espera máxima total al manifiesto de un addon, reintentos incluidos (RNF-04.1,
 /// conexión estable). La de los streams la fija quien llama (`Connection::addon_wait`).
 const BUDGET: Duration = Duration::from_secs(10);
+/// Motivo de un agotamiento de la espera; `stream_error` lo reconoce por este texto.
 const TIMED_OUT: &str = "el addon no respondió a tiempo";
+/// Tamaño máximo de una respuesta, en bytes.
 const MAX_BODY: u64 = 1024 * 1024;
+/// Intentos de cada petición, contando el primero.
 const ATTEMPTS: u32 = 3;
+/// Espera antes del primer reintento.
 const FIRST_BACKOFF: Duration = Duration::from_millis(250);
 /// Subtítulos que se aceptan por stream: un addon no puede llenar la interfaz ni a mpv (AD-28).
 const MAX_SUBTITLES: usize = 30;
@@ -88,6 +92,7 @@ fn parse_manifest_url(input: &str) -> Result<Url, AddonError> {
     Ok(url)
 }
 
+/// Traduce un fallo al pedir un manifiesto.
 fn env_error(error: EnvError) -> AddonError {
     match error {
         EnvError::Fetch(reason) => AddonError::Unavailable(reason),
@@ -139,7 +144,9 @@ impl StreamProvider for StremioAddons {
 /// addons, pero no es un addon instalado: no aparece en Configuración ni ofrece streams.
 const OPENSUBTITLES_V3: &str = "https://opensubtitles-v3.strem.io/manifest.json";
 
+/// Servicio de subtítulos de respaldo, con una dirección fija (AD-74).
 pub struct FallbackSubtitles {
+    /// Dirección de su manifiesto.
     manifest_url: String,
 }
 
@@ -168,6 +175,7 @@ impl SubtitleFinder for FallbackSubtitles {
     }
 }
 
+/// Pide a un manifiesto los subtítulos de `target`, sin pasar de `wait` en total.
 fn find_subtitles(
     manifest_url: &str,
     target: &StreamTarget,
@@ -196,8 +204,10 @@ fn find_subtitles(
         .collect())
 }
 
+/// Respuesta al recurso `subtitles`.
 #[derive(Deserialize)]
 struct SubtitlesBody {
+    /// Los elementos se leen uno a uno, para que uno mal formado no descarte a los demás.
     subtitles: Vec<serde_json::Value>,
 }
 
@@ -210,6 +220,7 @@ fn parse_subtitle(raw: serde_json::Value) -> Option<Subtitle> {
     })
 }
 
+/// Traduce un fallo al pedir streams o subtítulos.
 fn stream_error(error: EnvError) -> StreamError {
     match error {
         EnvError::Fetch(reason) if reason == TIMED_OUT => StreamError::TimedOut,
@@ -261,8 +272,10 @@ fn resource_url(
     Ok(url)
 }
 
+/// Respuesta al recurso `stream`.
 #[derive(Deserialize)]
 struct StreamsBody {
+    /// Los elementos se leen uno a uno, para que uno mal formado no descarte a los demás.
     streams: Option<Vec<serde_json::Value>>,
 }
 
@@ -270,17 +283,23 @@ struct StreamsBody {
 /// `fileIdx` y `sources` opcionales, AD-34). Los demás (YouTube, enlaces externos) no se ofrecen.
 #[derive(Deserialize)]
 struct RawStream {
+    /// Dirección directa, si no es un torrent.
     url: Option<String>,
+    /// Hash del torrent, si lo es.
     #[serde(rename = "infoHash")]
     info_hash: Option<String>,
+    /// Archivo del torrent que hay que reproducir.
     #[serde(rename = "fileIdx")]
     file_idx: Option<u32>,
     /// `tracker:<dirección>` o `dht:<hash>`; un elemento mal formado se descarta solo.
     #[serde(default)]
     sources: Vec<serde_json::Value>,
+    /// Nombre que le da el addon.
     name: Option<String>,
+    /// Descripción libre, que algunos addons mandan como `title`.
     #[serde(alias = "title")]
     description: Option<String>,
+    /// Indicaciones para el reproductor: tamaño, nombre del archivo y grupo de episodios.
     #[serde(rename = "behaviorHints")]
     behavior_hints: Option<serde_json::Value>,
     /// Subtítulos del propio stream (AD-28). Un elemento mal formado se descarta solo.
@@ -288,16 +307,20 @@ struct RawStream {
     subtitles: Vec<serde_json::Value>,
 }
 
+/// Lo que se lee de `behaviorHints` sobre el archivo.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RawVideoHints {
+    /// Tamaño del vídeo en bytes.
     video_size: Option<u64>,
 }
 
 /// Subtítulo de un stream: `{"id": …, "url": …, "lang": "spa"}`.
 #[derive(Deserialize)]
 struct RawSubtitle {
+    /// Dirección del archivo.
     url: String,
+    /// Idioma que declara, si lo declara.
     lang: Option<String>,
 }
 
@@ -317,6 +340,7 @@ fn is_non_media_url(raw: &RawStream) -> bool {
     named || path
 }
 
+/// Si la dirección es `http` o `https`.
 fn is_http(url: &str) -> bool {
     Url::parse(url).is_ok_and(|u| matches!(u.scheme(), "http" | "https"))
 }
@@ -350,6 +374,8 @@ fn source(raw: &RawStream) -> Option<StreamSource> {
     }))
 }
 
+/// Lee una respuesta de streams y descarta los que no se pueden reproducir. `addon` es el nombre
+/// con que se marcan.
 fn parse_streams(body: &[u8], addon: &str) -> Result<Vec<Stream>, StreamError> {
     let body: StreamsBody = serde_json::from_slice(body)
         .map_err(|_| StreamError::InvalidResponse("no es una respuesta de streams".into()))?;
@@ -388,6 +414,7 @@ fn parse_streams(body: &[u8], addon: &str) -> Result<Vec<Stream>, StreamError> {
 /// `Env` mínimo: solo `fetch` hace trabajo real, que es lo único que usa el transporte.
 struct HttpEnv;
 
+/// Cliente HTTP que comparten todas las peticiones.
 fn client() -> Result<&'static Client, EnvError> {
     static CLIENT: OnceLock<Result<Client, String>> = OnceLock::new();
     CLIENT

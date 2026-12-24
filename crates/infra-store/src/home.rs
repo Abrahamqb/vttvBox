@@ -43,6 +43,7 @@ struct ArtRow {
 }
 
 impl DiskHome {
+    /// Usa el archivo `path`. No lo crea ni lo lee hasta que haga falta.
     pub fn new(path: PathBuf) -> Self {
         Self {
             path,

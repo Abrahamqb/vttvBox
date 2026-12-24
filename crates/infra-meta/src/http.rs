@@ -1,3 +1,5 @@
+//! Peticiones con reintentos, límite de tamaño y errores del puerto.
+
 use super::{Auth, TmdbClient};
 use application::MetadataError;
 use reqwest::blocking::RequestBuilder;
@@ -26,8 +28,11 @@ impl Pause {
     }
 }
 
+/// Fallo de una petición. Separa la falta de conexión, que la búsqueda explica aparte.
 pub(super) enum RequestError {
+    /// No hay conexión. Lleva el motivo.
     Offline(String),
+    /// Cualquier otro fallo.
     Metadata(MetadataError),
 }
 
@@ -41,6 +46,7 @@ impl From<RequestError> for MetadataError {
 }
 
 impl TmdbClient {
+    /// Pide `path` a la API de TMDB y lee la respuesta como `T`.
     pub(super) fn api_get<T: DeserializeOwned>(
         &self,
         path: &str,
@@ -50,6 +56,7 @@ impl TmdbClient {
             .map_err(Into::into)
     }
 
+    /// Como `api_get`, pero distingue la falta de conexión.
     pub(super) fn api_get_with_connection<T: DeserializeOwned>(
         &self,
         path: &str,
@@ -80,6 +87,7 @@ impl TmdbClient {
         })
     }
 }
+/// Hace una petición con reintentos y límite de tamaño, y devuelve el cuerpo.
 pub(super) fn get_with_retries(
     request: impl Fn() -> RequestBuilder,
 ) -> Result<Vec<u8>, RequestError> {

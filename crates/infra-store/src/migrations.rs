@@ -113,6 +113,8 @@ fn has_source_prefs(conn: &Connection) -> Result<bool, AddonError> {
     .map_err(storage)
 }
 
+/// Lleva la base de datos al esquema actual en una sola transacción. Rechaza la de una versión
+/// posterior.
 pub(super) fn migrate(conn: &mut Connection) -> Result<(), AddonError> {
     let tx = conn
         .transaction_with_behavior(TransactionBehavior::Immediate)

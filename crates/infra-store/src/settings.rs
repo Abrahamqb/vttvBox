@@ -195,6 +195,7 @@ impl SqliteStore {
         Ok(text.flatten())
     }
 
+    /// Guarda una preferencia, sustituyendo la que hubiera con esa clave.
     pub(super) fn save_setting(&self, key: &str, value: &str) -> Result<(), SettingsError> {
         self.conn()
             .map_err(error)?

@@ -1,3 +1,5 @@
+//! Listas, géneros y exploración del catálogo de TMDB.
+
 use super::details::{is_imdb_id, is_tmdb_id, synthetic_id};
 use super::{TmdbClient, images::is_image_path, kind_path};
 use application::{CatalogEntry, CatalogPage, CatalogProvider, Genre, MetadataError};
@@ -130,6 +132,7 @@ impl TmdbClient {
         Ok(CatalogPage { entries, next_page })
     }
 
+    /// Convierte un elemento de una lista de TMDB en título del catálogo.
     pub(super) fn title(&self, kind: TitleKind, item: Item) -> Title {
         Title {
             id: item.id,
@@ -169,8 +172,10 @@ struct GenreItem {
     name: String,
 }
 
+/// Lista de resultados de TMDB.
 #[derive(Deserialize)]
 pub(super) struct Results<T> {
+    /// Los elementos de la página.
     pub(super) results: Vec<T>,
 }
 
@@ -181,6 +186,7 @@ struct DiscoverPage<T> {
     results: Vec<T>,
 }
 
+/// Película de una lista, que se lee como [`Item`].
 #[derive(Deserialize)]
 pub(super) struct MovieItem {
     id: u64,
@@ -192,6 +198,7 @@ pub(super) struct MovieItem {
     genre_ids: Option<Vec<u32>>,
 }
 
+/// Serie de una lista, que se lee como [`Item`].
 #[derive(Deserialize)]
 pub(super) struct ShowItem {
     id: u64,

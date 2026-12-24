@@ -22,7 +22,9 @@ use rusqlite::Connection;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
+/// Carpeta de la aplicación dentro de la de datos del sistema.
 const APP_DIR: &str = "vttvBox";
+/// Archivo de la base de datos.
 const DB_FILE: &str = "vttvbox.db";
 
 /// Ruta por defecto de la base de datos: `%LOCALAPPDATA%\vttvBox` en Windows,
@@ -46,11 +48,17 @@ pub fn default_database_path() -> Option<PathBuf> {
 
 /// Almacén SQLite. La conexión va tras un `Mutex` porque `Connection` no es `Sync`.
 pub struct SqliteStore {
+    /// Conexión única.
     conn: Mutex<Connection>,
 }
 
 impl SqliteStore {
     /// Abre (o crea) la base de datos en `path`, con su directorio.
+    ///
+    /// # Errors
+    ///
+    /// [`AddonError::NewerDatabase`] si la base de datos es de una versión posterior y
+    /// [`AddonError::Storage`] si no se puede crear, abrir o actualizar.
     pub fn open(path: &Path) -> Result<Self, AddonError> {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(storage)?;
@@ -65,6 +73,7 @@ impl SqliteStore {
         })
     }
 
+    /// Toma la conexión. Falla solo si otro hilo entró en pánico mientras la usaba.
     fn conn(&self) -> Result<MutexGuard<'_, Connection>, &'static str> {
         self.conn
             .lock()
@@ -72,6 +81,7 @@ impl SqliteStore {
     }
 }
 
+/// Convierte un fallo de disco o de SQLite en error del puerto de addons.
 fn storage(error: impl std::fmt::Display) -> AddonError {
     AddonError::Storage(error.to_string())
 }

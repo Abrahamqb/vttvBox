@@ -1,3 +1,5 @@
+//! Descarga de imágenes, solo de servidores conocidos, y medida de la velocidad.
+
 use super::TmdbClient;
 use application::{LinkProbe, MetadataError, SAMPLE_BYTES, SpeedSample};
 use reqwest::{Url, blocking::Client, header::RANGE, redirect::Policy};
@@ -7,7 +9,9 @@ use std::time::{Duration, Instant};
 /// Tamaños de las imágenes de una ficha: foto de fondo, retrato del reparto y miniatura de
 /// episodio.
 pub(super) const BACKDROP_SIZE: &str = "w1280";
+/// Tamaño de las fotos del reparto.
 pub(super) const PORTRAIT_SIZE: &str = "w185";
+/// Tamaño de las miniaturas de episodio.
 pub(super) const STILL_SIZE: &str = "w300";
 
 /// Listas cerradas de Cinemeta (AD-81). Las miniaturas de `episodes.metahub.space` no están:
@@ -31,12 +35,14 @@ fn listed(url: &Url, hosts: &[&str]) -> bool {
         && url.host_str().is_some_and(|host| hosts.contains(&host))
 }
 
+/// Si es una dirección admitida del servidor de portadas de Cinemeta.
 pub(super) fn is_metahub_image(url: &str) -> bool {
     Url::parse(url).is_ok_and(|url| {
         listed(&url, &IMAGE_HOSTS) && url.query().is_none() && url.fragment().is_none()
     })
 }
 
+/// Si es una dirección admitida del servidor de fotos de Wikimedia.
 pub(super) fn is_wikimedia_image(url: &str) -> bool {
     Url::parse(url).is_ok_and(|url| {
         listed(&url, &WIKIMEDIA_IMAGE_HOSTS) && url.query().is_none() && url.fragment().is_none()
@@ -56,6 +62,7 @@ fn follows(chain: &[Url], next: &Url) -> bool {
         .any(|hosts| chain.iter().chain([next]).all(|url| listed(url, hosts)))
 }
 
+/// Redirecciones que se siguen: solo las que llevan a servidores conocidos.
 pub(super) fn closed_redirects() -> Policy {
     Policy::custom(|attempt| {
         if follows(attempt.previous(), attempt.url()) {
@@ -67,11 +74,14 @@ pub(super) fn closed_redirects() -> Policy {
 }
 
 impl TmdbClient {
+    /// Dirección de una imagen de TMDB en el tamaño `size`; `None` si `path` no tiene la forma
+    /// esperada.
     pub(super) fn sized_image_url(&self, path: Option<String>, size: &str) -> Option<String> {
         path.filter(|path| is_image_path(path))
             .map(|path| format!("{}/{size}{path}", self.image_root))
     }
 
+    /// Descarga una imagen. Rechaza las que no son de un servidor conocido y nunca envía la clave.
     pub(super) fn poster_bytes(&self, poster: &str) -> Result<Vec<u8>, MetadataError> {
         // Una portada guardada con Cinemeta sigue viéndose al pasar a TMDB (AD-81).
         if is_metahub_image(poster) {
@@ -114,6 +124,7 @@ impl LinkProbe for TmdbClient {
     }
 }
 
+/// La muestra más rápida de varias descargas de `url`, con un tope de tiempo (AD-25).
 pub(super) fn fastest_sample(http: &Client, url: &str) -> Result<SpeedSample, MetadataError> {
     let started = Instant::now();
     let mut best = download_sample(http, url)?;

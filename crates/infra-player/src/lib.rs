@@ -24,21 +24,25 @@ use std::time::{Duration, Instant};
 
 /// Variable de entorno con la ruta completa de la biblioteca libmpv (AD-24).
 pub const LIBRARY_VAR: &str = "VTTVBOX_LIBMPV";
+/// Variable de entorno que quita el sonido en las pruebas con mpv real.
 const SILENT_VAR: &str = "VTTVBOX_TEST_SILENT";
 /// Tope del fotograma dibujado: un video menor se dibuja a su tamaño (AD-72).
 // shortcut: render por software con tope fijo; la vía por GPU y el tamaño según la ventana
 // quedan para después, o si una pantalla mayor que 1080p o un video a 60 fps lo piden
 // (AD-11, AD-72).
 const FRAME_WIDTH: u32 = 1920;
+/// Alto máximo del fotograma, en píxeles.
 const FRAME_HEIGHT: u32 = 1080;
 /// Cada cuánto se leen la posición y el audio, y cuánto espera el hilo sin avisos.
 const POLL: Duration = Duration::from_millis(200);
+/// Espera máxima a que mpv arranque.
 const START_TIMEOUT: Duration = Duration::from_secs(10);
 /// Pistas que se leen de mpv: un medio no puede llenar la interfaz con miles.
 const MAX_TRACKS: usize = 64;
 /// Cuántas entradas de `track-list` se miran: el número lo dicta un archivo externo.
 const MAX_TRACK_ENTRIES: usize = 512;
 
+/// Archivo de la biblioteca en Windows.
 #[cfg(windows)]
 const LIBRARY_FILE: &str = "libmpv-2.dll";
 #[cfg(target_os = "macos")]
@@ -88,38 +92,62 @@ pub fn default_library_path() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(LIBRARY_FILE))
 }
 
+/// Órdenes que la interfaz manda al hilo de mpv.
 enum Command {
+    /// Reproduce una dirección.
     Load(String),
     /// Medio leído dentro del proceso (AD-34).
     LoadSource(Box<dyn MediaSource>),
+    /// Añade un subtítulo sin mostrarlo.
     AddSubtitle(ExternalSubtitle),
+    /// Cambia el idioma de audio de los medios siguientes.
     PreferAudio(Option<Language>),
+    /// Cambia la pista de audio.
     SelectAudio(u32),
+    /// Muestra un subtítulo, o ninguno.
     SelectSubtitle(Option<u32>),
+    /// Pausa o reanuda.
     Pause(bool),
+    /// Cambia la posición.
     Seek {
+        /// Destino, o desplazamiento si es relativo.
         seconds: f64,
+        /// Cuenta desde la posición actual y no desde el inicio.
         relative: bool,
     },
+    /// Cambia el volumen, de 0 a 100.
     Volume(f64),
+    /// Quita o devuelve el sonido.
     Mute(bool),
+    /// Descarta el medio.
     Stop,
+    /// Termina el hilo.
     Quit,
 }
 
+/// Trabajo pendiente del hilo de mpv.
 #[derive(Default)]
 struct Signal {
+    /// Órdenes sin atender, en su orden.
     commands: VecDeque<Command>,
+    /// mpv tiene un fotograma nuevo.
     render: bool,
+    /// mpv tiene eventos sin leer.
     events: bool,
 }
 
+/// Lo que comparten el hilo de mpv y la interfaz.
 #[derive(Default)]
 struct Shared {
+    /// Trabajo pendiente.
     signal: Mutex<Signal>,
+    /// Despierta al hilo cuando hay trabajo.
     wake: Condvar,
+    /// Último fotograma sin recoger.
     frame: Mutex<Option<VideoFrame>>,
+    /// Último estado conocido.
     info: Mutex<PlaybackInfo>,
+    /// Aviso que pidió la interfaz para cada fotograma.
     notify: Mutex<Option<Box<dyn Fn() + Send + Sync>>>,
     /// Medio que espera a que mpv lo abra por `vttvbox://`.
     pending: Pending,
@@ -133,11 +161,13 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Shared {
+    /// Anota trabajo y despierta al hilo de mpv.
     fn send(&self, update: impl FnOnce(&mut Signal)) {
         update(&mut lock(&self.signal));
         self.wake.notify_one();
     }
 
+    /// Cambia el estado que ve la interfaz.
     fn set_state(&self, state: PlaybackState) {
         lock(&self.info).state = state;
     }
@@ -160,12 +190,19 @@ unsafe extern "C" fn on_wakeup(data: *mut c_void) {
 
 /// Reproductor sobre libmpv.
 pub struct MpvPlayer {
+    /// Lo compartido con el hilo.
     shared: Arc<Shared>,
+    /// Hilo de mpv, para esperarlo al cerrar.
     thread: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl MpvPlayer {
     /// Carga la biblioteca de `default_library_path()`.
+    ///
+    /// # Errors
+    ///
+    /// [`PlayerError::MissingLibrary`] si no existe el archivo y [`PlayerError::Unavailable`] si no
+    /// se puede cargar o mpv no arranca.
     pub fn open_default() -> Result<Self, PlayerError> {
         let path = default_library_path();
         Self::open(&path).map_err(|error| {
@@ -180,6 +217,10 @@ impl MpvPlayer {
 
     /// Carga libmpv de `library` e inicia el hilo del reproductor. No entra en pánico si la
     /// biblioteca falta: devuelve un error para mostrarlo.
+    ///
+    /// # Errors
+    ///
+    /// [`PlayerError::Unavailable`] si no se puede cargar la biblioteca o mpv no arranca.
     pub fn open(library: &Path) -> Result<Self, PlayerError> {
         let unavailable = PlayerError::Unavailable;
         let api = Api::load(library).map_err(unavailable)?;
@@ -221,6 +262,7 @@ fn check_url(url: &str) -> Result<(), PlayerError> {
 }
 
 impl MpvPlayer {
+    /// Borra lo que se mostraba del medio anterior y manda cargar el nuevo.
     fn start_loading(&self, command: Command) {
         *lock(&self.shared.frame) = None;
         {
@@ -407,6 +449,7 @@ fn run(api: Arc<Api>, shared: Arc<Shared>, started: mpsc::Sender<Result<(), Stri
     }
 }
 
+/// Ejecuta una orden en el hilo de mpv.
 fn apply(core: &Core, shared: &Shared, command: Command, subtitles: &mut SubtitleQueue) {
     let result = match command {
         Command::Load(url) => {
@@ -464,12 +507,14 @@ fn apply(core: &Core, shared: &Shared, command: Command, subtitles: &mut Subtitl
     }
 }
 
+/// Registra que mpv rechazó un ajuste que no impide seguir.
 fn warn_control_error(result: Result<(), String>) {
     if let Err(why) = result {
         tracing::warn!(%why, "mpv rechazó un ajuste de posición o audio");
     }
 }
 
+/// Abre `url` con los ajustes de un medio nuevo.
 fn load(core: &Core, subtitles: &mut SubtitleQueue, url: &str) -> Result<(), String> {
     subtitles.reset();
     // Cada medio empieza reproduciendo, con la pista de audio que toque y sin subtítulos.
@@ -533,7 +578,9 @@ fn drain_events(core: &Core, shared: &Shared, preferred: Option<Language>) -> bo
 /// que los que llegan antes esperan aquí.
 #[derive(Default)]
 struct SubtitleQueue {
+    /// El medio ya se abrió, así que mpv acepta subtítulos.
     loaded: bool,
+    /// Los que llegaron antes de que se abriera.
     waiting: Vec<ExternalSubtitle>,
 }
 
@@ -544,6 +591,7 @@ impl SubtitleQueue {
         self.waiting.clear();
     }
 
+    /// Añade el subtítulo ahora o, si el medio no se ha abierto, después.
     fn add(&mut self, core: &Core, subtitle: ExternalSubtitle) {
         if self.loaded {
             add_to_mpv(core, &subtitle);
@@ -552,6 +600,7 @@ impl SubtitleQueue {
         }
     }
 
+    /// Añade los que esperaban a que se abriera el medio.
     fn media_loaded(&mut self, core: &Core) {
         self.loaded = true;
         for subtitle in std::mem::take(&mut self.waiting) {
@@ -589,6 +638,7 @@ fn frame_size(video: Option<(u32, u32)>) -> (u32, u32) {
     (side(width), side(height))
 }
 
+/// Dibuja el fotograma actual y avisa a la interfaz.
 fn draw(core: &Core, shared: &Shared) {
     let number = |name| core.property(name).and_then(|v| v.parse::<u32>().ok());
     let (width, height) = frame_size(number("dwidth").zip(number("dheight")));
@@ -607,6 +657,7 @@ fn draw(core: &Core, shared: &Shared) {
     }
 }
 
+/// Lee de mpv la posición, el volumen y las pistas para la interfaz.
 fn refresh_info(core: &Core, shared: &Shared) {
     let number = |name| core.property(name).and_then(|v| v.parse::<f64>().ok());
     let position = number("time-pos");

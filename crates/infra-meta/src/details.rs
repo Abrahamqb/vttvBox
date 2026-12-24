@@ -1,3 +1,5 @@
+//! Fichas y episodios de TMDB, y los identificadores de los títulos de Cinemeta.
+
 use super::{
     TmdbClient,
     browse::{Item, MovieItem, ShowItem},
@@ -10,6 +12,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 impl TmdbClient {
+    /// Ficha completa de un título, a partir de su identificador en el catálogo.
     pub(super) fn title_details(
         &self,
         kind: TitleKind,
@@ -171,6 +174,7 @@ pub(super) fn synthetic_id(imdb: &str) -> u64 {
     SYNTHETIC | (digits.len() as u64) << 40 | digits.parse().unwrap_or(0)
 }
 
+/// Si el identificador es de TMDB y no uno inventado para un título de Cinemeta.
 pub(super) fn is_tmdb_id(id: u64) -> bool {
     (1..SYNTHETIC).contains(&id)
 }

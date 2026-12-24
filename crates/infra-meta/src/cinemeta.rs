@@ -27,6 +27,7 @@ const PAGE_SIZE: usize = 50;
 /// Fichas que se miran para reconocer por su nombre un título guardado.
 const NAME_CANDIDATES: usize = 5;
 
+/// Adaptador de Cinemeta: catálogo, fichas y búsqueda sin clave (AD-81).
 pub struct CinemetaClient {
     http: Client,
     base: String,
@@ -213,6 +214,11 @@ impl Card {
 }
 
 impl CinemetaClient {
+    /// Crea el cliente. `ids` guarda qué identificador le toca a cada título.
+    ///
+    /// # Errors
+    ///
+    /// [`ConfigError::Client`] si no se puede crear el cliente HTTP.
     pub fn new(ids: Arc<dyn MetadataStore>) -> Result<Self, ConfigError> {
         let http = Client::builder()
             .timeout(TIMEOUT)

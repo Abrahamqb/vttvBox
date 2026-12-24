@@ -51,6 +51,7 @@ impl Index {
 }
 
 impl DiskImages {
+    /// Usa la carpeta `dir`, que debe ser solo para esto: lo que no reconoce se borra.
     pub fn new(dir: PathBuf) -> Self {
         Self {
             dir,

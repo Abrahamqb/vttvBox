@@ -91,6 +91,7 @@ fn list_key(list: LibraryList) -> &'static str {
     }
 }
 
+/// Texto con que se guarda el tipo de título.
 pub(super) fn kind_key(kind: TitleKind) -> &'static str {
     match kind {
         TitleKind::Movie => "movie",
@@ -98,6 +99,7 @@ pub(super) fn kind_key(kind: TitleKind) -> &'static str {
     }
 }
 
+/// Lee una fila de tipo, id, nombre y póster, en ese orden.
 pub(super) fn read_title(row: &Row<'_>) -> rusqlite::Result<SavedTitle> {
     let kind = match row.get_ref(0)?.as_str()? {
         "movie" => TitleKind::Movie,

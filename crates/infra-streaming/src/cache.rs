@@ -88,6 +88,8 @@ struct State {
     next_reader: u64,
 }
 
+/// Caché en disco de un torrent: un archivo de tamaño fijo cuyos huecos se reutilizan según avanza
+/// la lectura (AD-78).
 pub(crate) struct Ring {
     path: PathBuf,
     piece: u64,
@@ -467,6 +469,7 @@ pub(crate) struct Windowed<S> {
 }
 
 impl<S> Windowed<S> {
+    /// Envuelve `inner` y anota en `reading` por dónde va la lectura.
     pub(crate) fn new(inner: S, reading: Reading) -> Self {
         Self {
             inner,
