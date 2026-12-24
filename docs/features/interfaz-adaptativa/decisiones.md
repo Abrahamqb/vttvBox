@@ -1011,3 +1011,55 @@ Windows carga el recurso 1 del ejecutable al crear la clase de ventana de GPUI. 
 **Consecuencias.** Matiza AD-122. Desde la tarjeta de una serie ya no se llega a sus episodios: hay que abrirla desde el catálogo o la búsqueda. Lo que tarda en empezar depende del addon.
 
 **Estado** Activa.
+
+## AD-130: El siguiente episodio empieza al terminar el vídeo
+
+**Fecha** 2026-12-23
+
+**Contexto.** El usuario pidió el salto automático (HU-80) y prepararlo antes (HU-81). Aprobó un aviso de 15 segundos, pero señaló que uno grande puede molestar durante el final. La aplicación no sabe dónde empiezan los créditos.
+
+**Decisión.**
+- La cuenta coincide con el final real del vídeo: saltar antes podría cortar una escena.
+- El aviso empieza siendo una píldora. Se abre como tarjeta al moverse la persona, junto con los controles, y en los últimos 5 segundos. El usuario eligió las dos cosas.
+- La fuente se busca al final y no al empezar, porque la dirección de una fuente directa puede caducar.
+- De una fuente directa solo se prepara la dirección, no el vídeo. Se revisará cuando se mida cuánto tarda en empezar.
+- De un torrent distinto del que se ve tampoco se descarga nada: sería conectarse a la red de algo que la persona no ha pedido, y el aviso de HU-07 no lo dice.
+- En el mismo torrent, lo que se pide por adelantado es un único valor para todas sus lecturas. Por eso se lee el principio del siguiente, se cierra esa lectura y queda solo el archivo listo para abrirse: así el episodio en curso recupera su margen.
+- El salto sin pulsar nada solo ocurre si ya hay con qué seguir. Así nunca aparecen la lista de fuentes ni un permiso ante alguien que no está mirando.
+- No hay ajuste para apagar el salto ni aviso de inactividad.
+- Detalles de HU-81 (2026-12-23):
+  - El puerto del motor gana `prepare`: abre el archivo, lee sus primeros 16 MiB y su último MiB (donde MKV y MP4 pueden llevar el índice), cierra la lectura y conserva el torrent reservado. La primera lectura real abre el flujo.
+  - Si el episodio que se ve se queda sin datos durante esa lectura, se deja y no se retoma: el archivo queda abierto con lo que haya.
+  - Se busca y se abre una sola vez por episodio. Un fallo no se reintenta: al pasar se hace como en HU-78. La excepción es una dirección directa que caduca en los últimos 3 minutos: se busca de nuevo, una vez por caducidad (2026-12-24).
+  - Abrir «Elegir fuente» desde el reproductor no suelta lo preparado, por si se vuelve a la misma fuente. Se suelta al volver atrás, reproducir otra, cambiar de episodio o apagar el motor.
+  - Los addons que no habían respondido cuando apareció la fuente solo se preguntan si se llega a abrir la lista.
+
+- Detalles de HU-80 (2026-12-24):
+  - Al terminar, la ficha decide en ese instante: pasa solo si el aviso salió, no se quitó, lo preparado sigue valiendo y, si es un torrent, el motor está encendido. Si no, pantalla final, también cuando no se supo la duración.
+  - Un aviso quitado se recuerda mientras se sigue en ese episodio, aunque se cambie de fuente. «Ver de nuevo» lo devuelve.
+  - Con el panel de pistas abierto el aviso no se pinta, y si nunca llegó a salir no se pasa solo.
+  - El clic de los primeros 500 ms solo pasa de episodio si el aviso era píldora. En los últimos 5 segundos ya era tarjeta y en esa esquina estaba «Ver créditos»: el clic no hace nada. Se aparta del prototipo, que lo contaba siempre.
+  - Sin con qué seguir, la píldora no se llena y el botón de la tarjeta es marfil entero, sin segundos.
+  - Si no caben los dos botones en una fila (menos de 23 rem) van uno sobre otro. En ventanas muy bajas la foto pierde la proporción 16:9, y por debajo de 4 rem de alto no se pinta.
+  - El último fotograma se conserva detrás mientras la foto crece.
+
+**Consecuencias.** Amplía AD-128: ahora el siguiente episodio también se reproduce sin pulsar nada. Durante los 15 segundos, Enter pasa de episodio en vez de pausar y Esc quita el aviso en vez de salir. Los addons reciben una consulta aunque luego no se vea el siguiente. Mientras se lee el principio del siguiente, los dos archivos se reparten el margen. Con un torrent por episodio el salto se ahorra la búsqueda, pero no la conexión. Si la persona se duerme, los episodios siguen pasando. Mientras está abierta la lectura adelantada, el motor pide por delante todo su margen, así que pueden bajar más de 16 MiB; y al cerrarse, lo adelantado puede salir de una caché llena.
+
+**Estado** Activa.
+
+## AD-131: Transiciones más largas donde ayudan a orientarse
+
+**Fecha** 2026-12-23
+
+**Contexto.** `diseno.md` proponía entre 120 y 180 ms para todo y 8 px como mucho. El usuario aprobó los 460 ms de HU-80 y pidió extender el límite para que la aplicación se sienta más animada.
+
+**Decisión.** La duración depende de lo que cambia:
+- Estados (puntero, elegido, encendido): de 120 a 180 ms.
+- Paneles, diálogos y avisos que entran o cambian de tamaño: de 200 a 300 ms, con 24 px como mucho. Al salir, hasta 200 ms.
+- Cambios de pantalla en los que una foto pasa de un sitio a otro: hasta 500 ms.
+- Mover el foco con teclado o mando es inmediato: se repite mucho y cualquier espera se nota.
+- Una animación nunca retrasa la acción ni bloquea la entrada.
+
+**Consecuencias.** Cambia la sección «Movimiento» de `diseno.md`. Solo fija los márgenes: animar las pantallas que ya existen necesita su propia historia. Con más movimiento gana importancia HU-34 (reducir movimiento), que sigue sin aprobar.
+
+**Estado** Activa.

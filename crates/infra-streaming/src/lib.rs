@@ -35,7 +35,7 @@ mod tracks;
 #[cfg(test)]
 mod window_tests;
 
-use cache::{Ring, Windowed};
+use cache::{PIN_MAX, Ring, Windowed};
 use damaged::{KEEP_EDGES, SKIP_AFTER, SkipDamaged};
 use storage::{VideoOnlyFactory, is_video_path};
 
@@ -43,6 +43,8 @@ use storage::{VideoOnlyFactory, is_video_path};
 const OPEN_TIMEOUT: Duration = Duration::from_secs(60);
 /// Plazo de una comprobación de pistas; queda 1 s de los 15 para soltar el torrent.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(14);
+/// Lo que se adelanta del final de un archivo preparado, donde MKV y MP4 pueden llevar el índice.
+const TAIL: u64 = 1 << 20;
 /// Cada cuánto se mira si una comprobación se canceló.
 const CANCEL_POLL: Duration = Duration::from_millis(100);
 /// Comprobaciones a la vez: cada flujo retiene uno de los 8 permisos de disco de su sesión,
@@ -294,21 +296,13 @@ impl TorrentEngine for RqbitEngine {
     }
 
     fn open(&self, file: &TorrentFile) -> Result<Box<dyn MediaSource>, TorrentError> {
-        let (runtime, session, stopped, lease) = {
-            let running = lock(&self.running);
-            let running = running.as_ref().ok_or(TorrentError::Off)?;
-            (
-                running.runtime.handle().clone(),
-                running.session.clone(),
-                running.stop.subscribe(),
-                running.users.reserve(&file.info_hash),
-            )
-        };
-        let request = Request {
-            data_dir: self.data_dir.clone(),
-            limit: self.cache_limit.load(Ordering::Relaxed),
-            users: lease.users.clone(),
-        };
+        let Playback {
+            runtime,
+            session,
+            stopped,
+            lease,
+            request,
+        } = self.playback(file)?;
         let peers = self.peers();
         let source = TorrentSource::open(
             runtime,
@@ -320,8 +314,62 @@ impl TorrentEngine for RqbitEngine {
         Ok(Box::new(source))
     }
 
+    fn prepare(
+        &self,
+        file: &TorrentFile,
+        stop: &AtomicBool,
+    ) -> Result<Box<dyn MediaSource>, TorrentError> {
+        let Playback {
+            runtime,
+            session,
+            stopped,
+            lease,
+            request,
+        } = self.playback(file)?;
+        let peers = self.peers();
+        let mut kept = None;
+        let mut source = TorrentSource::open(runtime, stopped, lease, OPEN_TIMEOUT, async {
+            let listed = list(&session, file, peers).await?;
+            let added = add_listed(&session, file, listed, request).await?;
+            let opened = read_from(&added, SKIP_AFTER, KEEP_EDGES).await?;
+            kept = Some(added);
+            Ok(opened)
+        })?;
+        source.read_ahead(stop)?;
+        source.closed = kept;
+        Ok(Box::new(source))
+    }
+
     fn tracks(&self, file: &TorrentFile, cancelled: &AtomicBool) -> Result<Tracks, TorrentError> {
         self.probe(file, cancelled, |probe, _| probe.tracks())?
+    }
+}
+
+/// Lo que necesita una apertura para reproducir, con el torrent ya reservado.
+struct Playback {
+    runtime: Handle,
+    session: Arc<Session>,
+    stopped: watch::Receiver<()>,
+    lease: Lease,
+    request: Request,
+}
+
+impl RqbitEngine {
+    fn playback(&self, file: &TorrentFile) -> Result<Playback, TorrentError> {
+        let running = lock(&self.running);
+        let running = running.as_ref().ok_or(TorrentError::Off)?;
+        let lease = running.users.reserve(&file.info_hash);
+        Ok(Playback {
+            runtime: running.runtime.handle().clone(),
+            session: running.session.clone(),
+            stopped: running.stop.subscribe(),
+            request: Request {
+                data_dir: self.data_dir.clone(),
+                limit: self.cache_limit.load(Ordering::Relaxed),
+                users: lease.users.clone(),
+            },
+            lease,
+        })
     }
 }
 
@@ -566,16 +614,23 @@ async fn open_listed(
     wait: Duration,
     keep_edges: u64,
 ) -> Result<Opened, TorrentError> {
+    let added = add_listed(session, file, listed, request).await?;
+    read_from(&added, wait, keep_edges).await
+}
+
+/// El flujo de un archivo ya añadido, dado de alta como lectura mientras viva.
+async fn read_from(added: &Added, wait: Duration, keep_edges: u64) -> Result<Opened, TorrentError> {
     let open = |e: &dyn std::fmt::Display| TorrentError::Open(e.to_string());
     let Added {
         handle,
         ring,
         index,
         file_start,
-    } = add_listed(session, file, listed, request).await?;
-    let reading = ring.reading(&handle, index);
+    } = added;
+    let reading = ring.reading(handle, *index);
     let stream = handle
-        .stream(index)
+        .clone()
+        .stream(*index)
         .await
         .map_err(|e| open(&format!("{e:#}")))?;
     let size = stream.len();
@@ -585,7 +640,7 @@ async fn open_listed(
     let stream = SkipDamaged {
         inner: stream,
         pieces,
-        file_start,
+        file_start: *file_start,
         size,
         wait,
         keep_edges,
@@ -715,6 +770,8 @@ impl Drop for Lease {
 struct TorrentSource {
     runtime: Handle,
     stream: Box<dyn ReadSeek>,
+    /// Preparado y sin lectura abierta: `stream` está vacío hasta la primera (HU-81).
+    closed: Option<Added>,
     size: u64,
     damaged: Arc<AtomicBool>,
     stopped: watch::Receiver<()>,
@@ -748,12 +805,46 @@ impl TorrentSource {
         Ok(Self {
             runtime,
             stream,
+            closed: None,
             size,
             damaged,
             stopped,
             cancel: Arc::default(),
             _lease: lease,
         })
+    }
+
+    /// Trae el principio y el final del archivo y cierra la lectura, para que la que está en
+    /// curso recupere su margen (HU-81, AD-130). Con `stop` se deja donde vaya. Lo que no llegue
+    /// lo pedirá la primera lectura: solo falla si se apaga el motor.
+    fn read_ahead(&mut self, stop: &AtomicBool) -> Result<(), TorrentError> {
+        let (stream, size) = (&mut self.stream, self.size);
+        let read = self.runtime.block_on(bounded(
+            &mut self.stopped,
+            stop,
+            Instant::now() + OPEN_TIMEOUT,
+            async {
+                for (from, len) in [(0, PIN_MAX), (size.saturating_sub(TAIL), TAIL)] {
+                    stream.seek(io::SeekFrom::Start(from)).await?;
+                    tokio::io::copy(&mut (&mut *stream).take(len), &mut tokio::io::sink()).await?;
+                }
+                io::Result::Ok(())
+            },
+        ));
+        self.stream = Box::new(io::Cursor::new([0u8; 0]));
+        match read {
+            Err(TorrentError::Off) => Err(TorrentError::Off),
+            _ => Ok(()),
+        }
+    }
+
+    fn reopen(&mut self) -> io::Result<()> {
+        if let Some(added) = &self.closed {
+            let opening = read_from(added, SKIP_AFTER, KEEP_EDGES);
+            (self.stream, ..) = self.runtime.block_on(opening).map_err(io::Error::other)?;
+            self.closed = None;
+        }
+        Ok(())
     }
 
     fn usable(&self) -> io::Result<()> {
@@ -770,6 +861,7 @@ impl TorrentSource {
 impl MediaSource for TorrentSource {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         self.usable()?;
+        self.reopen()?;
         let (stream, cancel, stopped) = (&mut self.stream, &self.cancel, &mut self.stopped);
         self.runtime.block_on(async {
             tokio::select! {
@@ -783,6 +875,7 @@ impl MediaSource for TorrentSource {
 
     fn seek(&mut self, offset: u64) -> io::Result<u64> {
         self.usable()?;
+        self.reopen()?;
         let (stream, stopped) = (&mut self.stream, &mut self.stopped);
         self.runtime.block_on(async {
             tokio::select! {

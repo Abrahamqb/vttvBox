@@ -185,6 +185,16 @@ pub trait TorrentEngine: Send + Sync {
     /// Abre un archivo del torrent para leerlo mientras se descarga. Bloquea hasta conocer
     /// el contenido del torrent.
     fn open(&self, file: &TorrentFile) -> Result<Box<dyn MediaSource>, TorrentError>;
+    /// Como `open`, pero adelanta el principio del archivo y no deja ninguna lectura abierta: la
+    /// primera abre el flujo (HU-81). Con `stop` en `true` deja de adelantar y entrega lo abierto.
+    /// Bloquea.
+    fn prepare(
+        &self,
+        _file: &TorrentFile,
+        _stop: &AtomicBool,
+    ) -> Result<Box<dyn MediaSource>, TorrentError> {
+        Err(TorrentError::Open("no se puede preparar el video".into()))
+    }
     /// Las pistas de audio y subtítulos de un archivo del torrent, leyendo solo su cabecera y
     /// sin dejarlo abierto (HU-65). Bloquea como mucho 15 s y antes si `cancelled` pasa a `true`.
     fn tracks(&self, _file: &TorrentFile, _cancelled: &AtomicBool) -> Result<Tracks, TorrentError> {
@@ -333,6 +343,18 @@ impl Torrents {
             return Err(TorrentError::Off);
         }
         self.engine.open(file)
+    }
+
+    /// Como `open`: con el motor apagado no lo enciende (CA-81.2).
+    pub fn prepare(
+        &self,
+        file: &TorrentFile,
+        stop: &AtomicBool,
+    ) -> Result<Box<dyn MediaSource>, TorrentError> {
+        if !self.engine.is_on() {
+            return Err(TorrentError::Off);
+        }
+        self.engine.prepare(file, stop)
     }
 
     /// Lo que va recibiendo lo que se abre; se puede preguntar desde la interfaz.

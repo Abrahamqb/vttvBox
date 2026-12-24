@@ -5,7 +5,7 @@ use crate::widgets::button::{hint, hint_while, icon_button, icon_text_button, na
 use crate::widgets::icon::{self, glyph};
 use application::PlaybackState;
 use gpui::{
-    Animation, AnimationExt, ClickEvent, Context, Div, FontWeight, KeyBinding, MouseButton,
+    Animation, AnimationExt, ClickEvent, Context, Div, FontWeight, KeyBinding, MouseButton, Pixels,
     SharedString, Stateful, Window, accesskit::Role, actions, canvas, deferred, div, prelude::*,
     px, relative, rems,
 };
@@ -267,6 +267,7 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
         .flex()
         .flex_col()
         .debug_selector(|| "player-band".to_owned())
+        .child(measured(view.upnext.band.clone()))
         .child(
             div()
                 .flex()
@@ -402,6 +403,23 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
             dock.child(super::tracks::tracks_panel(view, window, cx))
         })
         .child(deferred(body.occlude()))
+}
+
+/// Deja en `height` lo que mide la banda, que puede partirse en filas: el aviso del siguiente
+/// episodio va encima.
+fn measured(height: Rc<Cell<Pixels>>) -> impl IntoElement {
+    canvas(
+        move |bounds, window, cx| {
+            if height.replace(bounds.size.height) != bounds.size.height {
+                window.defer(cx, |window, _| window.refresh());
+            }
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
 }
 
 fn disabled(id: &'static str, data: &'static [u8], name: &'static str) -> Stateful<Div> {

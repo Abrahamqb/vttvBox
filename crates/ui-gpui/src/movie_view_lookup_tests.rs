@@ -25,6 +25,8 @@ struct Fakes {
     grouped: Mutex<bool>,
     /// Las fuentes son torrents.
     torrents: Mutex<bool>,
+    /// Cada episodio viene en un torrent distinto.
+    other_torrent: Mutex<bool>,
 }
 
 impl MetadataProvider for Fakes {
@@ -103,7 +105,7 @@ impl StreamProvider for Fakes {
     fn streams(
         &self,
         addon: &Addon,
-        _: &StreamTarget,
+        target: &StreamTarget,
         _: Duration,
     ) -> Result<Vec<Stream>, StreamError> {
         self.asked.lock().unwrap().push(addon.name.clone());
@@ -113,6 +115,15 @@ impl StreamProvider for Fakes {
             true => torrent_stream(),
             false => http(),
         };
+        // El archivo del torrent es el del episodio.
+        if let (StreamSource::Torrent(file), &StreamTarget::Episode { episode, .. }) =
+            (&mut stream.source, target)
+        {
+            file.file_index = Some(episode.into());
+            if *self.other_torrent.lock().unwrap() {
+                file.info_hash = format!("{episode:040}");
+            }
+        }
         stream.binge_group = self.grouped.lock().unwrap().then(|| "g".into());
         stream.subtitles.push(Subtitle {
             url: "http://127.0.0.1/prueba.srt".into(),
@@ -205,7 +216,18 @@ fn open_as<'a>(
     preferences: domain::Preferences,
     original: Option<Language>,
 ) -> Lookup<'a> {
-    let (page, cx, player) = movie_page(cx);
+    let torrents = Torrents::new(Arc::new(TestEngine::default()));
+    open_on(cx, addons, preferences, original, torrents)
+}
+
+fn open_on<'a>(
+    cx: &'a mut TestAppContext,
+    addons: &[(u64, Option<usize>)],
+    preferences: domain::Preferences,
+    original: Option<Language>,
+    torrents: Torrents,
+) -> Lookup<'a> {
+    let (page, cx, player) = movie_page_on(cx, torrents);
     prefers(preferences, cx);
     let fakes = Arc::new(Fakes {
         addons: addons.iter().map(|&(_, count)| count).collect(),
@@ -217,6 +239,7 @@ fn open_as<'a>(
         sheets: Mutex::default(),
         grouped: Mutex::default(),
         torrents: Mutex::default(),
+        other_torrent: Mutex::default(),
     });
     let service = ListStreams::new(
         fakes.clone(),
@@ -495,8 +518,15 @@ fn without_an_original_language_there_is_no_preference(cx: &mut TestAppContext) 
 /// Reproduce el segundo de tres episodios con un addon que tarda un segundo.
 fn play_the_second_episode(cx: &mut TestAppContext, grouped: bool) -> Lookup<'_> {
     let mut it = open(cx, &[(1, Some(2))]);
-    it.cx.simulate_keystrokes("escape");
     *it.fakes.grouped.lock().unwrap() = grouped;
+    play_second(&mut it);
+    it
+}
+
+fn play_second(it: &mut Lookup) {
+    it.cx.simulate_keystrokes("escape");
+    // Lejos del final, para que no se prepare el siguiente.
+    it.player.info.lock().unwrap().duration_secs = Some(3600.);
     let movie = it.page.read_with(it.cx, |page, _| page.movie.clone());
     let catalog = BrowseCatalog::new(it.fakes.clone());
     movie.update(it.cx, |movie, cx| {
@@ -508,7 +538,6 @@ fn play_the_second_episode(cx: &mut TestAppContext, grouped: bool) -> Lookup<'_>
     it.cx.simulate_keystrokes("enter");
     it.advance(1);
     assert_eq!(it.loads(), 1);
-    it
 }
 
 /// Llega el primer fotograma: se va la pantalla de carga y se ve la banda.
@@ -641,4 +670,806 @@ fn resuming_a_torrent_with_the_engine_off_asks_for_consent(cx: &mut TestAppConte
     torrents.update(it.cx, |panel, cx| panel.accept(cx));
     it.cx.run_until_parked();
     assert!(playing(&mut it));
+}
+
+// Preparar el siguiente episodio (HU-81).
+
+/// Qué archivos se abrieron, cuáles por adelantado y cuáles de estos se soltaron.
+#[derive(Default)]
+struct Files {
+    opened: Mutex<Vec<u32>>,
+    ahead: Mutex<Vec<u32>>,
+    released: Mutex<Vec<u32>>,
+    broken: Mutex<bool>,
+}
+
+struct Opened(Arc<Files>, Option<u32>);
+
+impl MediaSource for Opened {
+    fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+        Ok(0)
+    }
+    fn seek(&mut self, offset: u64) -> std::io::Result<u64> {
+        Ok(offset)
+    }
+    fn size(&self) -> Option<u64> {
+        None
+    }
+    fn canceller(&self) -> Box<dyn Fn() + Send + Sync> {
+        Box::new(|| {})
+    }
+}
+
+impl Drop for Opened {
+    fn drop(&mut self) {
+        if let Some(index) = self.1 {
+            self.0.released.lock().unwrap().push(index);
+        }
+    }
+}
+
+struct FilesEngine(Arc<Files>);
+
+impl TorrentEngine for FilesEngine {
+    fn is_on(&self) -> bool {
+        true
+    }
+    fn turn_on(&self) -> Result<(), TorrentError> {
+        Ok(())
+    }
+    fn turn_off(&self) {}
+    fn open(&self, file: &TorrentFile) -> Result<Box<dyn MediaSource>, TorrentError> {
+        self.0.opened.lock().unwrap().extend(file.file_index);
+        Ok(Box::new(Opened(self.0.clone(), None)))
+    }
+    fn prepare(
+        &self,
+        file: &TorrentFile,
+        _: &std::sync::atomic::AtomicBool,
+    ) -> Result<Box<dyn MediaSource>, TorrentError> {
+        if *self.0.broken.lock().unwrap() {
+            return Err(TorrentError::NotFound);
+        }
+        self.0.ahead.lock().unwrap().extend(file.file_index);
+        Ok(Box::new(Opened(self.0.clone(), file.file_index)))
+    }
+}
+
+impl Lookup<'_> {
+    /// El reproductor va por `position` y da tiempo a que se busque.
+    fn reading(&mut self, position: f64, duration: Option<f64>, buffering: Option<u8>) {
+        {
+            let mut info = self.player.info.lock().unwrap();
+            info.state = PlaybackState::Playing;
+            info.position_secs = Some(position);
+            info.duration_secs = duration;
+            info.buffering = buffering;
+        }
+        self.advance(2);
+    }
+
+    fn near_the_end(&mut self) {
+        self.reading(900., Some(1000.), None);
+    }
+
+    /// Pulsa la tecla lejos del final, para que no se prepare también el que venga después.
+    fn jump(&mut self, key: &str) {
+        self.player.info.lock().unwrap().duration_secs = Some(3600.);
+        self.cx.simulate_keystrokes(key);
+        self.cx.run_until_parked();
+    }
+
+    fn choose_source(&mut self) {
+        let view = self.page.read_with(self.cx, |page, cx| {
+            page.movie.read(cx).playback().unwrap().clone()
+        });
+        view.update(self.cx, |_, cx| cx.emit(PlayerAction::ChooseSource));
+        self.cx.run_until_parked();
+    }
+}
+
+/// El segundo episodio, con las fuentes como torrents de un motor encendido.
+fn watch_a_torrent(cx: &mut TestAppContext) -> (Lookup<'_>, Arc<Files>) {
+    watch_a_torrent_from(cx, &[(1, Some(1))])
+}
+
+fn watch_a_torrent_from<'a>(
+    cx: &'a mut TestAppContext,
+    addons: &[(u64, Option<usize>)],
+) -> (Lookup<'a>, Arc<Files>) {
+    let files = Arc::new(Files::default());
+    let torrents = Torrents::new(Arc::new(FilesEngine(files.clone())));
+    let mut it = open_on(cx, addons, Default::default(), None, torrents);
+    *it.fakes.torrents.lock().unwrap() = true;
+    *it.fakes.grouped.lock().unwrap() = true;
+    play_second(&mut it);
+    (it, files)
+}
+
+#[gpui::test]
+fn the_prepared_episode_is_not_asked_again_and_keeps_its_list(cx: &mut TestAppContext) {
+    let mut it = play_the_second_episode(cx, true);
+    let asked = it.asked().len();
+    it.near_the_end();
+    it.near_the_end();
+    assert_eq!(it.asked().len(), asked + 1, "se busca una sola vez");
+    let subtitles = *it.fakes.subtitles.lock().unwrap();
+
+    it.jump("n");
+    assert_eq!((watching(&mut it), it.loads()), ((3, true), 2));
+    assert_eq!(it.asked().len(), asked + 1);
+    it.advance(1);
+    assert!(*it.fakes.subtitles.lock().unwrap() > subtitles);
+    // La lista es la del nuevo episodio y está completa.
+    it.choose_source();
+    assert!(it.painted("source-0-1"));
+    assert!(!it.painted("sources-more"));
+    assert_eq!(it.asked().len(), asked + 1);
+}
+
+#[gpui::test]
+fn the_list_and_the_preparation_do_not_disturb_each_other(cx: &mut TestAppContext) {
+    let mut it = play_the_second_episode(cx, true);
+    let movie = it.page.read_with(it.cx, |page, _| page.movie.clone());
+    movie.update(it.cx, |movie, _| {
+        movie.delays = vec![Duration::from_secs(30)];
+    });
+    let asked = it.asked().len();
+    it.near_the_end();
+    it.choose_source();
+    // La lista es la del episodio que se veía, sin nada pendiente.
+    assert!(it.painted("source-0-1"));
+    assert!(!it.painted("sources-more"));
+    it.advance(31);
+    assert_eq!(it.asked().len(), asked + 1);
+    assert_eq!((watching(&mut it), it.loads()), ((2, false), 1));
+    assert!(it.painted("source-0-1"));
+    // Con la misma fuente lo preparado sigue valiendo.
+    it.jump("enter");
+    it.advance(1);
+    it.jump("n");
+    assert_eq!((watching(&mut it), it.loads()), ((3, true), 3));
+    assert_eq!(it.asked().len(), asked + 1);
+}
+
+#[gpui::test]
+fn a_prepared_address_older_than_ten_minutes_is_asked_again(cx: &mut TestAppContext) {
+    let mut it = play_the_second_episode(cx, true);
+    it.near_the_end();
+    let asked = it.asked().len();
+    // Lejos del final no se vuelve a buscar sola: al pasar se descarta por vieja.
+    it.reading(100., Some(1000.), None);
+    it.advance(601);
+    it.jump("n");
+    assert_eq!(it.loads(), 1);
+    it.advance(1);
+    assert_eq!((it.asked().len(), it.loads()), (asked + 1, 2));
+}
+
+/// HU-80, punto pendiente de CA-81.1: una pausa larga al final caduca la dirección.
+#[gpui::test]
+fn a_pause_near_the_end_searches_the_expired_address_again_once(cx: &mut TestAppContext) {
+    let mut it = play_the_second_episode(cx, true);
+    it.near_the_end();
+    let asked = it.asked().len();
+    it.player.info.lock().unwrap().state = PlaybackState::Paused;
+    it.advance(590);
+    assert_eq!(it.asked().len(), asked);
+    it.advance(20);
+    assert_eq!(it.asked().len(), asked + 1);
+    it.advance(60);
+    assert_eq!(it.asked().len(), asked + 1, "una vez por caducidad");
+    it.jump("n");
+    assert_eq!((it.asked().len(), it.loads()), (asked + 1, 2));
+}
+
+#[gpui::test]
+fn without_a_next_source_the_change_of_episode_is_the_usual_one(cx: &mut TestAppContext) {
+    let mut it = play_the_second_episode(cx, false);
+    it.near_the_end();
+    let asked = it.asked().len();
+    it.jump("n");
+    it.advance(1);
+    assert_eq!(it.asked().len(), asked + 1);
+    assert_eq!(watching(&mut it), (3, false));
+    assert!(it.painted("source-0-0"));
+}
+
+#[gpui::test]
+fn the_next_file_of_the_torrent_is_opened_ahead_and_used(cx: &mut TestAppContext) {
+    let (mut it, files) = watch_a_torrent(cx);
+    let asked = it.asked().len();
+    // Sin datos, sin duración o lejos del final no se empieza.
+    it.reading(900., Some(1000.), Some(10));
+    it.reading(900., None, None);
+    it.reading(100., Some(1000.), None);
+    assert_eq!(it.asked().len(), asked);
+    assert!(files.ahead.lock().unwrap().is_empty());
+    it.near_the_end();
+    it.near_the_end();
+    assert_eq!(*files.ahead.lock().unwrap(), [3]);
+    assert!(files.released.lock().unwrap().is_empty());
+
+    it.jump("n");
+    it.advance(1);
+    assert_eq!((watching(&mut it), it.loads()), ((3, true), 2));
+    assert_eq!(*files.opened.lock().unwrap(), [2], "ya estaba abierto");
+    assert_eq!(it.asked().len(), asked + 1);
+}
+
+#[gpui::test]
+fn another_torrent_is_only_remembered(cx: &mut TestAppContext) {
+    let (mut it, files) = watch_a_torrent(cx);
+    *it.fakes.other_torrent.lock().unwrap() = true;
+    let asked = it.asked().len();
+    it.near_the_end();
+    assert!(files.ahead.lock().unwrap().is_empty());
+    it.jump("n");
+    it.advance(1);
+    assert_eq!(*files.opened.lock().unwrap(), [2, 3]);
+    assert_eq!(it.asked().len(), asked + 1);
+}
+
+#[gpui::test]
+fn an_address_or_an_engine_off_open_nothing_ahead(cx: &mut TestAppContext) {
+    let (mut it, files) = watch_a_torrent(cx);
+    *it.fakes.torrents.lock().unwrap() = false;
+    it.near_the_end();
+    assert!(files.ahead.lock().unwrap().is_empty());
+
+    // Otra vez, ahora con torrents y el motor apagado.
+    *it.fakes.torrents.lock().unwrap() = true;
+    let movie = it.page.read_with(it.cx, |page, _| page.movie.clone());
+    movie.update(it.cx, |movie, _| movie.upcoming = None);
+    let torrents = movie.read_with(it.cx, |movie, _| movie.torrents.clone());
+    torrents.update(it.cx, |panel, cx| panel.turn_off(|_| {}, cx));
+    it.cx.run_until_parked();
+    it.near_the_end();
+    assert!(files.ahead.lock().unwrap().is_empty());
+}
+
+#[gpui::test]
+fn what_was_opened_ahead_is_released_on_leaving(cx: &mut TestAppContext) {
+    let (mut it, files) = watch_a_torrent(cx);
+    it.near_the_end();
+    it.cx.simulate_keystrokes("escape");
+    it.cx.run_until_parked();
+    assert_eq!(*files.released.lock().unwrap(), [3]);
+}
+
+#[gpui::test]
+fn what_was_opened_ahead_is_released_with_the_engine(cx: &mut TestAppContext) {
+    let (mut it, files) = watch_a_torrent(cx);
+    it.near_the_end();
+    let movie = it.page.read_with(it.cx, |page, _| page.movie.clone());
+    let torrents = movie.read_with(it.cx, |movie, _| movie.torrents.clone());
+    torrents.update(it.cx, |panel, cx| panel.turn_off(|_| {}, cx));
+    it.cx.run_until_parked();
+    assert_eq!(*files.released.lock().unwrap(), [3]);
+}
+
+/// La lista que se abre para pedir el permiso no se queda buscando a quien no se preguntó.
+#[gpui::test]
+fn a_jump_that_needs_consent_asks_the_addons_that_were_missing(cx: &mut TestAppContext) {
+    let (mut it, _) = watch_a_torrent_from(cx, &[(1, Some(1)), (30, Some(1))]);
+    let asked = it.asked().len();
+    it.near_the_end();
+    let movie = it.page.read_with(it.cx, |page, _| page.movie.clone());
+    let torrents = movie.read_with(it.cx, |movie, _| movie.torrents.clone());
+    torrents.update(it.cx, |panel, cx| panel.turn_off(|_| {}, cx));
+    it.cx.run_until_parked();
+    it.jump("n");
+    assert_eq!(watching(&mut it), (3, false));
+    assert_eq!(it.asked().len(), asked + 1);
+    it.advance(31);
+    assert_eq!(it.asked().len(), asked + 2);
+    assert!(it.painted("source-1-0"));
+}
+
+#[gpui::test]
+fn a_failed_opening_ahead_opens_as_usual(cx: &mut TestAppContext) {
+    let (mut it, files) = watch_a_torrent(cx);
+    *files.broken.lock().unwrap() = true;
+    it.near_the_end();
+    it.jump("n");
+    it.advance(1);
+    assert_eq!((watching(&mut it), it.loads()), ((3, true), 2));
+    assert_eq!(*files.opened.lock().unwrap(), [2, 3]);
+}
+
+// Pasar solo al siguiente episodio (HU-80).
+
+impl Lookup<'_> {
+    /// El segundo episodio en pantalla, con lo siguiente ya preparado.
+    fn on_screen(&mut self) {
+        show_band(self);
+        self.near_the_end();
+    }
+
+    /// El vídeo llega a su final, si ya estaba en los últimos segundos, y termina.
+    fn end(&mut self) {
+        let last = {
+            let info = self.player.info.lock().unwrap();
+            (info.duration_secs.zip(info.position_secs)).filter(|(of, at)| of - at <= 15.)
+        };
+        if let Some((duration, _)) = last {
+            self.reading(duration - 0.5, Some(duration), None);
+        }
+        self.stop_at(PlaybackState::Ended);
+    }
+
+    /// Acaba donde va y se lee una vez.
+    fn stop_at(&mut self, state: PlaybackState) {
+        self.player.info.lock().unwrap().state = state;
+        self.cx.executor().advance_clock(Duration::from_millis(200));
+        self.cx.run_until_parked();
+    }
+
+    fn view(&mut self) -> Entity<PlayerView> {
+        self.page.read_with(self.cx, |page, cx| {
+            page.movie.read(cx).playback().unwrap().clone()
+        })
+    }
+
+    /// Deja que termine la animación de tamaño del aviso.
+    fn settled(&mut self) {
+        self.cx.executor().advance_clock(Duration::from_millis(320));
+        self.cx.update(|window, _| window.refresh());
+        self.cx.run_until_parked();
+    }
+
+    fn press(&mut self, keys: &str) {
+        self.cx.simulate_keystrokes(keys);
+        self.cx.run_until_parked();
+    }
+
+    fn click(&mut self, at: gpui::Point<Pixels>) {
+        self.cx.simulate_click(at, Modifiers::default());
+        self.cx.run_until_parked();
+    }
+
+    /// Se ve «Elegir fuente» o se pidió un permiso.
+    fn interrupted(&mut self) -> bool {
+        let asked = self
+            .page
+            .read_with(self.cx, |page, _| page.consent_requested);
+        asked || self.painted("source-0-0")
+    }
+}
+
+/// CA-80.1 y CA-80.7.
+#[gpui::test]
+fn the_notice_needs_a_next_episode_a_duration_and_the_last_seconds(cx: &mut TestAppContext) {
+    let mut it = play_the_second_episode(cx, true);
+    it.on_screen();
+    assert!(!it.painted("player-next-go"), "aún faltan 100 s");
+    it.reading(990., None, None);
+    assert!(!it.painted("player-next-go"), "sin duración");
+    it.reading(985., Some(1000.), None);
+    assert!(it.painted("player-next-go") && it.painted("player-next-status"));
+    // Al abrirse como tarjeta nada se sale de la ventana a medio camino.
+    it.press("shift");
+    let width = it.cx.update(|window, _| window.viewport_size().width);
+    assert!(it.row("player-next-stay").unwrap().right() <= width);
+    // Al retroceder por encima de los 15 segundos se va.
+    it.reading(984., Some(1000.), None);
+    assert!(!it.painted("player-next-go") && !it.painted("player-next-status"));
+}
+
+/// CA-80.1: el último episodio no tiene a dónde seguir.
+#[gpui::test]
+fn the_last_episode_ends_as_before(cx: &mut TestAppContext) {
+    let mut it = play_the_second_episode(cx, true);
+    it.on_screen();
+    it.jump("n");
+    it.advance(1);
+    assert_eq!(watching(&mut it), (3, true));
+    show_band(&mut it);
+    it.reading(990., Some(1000.), None);
+    assert!(!it.painted("player-next-go"));
+    it.end();
+    assert!(!it.painted("player-end"));
+    assert!(it.painted("player-pause"), "la banda dice «Ver de nuevo»");
+}
+
+#[gpui::test]
+fn a_movie_ends_as_before(cx: &mut TestAppContext) {
+    let mut it = open(cx, &[(1, Some(1))]);
+    it.advance(1);
+    it.press("enter");
+    it.advance(1);
+    show_band(&mut it);
+    it.reading(990., Some(1000.), None);
+    assert!(!it.painted("player-next-go"));
+    it.end();
+    assert!(!it.painted("player-end") && it.painted("player-pause"));
+}
+
+/// CA-80.3 y CA-80.5: salta al terminar y no antes, con lo preparado, y el episodio que termina
+/// queda visto.
+#[gpui::test]
+fn ending_jumps_with_what_was_prepared_and_saves_the_episode(cx: &mut TestAppContext) {
+    let store = infra_store::SqliteStore::open(std::path::Path::new(":memory:")).unwrap();
+    let profile = application::ProfileStore::insert(&store, "Ana").unwrap().id;
+    let progress = ManageProgress::new(Arc::new(store));
+    let mut it = open(cx, &[(1, Some(2))]);
+    *it.fakes.grouped.lock().unwrap() = true;
+    let movie = it.page.read_with(it.cx, |page, _| page.movie.clone());
+    movie.update(it.cx, |movie, _| {
+        if let Watch::Movie(title) = &mut movie.watch {
+            title.kind = domain::TitleKind::Series;
+        }
+        movie.track_progress(Some((progress.clone(), profile)));
+    });
+    play_second(&mut it);
+    it.on_screen();
+    let asked = it.asked().len();
+    it.reading(999., Some(1000.), None);
+    assert_eq!(it.loads(), 1, "nunca antes del final");
+    let watched = || {
+        let kind = domain::TitleKind::Series;
+        let entries = progress.for_title(profile, kind, 1).unwrap();
+        entries
+            .iter()
+            .any(|e| e.episode == Some(2) && e.is_watched())
+    };
+
+    it.end();
+    assert!(watched());
+    assert_eq!((watching(&mut it), it.loads()), ((3, true), 2));
+    assert_eq!(it.asked().len(), asked, "no se vuelve a preguntar");
+    assert!(!it.interrupted());
+    let kind = domain::TitleKind::Series;
+    let entries = progress.for_title(profile, kind, 1).unwrap();
+    assert!(
+        entries.iter().all(|entry| entry.episode != Some(3)),
+        "el nuevo no hereda el avance del anterior"
+    );
+}
+
+/// CA-80.5: la foto crece desde el aviso y el primer fotograma no la corta a medias.
+#[gpui::test]
+fn the_photo_grows_from_the_notice_and_then_gives_way(cx: &mut TestAppContext) {
+    let mut it = play_the_second_episode(cx, true);
+    it.on_screen();
+    it.reading(990., Some(1000.), None);
+    it.settled();
+    it.end();
+    let viewport = it.cx.update(|window, _| window.viewport_size());
+    let from = it.row("player-next-grow").expect("crece");
+    assert!(from.size.width < viewport.width / 2., "{from:?}");
+    assert!(it.painted("player-back") && !it.painted("player-loading"));
+    // El vídeo llega mientras crece: la foto sigue hasta el final.
+    let view = it.view();
+    it.player.info.lock().unwrap().state = PlaybackState::Playing;
+    view.update(it.cx, |view, cx| view.source_ready(Ok(()), cx));
+    frame(&view, &it.player, it.cx);
+    assert!(it.painted("player-next-grow"));
+    it.advance(1);
+    assert!(!it.painted("player-next-grow") && !it.painted("player-loading"));
+}
+
+#[gpui::test]
+fn without_a_first_frame_the_opening_screen_follows_the_photo(cx: &mut TestAppContext) {
+    let mut it = play_the_second_episode(cx, true);
+    it.on_screen();
+    it.reading(990., Some(1000.), None);
+    it.end();
+    it.advance(1);
+    assert!(it.painted("player-loading") && !it.painted("player-next-grow"));
+}
+
+/// CA-80.4 y CA-80.6.
+#[gpui::test]
+fn dismissing_stays_and_the_end_offers_both_ways(cx: &mut TestAppContext) {
+    let mut it = play_the_second_episode(cx, true);
+    it.on_screen();
+    it.reading(990., Some(1000.), None);
+    it.press("escape");
+    assert_eq!(watching(&mut it), (2, true), "sin salir");
+    assert!(!it.painted("player-next-go"));
+    it.reading(995., Some(1000.), None);
+    assert!(!it.painted("player-next-go"), "no vuelve");
+    it.end();
+    assert_eq!((watching(&mut it), it.loads()), ((2, true), 1));
+    assert!(it.painted("player-end") && !it.painted("player-pause"));
+    focus_is("player/next/play", it.cx);
+    it.press("right");
+    focus_is("player/next/again", it.cx);
+    it.press("left");
+    focus_is("player/next/play", it.cx);
+    // «Ver de nuevo» devuelve el aviso.
+    it.press("right enter");
+    it.advance(1);
+    assert_eq!(it.loads(), 2);
+    assert!(!it.painted("player-end"));
+    show_band(&mut it);
+    it.reading(990., Some(1000.), None);
+    assert!(it.painted("player-next-go"));
+    it.end();
+    assert_eq!(watching(&mut it), (3, true));
+}
+
+#[gpui::test]
+fn the_end_screen_goes_on_with_space_or_leaves_with_escape(cx: &mut TestAppContext) {
+    let mut it = play_the_second_episode(cx, true);
+    it.on_screen();
+    it.reading(990., Some(1000.), None);
+    it.press("escape");
+    it.end();
+    it.player.info.lock().unwrap().duration_secs = Some(3600.);
+    it.press("space");
+    assert_eq!(watching(&mut it), (3, true));
+
+    it.advance(2);
+    show_band(&mut it);
+    it.press("p");
+    it.advance(2);
+    show_band(&mut it);
+    it.reading(990., Some(1000.), None);
+    it.press("escape");
+    it.end();
+    it.press("escape");
+    it.page.read_with(it.cx, |page, _| assert!(page.went_back));
+}
+
+/// CA-80.3: sin con qué seguir no se abre la lista.
+#[gpui::test]
+fn without_a_ready_source_nothing_opens_on_its_own(cx: &mut TestAppContext) {
+    let mut it = play_the_second_episode(cx, false);
+    it.on_screen();
+    it.reading(990., Some(1000.), None);
+    assert!(it.painted("player-next-go"), "la píldora sale igual");
+    it.end();
+    it.advance(30);
+    assert_eq!((watching(&mut it), it.loads()), ((2, true), 1));
+    assert!(it.painted("player-end"));
+    assert!(!it.interrupted());
+}
+
+/// CA-80.3: con el motor apagado lo preparado no vale, y no se pide permiso.
+#[gpui::test]
+fn a_torrent_with_the_engine_off_never_asks_for_consent(cx: &mut TestAppContext) {
+    let (mut it, _files) = watch_a_torrent(cx);
+    it.on_screen();
+    let movie = it.page.read_with(it.cx, |page, _| page.movie.clone());
+    let torrents = movie.read_with(it.cx, |movie, _| movie.torrents.clone());
+    torrents.update(it.cx, |panel, cx| panel.turn_off(|_| {}, cx));
+    it.cx.run_until_parked();
+    it.reading(990., Some(1000.), None);
+    it.end();
+    assert_eq!((watching(&mut it), it.loads()), ((2, true), 1));
+    assert!(it.painted("player-end"));
+    assert!(!it.interrupted());
+}
+
+/// CA-80.3: llegar al final de golpe, sin que el aviso saliera, no salta.
+#[gpui::test]
+fn ending_without_a_previous_notice_does_not_jump(cx: &mut TestAppContext) {
+    let mut it = play_the_second_episode(cx, true);
+    it.on_screen();
+    it.end();
+    assert_eq!((watching(&mut it), it.loads()), ((2, true), 1));
+    assert!(it.painted("player-end"));
+}
+
+/// CA-80.3: un corte o un error con el aviso a la vista no es el final.
+#[gpui::test]
+fn a_video_cut_short_or_failed_does_not_jump(cx: &mut TestAppContext) {
+    let mut it = play_the_second_episode(cx, true);
+    it.on_screen();
+    it.reading(988., Some(1000.), None);
+    assert!(it.painted("player-next-go"));
+    it.stop_at(PlaybackState::Failed("corte".into()));
+    assert_eq!((watching(&mut it), it.loads()), ((2, true), 1));
+    it.reading(988., Some(1000.), None);
+    it.stop_at(PlaybackState::Ended);
+    assert_eq!((watching(&mut it), it.loads()), ((2, true), 1));
+    assert!(it.painted("player-end"));
+}
+
+/// CA-80.1: un clip corto en lugar del episodio no encadena saltos.
+#[gpui::test]
+fn a_short_clip_does_not_jump(cx: &mut TestAppContext) {
+    let mut it = play_the_second_episode(cx, true);
+    show_band(&mut it);
+    it.reading(2., Some(10.), None);
+    assert!(!it.painted("player-next-go"));
+    it.end();
+    assert_eq!((watching(&mut it), it.loads()), ((2, true), 1));
+    assert!(it.painted("player-end"));
+}
+
+/// CA-80.6: terminar con el panel de pistas abierto deja los botones del final con sus teclas.
+#[gpui::test]
+fn the_end_closes_the_tracks_panel(cx: &mut TestAppContext) {
+    let mut it = play_the_second_episode(cx, true);
+    it.on_screen();
+    it.player.info.lock().unwrap().audio_tracks = vec![application::Track {
+        id: 1,
+        lang: None,
+        title: None,
+        selected: true,
+        external: false,
+        forced: false,
+        hearing_impaired: false,
+    }];
+    it.advance(1);
+    it.press("t");
+    assert!(it.painted("player-tracks-panel"));
+    it.reading(990., Some(1000.), None);
+    it.end();
+    assert_eq!(watching(&mut it), (2, true), "el aviso no llegó a salir");
+    assert!(!it.painted("player-tracks-panel") && it.painted("player-end"));
+    it.player.info.lock().unwrap().duration_secs = Some(3600.);
+    it.press("enter");
+    assert_eq!(watching(&mut it), (3, true));
+}
+
+/// CA-81.3: quedarse sin datos deja de adelantar; un salto, que espera un instante, no.
+#[gpui::test]
+fn only_running_out_of_data_stops_the_reading_ahead(cx: &mut TestAppContext) {
+    let (mut it, _files) = watch_a_torrent(cx);
+    it.on_screen();
+    let movie = it.page.read_with(it.cx, |page, _| page.movie.clone());
+    let stopped = |it: &mut Lookup| {
+        movie.read_with(it.cx, |movie, _| {
+            let ahead = movie.upcoming.as_ref().unwrap().ahead.as_ref().unwrap();
+            ahead.stop.0.load(std::sync::atomic::Ordering::SeqCst)
+        })
+    };
+    let step = |it: &mut Lookup, buffering| {
+        it.player.info.lock().unwrap().buffering = buffering;
+        it.cx.executor().advance_clock(Duration::from_millis(200));
+        it.cx.run_until_parked();
+    };
+    step(&mut it, Some(0));
+    step(&mut it, None);
+    assert!(!stopped(&mut it));
+    it.reading(900., Some(1000.), Some(0));
+    assert!(stopped(&mut it));
+}
+
+/// CA-80.4: Enter pasa ya, aunque estuviera en pausa; Espacio y las flechas hacen lo de siempre.
+#[gpui::test]
+fn with_the_notice_enter_goes_on_and_the_other_keys_keep_their_job(cx: &mut TestAppContext) {
+    let mut it = play_the_second_episode(cx, true);
+    it.on_screen();
+    it.reading(990., Some(1000.), None);
+    it.player.calls.lock().unwrap().clear();
+    it.press("space");
+    it.advance(1);
+    it.press("left up");
+    assert_eq!(
+        *it.player.calls.lock().unwrap(),
+        [Call::Pause(true), Call::Jump(-10.), Call::Volume(85.)]
+    );
+    assert!(it.painted("player-next-go"), "en pausa sigue");
+    it.player.info.lock().unwrap().duration_secs = Some(3600.);
+    it.cx.simulate_keystrokes("enter");
+    it.cx.run_until_parked();
+    assert_eq!((watching(&mut it), it.loads()), ((3, true), 1));
+}
+
+/// CA-80.2: un clic que iba a la píldora no se lo queda la banda recién salida.
+#[gpui::test]
+fn a_click_where_the_pill_was_still_counts_for_half_a_second(cx: &mut TestAppContext) {
+    let mut it = play_the_second_episode(cx, true);
+    it.on_screen();
+    it.reading(990., Some(1000.), None);
+    it.advance(5);
+    assert!(!it.painted("player-band") && !it.painted("player-next-card"));
+    let spot = it.cx.update(|window, _| {
+        crate::player::next::pill_rect(window.viewport_size(), window.rem_size()).center()
+    });
+    it.cx.simulate_mouse_move(spot, None, Modifiers::default());
+    it.settled();
+    assert!(it.painted("player-band") && it.painted("player-next-guard"));
+    // «Ver créditos» aún no recibe clics.
+    let stay = it.row("player-next-stay").unwrap().center();
+    it.click(stay);
+    assert!(it.painted("player-next-go"));
+    it.player.info.lock().unwrap().duration_secs = Some(3600.);
+    it.cx.simulate_click(spot, Modifiers::default());
+    it.cx.run_until_parked();
+    assert_eq!((watching(&mut it), it.loads()), ((3, true), 2));
+}
+
+/// CA-80.2: en los últimos 5 segundos ya era tarjeta, y la esquina no salta sola.
+#[gpui::test]
+fn with_the_card_already_out_the_corner_does_not_jump(cx: &mut TestAppContext) {
+    let mut it = play_the_second_episode(cx, true);
+    it.on_screen();
+    it.reading(997., Some(1000.), None);
+    it.advance(5);
+    it.settled();
+    let spot = it.cx.update(|window, _| {
+        crate::player::next::pill_rect(window.viewport_size(), window.rem_size()).center()
+    });
+    it.cx.simulate_mouse_move(spot, None, Modifiers::default());
+    it.cx.simulate_click(spot, Modifiers::default());
+    it.cx.run_until_parked();
+    assert_eq!((watching(&mut it), it.loads()), ((2, true), 1));
+}
+
+/// CA-80.2 y CA-80.4: pasado ese tiempo la banda y «Ver créditos» responden.
+#[gpui::test]
+fn after_the_guard_the_buttons_answer(cx: &mut TestAppContext) {
+    let mut it = play_the_second_episode(cx, true);
+    it.on_screen();
+    it.reading(990., Some(1000.), None);
+    it.advance(5);
+    let spot = gpui::point(gpui::px(10.), gpui::px(200.));
+    it.cx.simulate_mouse_move(spot, None, Modifiers::default());
+    it.advance(1);
+    it.settled();
+    assert!(!it.painted("player-next-guard"));
+    let stay = it.row("player-next-stay").unwrap().center();
+    it.click(stay);
+    assert!(!it.painted("player-next-go"));
+    assert_eq!(watching(&mut it), (2, true));
+}
+
+/// CA-80.2: en ventanas estrechas, bajas o en modo televisión no se sale ni se corta.
+#[gpui::test]
+fn the_card_and_the_end_fit_narrow_windows_and_television(cx: &mut TestAppContext) {
+    let mut it = play_the_second_episode(cx, true);
+    it.on_screen();
+    for (width, height, rem) in [(960., 600., 20.), (400., 640., 16.), (400., 640., 20.)] {
+        it.cx.simulate_resize(gpui::size(px(width), px(height)));
+        it.cx.update(|window, _| window.set_rem_size(px(rem)));
+        it.press("shift");
+        it.reading(997., Some(1000.), None);
+        // La banda se parte en filas y se mide de nuevo antes de asentarse.
+        for _ in 0..3 {
+            it.settled();
+        }
+        for selector in ["player-next-card", "player-next-go", "player-next-stay"] {
+            let bounds = it.row(selector).unwrap();
+            assert!(
+                bounds.left() >= px(0.) && bounds.right() <= px(width),
+                "{selector} {width}x{height} {rem}: {bounds:?}"
+            );
+            assert!(
+                bounds.top() >= px(0.) && bounds.bottom() <= px(height),
+                "{selector} {width}x{height} {rem}: {bounds:?}"
+            );
+        }
+        let band = it.row("player-band").unwrap();
+        assert!(
+            it.row("player-next-go").unwrap().bottom() <= band.top(),
+            "{band:?}"
+        );
+    }
+    it.press("escape");
+    it.end();
+    for selector in ["player-next-play", "player-next-again", "player-next-title"] {
+        let bounds = it.row(selector).unwrap();
+        assert!(
+            bounds.left() >= px(0.) && bounds.right() <= px(400.),
+            "{selector} {bounds:?}"
+        );
+        assert!(
+            bounds.top() >= px(0.) && bounds.bottom() <= px(640.),
+            "{selector} {bounds:?}"
+        );
+    }
+}
+
+/// CA-80.7: sin foto del episodio, la de la serie; la del episodio se pide antes de usarla.
+#[gpui::test]
+fn without_an_episode_photo_the_series_one_is_used(cx: &mut TestAppContext) {
+    let mut it = play_the_second_episode(cx, true);
+    show_band(&mut it);
+    let movie = it.page.read_with(it.cx, |page, _| page.movie.clone());
+    let series = Arc::new(crate::widgets::picture(vec![1]));
+    let shown = |it: &mut Lookup| movie.read_with(it.cx, |movie, cx| movie.next_up(cx)?.art);
+    movie.update(it.cx, |movie, _| movie.art = Some(series.clone()));
+    assert_eq!(shown(&mut it).map(|art| art.id()), Some(series.id()));
+    movie.update(it.cx, |movie, cx| {
+        movie.around.1.as_mut().unwrap().thumbnail = Some("foto".into());
+        movie.load_next_art(cx);
+    });
+    it.cx.run_until_parked();
+    assert_ne!(shown(&mut it).map(|art| art.id()), Some(series.id()));
 }

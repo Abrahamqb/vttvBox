@@ -550,6 +550,75 @@ fn a_damaged_piece_does_not_leave_the_window_waiting() {
     local.finish();
 }
 
+/// HU-81: preparar el otro archivo no deja su lectura de alta, sostiene el torrent cuando se
+/// suelta el que se veía y después se lee entero, también lo que no se adelantó.
+#[test]
+fn a_prepared_file_holds_the_torrent_without_a_reading_and_reads_well_later() {
+    let _guard = watchdog(Duration::from_secs(120));
+    let local = Local::with("preparado", 256 * 1024, DEFAULT_CACHE_LIMIT, |video| {
+        write_random(video, 24 * MIB, 5);
+        write_random(&video.with_file_name("video2.mkv"), 28 * MIB, 7);
+    });
+    let file = |index| TorrentFile {
+        file_index: Some(index),
+        ..local.wanted.clone()
+    };
+    let readers = || -> usize {
+        let users = playback_users(&local.engine);
+        lock(&users.rings).values().map(|ring| ring.readers()).sum()
+    };
+    let original = |size| {
+        let name = if size == 24 * MIB {
+            "video.mkv"
+        } else {
+            "video2.mkv"
+        };
+        File::open(local.video.with_file_name(name)).unwrap()
+    };
+
+    let mut current = local.engine.open(&file(0)).unwrap();
+    let size = current.size().unwrap();
+    check(&mut *current, &mut original(size), 0, MIB);
+    // Con el primero entero en la caché, lo que se sume es del que se prepara.
+    let users = playback_users(&local.engine);
+    let whole = usize::try_from(24 * MIB / (256 * 1024)).unwrap();
+    let start = Instant::now();
+    while cached_pieces(&users) < whole {
+        assert!(start.elapsed() < Duration::from_secs(20), "no llegó entero");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let mut next = local
+        .engine
+        .prepare(&file(1), &AtomicBool::new(false))
+        .unwrap();
+    // 16 MiB del principio y 1 del final.
+    assert!(cached_pieces(&users) >= whole + 68, "no se adelantó nada");
+    drop(users);
+    assert_eq!(readers(), 1);
+    assert_ne!(next.size(), current.size());
+
+    drop(current);
+    assert_eq!(readers(), 0);
+    assert!(used(&local.work.join("data")) > 0, "se borró la caché");
+
+    let size = next.size().unwrap();
+    check(&mut *next, &mut original(size), 0, size);
+    assert_eq!(readers(), 1);
+    drop(next);
+    gone(&local.work.join("data"));
+
+    // Pidiendo que pare, lo entregado vale igual.
+    let mut stopped = local
+        .engine
+        .prepare(&file(1), &AtomicBool::new(true))
+        .unwrap();
+    assert_eq!(readers(), 0);
+    let size = stopped.size().unwrap();
+    check(&mut *stopped, &mut original(size), 0, size);
+    drop(stopped);
+    local.finish();
+}
+
 // Comprobación de pistas (HU-65, AD-106).
 
 use crate::tracks::fixtures;
