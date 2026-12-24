@@ -388,9 +388,10 @@ impl PlayerView {
         // Después de guardar el avance: al pasar, este episodio ya consta como visto.
         let finished = info.state == PlaybackState::Ended && self.info.state != info.state;
         if self.info != info {
-            let offered = self.intro_end();
+            let offered = self.intro_now().is_some();
             self.info = info;
-            if self.visible || self.intro_end() != offered {
+            // Sin controles, el botón de la intro también se va llenando.
+            if self.visible || offered || self.intro_now().is_some() {
                 cx.notify();
             }
         }
@@ -758,8 +759,8 @@ impl PlayerView {
             }
             Command::Tracks => {}
             Command::SkipIntro => {
-                if let Some(end) = self.intro_end() {
-                    self.player.seek_to(end);
+                if let Some(intro) = self.intro_now() {
+                    self.player.seek_to(intro.end_secs);
                 }
             }
             Command::Episode(step) => {
@@ -1040,7 +1041,7 @@ impl Render for PlayerView {
                     Command::Tracks
                 } else if this.noticing() {
                     Command::Episode(Step::Next)
-                } else if this.intro_end().is_some() {
+                } else if this.intro_now().is_some() {
                     Command::SkipIntro
                 } else {
                     Command::Pause
@@ -1083,7 +1084,7 @@ impl Render for PlayerView {
                 if this.noticing() {
                     return this.stay(cx);
                 }
-                if this.intro_end().is_some() {
+                if this.intro_now().is_some() {
                     return this.keep_intro(cx);
                 }
                 this.perform(Command::Back, w, cx)
@@ -1179,9 +1180,11 @@ impl Render for PlayerView {
                 }
                 if self.noticing() {
                     let notice = self.notice(window, cx);
-                    player = player.child(notice).children(self.notice_guard());
+                    player = player.child(notice);
                 }
-                player = player.children(self.intro_button(window, cx));
+                player = player
+                    .children(self.intro_button(window, cx))
+                    .children(self.notice_guard());
             }
         }
         if !self.notices.is_empty() {

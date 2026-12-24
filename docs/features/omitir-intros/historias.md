@@ -12,7 +12,7 @@ Cubre: RF-32.1 y RNF-18.1.
 
 **Criterios de aceptación.**
 
-1. CA-101.1: En un episodio con intro conocida, el botón «Omitir intro» sale abajo a la derecha al empezar la intro y se va al terminar. Al pulsarlo, el vídeo salta al final de la intro.
+1. CA-101.1: En un episodio con intro conocida, el botón «Omitir intro» sale abajo a la derecha al empezar la intro y se va al terminar. Tiene el diseño de la píldora «Siguiente episodio» y se llena según pasa la intro. Sin controles está en la esquina, a 24 px de los bordes; con ellos sube a 24 px por encima de la banda y pasa a marfil. Al pulsarlo, el vídeo salta al final de la intro. Durante los primeros 500 ms tras salir los controles, un clic donde estaba también cuenta.
 2. CA-101.2: En una película con intro conocida ocurre lo mismo.
 3. CA-101.3: Enter y el botón principal del mando también la omiten. Espacio sigue pausando. Esc o «Atrás» quitan el botón sin salir del reproductor. Con el panel de pistas abierto no hay botón y las teclas son del panel.
 4. CA-101.4: Si no hay intro conocida, no sale nada y el vídeo se ve como siempre.

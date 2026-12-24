@@ -15,6 +15,10 @@
 - Sus tiempos son de la comunidad. Si no conoce una versión con la duración del vídeo, usa la que más envíos tiene, y el salto puede no coincidir.
 - Prohíbe facilitar la piratería. Conviene incluirlo en la consulta legal ya prevista y escribirles antes de la primera descarga pública.
 
+## Ajustes
+
+- 2026-12-24: el usuario probó la función y le gustó cómo funciona. Pidió el diseño de «Siguiente episodio» y que el botón suba y baje con la barra (CA-101.1).
+
 ## Fuera de este corte
 
 Omitir resúmenes y créditos, saltar sin pulsar nada y enviar tiempos a TheIntroDB.

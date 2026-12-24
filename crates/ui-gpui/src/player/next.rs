@@ -11,8 +11,8 @@ use application::{PlaybackInfo, PlaybackState};
 use gpui::{
     Animation, AnimationExt, AnyElement, Bounds, ClickEvent, Context, Div, FontWeight, Image,
     MouseButton, MouseDownEvent, MouseUpEvent, ObjectFit, Pixels, RenderImage, SharedString, Size,
-    Task, Window, accesskit::Role, deferred, div, img, linear_color_stop, linear_gradient, point,
-    prelude::*, px, relative, rems, rgba, size,
+    Stateful, Task, Window, accesskit::Role, deferred, div, img, linear_color_stop,
+    linear_gradient, point, prelude::*, px, relative, rems, rgba, size,
 };
 use std::{
     cell::Cell,
@@ -122,7 +122,41 @@ impl Default for Shape {
     }
 }
 
+/// El paso animado de una forma a otra.
+#[derive(Default)]
+pub(super) struct Motion {
+    from: Shape,
+    to: Shape,
+    resized: Option<Instant>,
+    /// La forma que se ve ahora.
+    painted: Shape,
+}
+
+impl Motion {
+    /// La forma que toca pintar de camino a `target`.
+    // Se interpola aquí y no con `with_animation`: su id cambiaría con cada paso y se llevaría el
+    // clic a medias y el anuncio del lector de pantalla.
+    pub(super) fn step(&mut self, target: Shape, window: &mut Window, cx: &gpui::App) -> Shape {
+        if target != self.to {
+            self.from = self.painted;
+            self.to = target;
+            self.resized = Some(cx.background_executor().now());
+        }
+        let t = ease(0.2, 0.)(passed(self.resized, RESIZE, window, cx));
+        self.painted = self.from.towards(target, t);
+        self.painted
+    }
+}
+
 impl Shape {
+    /// La píldora sobre una banda de `band` rem (0 sin controles).
+    pub(super) fn pill(band: f32) -> Self {
+        Self {
+            bottom: band + EDGE,
+            ..PILL
+        }
+    }
+
     /// La tarjeta que cabe entera en una ventana de `view` rem sobre una banda de `band` rem (0
     /// sin controles).
     pub(super) fn card(view: Size<f32>, band: f32) -> Self {
@@ -227,11 +261,7 @@ pub(super) struct UpNext {
     read_at: Option<Instant>,
     /// El aviso llegó a salir y sigue en pie: solo así se pasa solo (CA-80.3).
     seen: bool,
-    from: Shape,
-    to: Shape,
-    resized: Option<Instant>,
-    /// La forma que se ve ahora.
-    painted: Shape,
+    motion: Motion,
     /// Alto de la banda de controles, medido al pintarla.
     pub band: Rc<Cell<Pixels>>,
     guard: Option<Task<()>>,
@@ -251,9 +281,7 @@ impl UpNext {
         let ended = self.end_shown;
         self.left = None;
         self.seen = false;
-        self.from = AWAY;
-        self.to = AWAY;
-        self.painted = AWAY;
+        self.motion = Motion::default();
         self.guard = None;
         self.armed = false;
         self.end_shown = false;
@@ -332,7 +360,7 @@ impl PlayerView {
 
     /// Los controles acaban de salir bajo el puntero de quien iba al aviso.
     pub(super) fn guard_notice(&mut self, cx: &mut Context<Self>) {
-        if !self.noticing() {
+        if !self.noticing() && self.intro_now().is_none() {
             return;
         }
         self.upnext.guard = Some(cx.spawn(async move |this, cx| {
@@ -353,11 +381,11 @@ impl PlayerView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // En los últimos segundos era tarjeta, y en esa esquina estaba «Ver créditos».
+        let notice = self.noticing() && self.upnext.left.is_some_and(|left| left > CARD_SECS);
         self.upnext.armed = event.button == MouseButton::Left
             && self.upnext.guard.is_some()
-            && self.noticing()
-            // En los últimos segundos era tarjeta, y en esa esquina estaba «Ver créditos».
-            && self.upnext.left.is_some_and(|left| left > CARD_SECS)
+            && (notice || self.intro_now().is_some())
             && pill_rect(window.viewport_size(), window.rem_size()).contains(&event.position);
         if self.upnext.armed {
             cx.stop_propagation();
@@ -373,7 +401,12 @@ impl PlayerView {
         if std::mem::take(&mut self.upnext.armed) {
             cx.stop_propagation();
             if pill_rect(window.viewport_size(), window.rem_size()).contains(&event.position) {
-                self.perform(Command::Episode(Step::Next), window, cx);
+                let command = if self.noticing() {
+                    Command::Episode(Step::Next)
+                } else {
+                    Command::SkipIntro
+                };
+                self.perform(command, window, cx);
             }
         }
     }
@@ -390,7 +423,7 @@ impl PlayerView {
         let from = if self.upnext.end_shown {
             Bounds::new(point(px(0.), px(0.)), viewport)
         } else if self.upnext.seen || self.upnext.left.is_some() {
-            self.upnext.painted.rect(viewport, window.rem_size())
+            self.upnext.motion.painted.rect(viewport, window.rem_size())
         } else {
             pill_rect(viewport, window.rem_size())
         };
@@ -477,8 +510,8 @@ impl PlayerView {
             return div();
         };
         let viewport = window.viewport_size();
-        let from = if self.upnext.seen || self.upnext.painted.open > 0. {
-            self.upnext.painted.rect(viewport, window.rem_size())
+        let from = if self.upnext.seen || self.upnext.motion.painted.open > 0. {
+            self.upnext.motion.painted.rect(viewport, window.rem_size())
         } else {
             pill_rect(viewport, window.rem_size())
         };
@@ -590,17 +623,8 @@ impl PlayerView {
         } else {
             PILL
         };
-        if target != self.upnext.to {
-            self.upnext.from = self.upnext.painted;
-            self.upnext.to = target;
-            self.upnext.resized = Some(cx.background_executor().now());
-        }
-        // Se interpola aquí y no con `with_animation`: su id cambiaría con cada paso y se
-        // llevaría el clic a medias y el anuncio del lector de pantalla.
-        let t = ease(0.2, 0.)(passed(self.upnext.resized, RESIZE, window, cx));
-        let (from, to) = (self.upnext.from, self.upnext.to);
-        let shape = from.towards(to, t);
-        self.upnext.painted = shape;
+        let shape = self.upnext.motion.step(target, window, cx);
+        let (from, to) = (self.upnext.motion.from, self.upnext.motion.to);
 
         let radius = rems(0.75);
         let photo = div()
@@ -670,34 +694,7 @@ impl PlayerView {
                     ),
             );
 
-        let button = |id: &'static str, name: &'static str| {
-            div()
-                .id(id)
-                .cursor_pointer()
-                .debug_selector(move || id.into())
-                .role(Role::Button)
-                .aria_label(name)
-                .h(rems(ACTION_H))
-                .flex_none()
-                .rounded_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_lg()
-                .font_weight(FontWeight::SEMIBOLD)
-                .whitespace_nowrap()
-        };
         // Sin con qué seguir no hay cuenta: ni se llena ni dice cuánto falta.
-        let (rest, full, text) = if card {
-            let rest = if next.ready {
-                theme::ivory_rest()
-            } else {
-                theme::ivory()
-            };
-            (rest, theme::ivory(), theme::on_ivory())
-        } else {
-            (rgba(0x121212CC), rgba(0x383838D4), theme::text())
-        };
         let done = if next.ready {
             let t = passed(self.upnext.read_at, REFRESH_INFO, window, cx);
             let before = filled(self.upnext.before);
@@ -705,30 +702,7 @@ impl PlayerView {
         } else {
             None
         };
-        // Borde duro: un degradado de dos paradas pegadas respeta la píldora redondeada.
-        let split = move |full: gpui::Rgba, done: f32| {
-            linear_gradient(
-                90.,
-                linear_color_stop(full, done),
-                linear_color_stop(rest, done + 0.001),
-            )
-        };
-        let level = div()
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
-            .rounded_full()
-            .map(|level| match done {
-                Some(done) => level.bg(split(full, done)).when(card, |level| {
-                    level.group_hover(GO, move |style| style.bg(split(rgba(0xFFFAECFF), done)))
-                }),
-                None => level.bg(rest),
-            });
-        let go = button("player-next-go", "Siguiente episodio")
-            .group(GO)
-            .relative()
-            .text_color(text)
+        let go = go_button("player-next-go", "Siguiente episodio", card, done)
             .map(|go| {
                 if to.stacked || !card {
                     go.w_full()
@@ -736,14 +710,12 @@ impl PlayerView {
                     go.flex_1().min_w_0()
                 }
             })
-            .child(level)
-            .child(div().relative().child("Siguiente episodio"))
             .on_click(cx.listener(|view, _: &ClickEvent, window, cx| {
                 view.perform(Command::Episode(Step::Next), window, cx);
             }));
         let stay = card.then(|| {
             let guarded = self.upnext.guard.is_some();
-            button("player-next-stay", "Ver créditos")
+            action("player-next-stay", "Ver créditos")
                 .px_6()
                 .child("Ver créditos")
                 .bg(theme::video_glass())
@@ -799,7 +771,8 @@ impl PlayerView {
 
     /// Mientras dura la guarda, ni la banda recibe clics.
     pub(super) fn notice_guard(&self) -> Option<gpui::Deferred> {
-        (self.upnext.guard.is_some() && self.noticing()).then(|| {
+        let offered = self.noticing() || self.intro_now().is_some();
+        (self.upnext.guard.is_some() && offered).then(|| {
             deferred(
                 div()
                     .debug_selector(|| "player-next-guard".into())
@@ -848,6 +821,71 @@ impl PlayerView {
             )
             .into_any_element()
     }
+}
+
+/// La forma común de los botones que salen sobre el vídeo.
+fn action(id: &'static str, name: &'static str) -> Stateful<Div> {
+    div()
+        .id(id)
+        .cursor_pointer()
+        .debug_selector(move || id.into())
+        .role(Role::Button)
+        .aria_label(name)
+        .h(rems(ACTION_H))
+        .flex_none()
+        .rounded_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_lg()
+        .font_weight(FontWeight::SEMIBOLD)
+        .whitespace_nowrap()
+}
+
+/// El botón que se llena: marfil con `light` y, si no, oscuro. `done` es la parte llena, de 0 a
+/// 1; sin ella no se llena.
+pub(super) fn go_button(
+    id: &'static str,
+    name: &'static str,
+    light: bool,
+    done: Option<f32>,
+) -> Stateful<Div> {
+    let (rest, full, text) = if light {
+        let rest = if done.is_some() {
+            theme::ivory_rest()
+        } else {
+            theme::ivory()
+        };
+        (rest, theme::ivory(), theme::on_ivory())
+    } else {
+        (rgba(0x121212CC), rgba(0x383838D4), theme::text())
+    };
+    // Borde duro: un degradado de dos paradas pegadas respeta la píldora redondeada.
+    let split = move |full: gpui::Rgba, done: f32| {
+        linear_gradient(
+            90.,
+            linear_color_stop(full, done),
+            linear_color_stop(rest, done + 0.001),
+        )
+    };
+    let level = div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+        .rounded_full()
+        .map(|level| match done {
+            Some(done) => level.bg(split(full, done)).when(light, |level| {
+                level.group_hover(GO, move |style| style.bg(split(rgba(0xFFFAECFF), done)))
+            }),
+            None => level.bg(rest),
+        });
+    action(id, name)
+        .group(GO)
+        .relative()
+        .text_color(text)
+        .child(level)
+        .child(div().relative().child(name))
 }
 
 /// Qué parte va, de 0 a 1, de una transición de `total` empezada en `since`. Pide otro

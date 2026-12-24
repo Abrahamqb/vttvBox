@@ -1189,13 +1189,42 @@ fn the_intro_button_shows_only_during_the_intro_and_jumps_to_its_end(cx: &mut Te
     cx.simulate_click(place.center(), Modifiers::default());
     assert_eq!(*player.calls.lock().unwrap(), [Call::Seek(30.)]);
     assert!(visible(&view, cx));
-    assert_eq!(
-        cx.debug_bounds("player-skip-intro"),
-        Some(place),
-        "no se mueve"
-    );
+}
+
+/// Deja pasar `ms` y pinta: el paso de un sitio a otro va por fotogramas.
+fn settle(ms: u64, cx: &mut VisualTestContext) {
+    cx.executor().advance_clock(Duration::from_millis(ms));
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+}
+
+/// CA-101.1: en la esquina sin controles y encima de la banda con ellos; el clic donde estaba
+/// sigue valiendo aunque el ratón los haga salir.
+#[gpui::test]
+fn the_intro_button_follows_the_band_and_a_click_on_the_way_still_counts(cx: &mut TestAppContext) {
+    let (view, player, cx) = with_intro(12., cx);
+    let edge = cx.update(|window, _| window.rem_size() * super::super::next::EDGE);
+    let bottom = cx.update(|window, _| window.viewport_size().height);
+    let place = |cx: &mut VisualTestContext| cx.debug_bounds("player-skip-intro").unwrap();
+    settle(300, cx);
     let band = cx.debug_bounds("player-band").unwrap();
-    assert!(place.bottom() <= band.top());
+    assert_eq!(place(cx).bottom(), band.top() - edge);
+    settle(4000, cx);
+    settle(300, cx);
+    assert!(!visible(&view, cx));
+    let low = place(cx);
+    assert_eq!(low.bottom(), bottom - edge);
+
+    cx.simulate_event(MouseMoveEvent {
+        position: low.center(),
+        pressed_button: None,
+        modifiers: Modifiers::default(),
+    });
+    settle(300, cx);
+    assert_eq!(place(cx).bottom(), band.top() - edge);
+    assert!(player.calls.lock().unwrap().is_empty());
+    cx.simulate_click(low.center(), Modifiers::default());
+    assert_eq!(*player.calls.lock().unwrap(), [Call::Seek(30.)]);
 }
 
 /// CA-101.3.

@@ -1,9 +1,8 @@
 //! El botón «Omitir intro» (HU-101).
 
 use super::controls::Command;
-use super::next::EDGE;
+use super::next::{EDGE, Motion, Shape, go_button};
 use super::view::PlayerView;
-use crate::widgets::button::{RING_ROOM, glass_button};
 use application::Intro;
 use gpui::{
     AnyElement, ClickEvent, Context, Window, accesskit::Role, deferred, div, prelude::*, rems,
@@ -17,6 +16,7 @@ pub(super) struct IntroSkip {
     known: Vec<Intro>,
     /// La persona quitó el botón: en este medio no vuelve.
     dismissed: bool,
+    motion: Motion,
 }
 
 impl PlayerView {
@@ -26,8 +26,8 @@ impl PlayerView {
         cx.notify();
     }
 
-    /// A dónde salta el botón; `None` si no toca enseñarlo.
-    pub(super) fn intro_end(&self) -> Option<f64> {
+    /// La intro que se puede omitir ahora; `None` si no toca enseñar el botón.
+    pub(super) fn intro_now(&self) -> Option<Intro> {
         if self.intro.dismissed
             || !self.started
             || self.tracks.open
@@ -42,9 +42,9 @@ impl PlayerView {
             .known
             .iter()
             .find(|intro| (intro.start_secs..intro.end_secs).contains(&at))
-            .map(|intro| intro.end_secs)
             // De otra versión más larga: saltaría al final.
-            .filter(|end| *end < duration)
+            .filter(|intro| intro.end_secs < duration)
+            .copied()
     }
 
     /// Quita el botón sin salir.
@@ -53,27 +53,44 @@ impl PlayerView {
         cx.notify();
     }
 
+    /// La píldora del siguiente episodio con otro texto, que se llena según pasa la intro. Va en
+    /// la esquina y sube sobre la banda cuando se ven los controles.
     pub(super) fn intro_button(
-        &self,
-        window: &Window,
+        &mut self,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        self.intro_end()?;
-        // Siempre por encima de la banda: si subiera al aparecer esta, se escaparía del clic.
-        let bottom = self.upnext.band.get() / window.rem_size() + EDGE - RING_ROOM / 16.;
-        let button = glass_button("player-skip-intro", "Omitir intro")
-            .debug_selector(|| "player-skip-intro".into())
-            .on_click(cx.listener(|view, _: &ClickEvent, window, cx| {
-                view.perform(Command::SkipIntro, window, cx);
-            }));
+        let Some((intro, at)) = self.intro_now().zip(self.info.position_secs) else {
+            self.intro.motion = Motion::default();
+            return None;
+        };
+        let band = if self.visible {
+            self.upnext.band.get() / window.rem_size()
+        } else {
+            0.
+        };
+        let shape = self.intro.motion.step(Shape::pill(band), window, cx);
+        let done = (at - intro.start_secs) / (intro.end_secs - intro.start_secs);
+        let button = go_button(
+            "player-skip-intro",
+            "Omitir intro",
+            self.visible,
+            Some(done as f32),
+        )
+        .w_full()
+        .on_click(cx.listener(|view, _: &ClickEvent, window, cx| {
+            view.perform(Command::SkipIntro, window, cx);
+        }));
         let announce = div()
             .id("player-intro-status")
             .role(Role::Status)
             .aria_label("Se puede omitir la intro");
         let place = div()
             .absolute()
-            .right(rems(EDGE - RING_ROOM / 16.))
-            .bottom(rems(bottom))
+            .right(rems(EDGE))
+            .bottom(rems(shape.bottom))
+            .w(rems(shape.width))
+            .opacity(shape.alpha)
             .occlude()
             .child(announce)
             .child(button);
