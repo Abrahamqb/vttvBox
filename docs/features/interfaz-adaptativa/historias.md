@@ -48,7 +48,7 @@ Cubre: RF-13.1, RNF-06.1. Mockups: 01 a 09, 11 y 12.
 
 ## HU-10: Navegación superior en televisión y selector de modo
 
-Cubre: RF-13.2, RF-13.3. Mockups: 11 (vista previa y barra superior).
+Cubre: RF-13.2, RF-13.3, RNF-10.1. Mockups: 11 (vista previa y barra superior).
 
 **Historia.** Como espectador en televisión, quiero una barra superior y poder elegir el modo para usar la aplicación a distancia.
 
@@ -61,8 +61,9 @@ Cubre: RF-13.2, RF-13.3. Mockups: 11 (vista previa y barra superior).
 5. CA-10.5: Tras cerrar y volver a abrir la aplicación, el modo elegido se conserva.
 6. CA-10.6: Cada destino muestra las mismas pantallas y datos en los dos modos.
 7. CA-10.7: El destino activo de la barra superior va en marfil, y el anillo de foco se ve alrededor de él.
+8. CA-10.8: En los dos modos, los controles de cada pantalla quedan enteros y legibles a 1280×720, 1920×1080 y 3840×2160 (RNF-10.1). Añadido el 2026-12-24: el requisito no tenía historia.
 
-**Estado.** Implementada (2026-12-21), cerrada tras la revisión cruzada (2026-12-21). Decisión [AD-63](decisiones.md#ad-63-modo-televisión-y-selector-de-modo-de-hu-10). Capturas `evidencia/hu10-0N-*.png`. CA-10.3 cerrado con HU-22: «Buscar» abre la búsqueda con teclado en pantalla.
+**Estado.** Implementada (2026-12-21), cerrada tras la revisión cruzada (2026-12-21). Decisión [AD-63](decisiones.md#ad-63-modo-televisión-y-selector-de-modo-de-hu-10). Capturas `evidencia/hu10-0N-*.png`. CA-10.3 cerrado con HU-22: «Buscar» abre la búsqueda con teclado en pantalla. CA-10.8 sin observar.
 
 ## HU-11: Foco y navegación con teclado
 
@@ -419,7 +420,10 @@ Cubre: RF-23.1. Mockup: 11. **Sin aprobar. No planificar.**
 
 **Historia.** Como espectador, quiero que la aplicación elija el modo según mi pantalla para no configurarlo.
 
-**Criterios de aceptación.** No definidos: falta el criterio de detección (pregunta abierta). Con el interruptor apagado, el modo elegido en HU-10 manda.
+**Criterios de aceptación.** Provisionales, redactados por el asistente el 2026-12-24 y sin aprobar. Falta decidir cómo se detecta la pantalla.
+
+1. CA-29.1: Con el interruptor apagado, la aplicación abre en el modo elegido en HU-10.
+2. CA-29.2: Con el interruptor encendido, la aplicación abre en Televisión cuando se cumple la regla de detección que se apruebe, y en Escritorio cuando no.
 
 **Estado.** propuesta.
 
@@ -429,7 +433,10 @@ Cubre: RF-20.1. Mockups: 02 y 06. **Sin aprobar. No planificar.**
 
 **Historia.** Como espectador, quiero ver el tráiler de un título desde su ficha.
 
-**Criterios de aceptación.** No definidos: falta decidir de dónde sale y cómo se muestra. El tráiler no es un stream de addon.
+**Criterios de aceptación.** Provisionales, redactados por el asistente el 2026-12-24 y sin aprobar. Falta decidir de dónde sale y cómo se muestra. El tráiler no es un stream de addon.
+
+1. CA-30.1: La ficha de un título con tráiler ofrece verlo, y al elegirlo se muestra.
+2. CA-30.2: La ficha de un título sin tráiler no ofrece verlo.
 
 **Estado.** propuesta.
 
@@ -439,7 +446,11 @@ Cubre: RF-22.1, RNF-11.1. Mockup: 08. **Sin aprobar. No planificar.**
 
 **Historia.** Como espectador, quiero ver mis últimas búsquedas y buscar personas del reparto.
 
-**Criterios de aceptación.** Provisionales: las búsquedas recientes son del perfil y se pueden borrar (RNF-11.1); "Personas" lista nombres y fotos de TMDB.
+**Criterios de aceptación.** Provisionales, redactados por el asistente el 2026-12-24 y sin aprobar.
+
+1. CA-31.1: Buscar muestra las últimas búsquedas del perfil activo y no las de otro perfil.
+2. CA-31.2: Las búsquedas recientes se pueden borrar, y siguen borradas al reiniciar.
+3. CA-31.3: El chip "Personas" lista nombres y fotos de TMDB que coinciden con el texto.
 
 **Estado.** propuesta.
 
@@ -449,7 +460,10 @@ Cubre: RF-21.1. Mockup: 05. **Sin aprobar. No planificar.**
 
 **Historia.** Como espectador, quiero ajustar los subtítulos para leerlos mejor.
 
-**Criterios de aceptación.** No definidos: falta decidir qué se ajusta (tamaño, color, retardo).
+**Criterios de aceptación.** Provisionales, redactados por el asistente el 2026-12-24 y sin aprobar. Falta decidir qué se ajusta (tamaño, color, retardo).
+
+1. CA-32.1: Al cambiar un ajuste durante la reproducción, el subtítulo visible cambia sin reiniciar el vídeo.
+2. CA-32.2: El ajuste elegido sigue al abrir otro vídeo.
 
 **Estado.** propuesta.
 
@@ -459,7 +473,9 @@ Cubre: RF-19.2. Mockup: 11. **Sin aprobar. No planificar.**
 
 **Historia.** Como espectador, quiero fijar el idioma de audio y de subtítulos por defecto. La parte de audio se aprobó el 2026-12-22 y está en HU-58 y HU-59; quedan los subtítulos. El de audio lo cubre HU-64 desde el 2026-12-22.
 
-**Criterios de aceptación.** No definidos. Las secciones Reproducción y Audio y subtítulos no aparecen en Configuración hasta aprobarse (CA-27.2).
+**Criterios de aceptación.** Provisionales, redactados por el asistente el 2026-12-24 y sin aprobar. HU-60 ya cubre los subtítulos por perfil, así que esta historia podría retirarse. Las secciones Reproducción y Audio y subtítulos no aparecen en Configuración hasta aprobarse (CA-27.2).
+
+1. CA-33.1: El idioma de audio y el de subtítulos elegidos se activan solos al empezar un vídeo que los trae.
 
 **Estado.** propuesta.
 
@@ -469,7 +485,9 @@ Cubre: RNF-12.1. Mockup: 11. **Sin aprobar. No planificar.**
 
 **Historia.** Como espectador sensible al movimiento, quiero desactivar las animaciones.
 
-**Criterios de aceptación.** Provisional: con el ajuste activo, ninguna animación cambia posición, tamaño ni opacidad.
+**Criterios de aceptación.** Provisionales, redactados por el asistente el 2026-12-24 y sin aprobar.
+
+1. CA-34.1: Con el ajuste activo, ninguna animación cambia posición, tamaño ni opacidad.
 
 **Estado.** propuesta.
 

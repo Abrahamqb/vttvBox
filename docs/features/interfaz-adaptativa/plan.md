@@ -68,7 +68,7 @@ Cada pantalla espera al cierre de su backend (tablas siguientes). Mientras el ba
 | HU-26 | HU-24 | reutiliza el panel "Agregar a" |
 | HU-22 | HU-28, HU-13, HU-21 | campo de texto, teclado en pantalla con mando, resultados |
 
-Criterios que dependen de historias posteriores no se omiten: quedan `blocked` y su entrega posterior los reobserva (CA-15.6 y CA-20.5 con HU-25, CA-16.6 con HU-24, CA-09.4 con HU-23, CA-10.3 con HU-22). Los criterios sobre "las 12 pantallas" (CA-11.3, CA-13.5, CA-12.x de listas, CA-14.2) se cierran en la fase Z.
+Criterios que dependen de historias posteriores no se omiten: quedan `blocked` y su entrega posterior los reobserva (CA-15.6 y CA-20.5 con HU-25, CA-16.6 con HU-24, CA-09.4 con HU-23, CA-10.3 con HU-22). Los criterios sobre "las 12 pantallas" (CA-11.3, CA-13.5, los de listas de HU-12, CA-14.2) se cierran en la fase Z.
 
 ## Fase 0: validación de HU-13 y HU-18
 
@@ -96,13 +96,13 @@ Cada prueba exploratoria deja su `README.md` con lo medido, las máquinas y el r
 
 ## Fase A
 
-### HU-14: superficies sólidas y velo de legibilidad (Claude, M; revisa Codex)
+### Entrega de HU-14: superficies sólidas y velo de legibilidad (Claude, M; revisa Codex)
 
 - Archivos propios: `crates/ui-gpui/src/theme.rs`, `crates/ui-gpui/src/main.rs` y las vistas actuales solo para sustituir colores. Excepción: puede extraerse `main.rs` en módulos sin cambiar comportamiento como primera tarea, y se commitea antes de que HU-11 toque la raíz.
 - Tareas: (1) partir `main.rs` en módulos (mecánico); (2) `theme.rs` con los tokens de `diseno.md`: fondo, superficies, texto, acento, error, selección con relleno sólido y borde, radios, escala de 4 px; (3) constructores `surface()`, `veil()` y `glass()`, este último de uso restringido a paneles flotantes y controles sobre vídeo, sin desenfoque; (4) sustituir los colores sueltos de las vistas actuales; (5) revisar en pantalla que no haya degradados decorativos (AD-38, corregida el 2026-12-21).
 - Evidencia: salida de la búsqueda y captura de selección con borde sólido (CA-14.4). Para CA-14.3, medir el contraste en Inicio y en las fichas de película y serie cuando estén disponibles, con velo local uniforme solo donde haga falta.
 
-### HU-11: foco y navegación con teclado (Codex, M; revisa Claude)
+### Entrega de HU-11: foco y navegación con teclado (Codex, M; revisa Claude)
 
 - Archivos propios: `crates/ui-gpui/src/input/{mod,actions,nav}.rs` y los puntos de enganche en la raíz tras la primera tarea de HU-14.
 - Tareas: (1) acciones comunes `Activate`, `Back`, `Move(dir)` y su mapa de teclas; (2) navegación espacial pura sobre una rejilla de rectángulos, con pruebas unitarias y de propiedades (conserva columna, no salta al inicio en el borde); (3) foco inicial por pantalla, foco contenido en diálogos y regreso al origen al cerrar; (4) desplazamiento hasta el elemento enfocado con `scroll_to_item`; (5) indicador de foco de contraste mínimo 3:1.
@@ -133,7 +133,7 @@ Sin backend nuevo: HU-09, HU-11, HU-12, HU-14, HU-17, HU-19 y HU-27. Si al imple
 
 **B1 cerrada (2026-12-21), revisión cruzada aplicada.** Decisión [AD-49](decisiones.md#ad-49-perfiles-locales-y-migraciones-sqlite).
 
-**B2 cerrada (2026-12-21).** Revisión cruzada aplicada y formato, Clippy y pruebas del workspace en verde. El sondeo entrega las acciones de HU-11 a la ventana activa. Los CA-13.x siguen `blocked` hasta la observación con mando físico desde M1. Decisión [AD-41](decisiones.md#ad-41-vía-del-mando-para-hu-13-winmm-y-xinput-con-windows-sys).
+**B2 cerrada (2026-12-21).** Revisión cruzada aplicada y formato, Clippy y pruebas del workspace en verde. El sondeo entrega las acciones de HU-11 a la ventana activa. Los criterios de HU-13 siguen `blocked` hasta la observación con mando físico desde M1. Decisión [AD-41](decisiones.md#ad-41-vía-del-mando-para-hu-13-winmm-y-xinput-con-windows-sys).
 
 ## Pista de frontend
 
@@ -169,7 +169,7 @@ Las dependencias entre historias de la tabla "Orden y dependencias" se mantienen
 
 La observación en pantalla es una por fase, corta, con lista de pasos escrita antes, y la hace un agente o el usuario. Lo mecánico (foco, teclado, navegación, estados) lo cubren pruebas automáticas de GPUI en cada entrega.
 
-- **Fase B (base de navegación):** pantallas 1 a 5. Hito M1: el usuario elige perfil y recorre pantallas solo con el mando. Si falla, no se sigue con pantallas nuevas. Criterios: CA-09.1 a CA-09.6 (CA-09.4 tras HU-23), CA-12.1 a CA-12.3 y CA-12.5, CA-13.x con mando físico, CA-23.1 a CA-23.9, CA-27.x.
+- **Fase B (base de navegación):** pantallas 1 a 5. Hito M1: el usuario elige perfil y recorre pantallas solo con el mando. Si falla, no se sigue con pantallas nuevas. Criterios: CA-09.1 a CA-09.6 (CA-09.4 tras HU-23), CA-12.1 a CA-12.3 y CA-12.5, criterios de HU-13 con mando físico, CA-23.1 a CA-23.9, criterios de HU-27.
 
   **Pasos del hito M1 con mando físico**
 
@@ -180,18 +180,18 @@ La observación en pantalla es una por fase, corta, con lista de pasos escrita a
   5. Desconectar el mando con la app abierta y comprobar que sigue funcionando. Reconectarlo y repetir el movimiento y la selección sin reiniciar.
   6. Anotar el modelo del mando, la conexión y cualquier paso que falle en `docs/04-calidad.md`. CA-13.2 se observa con HU-18 en M2, el teclado en pantalla con HU-22 y el recorrido de las 12 pantallas en la fase Z.
 
-- **Fase C (addons y reproductor):** pantallas 6 y 7. Hito M2: el usuario oye el audio a pantalla completa con controles (CA-18.2, CA-18.5); CA-12.4 y CA-13.2 se observan aquí. Neutralidad comprobada (`git grep` de direcciones y nombres de proveedores) y CA-28.x.
-- **Fase D (fuentes, pistas y modo TV):** pantallas 8 a 10. CA-17.x, CA-19.x (el cambio audible lo confirma el usuario) y CA-10.x; CA-10.3 queda `blocked` hasta HU-22.
-- **Fase E (catálogo y ficha de película):** pantallas 11 y 12. CA-16.x y CA-21.x; CA-16.6 queda `blocked` hasta HU-24.
-- **Fase F (Inicio y ficha de serie):** pantallas 13 y 14. CA-15.x y CA-20.x; CA-15.6 y CA-20.5 `blocked` hasta HU-25.
-- **Fase G (biblioteca):** pantallas 15 a 17. CA-24.x, CA-25.x y CA-26.x, y se reobservan CA-16.6, CA-15.6 y CA-20.5.
-- **Fase H (búsqueda):** pantalla 18. CA-22.x y cierre de CA-10.3.
+- **Fase C (addons y reproductor):** pantallas 6 y 7. Hito M2: el usuario oye el audio a pantalla completa con controles (CA-18.2, CA-18.5); CA-12.4 y CA-13.2 se observan aquí. Neutralidad comprobada (`git grep` de direcciones y nombres de proveedores) y criterios de HU-28.
+- **Fase D (fuentes, pistas y modo TV):** pantallas 8 a 10. Criterios de HU-17, criterios de HU-19 (el cambio audible lo confirma el usuario) y criterios de HU-10; CA-10.3 queda `blocked` hasta HU-22.
+- **Fase E (catálogo y ficha de película):** pantallas 11 y 12. Criterios de HU-16 y criterios de HU-21; CA-16.6 queda `blocked` hasta HU-24.
+- **Fase F (Inicio y ficha de serie):** pantallas 13 y 14. Criterios de HU-15 y criterios de HU-20; CA-15.6 y CA-20.5 `blocked` hasta HU-25.
+- **Fase G (biblioteca):** pantallas 15 a 17. Criterios de HU-24, criterios de HU-25 y criterios de HU-26, y se reobservan CA-16.6, CA-15.6 y CA-20.5.
+- **Fase H (búsqueda):** pantalla 18. Criterios de HU-22 y cierre de CA-10.3.
 
 ### Tareas de pantalla por historia
 
 - **HU-12 (S):** archivos `crates/ui-gpui/src/widgets/{hover,row}.rs`. Estilo de resaltado, fila desplazable con rueda y botones de avanzar y retroceder, foco de teclado en el elemento clicado, botón de cierre y Volver reutilizables. **Cerrada (2026-12-21).** Revisión cruzada aplicada en `6d50844` ([AD-50](decisiones.md#ad-50-convenciones-de-ratón-de-hu-12-resaltado-único-fila-con-botones-solo-para-el-ratón)): el botón de cierre reutilizable se extrae con el segundo diálogo (HU-17 o HU-19) y CA-12.4 llega con HU-18.
-- **HU-23 (M):** **Cerrada (2026-12-21)** tras aplicar la revisión cruzada y las pruebas de regresión de GPUI ([AD-53](decisiones.md#ad-53-selector-de-perfiles-de-hu-23-raíz-de-la-ventana-avatares-y-flujo)). Capturas en `evidencia/hu23-0N-*.png`. La observación en pantalla de CA-23.x queda para el cierre de la fase B y la hace quien no implementó.
-- **HU-13 (S):** **Implementada (2026-12-21), revisión cruzada aplicada (2026-12-21), pendiente de M1.** Las pruebas GPUI recorren el selector de arranque, el catálogo, las fichas, los diálogos, el reproductor y el diálogo de fuentes con acciones inyectadas por el canal del mando. Sin mando físico los CA-13.x quedan `blocked`.
+- **HU-23 (M):** **Cerrada (2026-12-21)** tras aplicar la revisión cruzada y las pruebas de regresión de GPUI ([AD-53](decisiones.md#ad-53-selector-de-perfiles-de-hu-23-raíz-de-la-ventana-avatares-y-flujo)). Capturas en `evidencia/hu23-0N-*.png`. La observación en pantalla de los criterios de HU-23 queda para el cierre de la fase B y la hace quien no implementó.
+- **HU-13 (S):** **Implementada (2026-12-21), revisión cruzada aplicada (2026-12-21), pendiente de M1.** Las pruebas GPUI recorren el selector de arranque, el catálogo, las fichas, los diálogos, el reproductor y el diálogo de fuentes con acciones inyectadas por el canal del mando. Sin mando físico los criterios de HU-13 quedan `blocked`.
 - **HU-09 (M):** `shell/{mod,sidebar}.rs` y rutas en `main.rs`. Seis destinos, destino activo con relleno sólido, avatar que abre el cambio de perfil, barra oculta en perfiles y reproducción, pila de navegación que restaura el foco (CA-09.6).
 - **HU-27 (S):** implementada (2026-12-21) en `settings/mod.rs` y `screens/catalog.rs`, revisión cruzada aplicada, cerrada ([AD-62](decisiones.md#ad-62-configuración-por-secciones-de-hu-27)). Menú General, Perfiles, Addons, Privacidad y Acerca de, con la sección conservada en la sesión; torrents en Privacidad (C-3) y atribución de TMDB en Acerca de, ambas aplicadas por defecto y pendientes de aprobación; sin logotipo hasta leer su licencia. Pruebas de GPUI: recorrido por ratón y teclado, sección conservada y consentimiento de torrents. **Cerrada (2026-12-21).** Revisión cruzada: «Acerca de» queda como excepción registrada a CA-27.2 en AD-62.
 - **HU-28 (M):** **Cerrada (2026-12-21), revisión cruzada aplicada.** `settings/addons.rs`, `widgets/text_field.rs`; retira `addons_panel.rs`. Campo de texto con cursor, selección y pegado (IME donde GPUI lo permita), aviso con casilla "Entiendo los riesgos", error de instalación que conserva la dirección, ejemplo `.invalid`. Repetir CA-02.1 a CA-02.8. **Cerrada (2026-12-21).** Revisión cruzada aplicada ([AD-64](decisiones.md#ad-64-addons-con-aviso-previo-y-campo-de-texto-de-hu-28)): composición cerrada en toda edición, pegado acotado y de una línea, movimiento por grafema. `blocked`: IME nativo.
@@ -212,7 +212,7 @@ La observación en pantalla es una por fase, corta, con lista de pasos escrita a
 ## Fase Z: verificación transversal (Claude, M; revisa Codex)
 
 - Archivos propios: `docs/04-calidad.md` (solo las filas de HU-09 a HU-28), `docs/features/interfaz-adaptativa/evidencia/`.
-- Tareas: (1) recorrer las 12 pantallas con teclado, ratón y mando en ambos modos (CA-11.3, CA-13.4, CA-13.5, CA-10.6); (2) revisar en pantalla que solo haya degradados con función (AD-38) y el contraste en las capturas de las pantallas con foto (CA-14.x); (3) tamaños de ventana pequeños y escalas de Windows; (4) cobertura de `domain` y `application` a 80 % con `cargo llvm-cov`; (5) cerrar el estado de cada historia en `historias.md`.
+- Tareas: (1) recorrer las 12 pantallas con teclado, ratón y mando en ambos modos (CA-11.3, CA-13.4, CA-13.5, CA-10.6); (2) revisar en pantalla que solo haya degradados con función (AD-38) y el contraste en las capturas de las pantallas con foto (criterios de HU-14); (3) tamaños de ventana pequeños y escalas de Windows; (4) cobertura de `domain` y `application` a 80 % con `cargo llvm-cov`; (5) cerrar el estado de cada historia en `historias.md`.
 - Quien implementó una pantalla no observa esa pantalla.
 
 ## Puertas por entrega
@@ -228,7 +228,7 @@ Sonido, mando físico y ajuste de las decisiones los confirma el usuario; hasta 
 
 ## Riesgos
 
-- **Mando sin soporte en GPUI.** Mitigado por V1 y por el hito M1. Sin mando físico, todo CA-13.x queda `blocked`.
+- **Mando sin soporte en GPUI.** Mitigado por V1 y por el hito M1. Sin mando físico, todo criterio de HU-13 queda `blocked`.
 - **Rendimiento a pantalla completa.** El render de libmpv es por software a 960 × 540. V2 y el hito M2 lo miden antes de invertir en el resto del reproductor.
 - **Desenfoque y contraste del cristal.** V2 comprueba la viabilidad y el coste del desenfoque local. Si el tratamiento no cumple el contraste o perjudica la reproducción, se incrementa la opacidad o se usa una superficie sólida (AD-38).
 - **Conflictos en el árbol único.** Se limitan con archivos propios por entrega, commits por ruta y la numeración de migraciones.

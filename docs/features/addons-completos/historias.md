@@ -32,7 +32,7 @@ Cubre: RF-25.1, RF-07. Aprobada por el usuario el 2026-12-23.
 **Criterios de aceptación.**
 
 1. CA-36.1: Al reproducir se piden subtítulos del título, y del episodio si es una serie, a los addons instalados que los declaran para ese tipo.
-2. CA-36.2: Los recibidos aparecen en el selector de pistas con el nombre del addon, junto a los del propio stream, y se pueden activar, cambiar y quitar (CA-05.x). De cada addon salen hasta 3 por idioma, en español y en inglés, con los más parecidos a la fuente primero.
+2. CA-36.2: Los recibidos aparecen en el selector de pistas con el nombre del addon, junto a los del propio stream, y se pueden activar, cambiar y quitar (criterios de HU-05). De cada addon salen hasta 3 por idioma, en español y en inglés, con los más parecidos a la fuente primero.
 3. CA-36.3: Un addon de subtítulos que falla o tarda más de 15 segundos no retrasa el video ni deja un error en pantalla.
 4. CA-36.4: Sin addons de subtítulos instalados, el selector se comporta como antes.
 5. CA-36.5: OpenSubtitles (HU-41) solo se consulta si ni el stream ni los addons dieron con qué cumplir.
@@ -41,7 +41,7 @@ Cubre: RF-25.1, RF-07. Aprobada por el usuario el 2026-12-23.
 
 ## HU-37: Pedir a cada addon solo lo que declara
 
-Cubre: RF-26.1, RNF-14. Aprobada por el usuario el 2026-12-21.
+Cubre: RF-26.1, RNF-14.1. Aprobada por el usuario el 2026-12-21.
 
 **Historia.** Como espectador, quiero que cada addon reciba solo las peticiones que su manifiesto declara, para no ver errores de addons que nunca ofrecieron ese recurso.
 
@@ -71,7 +71,7 @@ Cubre: RF-27.1. **Sin aprobar. No planificar.**
 
 ## HU-39: Avisar de los streams descartados (propuesta)
 
-Cubre: RF-28.1, RNF-13. **Sin aprobar. No planificar.**
+Cubre: RF-28.1, RNF-13.1. **Sin aprobar. No planificar.**
 
 **Historia.** Como espectador, quiero saber cuando se descartan streams de un addon, para no creer que el addon no los ofreció.
 

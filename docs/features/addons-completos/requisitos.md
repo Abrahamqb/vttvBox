@@ -59,15 +59,17 @@ Fuente: petición del usuario del 2026-12-22 (HU-67).
 
 ## No funcionales
 
-### RNF-13: Los descartes son observables
+### RNF-13.1: Los descartes son observables
 
+Refines: RNF-13
 Característica ISO/IEC 25010: mantenibilidad (analizabilidad).
 
 Estado: propuesta. Toda entrada que la aplicación descarta de la respuesta de un addon deja constancia verificable (aviso o registro), de modo que "no aparece" se pueda distinguir de "se descartó".
 Fuente: RF-28.1.
 
-### RNF-14: Sin peticiones a recursos no declarados
+### RNF-14.1: Sin peticiones a recursos no declarados
 
+Refines: RNF-14
 Característica ISO/IEC 25010: eficiencia de desempeño (utilización de recursos).
 
 Estado: propuesta. La aplicación no envía a un addon peticiones de un recurso o tipo que su manifiesto no declara.

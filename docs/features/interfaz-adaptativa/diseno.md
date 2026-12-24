@@ -1,3 +1,7 @@
+> Estado: propuesta visual; las decisiones aprobadas están en `decisiones.md`
+> Última actualización: 2026-12-24
+> Modo: new-feature
+
 # Diseño visual y navegación
 
 Este documento reúne las referencias visuales de la interfaz adaptativa de vttvBox y propone un sistema visual para escritorio y televisión. Los valores son propuestas para validar durante implementación. Las imágenes son referencias de composición y contenido; no fijan colores ni comportamiento que contradigan este documento. Se conserva el cristal translúcido aprobado para paneles y controles superpuestos. AD-38 exige fondos neutros y sin degradados ni halos sintéticos; la translucidez localizada de un panel no convierte el fondo general en una superficie decorativa.

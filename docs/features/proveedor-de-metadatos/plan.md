@@ -1,3 +1,7 @@
+> Estado: aprobado
+> Última actualización: 2026-12-24
+> Modo: new-feature
+
 # Plan HU-46
 
 1. Delimitar la excepción y revisar RF-01, RF-10, RF-15, RF-19 y RNF-02.

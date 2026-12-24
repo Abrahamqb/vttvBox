@@ -85,6 +85,9 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-24](features/primera-prueba-de-reproduccion/decisiones.md#ad-24-reproductor-sobre-libmpv-cargado-en-ejecución-con-dibujo-por-software-sincronizado-con-mpv) Reproductor sobre libmpv cargado en ejecución, con dibujo por software sincronizado con mpv
 - [AD-25](features/primera-prueba-de-reproduccion/decisiones.md#ad-25-distinguir-una-conexión-lenta-de-una-estable-para-la-espera-a-un-addon) Distinguir una conexión lenta de una estable para la espera a un addon (aprobada e implementada; CA-03.5/CA-03.6 pendientes de observación)
 - [AD-26](features/primera-prueba-de-reproduccion/decisiones.md#ad-26-las-capturas-de-evidencia-se-versionan-sin-recortar) Las capturas de evidencia se versionan sin recortar (reemplazada por AD-138)
+- [AD-27](features/primera-prueba-de-reproduccion/decisiones.md#ad-27-número-sin-decisión-registrada) Número sin decisión registrada
+- [AD-28](features/primera-prueba-de-reproduccion/decisiones.md#ad-28-subtítulos-que-ofrece-cada-stream-reconstruida) Subtítulos que ofrece cada stream (reconstruida, por confirmar)
+- [AD-29](features/primera-prueba-de-reproduccion/decisiones.md#ad-29-servidor-de-imágenes-configurable-para-medir-la-conexión-reconstruida) Servidor de imágenes configurable para medir la conexión (reconstruida, por confirmar)
 - [AD-30](features/primera-prueba-de-reproduccion/decisiones.md#ad-30-compilación-de-desarrollo-sin-información-de-depuración-completa-y-con-el-enlazador-lld) Compilación de desarrollo sin información de depuración completa y con el enlazador LLD
 - [AD-31](features/streams-por-torrent/decisiones.md#ad-31-el-módulo-de-torrents-es-stream-server-en-rust-para-uso-personal) El módulo de torrents es `stream-server` en Rust, para uso personal (reemplazada por AD-34)
 - [AD-32](features/series-por-episodios/decisiones.md#ad-32-temporadas-episodios-e-id-de-imdb-de-una-serie-desde-tmdb-y-streams-con-el-id-de-episodio-del-protocolo) Temporadas, episodios e id de IMDb de una serie desde TMDB, y streams con el id de episodio del protocolo (propuesta)
@@ -101,7 +104,7 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-43](features/interfaz-adaptativa/decisiones.md#ad-43-vistas-existentes-en-la-raíz-de-ui-gpui-y-revisores-de-hu-11-y-hu-14) Vistas existentes en la raíz de ui-gpui y revisores de HU-11 y HU-14
 - [AD-44](features/interfaz-adaptativa/decisiones.md#ad-44-acciones-de-navegación-de-hu-11-cuatro-move-sin-tab-una-ventana-foco-inicial) Acciones de navegación de HU-11: cuatro `Move*`, sin Tab, una ventana, foco inicial
 - [AD-45](features/addons-completos/decisiones.md#ad-45-las-capacidades-que-faltan-de-los-addons-van-en-una-feature-nueva-como-propuestas) Las capacidades que faltan de los addons van en una feature nueva, como propuestas
-- [AD-46](features/addons-completos/decisiones.md#ad-46-posible-revisión-de-ad-28-por-hu-36) Posible revisión de AD-28 por HU-36 (propuesta; el texto de AD-28 no está registrado)
+- [AD-46](features/addons-completos/decisiones.md#ad-46-posible-revisión-de-ad-28-por-hu-36) Posible revisión de AD-28 por HU-36 (propuesta)
 - [AD-47](features/interfaz-adaptativa/decisiones.md#ad-47-el-plan-se-reorganiza-en-una-pista-de-backend-previa-y-una-de-frontend) El plan se reorganiza en una pista de backend previa y una de frontend
 - [AD-48](features/interfaz-adaptativa/decisiones.md#ad-48-soporte-de-pruebas-de-gpui-para-la-navegación) Soporte de pruebas de GPUI para la navegación
 - [AD-49](features/interfaz-adaptativa/decisiones.md#ad-49-perfiles-locales-y-migraciones-sqlite) Perfiles locales y migraciones SQLite
@@ -196,3 +199,4 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-136](features/gobierno-del-repositorio/decisiones.md#ad-136-ci-en-cada-push-a-develop-y-herramientas-fijadas) CI en cada push a `develop` y herramientas fijadas
 - [AD-137](features/gobierno-del-repositorio/decisiones.md#ad-137-skill-groundwork-obligatoria-y-repositorio-al-día-antes-de-trabajar) Skill `groundwork` obligatoria y repositorio al día antes de trabajar
 - [AD-138](features/gobierno-del-repositorio/decisiones.md#ad-138-retirar-las-capturas-con-títulos-comerciales) Retirar las capturas con títulos comerciales
+- [AD-139](features/orden-en-la-documentacion/decisiones.md#ad-139-la-ci-descarga-el-comprobador-de-groundwork-en-un-commit-fijo) La CI descarga el comprobador de groundwork en un commit fijo

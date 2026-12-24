@@ -1,3 +1,7 @@
+> Estado: evaluación del 2026-12-20, sin actualizar
+> Última actualización: 2026-12-24
+> Modo: new-feature
+
 # Viabilidad de la interfaz adaptativa en GPUI
 
 > Evaluación del 2026-12-20 por inspección de `develop` sobre `2123bb2` y del código fuente de GPUI 0.3.0. Las APIs citadas se comprobaron en los paquetes locales de Cargo. Queda pendiente observar la nueva interfaz en ejecución.

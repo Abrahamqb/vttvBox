@@ -16,7 +16,7 @@
 
 ## Features siguientes
 
-Redactadas el 2026-12-24 como propuesta. Ninguna está aprobada ni empezada.
+Redactadas el 2026-12-24. El usuario aprobó ese día las dos primeras completas; las otras dos siguen como propuesta.
 
 1. [Orden en la documentación](../orden-en-la-documentacion/historias.md): HU-85 y HU-86.
 2. [Documentación del código](../documentacion-del-codigo/historias.md): HU-87 a HU-89.

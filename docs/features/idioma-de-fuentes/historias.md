@@ -1,3 +1,7 @@
+> Estado: aprobado
+> Última actualización: 2026-12-24
+> Modo: new-feature
+
 # Idioma de las fuentes
 
 Pedida y aprobada por el usuario el 2026-12-22. Decisiones en [decisiones.md](decisiones.md).

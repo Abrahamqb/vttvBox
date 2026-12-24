@@ -1,3 +1,7 @@
+> Estado: aprobado
+> Última actualización: 2026-12-24
+> Modo: new-feature
+
 # AD-81 Cinemeta y TMDB opcional
 
 El usuario aprobó el 2026-12-21 la excepción a AD-35, AGENTS.md y RNF-02. Cinemeta es el proveedor inicial. Solo se interpreta el manifiesto https://v3-cinemeta.strem.io/manifest.json de com.linvo.cinemeta para catalog y meta. Se ignoran addon_catalog, repositorios, addons, streams, enlaces y subtítulos. No figura en instalados. AD-74 se mantiene independiente.

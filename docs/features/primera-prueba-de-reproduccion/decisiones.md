@@ -438,6 +438,33 @@ Decision: A (decisión del usuario, 2026-12-19).
 Consequences: el repositorio es privado y la documentación es interna. Antes de hacerlo público o de usar capturas fuera del repositorio (marketing, README), se revisan contra `AGENTS.md` §6, porque una captura con un título comercial junto a "Reproducir" puede leerse como promoción aunque el stream sea sintético.
 Status: superseded by AD-138
 
+## AD-27: Número sin decisión registrada
+
+Date: 2026-12-24
+Context: la numeración salta de AD-26 a AD-30. Ningún documento, commit ni comentario del código dice qué decidía AD-27.
+Alternatives considered: no se conocen.
+Decision: el número queda reservado y no se reutiliza.
+Consequences: ninguna sobre el código.
+Status: sin contenido
+
+## AD-28: Subtítulos que ofrece cada stream (reconstruida)
+
+Date: 2026-12-24 (reconstrucción; el código es del 2026-12-19)
+Context: el código cita AD-28 y su texto nunca se registró. Esto se deduce de `c0860f6`, `ffcf423` y `crates/infra-addons/src/lib.rs`. Un subtítulo externo que tardaba 8 s impedía a mpv mostrar el vídeo.
+Alternatives considered: no se registraron.
+Decision: [inferido] se ofrecen los subtítulos que trae cada stream, 30 como máximo. La aplicación los descarga con tiempo de espera, límite de 1 MiB y reintentos mientras el vídeo ya se reproduce, y los entrega a mpv como texto.
+Consequences: [inferido] un addon no puede llenar la interfaz ni retener la reproducción. AD-126 la complementa con los subtítulos que se piden a los addons.
+Status: reconstruida, pendiente de que el equipo la confirme
+
+## AD-29: Servidor de imágenes configurable para medir la conexión (reconstruida)
+
+Date: 2026-12-24 (reconstrucción; el código es del 2026-12-19)
+Context: el código cita AD-29 junto a AD-25 y su texto nunca se registró. Esto se deduce del comentario de `IMAGE_BASE_VAR` en `crates/infra-meta/src/lib.rs`.
+Alternatives considered: no se registraron.
+Decision: [inferido] la variable `TMDB_IMAGE_BASE` cambia el servidor de imágenes, para observar la medición de la conexión contra un servidor local de ancho de banda limitado.
+Consequences: [inferido] sin la variable se usa el servidor de TMDB.
+Status: reconstruida, pendiente de que el equipo la confirme
+
 ## AD-30: Compilación de desarrollo sin información de depuración completa y con el enlazador LLD
 
 Date: 2026-12-20

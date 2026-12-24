@@ -1,3 +1,7 @@
+> Estado: aprobado
+> Última actualización: 2026-12-24
+> Modo: new-feature
+
 # Interfaz adaptativa
 
 El usuario aprobó el 2026-12-20 la dirección visual de vttvBox, la navegación lateral en Escritorio y la navegación superior en Televisión, con ratón, teclado y mando. Los doce mockups originales sirven de referencia. Los requisitos derivados, las propuestas pendientes y las pruebas por observar se documentan aquí. La implementación de este corte sigue pendiente.

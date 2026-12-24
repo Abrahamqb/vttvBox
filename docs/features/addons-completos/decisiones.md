@@ -29,7 +29,7 @@
 
 **Decisión.** No se cambia AD-28. Se anota HU-36 como posible revisión y, cuando el usuario la apruebe, se registrará una decisión nueva que reemplace o complemente AD-28. Contradicción preguntada al usuario (AGENTS.md, regla de la casa): se sigue sin esperar la respuesta.
 
-**Pregunta abierta.** Recuperar o reconstruir el texto de AD-28 en `decisiones.md` para que el índice no tenga el hueco AD-27 a AD-29.
+**Actualización (2026-12-24).** AD-28 y AD-29 se reconstruyeron a partir del código (HU-85). Falta que el equipo las confirme.
 
 **Consecuencias.** Mientras tanto, HU-36 es solo una propuesta y el código sigue como está.
 

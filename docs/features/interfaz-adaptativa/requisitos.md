@@ -124,15 +124,15 @@ La sección Addons debe contener el campo de la dirección del manifiesto, el av
 
 ### RF-20.1: Ver el tráiler
 
-Refines: RF-20. Estado: propuesta. Sin criterios definidos.
+Refines: RF-20. Estado: propuesta. Criterios provisionales, sin aprobar.
 
 ### RF-21.1: Ajustar subtítulos
 
-Refines: RF-21. Estado: propuesta. Sin criterios definidos.
+Refines: RF-21. Estado: propuesta. Criterios provisionales, sin aprobar.
 
 ### RF-22.1: Búsquedas recientes y personas
 
-Refines: RF-22. Estado: propuesta. Sin criterios definidos.
+Refines: RF-22. Estado: propuesta. Criterios provisionales, sin aprobar.
 
 ### RF-23.1: Modo automático
 

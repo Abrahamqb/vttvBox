@@ -1,3 +1,7 @@
+> Estado: aprobado
+> Última actualización: 2026-12-24
+> Modo: new-feature
+
 # HU-46 Elegir proveedor de metadatos
 
 Como espectador quiero explorar sin configurar una clave y poder usar mi propia credencial de TMDB.

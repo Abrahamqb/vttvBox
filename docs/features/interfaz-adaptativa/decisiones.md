@@ -1,3 +1,7 @@
+> Estado: aprobado, salvo las decisiones que se declaran propuestas
+> Última actualización: 2026-12-24
+> Modo: new-feature
+
 # Decisiones de interfaz adaptativa
 
 ## AD-38: Dirección visual e interacción de la interfaz adaptativa
@@ -71,7 +75,7 @@ Los fondos generales de la interfaz serán sólidos y neutros, sin degradados de
 
 **Límites de B2.** WinMM usa un único mapa, 1 = aceptar y 2 = volver, verificado solo con el mando genérico del usuario. Otros mandos WinMM pueden tener los botones cambiados. Se añadirá un mapa por dispositivo (`wMid`/`wPid`) cuando haya otro mando para verificarlo. Durante la búsqueda, un slot XInput fantasma de Steam o DS4Windows también tiene siempre prioridad sobre WinMM.
 
-**Consecuencias.** Quedan `blocked` y se reobservan en HU-13: cruceta frente a stick, repetición física al mantener y conexión en caliente. La vía XInput es una extrapolación sin observación: el mando del usuario es DirectInput y no se probó XInput con un dispositivo real, así que queda `blocked`. CA-13.1 (mando de disposición estándar) sigue sin observarse. Los criterios CA-13.x de `docs/04-calidad.md` siguen `blocked`, porque son de la historia de producción.
+**Consecuencias.** Quedan `blocked` y se reobservan en HU-13: cruceta frente a stick, repetición física al mantener y conexión en caliente. La vía XInput es una extrapolación sin observación: el mando del usuario es DirectInput y no se probó XInput con un dispositivo real, así que queda `blocked`. CA-13.1 (mando de disposición estándar) sigue sin observarse. Los criterios de HU-13 de `docs/04-calidad.md` siguen `blocked`, porque son de la historia de producción.
 
 **Estado** Activa. Evidencia: `experiments/spikes/gamepad/README.md`.
 
@@ -83,7 +87,7 @@ Los fondos generales de la interfaz serán sólidos y neutros, sin degradados de
 
 **Decisión aprobada por el usuario.** Para el hito M2, los controles son una banda translúcida `#111315` al 72 % sin desenfoque, sobre un búfer de 960 × 540 presentado a pantalla completa. A 1080p también se sostuvo el umbral con medio de 480p, pero con 73 % de un núcleo frente a unos 30 %. El desenfoque local por CPU queda como mejora posterior: depende del render por software y desaparece si se pasa a render por GPU para 4K.
 
-**Consecuencias.** Sin medir: 4K real, decodificación de 1080p real y 60 fps. Los criterios CA-18.x de `docs/04-calidad.md` siguen `blocked`, porque son de la historia de producción. Esta decisión concreta la que AD-38 dejó abierta sobre el desenfoque. Los constructores de cristal (banda, panel flotante y velo) y los radios se añaden con HU-17, HU-18 y HU-19, cuando haya quien los use: `theme.rs` conserva solo lo que se consume.
+**Consecuencias.** Sin medir: 4K real, decodificación de 1080p real y 60 fps. Los criterios de HU-18 de `docs/04-calidad.md` siguen `blocked`, porque son de la historia de producción. Esta decisión concreta la que AD-38 dejó abierta sobre el desenfoque. Los constructores de cristal (banda, panel flotante y velo) y los radios se añaden con HU-17, HU-18 y HU-19, cuando haya quien los use: `theme.rs` conserva solo lo que se consume.
 
 **Estado** Activa. Evidencia: `experiments/spikes/fullscreen-video/README.md`.
 
@@ -115,7 +119,7 @@ La selección de pistas que ofrecía la vista anterior se conserva en un diálog
 
 **Decisión aprobada por el usuario.**
 - El movimiento se expresa con cuatro acciones unitarias (`MoveUp`, `MoveDown`, `MoveLeft`, `MoveRight`) y no con `Move(dir)`, porque una acción con datos obliga a añadir `serde` y `schemars` a `ui-gpui`.
-- No se enlazan Tab ni Shift+Tab por ahora: `diseno.md` las menciona, pero ningún CA-11.x las exige.
+- No se enlazan Tab ni Shift+Tab por ahora: `diseno.md` las menciona, pero ningún criterio de HU-11 las exige.
 - Se supone una sola ventana: el estado de foco es un global único.
 - `AddonsPanel` ya no se enfoca solo al arrancar: el foco inicial es la primera película (CA-11.5).
 - Los diálogos viven en una pila con origen propio, y un diálogo sin elementos pintados no atrapa el teclado.
@@ -225,7 +229,7 @@ Los saltos se ignoran sin medio activo, durante la carga y en `Ended`. Para `End
 
 **Consecuencias.** Si el almacén local no abre, el selector muestra el error y ofrece «Reintentar». La raíz reabre SQLite en segundo plano y recupera los servicios de perfiles, addons y fuentes con la misma conexión.
 
-**Estado** Cerrada tras aplicar la revisión cruzada. La observación de CA-23.x en pantalla queda para el cierre de la fase B.
+**Estado** Cerrada tras aplicar la revisión cruzada. La observación de los criterios de HU-23 en pantalla queda para el cierre de la fase B.
 
 Codex aplicó las correcciones de la revisión por la cuota disponible de Claude, implementador original.
 
