@@ -6,9 +6,10 @@ use crate::input::{self, Spot, actions::GoBack};
 use crate::screens::library::Languages;
 use crate::theme;
 use crate::widgets::avatar::ringed_avatar;
-use crate::widgets::button::{RING_ROOM, button, confirm_button, icon_button};
+use crate::widgets::button::{RING_ROOM, button, confirm_button, square};
 use crate::widgets::collection_name::{actions, card, scrim};
 use crate::widgets::icon::{self, glyph};
+use crate::widgets::motion::{ease, passed};
 use crate::widgets::selectable::narrow_chip;
 use crate::widgets::text_field::{Submit, TextField};
 #[cfg(test)]
@@ -20,6 +21,7 @@ use gpui::{
     ClickEvent, Context, Div, Entity, EventEmitter, FontWeight, Pixels, ScrollHandle, SharedString,
     Window, div, prelude::*, px, rems,
 };
+use std::time::{Duration, Instant};
 
 /// Diálogo de crear o editar, y el de confirmar el borrado que se apila encima.
 const DIALOG: &str = "profiles";
@@ -33,6 +35,15 @@ const RING_GAP: f32 = 6.;
 /// Ancho de una ficha en rem: crece con el texto en Televisión.
 const TILE: f32 = 10.5;
 const TILE_SMALL: f32 = 9.;
+/// Lo que tarda un icono en enseñar su texto.
+const REVEAL: Duration = Duration::from_millis(150);
+/// Aire a cada lado del icono de una acción, en rem: con él mide 44 px.
+const ACTION_AIR: f32 = 0.75;
+/// Aire del texto de una acción, en rem: con el icono y al final.
+const LABEL_GAP: f32 = 0.5;
+const LABEL_END: f32 = 0.25;
+const EDIT: &str = "Editar";
+const DELETE: &str = "Eliminar";
 /// Perfiles por fila como máximo: diez quedan en dos filas.
 const PER_ROW: f32 = 5.;
 /// Audio y subtítulos que se pueden elegir en un perfil (CA-60.1). Los demás idiomas de audio
@@ -122,8 +133,13 @@ pub struct ProfilesView {
     notice: Option<String>,
     retrying: bool,
     scroll: ScrollHandle,
-    /// El perfil bajo el puntero, para animar su avatar.
+    /// El perfil o la acción bajo el puntero, para animar su avatar o enseñar su texto.
     hovered: Option<SharedString>,
+    /// El perfil con el puntero en cualquier parte de su ficha.
+    over: Option<i64>,
+    /// El único perfil que enseña «Editar» y «Eliminar»: el enfocado o el señalado.
+    acting: Option<i64>,
+    actions: Actions,
 }
 
 use crate::messages::profile as describe;
@@ -168,6 +184,9 @@ impl ProfilesView {
             retrying: false,
             scroll: ScrollHandle::new(),
             hovered: None,
+            over: None,
+            acting: None,
+            actions: Actions::default(),
         };
         view.reload();
         view
@@ -180,6 +199,7 @@ impl ProfilesView {
         self.confirm = None;
         self.asking = None;
         self.hovered = None;
+        self.over = None;
         self.set_name("", cx);
         self.error = None;
         self.reload();
@@ -399,6 +419,7 @@ impl ProfilesView {
             Some(_) => cx.propagate(),
             None if self.managing => {
                 self.managing = false;
+                self.hovered = None;
                 cx.notify();
             }
             None => cx.propagate(),
@@ -409,31 +430,33 @@ impl ProfilesView {
         self.name.update(cx, |field, cx| field.set_text(name, cx));
     }
 
-    fn tile(&self, index: usize, profile: &Profile, lit: Lit, cx: &mut Context<Self>) -> Div {
+    /// Lo que está bajo el puntero, si manda él. Con teclado o mando manda el anillo, aunque el
+    /// puntero siga encima de otro; bajo un diálogo, un puntero quieto no avisa de que salió.
+    fn pointed(&self, cx: &mut Context<Self>) -> Option<&SharedString> {
+        self.hovered.as_ref().filter(|_| self.pointer_rules(cx))
+    }
+
+    fn pointer_rules(&self, cx: &mut Context<Self>) -> bool {
+        !input::ring_visible(cx) && self.form.is_none() && self.confirm.is_none()
+    }
+
+    fn tile(
+        &self,
+        index: usize,
+        profile: &Profile,
+        lit: Lit,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<Div> {
         let target = profile.clone();
+        let id = profile.id.0;
         let key = tile_key(profile);
         let spot = Spot::new(key.clone()).in_list(&self.scroll, index + 1);
         // El foco de partida es el primer perfil (CA-23.8).
         let spot = if index == 0 { spot.initial() } else { spot };
-        // Con teclado o mando manda el anillo, aunque el puntero siga encima de otro.
-        // Bajo un diálogo no: el puntero quieto no avisa de que dejó de estar encima.
-        let pointed = self.hovered.as_ref() == Some(&key)
-            && !input::ring_visible(cx)
-            && self.form.is_none()
-            && self.confirm.is_none();
-        let live = pointed || lit.of(&key) == Some(true);
+        let live = self.pointed(cx) == Some(&key) || lit.of(&key) == Some(true);
         let circle = ringed_avatar(profile.id.0, px(self.sizes().0), px(RING_GAP), Some(live));
-        let hovered = key.clone();
-        let button = circle_button(circle, key.clone(), profile.name.clone().into(), cx).on_hover(
-            cx.listener(move |this, over: &bool, _, cx| {
-                if *over {
-                    this.hovered = Some(hovered.clone());
-                } else if this.hovered.as_ref() == Some(&hovered) {
-                    this.hovered = None;
-                }
-                cx.notify();
-            }),
-        );
+        let button = circle_button(circle, key.clone(), profile.name.clone().into(), cx);
+        let button = watched(button, key.clone(), cx);
         let circle = input::clickable(button, spot, cx, move |this, _: &ClickEvent, _, cx| {
             if this.managing {
                 this.open_form(Form::Edit(target.clone()), cx);
@@ -456,10 +479,21 @@ impl ProfilesView {
                 .flex()
                 .justify_center()
                 .gap_1()
+                // Ocultos siguen ahí para las flechas y para un lector de pantalla.
+                .when(self.acting != Some(id), |row| row.opacity(0.))
                 .when(self.managing, |row| {
                     row.children(self.tile_actions(index, profile, cx))
                 }),
         )
+        .id(("profile", id.unsigned_abs()))
+        .on_hover(cx.listener(move |this, over: &bool, _, cx| {
+            if *over {
+                this.over = Some(id);
+            } else if this.over == Some(id) {
+                this.over = None;
+            }
+            cx.notify();
+        }))
     }
 
     /// «Editar» y «Eliminar» de un perfil.
@@ -477,19 +511,60 @@ impl ProfilesView {
         );
         let target = profile.clone();
         let edit = input::clickable(
-            tile_button(&edit, icon::PENCIL, "Editar", &profile.name),
+            self.tile_button(&edit, icon::PENCIL, EDIT, &profile.name, cx),
             spot(&edit),
             cx,
             move |this, _: &ClickEvent, _, cx| this.open_form(Form::Edit(target.clone()), cx),
         );
         let target = profile.clone();
         let delete = input::clickable(
-            tile_button(&delete, icon::TRASH, "Eliminar", &profile.name),
+            self.tile_button(&delete, icon::TRASH, DELETE, &profile.name, cx),
             spot(&delete),
             cx,
             move |this, _: &ClickEvent, _, cx| this.ask_delete(target.clone(), cx),
         );
         [edit, delete]
+    }
+
+    /// Acción de un perfil: un icono que se ensancha con su texto al señalarlo o enfocarlo, y
+    /// aparta al otro. Un lector de pantalla oye también de quién es.
+    fn tile_button(
+        &self,
+        key: &str,
+        data: &'static [u8],
+        label: &'static str,
+        of: &str,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<Div> {
+        let key = SharedString::from(key.to_owned());
+        let shown = self.actions.shown(&key);
+        let open = self.actions.open.as_ref() == Some(&key);
+        let tint = match (open, label) {
+            (false, _) => theme::text_secondary(),
+            // El mismo rojo del botón que confirma (AD-150).
+            (true, DELETE) => theme::error(),
+            (true, _) => theme::text(),
+        };
+        let selector = key.clone();
+        let button = square(key.clone(), glyph(data, tint))
+            .w_auto()
+            .rounded_full()
+            .px(rems(ACTION_AIR))
+            .role(Role::Button)
+            .aria_label(format!("{label} a {of}"))
+            .debug_selector(move || selector.to_string())
+            .text_sm()
+            .text_color(tint)
+            .when(open, |button| button.bg(theme::hover()))
+            .when(shown > 0., |button| {
+                button.child(
+                    div()
+                        .w(self.actions.widths[usize::from(label == DELETE)] * shown)
+                        .overflow_hidden()
+                        .child(div().pl(rems(LABEL_GAP)).whitespace_nowrap().child(label)),
+                )
+            });
+        watched(theme::pointer(button), key, cx)
     }
 
     /// Lado del avatar en píxeles y ancho de la ficha en rem, según cuántas haya.
@@ -749,6 +824,7 @@ impl ProfilesView {
             cx,
             |this, _: &ClickEvent, _, cx| {
                 this.managing = !this.managing;
+                this.hovered = None;
                 cx.notify();
             },
         );
@@ -804,18 +880,67 @@ fn tile_key(profile: &Profile) -> SharedString {
     format!("profiles/tile/{}", profile.id.0).into()
 }
 
-/// Acción de un perfil: un icono que muestra `label` al señalarlo o enfocarlo. Un lector de
-/// pantalla oye también de quién es.
-fn tile_button(key: &str, data: &'static [u8], label: &str, of: &str) -> gpui::Stateful<Div> {
-    let id = SharedString::from(key.to_owned());
-    icon_button(
-        id,
-        data,
-        label.to_owned(),
-        Some(key),
-        theme::text_secondary(),
-    )
-    .aria_label(format!("{label} a {of}"))
+/// Cuál de los botones «Editar» y «Eliminar» enseña su texto, y cómo se reparten el hueco.
+#[derive(Default)]
+struct Actions {
+    open: Option<SharedString>,
+    /// Cuánto enseñaba cada uno, de 0 a 1, al cambiar `open`.
+    from: Vec<(SharedString, f32)>,
+    since: Option<Instant>,
+    t: f32,
+    /// Ancho de «Editar» y de «Eliminar» con su aire.
+    widths: [Pixels; 2],
+}
+
+impl Actions {
+    /// Avanza hacia `open`. Uno crece mientras el otro encoge, para que el que se señala no se
+    /// salga de debajo del puntero.
+    fn step(&mut self, open: Option<SharedString>, window: &mut Window, cx: &gpui::App) {
+        if open != self.open {
+            let mut keys = std::mem::take(&mut self.from);
+            for (key, shown) in &mut keys {
+                let to = f32::from(self.open.as_ref() == Some(key));
+                *shown += (to - *shown) * self.t;
+            }
+            keys.retain(|(_, shown)| *shown > 0.);
+            if let Some(key) = open.clone().filter(|key| keys.iter().all(|k| k.0 != *key)) {
+                keys.push((key, 0.));
+            }
+            self.from = keys;
+            self.open = open;
+            self.since = Some(cx.background_executor().now());
+        }
+        self.t = ease(0.2, 0.)(passed(self.since, REVEAL, window, cx));
+        let rem = window.rem_size();
+        self.widths = [EDIT, DELETE].map(|label| {
+            let run = window.text_style().to_run(label.len());
+            let size = rems(0.875).to_pixels(rem);
+            let line = (window.text_system()).shape_line(label.into(), size, &[run], None);
+            line.width + rems(LABEL_GAP + LABEL_END).to_pixels(rem)
+        });
+    }
+
+    fn shown(&self, key: &str) -> f32 {
+        let to = f32::from(self.open.as_deref() == Some(key));
+        let from = self.from.iter().find(|(k, _)| *k == key);
+        from.map_or(to, |(_, from)| from + (to - from) * self.t)
+    }
+}
+
+/// Anota en `hovered` si el puntero está encima.
+fn watched(
+    el: gpui::Stateful<Div>,
+    key: SharedString,
+    cx: &mut Context<ProfilesView>,
+) -> gpui::Stateful<Div> {
+    el.on_hover(cx.listener(move |this, over: &bool, _, cx| {
+        if *over {
+            this.hovered = Some(key.clone());
+        } else if this.hovered.as_ref() == Some(&key) {
+            this.hovered = None;
+        }
+        cx.notify();
+    }))
 }
 
 /// Lo que se pulsa de un perfil.
@@ -870,6 +995,16 @@ impl Render for ProfilesView {
         let focused = input::focused(window, cx)
             .filter(|key| key == "profiles/add" || key.starts_with("profiles/tile/"));
         let lit = Lit(focused.filter(|_| input::ring_visible(cx)));
+        let open = input::focused(window, cx)
+            .filter(|_| input::ring_visible(cx))
+            .or_else(|| self.pointed(cx).cloned())
+            .filter(|key| key.starts_with("profiles/edit/") || key.starts_with("profiles/delete/"));
+        // Un texto ancho sobresale de la ficha: señalarlo también cuenta.
+        self.acting = (open.clone())
+            .or_else(|| input::focused(window, cx).filter(|_| input::ring_visible(cx)))
+            .and_then(|key| key.rsplit('/').next()?.parse().ok())
+            .or_else(|| self.over.filter(|_| self.pointer_rules(cx)));
+        self.actions.step(open, window, cx);
         // Sin perfiles y con la lista rota no hay nada que elegir ni crear: solo el aviso.
         let body = if let Some(profile) = self.asking.clone() {
             Some(self.question(&profile, cx).into_any_element())
@@ -1526,20 +1661,107 @@ mod tests {
         }
     }
 
-    /// CA-104.4: el icono dice qué hace al enfocarlo, y de quién es a un lector de pantalla.
+    fn bounds(key: &'static str, cx: &mut gpui::VisualTestContext) -> gpui::Bounds<Pixels> {
+        cx.debug_bounds(key).unwrap()
+    }
+
+    /// CA-104.4: el enfocado se ensancha con su texto y aparta al otro, sin mover lo demás; un
+    /// lector de pantalla oye de quién es.
     #[gpui::test]
-    fn the_profile_icons_say_what_they_do(cx: &mut TestAppContext) {
-        let (_, cx) = open(&["Ana"], cx);
+    fn the_focused_action_widens_and_pushes_the_other(cx: &mut TestAppContext) {
+        let (_, cx) = open(&["Ana", "Luis"], cx);
         cx.run_until_parked();
         click("profiles/manage", cx);
-        cx.update(|window, cx| input::focus_for_test("profiles/edit/1", window, cx));
+        cx.run_until_parked();
+        let rest = bounds("profiles/delete/1", cx);
+        assert_eq!(rest.size.width, rest.size.height);
+        let other = bounds("profiles/edit/2", cx);
+        cx.update(|window, cx| input::focus_for_test("profiles/tile/1", window, cx));
         cx.simulate_accessibility_activation();
+        cx.simulate_keystrokes("down");
+        if focused("profiles/delete/1", cx) {
+            cx.simulate_keystrokes("left");
+        }
+        step(cx);
+        let (edit, delete) = (
+            bounds("profiles/edit/1", cx),
+            bounds("profiles/delete/1", cx),
+        );
+        assert!(edit.size.width > rest.size.width * 1.5, "{edit:?}");
+        assert_eq!(delete.size, rest.size);
+        assert!(delete.left() > rest.left());
+        assert!(edit.right() < delete.left());
+        assert_eq!(edit.size.height, rest.size.height);
+        assert_eq!(bounds("profiles/edit/2", cx), other);
+        let (_, name) = cx.update(|window, _| input::accessible_for_test(window));
+        assert_eq!(name.as_deref(), Some("Button Editar a Ana"));
+    }
+
+    /// CA-104.4: solo el perfil señalado, o el enfocado con teclado o mando, enseña sus iconos.
+    #[gpui::test]
+    fn only_the_active_profile_shows_its_actions(cx: &mut TestAppContext) {
+        let (view, cx) = open(&["Ana", "Luis"], cx);
+        cx.run_until_parked();
+        click("profiles/manage", cx);
+        cx.run_until_parked();
+        let acting = |cx: &mut gpui::VisualTestContext| {
+            cx.run_until_parked();
+            view.read_with(cx, |view, _| view.acting)
+        };
+        assert_eq!(acting(cx), None);
+        for (key, id) in [("profiles/tile/2", 2), ("profiles/delete/1", 1)] {
+            let at = cx.update(|_, cx| input::center_for_test(key, cx));
+            cx.simulate_mouse_move(at, None, Modifiers::default());
+            assert_eq!(acting(cx), Some(id));
+        }
+        // El teclado manda aunque el puntero siga sobre Ana.
+        cx.update(|window, cx| input::focus_for_test("profiles/tile/1", window, cx));
+        cx.simulate_keystrokes("right");
+        assert!(focused("profiles/tile/2", cx));
+        assert_eq!(acting(cx), Some(2));
+        cx.simulate_keystrokes("down");
+        assert_eq!(acting(cx), Some(2));
+        cx.update(|window, cx| input::focus_for_test("profiles/manage", window, cx));
+        assert_eq!(acting(cx), None);
+    }
+
+    /// CA-104.4: al pasar de uno a otro, el señalado no se sale de debajo del puntero.
+    #[gpui::test]
+    fn the_pointed_action_stays_under_the_pointer(cx: &mut TestAppContext) {
+        let (view, cx) = open(&["Ana"], cx);
+        cx.run_until_parked();
+        click("profiles/manage", cx);
+        cx.run_until_parked();
+        cx.simulate_mouse_move(point(px(1.), px(1.)), None, Modifiers::default());
+        for key in ["profiles/edit/1", "profiles/delete/1", "profiles/edit/1"] {
+            let target = bounds(key, cx);
+            let at = target.center();
+            for _ in 0..12 {
+                cx.simulate_mouse_move(at, None, Modifiers::default());
+                cx.executor().advance_clock(Duration::from_millis(16));
+                cx.update(|window, _| window.refresh());
+                cx.run_until_parked();
+                assert!(bounds(key, cx).contains(&at), "{key}");
+                let hovered = view.read_with(cx, |view, _| view.hovered.clone());
+                assert_eq!(hovered.as_deref(), Some(key));
+            }
+            assert!(bounds(key, cx).size.width > target.size.width * 1.5);
+        }
+    }
+
+    /// CA-104.4: con las animaciones desactivadas, el texto sale de una vez.
+    #[gpui::test]
+    fn with_reduced_motion_the_action_widens_at_once(cx: &mut TestAppContext) {
+        let (_, cx) = open(&["Ana"], cx);
+        cx.update(|_, cx| cx.set_reduce_motion(true));
+        click("profiles/manage", cx);
+        cx.update(|window, cx| input::focus_for_test("profiles/edit/1", window, cx));
         cx.simulate_keystrokes("right");
         cx.run_until_parked();
-        assert!(focused("profiles/delete/1", cx));
-        assert!(cx.debug_bounds("hint-Eliminar").is_some());
-        let (_, focused) = cx.update(|window, _| input::accessible_for_test(window));
-        assert_eq!(focused.as_deref(), Some("Button Eliminar a Ana"));
+        let wide = bounds("profiles/delete/1", cx);
+        step(cx);
+        assert_eq!(bounds("profiles/delete/1", cx), wide);
+        assert!(wide.size.width > wide.size.height * 1.5);
     }
 
     /// CA-104.4 y CA-104.5: con flechas, Enter y Escape, y el foco queda en algo pintado.

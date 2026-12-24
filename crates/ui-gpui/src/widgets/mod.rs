@@ -7,6 +7,7 @@ pub(crate) mod collection_name;
 pub mod continue_row;
 pub(crate) mod help;
 pub(crate) mod icon;
+pub(crate) mod motion;
 pub mod osk;
 pub mod poster_card;
 /// Filas de tarjetas que se desplazan a los lados.

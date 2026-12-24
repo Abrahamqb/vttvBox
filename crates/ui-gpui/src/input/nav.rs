@@ -36,6 +36,8 @@ impl Rect {
 /// Peso del desvío lateral frente a la distancia en la dirección del movimiento: con 2, un
 /// vecino en la misma columna le gana a uno de otra columna que está una fila más cerca.
 const CROSS_WEIGHT: f32 = 2.;
+/// Diferencia de puntuación, en píxeles, que solo es redondeo.
+const TIE: f32 = 0.1;
 
 /// Los rangos de `a` y `b` se solapan en el eje horizontal (`x`) o en el vertical.
 fn overlaps(a: Rect, b: Rect, horizontal: bool) -> bool {
@@ -81,8 +83,11 @@ pub fn next(rects: &[Rect], from: usize, dir: Dir) -> Option<usize> {
         };
         let score = along + CROSS_WEIGHT * cross;
         let ahead = overlaps(origin, *rect, vertical);
-        // `true` gana: enfrente, y a igual condición el más cercano.
-        if best.is_none_or(|(_, b_ahead, s)| (ahead, -score) > (b_ahead, -s)) {
+        // Gana el de enfrente, y a igual condición el más cercano. Si empatan salvo por el
+        // redondeo a píxeles, el primero.
+        if best.is_none_or(|(_, b_ahead, s)| {
+            (ahead && !b_ahead) || (ahead == b_ahead && score + TIE < s)
+        }) {
             best = Some((i, ahead, score));
         }
     }
@@ -183,6 +188,17 @@ pub fn successor<K: PartialEq>(prev: &[K], gone: &K, now: &[K]) -> Option<usize>
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    /// Regresión: de un perfil hacia abajo, «Editar» y «Eliminar» quedan a la misma distancia y el
+    /// redondeo elegía «Eliminar».
+    #[test]
+    fn a_rounding_tie_goes_to_the_first() {
+        let rect = |x, y, w, h| Rect { x, y, w, h };
+        let tile = rect(563., 0., 154., 154.);
+        let edit = rect(582., 200., 55., 55.);
+        let delete = rect(642., 200., 55., 55.);
+        assert_eq!(next(&[tile, edit, delete], 0, Dir::Down), Some(1));
+    }
 
     #[test]
     fn a_dialog_origin_is_fixed_when_opened_and_clicks_do_not_change_it() {

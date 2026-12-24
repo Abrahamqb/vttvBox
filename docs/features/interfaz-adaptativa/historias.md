@@ -864,7 +864,7 @@ Cubre: RNF-06.1, RF-16. Petición del usuario del 2026-12-23, probando con un ma
 
 1. CA-77.1: El avatar de la barra lleva el mismo anillo de foco que los demás destinos, con la barra arriba o a un lado, y la imagen no lo tapa.
 2. CA-77.2: En «¿Quién está viendo?» el elegido lleva el anillo de foco, separado del círculo, y su nombre en negrita; los demás nombres se apagan. Vale también para «Agregar perfil».
-3. CA-77.3: Al mover el foco o pasar el ratón nada cambia de sitio.
+3. CA-77.3: Al mover el foco o pasar el ratón nada cambia de sitio, salvo los iconos de un perfil al administrarlo (CA-104.4).
 
 **Estado.** verificada en Windows (2026-12-24).
 

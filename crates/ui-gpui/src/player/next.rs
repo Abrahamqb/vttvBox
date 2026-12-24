@@ -7,6 +7,7 @@ use super::view::{PlayerAction, PlayerView, REFRESH_INFO};
 use crate::input::{self, Spot};
 use crate::theme;
 use crate::widgets::button::{RING_ROOM, glass_button, ivory_button};
+use crate::widgets::motion::{ease, passed};
 use application::{PlaybackInfo, PlaybackState};
 use gpui::{
     Animation, AnimationExt, AnyElement, Bounds, ClickEvent, Context, Div, FontWeight, Image,
@@ -888,20 +889,6 @@ pub(super) fn go_button(
         .child(div().relative().child(name))
 }
 
-/// Qué parte va, de 0 a 1, de una transición de `total` empezada en `since`. Pide otro
-/// fotograma mientras dure.
-fn passed(since: Option<Instant>, total: Duration, window: &mut Window, cx: &gpui::App) -> f32 {
-    let now = cx.background_executor().now();
-    let t = since.map_or(1., |since| {
-        now.saturating_duration_since(since).as_secs_f32() / total.as_secs_f32()
-    });
-    if t >= 1. || cx.reduce_motion() {
-        return 1.;
-    }
-    window.request_animation_frame();
-    t
-}
-
 /// Una foto que llena su caja, o la superficie neutra si no hay ninguna.
 fn photo(art: Option<Arc<Image>>, radius: Pixels) -> Div {
     div()
@@ -943,23 +930,6 @@ fn grown(
             },
         )
         .into_any_element()
-}
-
-/// `cubic-bezier(x1, 0, x2, 1)`, las curvas del prototipo.
-fn ease(x1: f32, x2: f32) -> impl Fn(f32) -> f32 {
-    move |x| {
-        let (mut low, mut high) = (0., 1.);
-        for _ in 0..20 {
-            let t: f32 = (low + high) / 2.;
-            let at = 3. * (1. - t) * t * ((1. - t) * x1 + t * x2) + t * t * t;
-            if at < x {
-                low = t;
-            } else {
-                high = t;
-            }
-        }
-        (3. * (1. - low) * low * low + low * low * low).clamp(0., 1.)
-    }
 }
 
 #[cfg(test)]
