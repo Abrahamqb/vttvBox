@@ -208,7 +208,7 @@ Cubre: RF-05.2. Mockup: 04.
 5. CA-18.5: Hay un control de volumen que permite silenciar, y el cambio se oye.
 6. CA-18.6: Hay un botón de pantalla completa que alterna entre ventana y pantalla completa.
 7. CA-18.7: Los controles se ocultan tras 4 segundos sin entrada y reaparecen con ratón, tecla o mando. [inferido: los 4 segundos]
-8. CA-18.8: Atajos de teclado: Espacio pausa siempre, salvo con el panel de audio y subtítulos abierto, donde elige, flechas izquierda y derecha saltan 10 segundos, flechas arriba y abajo cambian el volumen, F alterna pantalla completa y Esc vuelve.
+8. CA-18.8: Atajos de teclado: Espacio pausa siempre, salvo con el panel de audio y subtítulos abierto, donde elige, flechas izquierda y derecha saltan 10 segundos, flechas arriba y abajo cambian el volumen, F alterna pantalla completa y Esc vuelve. Con el aviso o la pantalla final del siguiente episodio cambian como dicen CA-80.4 y CA-80.6.
 9. CA-18.9: Volver detiene la reproducción y regresa a la ficha; desde un episodio, a la lista de episodios de la misma temporada (CA-06.6).
 10. CA-18.10: El engranaje del mockup no se muestra hasta definir su contenido.
 11. CA-18.11: Mientras el reproductor espera datos (al empezar, al saltar o a mitad), lo dice con «Cargando…» y el porcentaje o los segundos transcurridos, y los controles no se ocultan.
@@ -694,7 +694,7 @@ Cubre: RNF-06.1. Pedida por el usuario el 2026-12-22 sobre una captura: 33 segun
 
 **Criterios de aceptación.**
 
-1. CA-63.1: Al abrir una fuente se ve la foto del título a pantalla completa, oscurecida por igual, o el fondo neutro si no la hay. Encima, solo volver, las ondas, el título, la temporada y el episodio, y una línea de estado. No se ven los controles apagados.
+1. CA-63.1: Al abrir una fuente se ve la foto del título a pantalla completa, oscurecida por igual, o el fondo neutro si no la hay. Encima, solo volver, las ondas, el título, la temporada y el episodio, y una línea de estado. No se ven los controles apagados. Al pasar desde el aviso del siguiente episodio, la foto es la de ese episodio (CA-80.5).
 2. CA-63.2: La línea dice lo que pasa: «Conectando», «Descargando la película» o «Descargando el episodio» cuando llegan datos de un torrent, y «Empieza enseguida» cuando el reproductor ya lo prepara. Un enlace directo pasa de «Conectando» a «Empieza enseguida». A los 8 segundos de descarga se añade la velocidad. No hay contador, ni porcentaje, ni tiempo restante.
 3. CA-63.3: Con datos, las ondas salen seguidas. Sin ellos, salen despacio.
 4. CA-63.4: A los 20 segundos sin que llegue nada se dice «Está tardando más de lo normal» y aparece «Elegir otra fuente», alcanzable con ratón, teclado y mando. El intento sigue. Si llegan datos, el aviso se va.
@@ -860,7 +860,7 @@ Cubre: RF-17.1. Petición del usuario del 2026-12-23: botones a los lados de los
 
 1. CA-78.1: Al ver un episodio hay un botón «Episodio anterior» antes de «Retroceder 10 s» y otro «Episodio siguiente» después de «Avanzar 10 s». En una película no salen. Sin episodio a ese lado, o si no se ha emitido, el botón está apagado.
 2. CA-78.2: Se pasa de una temporada regular a la contigua. Los especiales no salen de su temporada.
-3. CA-78.3: Al pulsarlo se guarda el avance y se ve enseguida la pantalla de apertura del otro episodio, sin pasar por «Elegir fuente». Se reproduce sola la que sigue a la que se veía: otro archivo del mismo torrent o la que el addon declara equivalente, con los mismos idiomas. Un torrent sin semillas no cuenta.
+3. CA-78.3: Al pulsarlo se guarda el avance y se ve enseguida la pantalla de apertura del otro episodio, sin pasar por «Elegir fuente». Con el aviso de HU-80 a la vista, antes crece su foto (CA-80.5). Se reproduce sola la que sigue a la que se veía: otro archivo del mismo torrent o la que el addon declara equivalente, con los mismos idiomas. Un torrent sin semillas no cuenta.
 4. CA-78.4: Si no hay ninguna, o el paquete ofrece dos archivos distintos, se abre la lista y lo dice. Si la búsqueda pasa de 20 segundos, la pantalla de apertura ofrece «Elegir otra fuente».
 5. CA-78.5: También con P y N, y con LB y RB (L1 y R1) en el mando.
 6. CA-78.6: La pantalla completa se conserva al cambiar. Al salir, la ventana vuelve a como estaba antes del primer episodio.
@@ -882,3 +882,37 @@ Cubre: RF-17.1. Petición del usuario del 2026-12-23: que elegir algo en «Conti
 5. CA-79.5: Si es un torrent y el motor se está encendiendo, se espera. Si está apagado, se pide el permiso de siempre (CA-07.1) y al darlo se reproduce.
 
 **Estado.** implementada (2026-12-23), sin revisión cruzada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-129](decisiones.md#ad-129-continuar-viendo-reproduce-la-última-fuente).
+
+## HU-80: Pasar solo al siguiente episodio al terminar
+
+Cubre: RF-17.1. Petición del usuario del 2026-12-23: que al terminar un episodio empiece el siguiente, como en otros servicios, sin que el aviso moleste durante el final. Diseño: [prototipo](mockups/siguiente-episodio/index.html).
+
+**Historia.** Como espectador de una serie, quiero que el siguiente episodio empiece solo, y poder quedarme a ver los créditos.
+
+**Criterios de aceptación.**
+
+1. CA-80.1: En los últimos 15 segundos de un episodio que tiene siguiente ya emitido sale abajo a la derecha una píldora «Siguiente episodio» que se va llenando. En una película o en el último episodio no sale nada.
+2. CA-80.2: Mientras se ven los controles, y en los últimos 5 segundos aunque no se vean, la píldora es una tarjeta con la foto, el número y el nombre del episodio, los segundos que faltan y «Ver créditos». Si se ocultan los controles antes de esos 5 segundos, vuelve a ser píldora. Sin controles está en la esquina, a 24 px de los bordes; con ellos sube a 24 px por encima de la banda. Durante los primeros 500 ms, un clic donde estaba la píldora cuenta como «Siguiente episodio», y ni la banda ni «Ver créditos» reciben clics.
+3. CA-80.3: Al terminar el vídeo se pasa al siguiente con las reglas de CA-78.3 y CA-78.4. Nunca antes: no se corta el final. En pausa la cuenta se detiene, y si se retrocede por encima de los 15 segundos el aviso se va. Solo se pasa si ya se encontró con qué seguir (CA-81.1) y el aviso llegó a salir; si no, la píldora no se llena ni cuenta y al terminar se ve la pantalla de CA-80.6. Nadie que no lo pidió ve la lista de fuentes ni un permiso.
+4. CA-80.4: Enter, el botón principal del mando o el aviso pasan ya. Espacio sigue pausando. Esc, «Atrás» del mando o «Ver créditos» quitan el aviso sin salir del reproductor, y ese episodio ya no salta solo. Con el panel de pistas abierto, las teclas son del panel.
+5. CA-80.5: Al pasar, la foto crece desde el aviso hasta llenar la pantalla en 460 ms y se funde con el primer fotograma. Si aún no lo hay, queda como la pantalla de apertura (HU-63).
+6. CA-80.6: Si se quitó el aviso, al terminar se ve la foto del siguiente a pantalla completa con su nombre, «Siguiente episodio» y «Ver de nuevo». Sin siguiente, todo queda como ahora.
+7. CA-80.7: Si no se conoce la duración, o es menor de un minuto, no sale el aviso ni se pasa solo. Tampoco se pasa solo si el vídeo se corta cuando aún faltaban más de 3 segundos. Sin foto del episodio se usa la de la serie. Un lector de pantalla anuncia el aviso una vez, no cada segundo.
+
+**Estado.** implementada (2026-12-24), revisión cruzada el 2026-12-24; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-130](decisiones.md#ad-130-el-siguiente-episodio-empieza-al-terminar-el-vídeo).
+
+## HU-81: Preparar el siguiente episodio antes de que haga falta
+
+Cubre: RF-17.1. Petición del usuario del 2026-12-23: que el siguiente episodio se cargue mientras termina el actual, para que el salto sea casi instantáneo.
+
+**Historia.** Como espectador de una serie, quiero que el siguiente episodio empiece sin esperas.
+
+**Criterios de aceptación.**
+
+1. CA-81.1: Cuando faltan 3 minutos se busca en segundo plano la fuente con la que seguiría HU-78. Al pasar, solo o a mano, no se vuelve a preguntar a los addons. Una dirección directa encontrada hace más de 10 minutos no se usa: se busca otra vez, también durante una pausa en los últimos 3 minutos.
+2. CA-81.2: Si sigue en el mismo torrent y el motor está encendido, se abre ese archivo y se descarga solo su principio. De otro torrent o de una fuente directa solo se prepara cuál es. Nunca enciende el motor ni pide permisos.
+3. CA-81.3: El episodio que se ve va primero: la preparación no empieza, o espera, mientras el reproductor se queda sin datos.
+4. CA-81.4: Si no hay fuente o algo falla no se avisa, y pasar de episodio funciona como en HU-78.
+5. CA-81.5: Al salir, cambiar de fuente o ir a otro episodio se suelta lo preparado, y con ello los datos de ese torrent.
+
+**Estado.** implementada (2026-12-23), revisión cruzada el 2026-12-24; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-130](decisiones.md#ad-130-el-siguiente-episodio-empieza-al-terminar-el-vídeo).

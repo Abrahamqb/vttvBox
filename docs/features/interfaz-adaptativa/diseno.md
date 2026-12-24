@@ -18,8 +18,9 @@ Este documento reúne las referencias visuales de la interfaz adaptativa de vttv
 | 10 | Perfiles | [mockups/10-perfiles.png](mockups/10-perfiles.png) |
 | 11 | Configuración | [mockups/11-configuracion.png](mockups/11-configuracion.png) |
 | 12 | Addons | [mockups/12-addons.png](mockups/12-addons.png) |
+| 13 | Siguiente episodio (HU-80) | [prototipo](mockups/siguiente-episodio/index.html), con fotogramas de «Caminandes», (CC) Blender Foundation, CC BY |
 
-Los PNG se copiaron sin edición desde `C:/Users/jesus/.codex/generated_images/01a2964f-90c3-7772-918a-ad4e7ec15b09`, en orden ascendente de `LastWriteTime`. Se conservaron sus bytes; la tabla siguiente registra SHA-256 del original y se comprobó contra cada copia.
+Los PNG del 01 al 12 se copiaron sin edición desde `C:/Users/jesus/.codex/generated_images/01a2964f-90c3-7772-918a-ad4e7ec15b09`, en orden ascendente de `LastWriteTime`. Se conservaron sus bytes; la tabla siguiente registra SHA-256 del original y se comprobó contra cada copia.
 
 | Archivo | SHA-256 |
 |---|---|
@@ -94,7 +95,7 @@ Todos los controles tienen nombre accesible, rol, valor y estado; el foco es vis
 
 ## Movimiento
 
-Transiciones propuestas de 120–180 ms para cambios de estado, con desplazamiento máximo de 8 px. No animar fondos ni añadir parallax. Las filas pueden desplazarse de forma inmediata o con transición breve. Con “Reducir movimiento” activado, eliminar desplazamientos y transiciones no esenciales; mantener solo cambios instantáneos de estado y feedback de foco.
+Los márgenes son los de AD-131: 120–180 ms para cambios de estado; 200–300 ms y 24 px como mucho para paneles, diálogos y avisos; hasta 500 ms cuando una foto pasa de una pantalla a otra. Mover el foco es inmediato y ninguna animación retrasa una acción. No animar fondos ni añadir parallax. Las filas pueden desplazarse de forma inmediata o con transición breve. Con “Reducir movimiento” activado, eliminar desplazamientos y transiciones no esenciales; mantener solo cambios instantáneos de estado y feedback de foco.
 
 ## Validación pendiente
 

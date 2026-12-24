@@ -187,3 +187,5 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-127](features/addons-completos/decisiones.md#ad-127-catálogos-de-los-addons-en-películas-y-series) Catálogos de los addons en Películas y Series
 - [AD-128](features/interfaz-adaptativa/decisiones.md#ad-128-seguir-con-la-misma-fuente-al-cambiar-de-episodio) Seguir con la misma fuente al cambiar de episodio
 - [AD-129](features/interfaz-adaptativa/decisiones.md#ad-129-continuar-viendo-reproduce-la-última-fuente) «Continuar viendo» reproduce la última fuente
+- [AD-130](features/interfaz-adaptativa/decisiones.md#ad-130-el-siguiente-episodio-empieza-al-terminar-el-vídeo) El siguiente episodio empieza al terminar el vídeo
+- [AD-131](features/interfaz-adaptativa/decisiones.md#ad-131-transiciones-más-largas-donde-ayudan-a-orientarse) Transiciones más largas donde ayudan a orientarse
