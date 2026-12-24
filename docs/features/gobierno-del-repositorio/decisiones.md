@@ -103,5 +103,5 @@ Alternatives considered:
 - B) AGPL-3.0. Obliga a publicar el código, pero permite comerciar.
 - C) AGPL-3.0 con Commons Clause. Busca las dos cosas, pero la combinación es discutible legalmente.
 Decision: A (acordada por el usuario y Abrahamqb, comunicada por el usuario el 2026-12-24).
-Consequences: `LICENSE.md` es el texto oficial de la versión 1.0.0, sin cambios. El proyecto es de código disponible y no se presenta como open source. Un fork cerrado y no comercial está permitido. Lo de terceros conserva su licencia. No sustituye la consulta legal pendiente de `AGENTS.md`, sección 6.
+Consequences: `LICENSE.md` es el texto oficial de la versión 1.0.0, sin cambios. El aviso de copyright está en el README a nombre de `vttvteam`, elegido por el usuario el 2026-12-24; la licencia obliga a conservarlo al compartir el código. El proyecto es de código disponible y no se presenta como open source. Un fork cerrado y no comercial está permitido. Lo de terceros conserva su licencia. No sustituye la consulta legal pendiente de `AGENTS.md`, sección 6.
 Status: active

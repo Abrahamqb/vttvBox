@@ -206,6 +206,10 @@ Solo existen las ramas `develop` y `main`. El trabajo se hace en `develop` y lle
 
 vttvBox usa la licencia [PolyForm Noncommercial 1.0.0](LICENSE.md). Puedes usar, modificar y compartir el código, también en un fork, siempre que no sea con fines comerciales. Manda el texto de la licencia, no este resumen.
 
+Quien comparta el código debe conservar esta línea:
+
+    Required Notice: Copyright vttvteam (https://github.com/vttvteam/vttvBox)
+
 Las partes de terceros conservan su propia licencia: `vendor/librqbit` ([Apache 2.0](vendor/LICENSE-APACHE-2.0), © Igor Katson), la letra, los iconos y los avatares ([crates/ui-gpui/assets](crates/ui-gpui/assets/)) y las dependencias.
 
 ## Créditos
