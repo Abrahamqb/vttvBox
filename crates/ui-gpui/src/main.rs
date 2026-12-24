@@ -46,6 +46,9 @@ fn main() {
     let (services, library, open_store) = compose();
 
     gpui_platform::application().run(move |cx: &mut App| {
+        if let Err(error) = cx.text_system().add_fonts(theme::font_files()) {
+            tracing::warn!(%error, "no se pudo cargar la tipografía; se usa la del sistema");
+        }
         cx.bind_keys(input::actions::bindings());
         cx.bind_keys(player::controls::bindings());
         cx.on_window_closed(|cx, _| {
@@ -56,6 +59,15 @@ fn main() {
         .detach();
         let bounds = Bounds::centered(None, size(px(1100.), px(760.)), cx);
         let options = WindowOptions {
+            #[cfg(target_os = "linux")]
+            icon: image::load_from_memory(include_bytes!(
+                "../../../assets/icons/mango/original/redondo/256.png"
+            ))
+            .inspect_err(|error| tracing::warn!(%error, "no se pudo cargar el icono"))
+            .ok()
+            .map(|image| image.into_rgba8().into()),
+            // Desde aquí cabe la interfaz en los dos modos (CA-57.2).
+            window_min_size: Some(size(px(960.), px(600.))),
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: Some(TitlebarOptions {
                 title: Some("vttvBox".into()),

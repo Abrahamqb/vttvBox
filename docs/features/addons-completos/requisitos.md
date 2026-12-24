@@ -6,22 +6,22 @@
 
 Corte propuesto que cubre lo que la prueba con addons externos del usuario (2026-12-21, `docs/04-calidad.md`) mostró que la aplicación todavía no soporta. Cada entrada refina un requisito de `docs/02-requisitos.md` y no amplía su alcance. El usuario aprobó registrarlas como propuestas, igual que HU-29 a HU-34 de `interfaz-adaptativa`: no se planifican ni se implementan sin una aprobación posterior.
 
-Todas las entradas son `propuesta`. Ningún texto de este corte nombra ni enlaza addons de terceros (AGENTS.md, sección 6, y RNF-02): los ejemplos usan tipos de addon, no nombres.
+Las entradas son `propuesta` salvo que digan otra cosa. Ningún texto de este corte nombra ni enlaza addons de terceros (AGENTS.md, sección 6, y RNF-02): los ejemplos usan tipos de addon, no nombres.
 
 ## Funcionales
 
 ### RF-24.1: Catálogos que declaran los addons instalados
 
 Refines: RF-24
-Estado: propuesta.
-El sistema debe mostrar, además del catálogo de TMDB, los catálogos que declaran en su manifiesto los addons instalados, con el nombre y el tipo (película o serie) que declaran, y abrir los títulos de esos catálogos con la misma ficha que los de TMDB. Un catálogo de un addon quitado deja de mostrarse. [inferido: dónde se ubican en la interfaz no está decidido]
+Estado: aprobado por el usuario (2026-12-23).
+El sistema debe mostrar, además del catálogo de TMDB, los catálogos que declaran en su manifiesto los addons instalados, con el nombre y el tipo (película o serie) que declaran, y abrir los títulos de esos catálogos con la misma ficha que los de TMDB. Un catálogo de un addon quitado deja de mostrarse. Se ven en Películas y Series (AD-127).
 Fuente: hallazgo de la prueba con addons externos del 2026-12-21 (dos addons declaraban 12 y 70 catálogos y ninguno aparecía).
 
 ### RF-25.1: Subtítulos pedidos a los addons
 
 Refines: RF-25, RF-07
-Estado: propuesta.
-El sistema debe pedir subtítulos a los addons que declaran el recurso de subtítulos para el título en reproducción y ofrecerlos en el selector de pistas, junto con los que traiga el stream. Un fallo de un addon de subtítulos no impide la reproducción. Posible revisión de AD-28 (hoy solo se usan los subtítulos de cada stream); se registra en `decisiones.md` y no se cambia aquí.
+Estado: aprobado por el usuario (2026-12-23).
+El sistema debe pedir subtítulos a los addons que declaran el recurso de subtítulos para el título en reproducción y ofrecerlos en el selector de pistas, junto con los que traiga el stream. Un fallo de un addon de subtítulos no impide la reproducción. Complementa AD-28 (AD-126).
 Fuente: RF-07 ya prevé subtítulos "que entreguen los addons"; hallazgo de la prueba del 2026-12-21 (un addon de subtítulos con 16 subtítulos en español para la película y ninguno visible).
 
 ### RF-25.2: Subtítulos de respaldo
@@ -52,6 +52,11 @@ Estado: propuesta.
 El sistema debe avisar al usuario, o como mínimo registrar con `tracing`, cuántos streams de un addon se descartaron por no traer una `url` http(s) ni un `infoHash`, en lugar de perderlos en silencio. El registro no incluye URLs con credenciales (AGENTS.md, sección 3).
 Fuente: hallazgo de la prueba del 2026-12-21 (por petición directa, un addon devolvió 22 streams y solo 21 eran HTTP).
 
+### RF-03.3: Exportar e importar la lista de addons
+
+El sistema debe permitir guardar los addons instalados en un archivo JSON e instalar los de un archivo así, con el aviso de RF-12.
+Fuente: petición del usuario del 2026-12-22 (HU-67).
+
 ## No funcionales
 
 ### RNF-13: Los descartes son observables
@@ -70,6 +75,6 @@ Fuente: RF-26.1.
 
 ## Sin requisito todavía
 
-- Dónde se ven los catálogos de addons en la navegación, cómo se combinan con el catálogo de TMDB y si los filtros ("extra") del manifiesto se soportan: pregunta abierta.
+- Si se ofrecen los filtros ("extra") de los catálogos de addons: pregunta abierta. Dónde se ven quedó resuelto en AD-127.
 - Qué identificador alterno se usa para un título de TMDB y de dónde sale (otro servicio de equivalencias o el propio addon): pregunta abierta, requiere decisión antes de implementar RF-27.1.
 - Si el aviso de streams descartados es visible para el usuario o solo un registro: pregunta abierta; el mínimo es el registro.

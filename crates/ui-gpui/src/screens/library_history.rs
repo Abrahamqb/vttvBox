@@ -2,7 +2,9 @@
 
 use crate::input::{self, Spot};
 use crate::theme;
-use crate::widgets::{button::button, continue_row};
+use crate::widgets::button::icon_button;
+use crate::widgets::continue_row;
+use crate::widgets::icon;
 use application::ProgressEntry;
 use chrono::{DateTime, Local};
 use gpui::{Context, Div, FontWeight, ScrollHandle, div, prelude::*};
@@ -70,7 +72,13 @@ pub(crate) fn history<V: 'static>(
             );
             let chosen = entry.clone();
             let remove = input::clickable(
-                button(("history-remove", index), "Quitar", theme::surface_2()).text_sm(),
+                icon_button(
+                    ("history-remove", index),
+                    icon::TRASH,
+                    format!("Quitar {} del historial", continue_row::title(entry)),
+                    Some(&format!("{key}/remove")),
+                    theme::text(),
+                ),
                 Spot::new(format!("{key}/remove")).in_list(scroll, index),
                 cx,
                 move |view, _, window, cx| remove(view, chosen.clone(), window, cx),

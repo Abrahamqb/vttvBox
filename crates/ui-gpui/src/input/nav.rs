@@ -39,7 +39,8 @@ fn overlaps(a: Rect, b: Rect, horizontal: bool) -> bool {
 /// Vecino de `from` en la dirección `dir`, o `None` si no hay ninguno más allá: en el borde
 /// el foco se queda donde está, no salta al principio. Un elemento enfrente (que comparte
 /// columna o fila con el origen) gana a uno en diagonal aunque este quede más cerca, para que
-/// una rejilla de tarjetas altas no salte a la barra de al lado. Empata el índice menor.
+/// una rejilla de tarjetas altas no salte a la barra de al lado. Lo que pasa justo por
+/// delante de una fila ancha, o ella de algo, no está lejos aunque lo esté su centro. Empata el índice menor.
 pub fn next(rects: &[Rect], from: usize, dir: Dir) -> Option<usize> {
     let origin = *rects.get(from)?;
     let (fx, fy) = origin.center();
@@ -56,6 +57,18 @@ pub fn next(rects: &[Rect], from: usize, dir: Dir) -> Option<usize> {
         if along <= 0.5 {
             continue;
         }
+        let (at, to, a, b) = if vertical {
+            (fx, cx, (origin.x, origin.w), (rect.x, rect.w))
+        } else {
+            (fy, cy, (origin.y, origin.h), (rect.y, rect.h))
+        };
+        let within = |point: f32, (start, size)| (start..=start + size).contains(&point);
+        // Entre varios justo delante solo desempata.
+        let cross = if within(at, b) || within(to, a) {
+            cross * 0.01
+        } else {
+            cross
+        };
         let score = along + CROSS_WEIGHT * cross;
         let ahead = overlaps(origin, *rect, vertical);
         // `true` gana: enfrente, y a igual condición el más cercano.
@@ -159,6 +172,23 @@ mod tests {
         claim(&mut stack, || Some("decline"));
         assert_eq!(stack[0].origin, Some("add"));
         assert_eq!(stack[1].origin, Some("decline"));
+    }
+
+    /// Entre la fila entera de un interruptor y unas opciones a la derecha no se salta nada, ni
+    /// hacia un botón de más arriba ni hacia la fila de más abajo.
+    #[test]
+    fn a_wide_row_and_the_options_beside_it_are_not_skipped() {
+        let rect = |x, y, w, h| Rect { x, y, w, h };
+        let rects = [
+            rect(550., 200., 60., 30.),
+            rect(0., 100., 640., 50.),
+            rect(540., 0., 90., 30.),
+            rect(480., 200., 60., 30.),
+            rect(0., 300., 640., 50.),
+        ];
+        assert_eq!(next(&rects, 0, Dir::Up), Some(1));
+        assert_eq!(next(&rects, 1, Dir::Down), Some(3));
+        assert_eq!(next(&rects, 0, Dir::Down), Some(4));
     }
 
     #[test]

@@ -1,62 +1,101 @@
-//! Sección Addons de Configuración (HU-28): instalar por dirección de manifiesto tras leer el
-//! aviso y aceptar los riesgos, ver los instalados y quitarlos con confirmación. Sin lógica de
-//! negocio: la validación, el aviso y el guardado viven en `application`.
+//! Los addons en Configuración, Fuentes (HU-28, HU-76): los instalados y, en un panel aparte,
+//! instalar por dirección o desde un archivo. Sin lógica de negocio: la validación, el aviso y
+//! el guardado viven en `application`.
 
 use crate::input::{self, Spot};
+use crate::settings::{checkbox, label, rows};
 use crate::theme;
-use crate::widgets::button::{button, plain_button};
+use crate::widgets::button::{button, confirm_button, icon_button};
+use crate::widgets::collection_name::{actions, card, scrim};
+use crate::widgets::icon;
+use crate::widgets::side_panel::{SidePanel, over_window};
 use crate::widgets::text_field::{Submit, TextField};
 use application::{ADDON_WARNING, AddonError, ManageAddons};
 use domain::Addon;
 use gpui::{
-    ClickEvent, Context, Div, Entity, FontWeight, ScrollHandle, Window, div, prelude::*, px,
+    AnyElement, ClickEvent, Context, Div, Entity, FontWeight, PathPromptOptions, ScrollHandle,
+    Window, div, prelude::*,
 };
+use std::path::{Path, PathBuf};
 
-/// Nombre del diálogo de confirmación al quitar, para contener el foco en él.
+/// Nombre del diálogo que confirma quitar y exportar, para contener el foco en él.
 pub(crate) const DIALOG: &str = "addons";
+
+/// El panel «Agregar addon».
+const ADD: &str = "addons-add";
 
 /// Ejemplo del campo: dominio reservado `.invalid`, nunca una dirección real (AD-35).
 const EXAMPLE: &str = "https://ejemplo.invalid/manifest.json";
+
+/// Lo que espera confirmación.
+#[derive(Clone)]
+enum Ask {
+    Remove(Addon),
+    Export,
+}
+
+/// Una operación sobre la lista: qué se dice mientras dura y si falla.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Job {
+    Load,
+    Install,
+    Remove,
+}
 
 pub struct AddonsPanel {
     service: Result<ManageAddons, String>,
     addons: Vec<Addon>,
     url: Entity<TextField>,
+    adding: bool,
+    /// Hay que aceptar los riesgos: nunca se ha hecho en este dispositivo (CA-76.4).
+    must_accept: bool,
     /// Casilla «Entiendo los riesgos» (CA-02.7, CA-02.8).
     accepted: bool,
     list_scroll: ScrollHandle,
-    /// Addon que espera la confirmación para quitarse.
-    removing: Option<Addon>,
+    asking: Option<Ask>,
     busy: Option<&'static str>,
     message: Option<String>,
+    /// Resultado de exportar o importar.
+    notice: Option<String>,
 }
+
+/// Nombre que se propone al exportar.
+const FILE: &str = "addons-vttvbox.json";
 
 impl AddonsPanel {
     pub fn new(service: Result<ManageAddons, String>, cx: &mut Context<Self>) -> Self {
-        let url = cx.new(|cx| TextField::new("addons/field", EXAMPLE, cx));
+        let url = cx.new(|cx| {
+            let mut url = TextField::new("addons/field", EXAMPLE, cx);
+            url.dialog = Some(ADD);
+            url.initial = true;
+            url
+        });
         cx.subscribe(&url, |panel, _, _: &Submit, cx| panel.install(cx))
             .detach();
         let mut panel = Self {
             service,
             addons: Vec::new(),
             url,
+            adding: false,
+            must_accept: true,
             accepted: false,
             list_scroll: ScrollHandle::new(),
-            removing: None,
+            asking: None,
             busy: None,
             message: None,
+            notice: None,
         };
-        panel.run(cx, false, |service| service.list());
+        panel.run(cx, Job::Load, |service| service.list());
         panel
     }
 
     /// Ejecuta una operación del caso de uso en el executor de fondo y muestra su resultado.
-    /// Si `installing` y sale bien, vacía el campo y desmarca la casilla; si falla, conserva
-    /// la dirección escrita (diseno.md, mockup 12).
+    /// Si se instala, cierra el panel; si falla, conserva la dirección escrita (diseno.md,
+    /// mockup 12).
     fn run(
         &mut self,
         cx: &mut Context<Self>,
-        installing: bool,
+        job: Job,
         op: impl FnOnce(&ManageAddons) -> Result<Vec<Addon>, AddonError> + Send + 'static,
     ) {
         let service = match &self.service {
@@ -66,11 +105,12 @@ impl AddonsPanel {
                 return;
             }
         };
-        self.busy = Some(if installing {
-            "Instalando…"
-        } else {
-            "Quitando…"
-        });
+        self.notice = None;
+        self.busy = match job {
+            Job::Load => None,
+            Job::Install => Some("Instalando…"),
+            Job::Remove => Some("Quitando…"),
+        };
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
@@ -82,17 +122,24 @@ impl AddonsPanel {
                     Ok(addons) => {
                         panel.addons = addons;
                         panel.message = None;
-                        if installing {
-                            panel.clear(cx);
+                        if job == Job::Install {
+                            panel.close_add(cx);
                         }
                     }
                     Err(error) => {
                         tracing::warn!(%error, "operación de addons fallida");
-                        panel.message = Some(crate::messages::addon(&error, installing).into());
+                        panel.message = Some(
+                            match job {
+                                Job::Load => crate::messages::ADDONS,
+                                Job::Install => crate::messages::addon(&error),
+                                Job::Remove => crate::messages::REMOVE_ADDON,
+                            }
+                            .into(),
+                        );
                     }
                 }
                 panel.url.update(cx, |url, _| {
-                    url.invalid = panel.message.is_some() && installing
+                    url.invalid = panel.message.is_some() && job == Job::Install
                 });
                 cx.notify();
             })
@@ -101,8 +148,131 @@ impl AddonsPanel {
         .detach();
     }
 
-    /// Vacía el campo y desmarca la casilla (CA-28.6).
-    fn clear(&mut self, cx: &mut Context<Self>) {
+    /// Pide dónde guardar la lista de addons y la escribe (CA-67.1).
+    fn export(&mut self, cx: &mut Context<Self>) {
+        let Some(service) = self.start_file(cx) else {
+            return;
+        };
+        let picked = cx.prompt_for_new_path(Path::new(""), Some(FILE));
+        cx.spawn(async move |this, cx| {
+            let done = match picked.await {
+                Ok(Ok(Some(path))) => {
+                    this.update(cx, |panel, cx| panel.work("Exportando…", cx))
+                        .ok();
+                    let path = with_json(path);
+                    let saved = cx
+                        .background_executor()
+                        .spawn(async move { service.export(&path) })
+                        .await;
+                    Some(saved)
+                }
+                Ok(Err(error)) => Some(Err(AddonError::Storage(error.to_string()))),
+                // Se canceló.
+                _ => None,
+            };
+            this.update(cx, |panel, cx| {
+                panel.busy = None;
+                match done {
+                    Some(Ok(1)) => panel.notice = Some("Se exportó 1 addon.".into()),
+                    Some(Ok(n)) => panel.notice = Some(format!("Se exportaron {n} addons.")),
+                    Some(Err(error)) => panel.file_failed(&error, false),
+                    None => {}
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Pide un archivo e instala sus addons; antes hay que aceptar los riesgos (CA-67.2).
+    fn import(&mut self, cx: &mut Context<Self>) {
+        if self.busy.is_none() && self.must_accept && !self.accepted {
+            self.notice = None;
+            self.file_failed(&AddonError::WarningNotAccepted, true);
+            return cx.notify();
+        }
+        let Some(service) = self.start_file(cx) else {
+            return;
+        };
+        let accepted = self.accepted;
+        let picked = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("Importar".into()),
+        });
+        cx.spawn(async move |this, cx| {
+            let done = match picked.await.map(|picked| picked.map(|paths| paths?.pop())) {
+                Ok(Ok(Some(path))) => {
+                    this.update(cx, |panel, cx| panel.work("Importando…", cx))
+                        .ok();
+                    let read = cx
+                        .background_executor()
+                        .spawn(async move { service.import(&path, accepted) })
+                        .await;
+                    Some(read)
+                }
+                Ok(Err(error)) => Some(Err(AddonError::Storage(error.to_string()))),
+                _ => None,
+            };
+            this.update(cx, |panel, cx| {
+                panel.busy = None;
+                match done {
+                    Some(Ok(result)) => {
+                        let (notice, failed) = crate::messages::imported(&result);
+                        panel.notice = Some(notice);
+                        panel.message = failed;
+                        panel.addons = result.addons;
+                        panel.close_add(cx);
+                    }
+                    Some(Err(error)) => panel.file_failed(&error, true),
+                    None => {}
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Ocupa el panel mientras se elige el archivo. `None` si no se puede empezar.
+    fn start_file(&mut self, cx: &mut Context<Self>) -> Option<ManageAddons> {
+        if self.busy.is_some() || self.asking.is_some() {
+            return None;
+        }
+        self.notice = None;
+        self.message = self.service.as_ref().err().cloned();
+        let service = self.service.clone().ok()?;
+        self.work("Eligiendo archivo…", cx);
+        Some(service)
+    }
+
+    fn work(&mut self, label: &'static str, cx: &mut Context<Self>) {
+        self.busy = Some(label);
+        cx.notify();
+    }
+
+    fn file_failed(&mut self, error: &AddonError, importing: bool) {
+        tracing::warn!(%error, importing, "no se pudo exportar o importar los addons");
+        self.message = Some(crate::messages::addon_file(error, importing).into());
+    }
+
+    fn open_add(&mut self, cx: &mut Context<Self>) {
+        self.message = self.service.as_ref().err().cloned();
+        self.notice = None;
+        self.must_accept = !(self.service.as_ref()).is_ok_and(ManageAddons::warning_accepted);
+        self.adding = true;
+        input::open_dialog(ADD, cx);
+        cx.notify();
+    }
+
+    /// Cierra «Agregar addon» sin dejar nada a medias (CA-28.6).
+    fn close_add(&mut self, cx: &mut Context<Self>) {
+        if !std::mem::take(&mut self.adding) {
+            return;
+        }
+        input::close_dialog(ADD, cx);
         self.accepted = false;
         self.url.update(cx, |url, cx| {
             url.invalid = false;
@@ -111,46 +281,51 @@ impl AddonsPanel {
         cx.notify();
     }
 
-    fn can_install(&self, cx: &Context<Self>) -> bool {
-        self.accepted && self.busy.is_none() && !self.url.read(cx).text().trim().is_empty()
-    }
-
     fn install(&mut self, cx: &mut Context<Self>) {
         if self.busy.is_some() {
             return;
         }
-        if !self.accepted {
-            self.message = Some("Marca «Entiendo los riesgos» para instalar.".into());
-        } else if self.url.read(cx).text().trim().is_empty() {
+        let url = self.url.read(cx).text().trim().to_owned();
+        if url.is_empty() {
             self.message = Some("Escribe la dirección del addon.".into());
+        } else if self.must_accept && !self.accepted {
+            self.message = Some(crate::messages::addon(&AddonError::WarningNotAccepted).into());
         } else {
-            let url = self.url.read(cx).text().trim().to_owned();
-            return self.run(cx, true, move |service| service.add(&url, true));
+            let accepted = self.accepted;
+            return self.run(cx, Job::Install, move |service| service.add(&url, accepted));
         }
         cx.notify();
     }
 
     pub(crate) fn ask_remove(&mut self, addon: Addon, cx: &mut Context<Self>) {
-        if self.busy.is_none() && self.removing.is_none() {
-            self.removing = Some(addon);
+        self.ask(Ask::Remove(addon), cx);
+    }
+
+    fn ask(&mut self, ask: Ask, cx: &mut Context<Self>) {
+        if self.busy.is_none() && self.asking.is_none() {
+            self.asking = Some(ask);
             input::open_dialog(DIALOG, cx);
             cx.notify();
         }
     }
 
-    fn confirm_remove(&mut self, cx: &mut Context<Self>) {
-        if let Some(addon) = self.removing.take() {
-            input::close_dialog(DIALOG, cx);
-            self.run(cx, false, move |service| {
+    fn confirm(&mut self, cx: &mut Context<Self>) {
+        let Some(ask) = self.asking.take() else {
+            return;
+        };
+        input::close_dialog(DIALOG, cx);
+        match ask {
+            Ask::Remove(addon) => self.run(cx, Job::Remove, move |service| {
                 service.remove(&addon.manifest_url)
-            });
-            cx.notify();
+            }),
+            Ask::Export => self.export(cx),
         }
+        cx.notify();
     }
 
-    /// Cierra la confirmación sin quitar nada (Escape o «Cancelar»).
+    /// Cierra la confirmación sin hacer nada (Escape o «Cancelar»).
     pub(crate) fn dismiss(&mut self, cx: &mut Context<Self>) {
-        if self.removing.take().is_some() {
+        if self.asking.take().is_some() {
             input::close_dialog(DIALOG, cx);
             cx.notify();
         }
@@ -158,277 +333,275 @@ impl AddonsPanel {
 
     fn row(&self, index: usize, addon: &Addon, cx: &mut Context<Self>) -> impl IntoElement {
         let target = addon.clone();
-        let details = [
-            addon
-                .version
-                .as_ref()
-                .map(|version| format!("Versión {version}")),
-            (!addon.resources.is_empty()).then(|| {
-                format!(
-                    "Ofrece: {}",
-                    addon
-                        .resources
-                        .iter()
-                        .map(|resource| match resource.as_str() {
-                            "stream" => "fuentes",
-                            "catalog" => "catálogos",
-                            "subtitles" => "subtítulos",
-                            "meta" => "información",
-                            other => other,
-                        })
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                )
-            }),
-            (!addon.types.is_empty()).then(|| {
-                format!(
-                    "Para: {}",
-                    addon
-                        .types
-                        .iter()
-                        .map(|kind| match kind.as_str() {
-                            "movie" => "películas",
-                            "series" => "series",
-                            "channel" => "canales",
-                            "tv" => "televisión",
-                            other => other,
-                        })
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                )
-            }),
-        ];
+        let key = format!("addons/remove/{}", addon.manifest_url);
+        let detail = detail(addon);
         div()
+            .debug_selector(|| detail.clone())
             .flex()
             .gap_2()
             .items_center()
-            .p_2()
-            .rounded_md()
-            .bg(theme::surface_color())
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .child(
-                        div()
-                            .font_weight(FontWeight::BOLD)
-                            .child(addon.name.clone()),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(theme::text_secondary())
-                            .truncate()
-                            .child(addon.manifest_url.clone()),
-                    )
-                    .children(details.into_iter().flatten().map(|text| {
-                        div()
-                            .debug_selector(|| text.clone())
-                            .text_xs()
-                            .text_color(theme::text_secondary())
-                            .child(text)
-                    })),
-            )
+            .child(label(addon.name.clone(), detail))
             .child(input::clickable(
-                button(("remove", index), "Quitar", theme::surface_2()).text_color(theme::error()),
+                icon_button(
+                    ("remove", index),
+                    icon::TRASH,
+                    format!("Quitar {}", addon.name),
+                    Some(&key),
+                    theme::text_secondary(),
+                ),
                 // La identidad del addon, no su posición: al quitar otro el foco no pasa a su vecino.
-                Spot::new(format!("addons/remove/{}", addon.manifest_url))
-                    .in_list(&self.list_scroll, index),
+                Spot::new(key.clone()).in_list(&self.list_scroll, index),
                 cx,
                 move |panel, _: &ClickEvent, _, cx| panel.ask_remove(target.clone(), cx),
             ))
     }
 
-    fn confirmation(&self, addon: &Addon, cx: &mut Context<Self>) -> gpui::AnyElement {
-        input::dialog(
-            DIALOG,
+    fn confirmation(&self, ask: &Ask, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let (title, body, action) = match ask {
+            Ask::Remove(addon) => (
+                format!("¿Quitar el addon «{}»?", addon.name),
+                "Sus fuentes dejarán de aparecer. Puedes volver a instalarlo cuando quieras.",
+                button("addons-confirm", "Quitar addon", theme::surface_2())
+                    .text_color(theme::error()),
+            ),
+            Ask::Export => (
+                "¿Exportar tus addons?".into(),
+                "El archivo lleva la dirección completa de cada addon, que puede incluir tus claves. No lo compartas.",
+                confirm_button("addons-confirm", "Exportar"),
+            ),
+        };
+        let cancel = input::clickable(
+            button("addons-decline", "Cancelar", theme::surface_2()),
+            // La acción segura es el foco de partida del diálogo.
+            Spot::new("addons/decline").in_dialog(DIALOG).initial(),
+            cx,
+            |panel, _: &ClickEvent, _, cx| panel.dismiss(cx),
+        );
+        let confirm = input::clickable(
+            action,
+            Spot::new("addons/confirm").in_dialog(DIALOG),
+            cx,
+            |panel, _: &ClickEvent, _, cx| panel.confirm(cx),
+        );
+        let card = card()
+            .child(
+                div()
+                    .text_xl()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(title),
+            )
+            .child(body)
+            .child(actions().child(cancel).child(confirm));
+        input::dialog(DIALOG, over_window(scrim().child(card), window), cx)
+    }
+
+    /// «Agregar addon»: la dirección, el aviso y las dos maneras de instalar.
+    fn add_panel(&self, window: &Window, cx: &mut Context<Self>) -> Div {
+        let warning = if self.must_accept {
             div()
                 .flex()
                 .flex_col()
                 .gap_2()
-                .p_3()
-                .rounded_md()
+                .p_4()
+                .rounded_lg()
                 .bg(theme::surface_2())
-                .border_1()
-                .border_color(theme::warning())
                 .child(
                     div()
                         .font_weight(FontWeight::BOLD)
-                        .child(format!("¿Quitar el addon «{}»?", addon.name)),
+                        .text_color(theme::warning())
+                        .child("Antes de instalar"),
                 )
-                .child(
-                    "Sus fuentes dejarán de aparecer. Puedes volver a instalarlo cuando quieras.",
-                )
-                .child(
-                    div()
-                        .flex()
-                        .gap_2()
-                        .child(input::clickable(
-                            button("remove-confirm", "Quitar addon", theme::surface_color())
-                                .text_color(theme::error()),
-                            Spot::new("addons/confirm").in_dialog(DIALOG),
-                            cx,
-                            |panel, _: &ClickEvent, _, cx| panel.confirm_remove(cx),
-                        ))
-                        // La acción segura es el foco de partida del diálogo.
-                        .child(input::clickable(
-                            button("remove-cancel", "Cancelar", theme::surface_2()),
-                            Spot::new("addons/decline").in_dialog(DIALOG).initial(),
-                            cx,
-                            |panel, _: &ClickEvent, _, cx| panel.dismiss(cx),
-                        )),
-                ),
-            cx,
-        )
-    }
-
-    /// Casilla «Entiendo los riesgos».
-    fn checkbox(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let mark = div()
-            .size(px(18.))
-            .flex_none()
-            .rounded_sm()
-            .border_1()
-            .border_color(theme::text_secondary())
-            .flex()
-            .items_center()
-            .justify_center()
-            .children(
-                self.accepted
-                    .then(|| div().size(px(10.)).rounded_sm().bg(theme::accent())),
-            );
-        input::clickable(
-            theme::pointer(div().id("addons-accept"))
-                .flex()
-                .items_center()
-                .gap_2()
-                .px_1()
-                .rounded_md()
-                .child(mark)
-                .child("Entiendo los riesgos"),
-            Spot::new("addons/accept"),
-            cx,
-            |panel, _: &ClickEvent, _, cx| {
-                panel.accepted = !panel.accepted;
-                cx.notify();
-            },
-        )
-    }
-}
-
-fn heading(text: &'static str) -> Div {
-    div().text_xl().font_weight(FontWeight::BOLD).child(text)
-}
-
-impl Render for AddonsPanel {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let can_install = self.can_install(cx);
-        let install = if can_install {
-            input::clickable(
-                button("install", "Instalar", theme::selection_fill()),
-                Spot::new("addons/install"),
-                cx,
-                |panel, _: &ClickEvent, _, cx| panel.install(cx),
-            )
-            .into_any_element()
+                .child(ADDON_WARNING)
+                .child(checkbox(
+                    "addons/accept",
+                    ADD,
+                    "Entiendo los riesgos",
+                    None,
+                    self.accepted,
+                    cx,
+                    |panel: &mut Self, cx| {
+                        panel.accepted = !panel.accepted;
+                        panel.message = None;
+                        cx.notify();
+                    },
+                ))
         } else {
-            // Deshabilitado: sin puntero, sin foco, y se explica por qué.
-            plain_button("install", "Instalar", theme::surface_2())
-                .text_color(theme::text_disabled())
-                .into_any_element()
-        };
-        let cancel = input::clickable(
-            button("cancel", "Cancelar", theme::surface_2()),
-            Spot::new("addons/cancel"),
-            cx,
-            |panel, _: &ClickEvent, _, cx| {
-                panel.message = None;
-                panel.clear(cx);
-            },
-        );
-        let warning = div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .p_3()
-            .rounded_md()
-            .bg(theme::surface_2())
-            .border_1()
-            .border_color(theme::warning())
-            .child(
-                div()
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(theme::warning())
-                    .child("Antes de instalar"),
-            )
-            .child(ADDON_WARNING)
-            .child(self.checkbox(cx));
-
-        let rows: Vec<_> = (self.addons.iter().enumerate())
-            .map(|(i, a)| self.row(i, a, cx).into_any_element())
-            .collect();
-        let list = if rows.is_empty() {
+            // Ya se aceptó: el aviso sigue a la vista (RF-12.1), sin volver a preguntar.
             div()
+                .text_sm()
                 .text_color(theme::text_secondary())
-                .child("Aún no tienes addons instalados.")
-                .into_any_element()
-        } else {
-            div()
-                .id("addon-list")
-                .track_scroll(&self.list_scroll)
-                .flex_1()
-                .min_h_0()
-                .overflow_y_scroll()
-                .flex()
-                .flex_col()
-                .gap_2()
-                .children(rows)
-                .into_any_element()
+                .child(ADDON_WARNING)
         };
-
-        div()
-            .size_full()
-            .max_w(px(640.))
-            .min_h_0()
+        let import = input::clickable(
+            button("addons-import", "Importar archivo", theme::surface_2()),
+            Spot::new("addons/import").in_dialog(ADD),
+            cx,
+            |panel, _: &ClickEvent, _, cx| panel.import(cx),
+        );
+        let install = input::clickable(
+            confirm_button("addons-install", "Instalar"),
+            Spot::new("addons/install").in_dialog(ADD),
+            cx,
+            |panel, _: &ClickEvent, _, cx| panel.install(cx),
+        );
+        let field = div()
             .flex()
             .flex_col()
-            .gap_3()
-            .child(heading("Agregar addon"))
+            .gap_1()
             .child(div().text_sm().child("Dirección del addon"))
-            .child(self.url.clone())
+            .child(self.url.clone());
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap_4()
+            .child(field)
             .child(warning)
-            .children(self.message.clone().map(|m| {
-                div()
-                    .p_2()
-                    .rounded_md()
-                    .bg(theme::surface_2())
-                    .border_1()
-                    .border_color(theme::error())
-                    .child(m)
-            }))
+            .children(self.feedback())
+            // En columna: tras la casilla, el teclado y el mando llegan primero a «Instalar».
             .child(
                 div()
                     .flex()
-                    .items_center()
-                    .justify_end()
-                    .gap_2()
-                    .children((!self.accepted).then(|| {
-                        div()
-                            .flex_1()
-                            .text_sm()
-                            .text_color(theme::text_secondary())
-                            .child("Marca «Entiendo los riesgos» para instalar.")
-                    }))
-                    .child(cancel)
-                    .child(install),
+                    .flex_col()
+                    .gap_3()
+                    .child(install.text_center())
+                    .child(import.text_center()),
+            );
+        let panel = SidePanel {
+            dialog: ADD,
+            subject: String::new(),
+            title: "Agregar addon",
+            close_key: "addons/close",
+            note: None,
+        }
+        .render(vec![body.into_any_element()], Self::close_add, cx);
+        over_window(div().absolute().inset_0().child(panel), window)
+    }
+
+    /// Lo que está pasando, o el error de lo último, junto a donde se pidió.
+    fn feedback(&self) -> Vec<AnyElement> {
+        let boxed = |text: &str, border| {
+            div()
+                .self_stretch()
+                .px_3()
+                .py_2()
+                .rounded_md()
+                .bg(theme::surface_2())
+                .border_1()
+                .border_color(border)
+                .child(text.to_owned())
+                .into_any_element()
+        };
+        let busy = self.busy.map(|text| div().child(text).into_any_element());
+        let notice = (self.notice.as_ref()).map(|text| boxed(text, theme::border()));
+        let message = (self.message.as_ref()).map(|text| boxed(text, theme::error()));
+        [busy, notice, message].into_iter().flatten().collect()
+    }
+}
+
+/// Qué ofrece un addon y desde qué servidor. Nunca su dirección entera: puede llevar claves
+/// (CA-76.3).
+fn detail(addon: &Addon) -> String {
+    let list = |items: &[String], name: fn(&str) -> &str| {
+        let text = (items.iter().map(|item| name(item)))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let mut letters = text.chars();
+        (letters.next()).map(|first| first.to_uppercase().chain(letters).collect::<String>())
+    };
+    let resources = list(&addon.resources, |resource| match resource {
+        "stream" => "fuentes",
+        "catalog" => "catálogos",
+        "subtitles" => "subtítulos",
+        "meta" => "información",
+        other => other,
+    });
+    let types = list(&addon.types, |kind| match kind {
+        "movie" => "películas",
+        "series" => "series",
+        "channel" => "canales",
+        "tv" => "televisión",
+        "events" => "eventos",
+        "other" => "otros",
+        other => other,
+    });
+    let version = (addon.version.as_ref()).map(|version| format!("Versión {version}"));
+    [resources, types, version, host(&addon.manifest_url)]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
+fn host(url: &str) -> Option<String> {
+    let rest = url.split_once("://")?.1;
+    let server = rest.split(['/', '?', '#']).next()?;
+    // Sin usuario ni contraseña.
+    Some(server.rsplit('@').next()?.to_owned())
+}
+
+/// El diálogo del sistema no pone la extensión. Si ya hay un `.json` con ese nombre se respeta
+/// lo escrito, porque el sistema no preguntó si reemplazarlo.
+fn with_json(path: PathBuf) -> PathBuf {
+    let json = path.with_extension("json");
+    if path.extension().is_none() && !json.exists() {
+        json
+    } else {
+        path
+    }
+}
+
+impl Render for AddonsPanel {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let export = (!self.addons.is_empty()).then(|| {
+            input::clickable(
+                button("addons-export", "Exportar", theme::surface_2()),
+                Spot::new("addons/export"),
+                cx,
+                |panel, _: &ClickEvent, _, cx| panel.ask(Ask::Export, cx),
             )
-            // Junto al botón que lo abrió, no al final: con una lista larga quedaría fuera de la vista.
-            .children((self.removing.clone()).map(|addon| self.confirmation(&addon, cx)))
-            .children(self.busy.map(|label| div().child(label)))
-            .child(heading("Addons instalados"))
+        });
+        let add = input::clickable(
+            confirm_button("addons-add", "Agregar"),
+            Spot::new("addons/add"),
+            cx,
+            |panel, _: &ClickEvent, _, cx| panel.open_add(cx),
+        );
+        let title = div().flex_1().font_weight(FontWeight::BOLD).child("Addons");
+        let head = div()
+            .self_stretch()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(title)
+            .children(export)
+            .child(add);
+        let list = if self.addons.is_empty() {
+            rows().child(
+                div()
+                    .py_3()
+                    .text_color(theme::text_secondary())
+                    .child("Aún no tienes addons instalados."),
+            )
+        } else {
+            let addons: Vec<_> = (self.addons.iter().enumerate())
+                .map(|(i, addon)| self.row(i, addon, cx).into_any_element())
+                .collect();
+            rows().children(addons)
+        };
+        // Se desplaza la página de Configuración; el manejador sirve para que el foco encuentre
+        // cada fila.
+        let list = list.id("addon-list").track_scroll(&self.list_scroll);
+        let feedback = if self.adding { vec![] } else { self.feedback() };
+        div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(head)
+            .children(feedback)
             .child(list)
+            .children((self.asking.clone()).map(|ask| self.confirmation(&ask, window, cx)))
+            .children(self.adding.then(|| self.add_panel(window, cx)))
     }
 }
 
@@ -457,7 +630,7 @@ mod tests {
     }
 
     #[derive(Default)]
-    struct Store(Mutex<Vec<Addon>>);
+    struct Store(Mutex<Vec<Addon>>, Mutex<bool>);
 
     impl AddonStore for Store {
         fn list(&self) -> Result<Vec<Addon>, AddonError> {
@@ -469,6 +642,13 @@ mod tests {
         }
         fn remove(&self, url: &str) -> Result<(), AddonError> {
             self.0.lock().unwrap().retain(|a| a.manifest_url != url);
+            Ok(())
+        }
+        fn warning_accepted(&self) -> Result<bool, AddonError> {
+            Ok(*self.1.lock().unwrap())
+        }
+        fn accept_warning(&self) -> Result<(), AddonError> {
+            *self.1.lock().unwrap() = true;
             Ok(())
         }
     }
@@ -483,7 +663,8 @@ mod tests {
 
     fn open(cx: &mut TestAppContext) -> (Entity<AddonsPanel>, &mut VisualTestContext) {
         cx.update(|cx| cx.bind_keys(input::actions::bindings()));
-        let service = ManageAddons::new(Arc::new(Source), Arc::new(Store::default()));
+        let service = ManageAddons::new(Arc::new(Source), Arc::new(Store::default()))
+            .with_file(Arc::new(infra_store::JsonAddons));
         let (page, cx) =
             cx.add_window_view(|_, cx| Page(cx.new(|cx| AddonsPanel::new(Ok(service), cx))));
         cx.run_until_parked();
@@ -512,73 +693,106 @@ mod tests {
         cx.update(|window, cx| input::focus_for_test(key, window, cx));
     }
 
+    /// Abre «Agregar addon» y escribe la dirección, que tiene el foco.
+    fn write(address: &str, cx: &mut VisualTestContext) {
+        click("addons/add", cx);
+        cx.update(|window, cx| assert!(input::is_focused("addons/field", window, cx)));
+        cx.simulate_input(address);
+    }
+
+    fn message(panel: &Entity<AddonsPanel>, cx: &VisualTestContext) -> Option<String> {
+        panel.read_with(cx, |p, _| p.message.clone())
+    }
+
+    /// CA-76.2 y CA-76.4: el formulario solo se ve al agregar, y los riesgos se aceptan una vez.
     #[gpui::test]
-    fn installing_needs_the_risks_box_and_an_address(cx: &mut TestAppContext) {
+    fn installing_needs_the_risks_accepted_only_the_first_time(cx: &mut TestAppContext) {
         let (panel, cx) = open(cx);
-        assert!(names(&panel, cx).is_empty());
-        assert!(
-            !painted("addons/install", cx),
-            "Instalar sin casilla no se puede alcanzar"
-        );
+        assert!(!painted("addons/field", cx));
 
-        focus("addons/field", cx);
-        cx.simulate_input("https://addon.invalid/manifest.json");
+        write("https://addon.invalid/manifest.json", cx);
         cx.simulate_keystrokes("enter");
-
-        // Sin aceptar, Enter no agrega nada y explica por qué.
+        // Sin aceptar no agrega nada y explica por qué.
         assert!(names(&panel, cx).is_empty());
-        assert!(panel.read_with(cx, |p, _| p.message.is_some()));
-
+        assert_eq!(
+            message(&panel, cx).as_deref(),
+            Some("Marca «Entiendo los riesgos» para instalar.")
+        );
         click("addons/accept", cx);
-        assert!(painted("addons/install", cx));
         click("addons/install", cx);
 
-        // Instalado: aparece en la lista y el formulario queda limpio (CA-28.4).
+        // Instalado: se cierra el panel y aparece en la lista (CA-28.4).
         assert_eq!(names(&panel, cx), ["Prueba"]);
-        for text in ["Versión 1.2.3", "Ofrece: fuentes", "Para: películas"] {
-            assert!(cx.debug_bounds(text).is_some(), "{text}");
+        assert!(!painted("addons/field", cx));
+        let detail = "Fuentes · Películas · Versión 1.2.3 · addon.invalid";
+        assert!(cx.debug_bounds(detail).is_some());
+
+        // Ni al agregar otro ni tras quitarlos todos se vuelve a pedir.
+        click("addons/remove/https://addon.invalid/manifest.json", cx);
+        click("addons/confirm", cx);
+        assert!(names(&panel, cx).is_empty());
+        write("https://addon.invalid/otro", cx);
+        assert_eq!(typed(&panel, cx), "https://addon.invalid/otro");
+        assert!(!painted("addons/accept", cx));
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        assert_eq!(names(&panel, cx), ["Prueba"]);
+    }
+
+    /// Al abrir la sección decía «Quitando…» mientras leía la lista.
+    #[gpui::test]
+    fn reading_the_list_does_not_say_that_something_is_being_removed(cx: &mut TestAppContext) {
+        let service = ManageAddons::new(Arc::new(Source), Arc::new(Store::default()));
+        let panel = cx.new(|cx| AddonsPanel::new(Ok(service), cx));
+        assert_eq!(panel.read_with(cx, |p, _| p.busy), None);
+    }
+
+    #[test]
+    fn a_row_never_shows_what_the_address_carries() {
+        for (url, shown) in [
+            ("https://a.invalid/clave=1/manifest.json", Some("a.invalid")),
+            ("https://yo:clave@a.invalid:80?clave", Some("a.invalid:80")),
+            ("clave", None),
+        ] {
+            assert_eq!(host(url).as_deref(), shown);
         }
-        assert_eq!(typed(&panel, cx), "");
-        assert!(!panel.read_with(cx, |p, _| p.accepted));
-        assert!(!painted("addons/install", cx));
     }
 
     #[gpui::test]
     fn a_failed_install_keeps_the_typed_address_and_the_list(cx: &mut TestAppContext) {
         let (panel, cx) = open(cx);
-        focus("addons/field", cx);
-        cx.simulate_input("https://otra.invalid/x");
+        write("https://otra.invalid/x", cx);
         click("addons/accept", cx);
         click("addons/install", cx);
 
         assert!(names(&panel, cx).is_empty());
         assert_eq!(typed(&panel, cx), "https://otra.invalid/x");
-        let (message, invalid) = panel.read_with(cx, |p, cx| {
-            (
-                p.message.clone().unwrap_or_default(),
-                p.url.read(cx).invalid,
-            )
-        });
         assert_eq!(
-            message,
-            "Esta dirección no es de un addon. Revisa que esté completa."
+            message(&panel, cx).as_deref(),
+            Some("Esta dirección no es de un addon. Revisa que esté completa.")
         );
-        assert!(invalid);
         // La casilla sigue marcada: corregir la dirección basta para reintentar.
-        assert!(panel.read_with(cx, |p, _| p.accepted));
+        assert!(panel.read_with(cx, |p, cx| p.accepted && p.url.read(cx).invalid));
     }
 
     #[gpui::test]
-    fn cancel_clears_the_field_and_the_box(cx: &mut TestAppContext) {
+    fn closing_clears_the_field_and_the_box(cx: &mut TestAppContext) {
         let (panel, cx) = open(cx);
-        focus("addons/field", cx);
-        cx.simulate_input("abc");
-        click("addons/accept", cx);
-
-        click("addons/cancel", cx);
-
-        assert_eq!(typed(&panel, cx), "");
-        assert!(!panel.read_with(cx, |p, _| p.accepted));
+        for how in ["escape", "close"] {
+            write("abc", cx);
+            click("addons/accept", cx);
+            if how == "escape" {
+                cx.simulate_keystrokes("escape");
+            } else {
+                click("addons/close", cx);
+            }
+            assert_eq!(typed(&panel, cx), "");
+            assert!(!panel.read_with(cx, |p, _| p.accepted || p.adding));
+            cx.update(|window, cx| {
+                assert_eq!(input::top_dialog(cx), None);
+                assert!(input::is_focused("addons/add", window, cx), "{how}");
+            });
+        }
     }
 
     #[gpui::test]
@@ -589,23 +803,92 @@ mod tests {
                 " https://addon.invalid/m \n".into(),
             ))
         });
-        focus("addons/field", cx);
-        cx.simulate_input("viejo");
+        write("viejo", cx);
         cx.simulate_keystrokes("ctrl-a ctrl-v");
 
         assert_eq!(typed(&panel, cx), "https://addon.invalid/m");
     }
 
+    /// CA-67.1 y CA-67.2: exportar, quitar e importar devuelve el addon.
+    #[gpui::test]
+    fn an_exported_addon_comes_back_by_importing_after_accepting(cx: &mut TestAppContext) {
+        let (panel, cx) = open(cx);
+        let path = std::env::temp_dir().join(format!("vttvbox-export-{}", std::process::id()));
+        let json = path.with_extension("json");
+        let _ = std::fs::remove_file(&json);
+        let url = "https://addon.invalid/m";
+        assert!(
+            !painted("addons/export", cx),
+            "sin addons no hay qué exportar"
+        );
+        write(url, cx);
+        click("addons/accept", cx);
+        click("addons/install", cx);
+
+        // Cancelar el diálogo no deja nada a medias.
+        click("addons/export", cx);
+        assert!(!cx.did_prompt_for_new_path(), "antes avisa de las claves");
+        click("addons/confirm", cx);
+        cx.simulate_new_path_selection(|_| None);
+        cx.run_until_parked();
+        assert!(panel.read_with(cx, |p, _| p.busy.is_none() && p.notice.is_none()));
+
+        click("addons/export", cx);
+        assert!(!cx.did_prompt_for_new_path(), "antes avisa de las claves");
+        click("addons/confirm", cx);
+        cx.simulate_new_path_selection(|_| Some(path));
+        cx.run_until_parked();
+        let notice = |cx: &VisualTestContext| panel.read_with(cx, |p, _| p.notice.clone());
+        assert_eq!(notice(cx).as_deref(), Some("Se exportó 1 addon."));
+        assert!(std::fs::read_to_string(&json).unwrap().contains(url));
+
+        click(&format!("addons/remove/{url}"), cx);
+        click("addons/confirm", cx);
+        click("addons/add", cx);
+        click("addons/import", cx);
+        let picked = json.clone();
+        cx.simulate_path_prompt_response(|_| Some(vec![picked]));
+        cx.run_until_parked();
+        assert_eq!(names(&panel, cx), ["Prueba"]);
+        assert_eq!(notice(cx).as_deref(), Some("Se agregó 1 addon."));
+        assert!(panel.read_with(cx, |p, _| p.message.is_none() && !p.accepted));
+        std::fs::remove_file(&json).unwrap();
+    }
+
+    #[gpui::test]
+    fn importing_the_first_time_needs_the_risks_accepted(cx: &mut TestAppContext) {
+        let (panel, cx) = open(cx);
+        click("addons/add", cx);
+        click("addons/import", cx);
+        assert!(!cx.did_prompt_for_paths());
+        assert_eq!(
+            message(&panel, cx).as_deref(),
+            Some("Marca «Entiendo los riesgos» para importar.")
+        );
+        click("addons/accept", cx);
+        click("addons/import", cx);
+        assert!(cx.did_prompt_for_paths());
+    }
+
     #[gpui::test]
     fn removing_asks_first_and_cancel_keeps_the_addon(cx: &mut TestAppContext) {
         let (panel, cx) = open(cx);
-        focus("addons/field", cx);
-        cx.simulate_input("https://addon.invalid/m");
+        write("https://addon.invalid/m", cx);
         click("addons/accept", cx);
         click("addons/install", cx);
         assert!(painted("addons/remove/https://addon.invalid/m", cx));
 
+        let place = |cx: &mut gpui::VisualTestContext| {
+            cx.update(|_, cx| input::center_for_test("addons/remove/https://addon.invalid/m", cx))
+        };
+        let before = place(cx);
         click("addons/remove/https://addon.invalid/m", cx);
+        // Abrirlo no mueve la página.
+        assert_eq!(place(cx), before);
+        // El velo tapa la ventana entera aunque el diálogo cuelgue de la página.
+        let window = cx.update(|window, _| window.viewport_size());
+        let scrim = cx.debug_bounds("dialog-scrim").expect("el velo");
+        assert_eq!((scrim.origin, scrim.size), (Default::default(), window));
         cx.update(|window, cx| {
             assert_eq!(input::top_dialog(cx), Some(DIALOG));
             // La acción segura es el foco de partida y el mando la alcanza como el teclado.
@@ -644,17 +927,15 @@ mod tests {
 
     #[gpui::test]
     fn arrows_walk_the_form_in_order(cx: &mut TestAppContext) {
-        let (_, cx) = open(cx);
-        focus("addons/field", cx);
-        cx.simulate_input("x");
-        for next in ["addons/accept", "addons/cancel"] {
-            cx.simulate_keystrokes("down");
-            cx.update(|window, cx| assert!(input::is_focused(next, window, cx), "{next}"));
-        }
+        let (panel, cx) = open(cx);
+        write("x", cx);
+        cx.simulate_keystrokes("down");
+        cx.update(|window, cx| assert!(input::is_focused("addons/accept", window, cx)));
         // Enter alterna la casilla, como el botón principal del mando.
-        focus("addons/accept", cx);
         cx.simulate_keystrokes("enter");
-        assert!(painted("addons/install", cx));
+        assert!(panel.read_with(cx, |p, _| p.accepted));
+        cx.simulate_keystrokes("down");
+        cx.update(|window, cx| assert!(input::is_focused("addons/install", window, cx)));
     }
 
     #[gpui::test]
@@ -672,9 +953,10 @@ mod tests {
             cx.notify();
         });
         cx.run_until_parked();
-        for text in ["Versión ", "Ofrece: ", "Para: "] {
-            assert!(cx.debug_bounds(text).is_none(), "{text}");
-        }
+        assert!(
+            cx.debug_bounds("a.invalid").is_some(),
+            "solo lo que declara"
+        );
         let remove_b = format!("addons/remove/{}", addon("b").manifest_url);
         focus(&remove_b, cx);
 

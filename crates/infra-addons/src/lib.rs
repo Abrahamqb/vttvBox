@@ -9,6 +9,8 @@
 //! `AddonTransport::resource()`: esa función referencia `CINEMETA_URL` y enlazaría la
 //! dirección de Cinemeta en el binario (AD-22, AD-23).
 
+mod catalogs;
+
 use application::{
     AddonError, AddonSource, FoundSubtitle, StreamError, StreamProvider, StreamTarget,
     SubtitleFinder,
@@ -122,6 +124,15 @@ impl StreamProvider for StremioAddons {
         let body = get_with_retries(&request, wait).map_err(stream_error)?;
         decode_subtitle(&body)
     }
+
+    fn subtitles(
+        &self,
+        addon: &Addon,
+        target: &StreamTarget,
+        wait: Duration,
+    ) -> Result<Vec<FoundSubtitle>, StreamError> {
+        find_subtitles(&addon.manifest_url, target, wait)
+    }
 }
 
 /// Servicio público de subtítulos que se usa de respaldo (HU-41, AD-74). Habla el protocolo de
@@ -153,27 +164,36 @@ impl SubtitleFinder for FallbackSubtitles {
         target: &StreamTarget,
         wait: Duration,
     ) -> Result<Vec<FoundSubtitle>, StreamError> {
-        let url = resource_url(&self.manifest_url, "subtitles", target)
-            .map_err(|why| StreamError::InvalidResponse(why.into()))?;
-        let request = Request::get(url.as_str())
-            .body(())
-            .map_err(|_| StreamError::InvalidResponse("dirección no válida".into()))?;
-        let body = get_with_retries(&request, wait).map_err(stream_error)?;
-        let body: SubtitlesBody = serde_json::from_slice(&body).map_err(|_| {
-            StreamError::InvalidResponse("no es una respuesta de subtítulos".into())
-        })?;
-        Ok(body
-            .subtitles
-            .into_iter()
-            .filter_map(|raw| {
-                let file_name = raw.get("subtitleFileName").and_then(|name| name.as_str());
-                Some(FoundSubtitle {
-                    file_name: file_name.unwrap_or_default().to_owned(),
-                    subtitle: parse_subtitle(raw)?,
-                })
-            })
-            .collect())
+        find_subtitles(&self.manifest_url, target, wait)
     }
+}
+
+fn find_subtitles(
+    manifest_url: &str,
+    target: &StreamTarget,
+    wait: Duration,
+) -> Result<Vec<FoundSubtitle>, StreamError> {
+    let url = resource_url(manifest_url, "subtitles", target)
+        .map_err(|why| StreamError::InvalidResponse(why.into()))?;
+    let request = Request::get(url.as_str())
+        .body(())
+        .map_err(|_| StreamError::InvalidResponse("dirección no válida".into()))?;
+    let body = get_with_retries(&request, wait).map_err(stream_error)?;
+    let body: SubtitlesBody = serde_json::from_slice(&body)
+        .map_err(|_| StreamError::InvalidResponse("no es una respuesta de subtítulos".into()))?;
+    Ok(body
+        .subtitles
+        .into_iter()
+        .filter_map(|raw| {
+            // El protocolo no define dónde va el nombre del archivo; estos son los dos que se usan.
+            let name = |key| raw.get(key).and_then(|name| name.as_str());
+            let file_name = name("subtitleFileName").or_else(|| name("title"));
+            Some(FoundSubtitle {
+                file_name: file_name.unwrap_or_default().to_owned(),
+                subtitle: parse_subtitle(raw)?,
+            })
+        })
+        .collect())
 }
 
 #[derive(Deserialize)]
@@ -343,6 +363,12 @@ fn parse_streams(body: &[u8], addon: &str) -> Result<Vec<Stream>, StreamError> {
             addon: addon.to_owned(),
             name: raw.name.unwrap_or_default().trim().to_owned(),
             description: raw.description.unwrap_or_default().trim().to_owned(),
+            binge_group: raw
+                .behavior_hints
+                .as_ref()
+                .and_then(|hints| hints.get("bingeGroup")?.as_str())
+                .filter(|group| !group.is_empty())
+                .map(str::to_owned),
             size_bytes: raw
                 .behavior_hints
                 .and_then(|hints| serde_json::from_value::<RawVideoHints>(hints).ok())
@@ -604,7 +630,7 @@ mod tests {
     fn only_http_streams_with_a_url_are_kept() {
         let body = serde_json::json!({"streams": [
             {"url": "http://127.0.0.1:1/a.m3u8", "name": " HLS ", "title": "Calidad alta", "behaviorHints": {"videoSize": 123456}},
-            {"url": "https://127.0.0.1:1/b.mp4", "description": "otra", "behaviorHints": {"videoSize": "mal declarado"}},
+            {"url": "https://127.0.0.1:1/b.mp4", "description": "otra", "behaviorHints": {"videoSize": "mal declarado", "bingeGroup": "x|1080p"}},
             {"url": "file:///C:/secreto.mkv"},
             {"url": "edl://x"},
             {"ytId": "xyz"},
@@ -621,6 +647,8 @@ mod tests {
         assert_eq!(streams[0].description, "Calidad alta");
         assert_eq!(streams[0].size_bytes, Some(123456));
         assert_eq!(streams[1].size_bytes, None);
+        assert_eq!(streams[0].binge_group, None);
+        assert_eq!(streams[1].binge_group.as_deref(), Some("x|1080p"));
         assert_eq!(streams[1].addon, "Prueba");
     }
 

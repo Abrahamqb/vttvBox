@@ -2,34 +2,66 @@
 
 use crate::input::{self, Spot};
 use crate::theme;
-use application::DisplayMode;
-use gpui::{ClickEvent, Context, Div, FontWeight, Window, div, prelude::*, px};
+use crate::widgets::button::RING_ROOM;
+use crate::widgets::selectable::chip;
+use application::{DisplayMode, NavPlace};
+use gpui::{App, ClickEvent, Context, Div, FontWeight, Window, div, prelude::*, px};
 
-fn block(w: f32, h: f32) -> Div {
-    div().w(px(w)).h(px(h)).rounded_sm().bg(theme::hover())
-}
-
-/// Maqueta de la disposición: columna lateral en escritorio, barra arriba en televisión.
-fn preview(mode: DisplayMode) -> Div {
-    let content = div()
-        .flex_1()
+/// Maqueta de la disposición: es la misma en los dos modos, y en Televisión todo es más grande.
+fn preview(mode: DisplayMode, cx: &App) -> Div {
+    let size = match mode {
+        DisplayMode::Desktop => 1.,
+        DisplayMode::Television => 1.5,
+    };
+    let block = |w: f32, h: f32| {
+        div()
+            .flex_none()
+            .w(px(w * size))
+            .h(px(h * size))
+            .rounded_sm()
+            .bg(theme::hover())
+    };
+    let place = theme::nav(cx);
+    let pill = |w, h| block(w, h).rounded_full().bg(theme::border());
+    let bar = match place {
+        NavPlace::Top => div()
+            .flex()
+            .justify_between()
+            .child(block(8., 8.))
+            .child(pill(48., 8.)),
+        _ => div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .map(|bar| match place {
+                NavPlace::Left => bar.left_2(),
+                _ => bar.right_2(),
+            })
+            .flex()
+            .items_center()
+            .child(pill(8., 48.)),
+    };
+    let margin = px(8. + 13. * size);
+    div()
+        .relative()
+        .w(px(190.))
+        .h(px(100.))
+        .p_2()
+        .when(place == NavPlace::Left, |page| page.pl(margin))
+        .when(place == NavPlace::Right, |page| page.pr(margin))
         .flex()
         .flex_col()
-        .gap_1()
-        .child(block(60., 8.))
-        .child(block(110., 30.));
-    let frame = div().w(px(190.)).h(px(100.)).p_2().gap_2().bg(theme::bg());
-    match mode {
-        DisplayMode::Desktop => frame
-            .flex()
-            .child(div().w(px(10.)).h_full().rounded_full().bg(theme::border()))
-            .child(content),
-        DisplayMode::Television => frame
-            .flex()
-            .flex_col()
-            .child(div().h(px(10.)).w_full().rounded_full().bg(theme::border()))
-            .child(content),
-    }
+        .gap(px(8. * size))
+        .overflow_hidden()
+        .bg(theme::bg())
+        .child(bar)
+        .child(block(50., 7.))
+        .child(
+            div()
+                .flex()
+                .gap(px(5. * size))
+                .children((0..6).map(|_| block(24., 34.))),
+        )
 }
 
 /// `choose` recibe el modo elegido, por clic, Enter o mando.
@@ -52,20 +84,16 @@ pub fn general<V: 'static>(
             .flex_col()
             .rounded_md()
             .border_1()
-            .border_color(if on { theme::accent() } else { theme::border() })
-            .bg(if on {
-                theme::selection_fill()
-            } else {
-                theme::surface_color()
-            })
-            .child(preview(option))
+            .border_color(if on { theme::ivory() } else { theme::border() })
+            .bg(theme::surface_color())
+            .child(preview(option, cx))
             .child(
                 div()
                     .flex()
                     .justify_between()
                     .child(div().font_weight(FontWeight::BOLD).child(label))
                     .children(
-                        on.then(|| div().text_sm().text_color(theme::accent()).child("Activo")),
+                        on.then(|| div().text_sm().text_color(theme::ivory()).child("Activo")),
                     ),
             );
         let card = if on { card } else { theme::pointer(card) };
@@ -86,7 +114,68 @@ pub fn general<V: 'static>(
                 .font_weight(FontWeight::BOLD)
                 .child("Modo de pantalla"),
         )
-        .child(div().flex().gap_3().children(cards))
+        .child(div().flex().flex_wrap().gap_3().children(cards))
+}
+
+/// Dónde va la barra de navegación (HU-73).
+pub fn nav_place<V: 'static>(
+    cx: &mut Context<V>,
+    choose: impl Fn(&mut V, NavPlace, &mut Context<V>) + Clone + 'static,
+) -> Div {
+    let chosen = theme::nav(cx);
+    let choices = [
+        (NavPlace::Top, "settings/nav-top", "Arriba"),
+        (NavPlace::Left, "settings/nav-left", "Izquierda"),
+        (NavPlace::Right, "settings/nav-right", "Derecha"),
+    ]
+    .map(|(place, key, label)| {
+        let choose = choose.clone();
+        input::clickable(
+            chip(key, label.into(), place == chosen),
+            Spot::new(key),
+            cx,
+            move |this, _: &ClickEvent, _, cx| choose(this, place, cx),
+        )
+    });
+    super::group("Barra de navegación")
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .ml(px(-RING_ROOM))
+                .children(choices),
+        )
+        .child(super::note(
+            "A los lados es vertical y solo muestra los iconos.",
+        ))
+}
+
+/// Interruptor de todo lo del idioma de audio y subtítulos (HU-61).
+pub fn languages<V: 'static>(
+    on: bool,
+    cx: &mut Context<V>,
+    choose: impl Fn(&mut V, bool, &mut Context<V>) + Clone + 'static,
+) -> Div {
+    let name = "Idioma de audio y subtítulos";
+    let title = div().font_weight(FontWeight::BOLD).child(name);
+    div()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(super::switch(
+            "settings/languages",
+            name,
+            title,
+            on,
+            cx,
+            choose,
+        ))
+        .child(super::note(if on {
+            "Cada perfil elige su audio y sus subtítulos. Se cambia al editar el perfil."
+        } else {
+            "Las fuentes van por semillas y el vídeo empieza con su audio por defecto y sin \
+             subtítulos. Lo que eligió cada perfil se conserva."
+        }))
 }
 
 #[cfg(test)]

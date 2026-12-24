@@ -75,7 +75,43 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY(kind, title_id),
         UNIQUE(kind, imdb_id)
     );",
+    // Orden y filtro de las fuentes por perfil; antes eran del dispositivo (AD-101). Es la 10 de
+    // la versión publicada: no se toca.
+    "ALTER TABLE profiles ADD COLUMN source_prefs TEXT;
+    UPDATE profiles SET source_prefs = (SELECT value FROM settings WHERE key = 'source_prefs');
+    DELETE FROM settings WHERE key = 'source_prefs';",
+    // Idioma de audio del perfil (AD-105). Quien lo eligió en la versión publicada lo conserva.
+    "ALTER TABLE profiles ADD COLUMN language TEXT;
+    UPDATE profiles SET language = CASE WHEN json_valid(source_prefs)
+        THEN replace(json_extract(source_prefs, '$.preferred'), 'es-mx', 'es-419') END;",
+    // Idiomas comprobados de cada torrent y archivo (AD-106). Vacío: comprobado sin idioma.
+    "CREATE TABLE source_languages (
+        info_hash TEXT NOT NULL,
+        file_index INTEGER,
+        languages TEXT NOT NULL
+    );
+    CREATE UNIQUE INDEX source_languages_file
+        ON source_languages (info_hash, coalesce(file_index, -1));",
+    // Idioma de los subtítulos del perfil (AD-107). `language` pasa a admitir «original».
+    "ALTER TABLE profiles ADD COLUMN subtitles TEXT;",
+    // Subtítulos de cada video comprobado (HU-62, AD-103). NULL: comprobado antes, no se sabe.
+    "ALTER TABLE source_languages ADD COLUMN subtitles TEXT;",
+    // Huella de la última fuente usada, sin su dirección (AD-122).
+    "ALTER TABLE playback_progress ADD COLUMN source TEXT;",
 ];
+
+/// La versión que deja la última migración publicada.
+const PUBLISHED: usize = 10;
+
+fn has_source_prefs(conn: &Connection) -> Result<bool, AddonError> {
+    conn.query_row(
+        "SELECT count(*) FROM pragma_table_info('profiles') WHERE name = 'source_prefs'",
+        [],
+        |row| row.get(0),
+    )
+    .map(|columns: i64| columns > 0)
+    .map_err(storage)
+}
 
 pub(super) fn migrate(conn: &mut Connection) -> Result<(), AddonError> {
     let tx = conn
@@ -84,7 +120,16 @@ pub(super) fn migrate(conn: &mut Connection) -> Result<(), AddonError> {
     let version: i32 = tx
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .map_err(storage)?;
-    let current = usize::try_from(version).map_err(|_| unsupported(version))?;
+    let mut current = usize::try_from(version).map_err(|_| unsupported(version))?;
+    // Antes de unir las dos versiones, las 10 a 13 de esta eran las que ahora van de la 11 a la
+    // 14. Se reconocen porque les falta lo de la publicada (AD-108).
+    if (PUBLISHED..PUBLISHED + 4).contains(&current) && !has_source_prefs(&tx)? {
+        tx.execute_batch(MIGRATIONS[PUBLISHED - 1])
+            .map_err(storage)?;
+        current += 1;
+        tx.pragma_update(None, "user_version", current as i32)
+            .map_err(storage)?;
+    }
     let pending = MIGRATIONS
         .get(current..)
         .ok_or(AddonError::NewerDatabase(version))?;
@@ -111,7 +156,7 @@ mod tests {
     fn upgrades_previous_databases_preserving_complete_rows() {
         let queries = [
             "SELECT rowid, manifest_url, name FROM addons ORDER BY rowid",
-            "SELECT * FROM profiles ORDER BY id",
+            "SELECT id, name FROM profiles ORDER BY id",
             "SELECT * FROM settings ORDER BY key",
             "SELECT * FROM library_entries ORDER BY id",
             "SELECT rowid, profile_id, title_kind, title_id, name, poster, season, episode,
@@ -119,7 +164,7 @@ mod tests {
             "SELECT * FROM collections ORDER BY id",
             "SELECT * FROM collection_titles ORDER BY id",
         ];
-        for version in [3, 4, 5, 7, 8] {
+        for version in [3, 4, 5, 7, 8, 9] {
             with_temp_db("progress-upgrade", |path| {
                 std::fs::create_dir_all(path.parent().unwrap()).unwrap();
                 let legacy = Connection::open(path).unwrap();
@@ -130,7 +175,7 @@ mod tests {
                 legacy.execute_batch(
                     "INSERT INTO addons (manifest_url, name) VALUES ('https://example.com/z', 'Z'),
                                                ('https://example.com/a', 'A');
-                     INSERT INTO profiles VALUES (3, 'Ana'), (9, 'Luis');
+                     INSERT INTO profiles (id, name) VALUES (3, 'Ana'), (9, 'Luis');
                      INSERT INTO settings VALUES ('display_mode', 'television'), ('test_key', 'otro valor');",
                 ).unwrap();
                 if version >= 4 {
@@ -165,7 +210,11 @@ mod tests {
 
                 let store = SqliteStore::open(path).unwrap();
                 let conn = store.conn().unwrap();
-                assert_eq!(schema_version(&conn), 9);
+                assert_eq!(schema_version(&conn), 15);
+                assert_eq!(
+                    rows(&conn, "SELECT language FROM profiles"),
+                    [[Value::Null], [Value::Null]]
+                );
                 let after: Vec<_> = queries.iter().map(|sql| rows(&conn, sql)).collect();
                 assert_eq!(after, before);
                 if version < 5 {
@@ -198,6 +247,216 @@ mod tests {
                 );
             });
         }
+    }
+
+    /// La numeración propia antes de unir las dos versiones: sus migraciones 10 a 13.
+    const UNPUBLISHED: [&str; 4] = [
+        "ALTER TABLE profiles ADD COLUMN language TEXT;",
+        "CREATE TABLE source_languages (
+            info_hash TEXT NOT NULL,
+            file_index INTEGER,
+            languages TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX source_languages_file
+            ON source_languages (info_hash, coalesce(file_index, -1));",
+        "ALTER TABLE profiles ADD COLUMN subtitles TEXT;",
+        "ALTER TABLE source_languages ADD COLUMN subtitles TEXT;",
+    ];
+
+    /// Una base de antes de las migraciones pendientes: las nueve comunes y las de `then`.
+    fn legacy(path: &std::path::Path, then: &[&str], data: &str) {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let conn = Connection::open(path).unwrap();
+        register_name_collation(&conn).unwrap();
+        for sql in MIGRATIONS[..9].iter().chain(then) {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.execute_batch(data).unwrap();
+        conn.pragma_update(None, "user_version", 9 + then.len() as i32)
+            .unwrap();
+    }
+
+    fn text(value: &str) -> Value {
+        Value::Text(value.into())
+    }
+
+    /// La publicada (9), la de la otra versión (10) y las propias 10 a 13 llegan a la 14 con
+    /// todo dentro, y abrirlas otra vez no cambia nada (CA-66.11).
+    #[test]
+    fn databases_of_both_versions_upgrade_keeping_everything() {
+        const PROFILES: &str =
+            "INSERT INTO profiles (id, name) VALUES (3, 'Ana'), (9, 'Luis'), (12, 'Eva');
+             INSERT INTO settings VALUES ('display_mode', 'television'), ('torrent_cache_gb', '8');
+             INSERT INTO library_entries VALUES (5, 3, 'favorites', 'movie', '41', 'Película', NULL);
+             INSERT INTO playback_progress (profile_id, title_kind, title_id, name,
+                position_secs, duration_secs, updated_at_ms, watched)
+                VALUES (3, 'movie', '41', 'Película', 91.5, 100, 123, 1);";
+        const THEIRS: &str = r#"
+            UPDATE profiles SET source_prefs =
+                '{"preferred":"es-mx","only":["fr","en"],"fewest_seeds_first":true}' WHERE id = 3;
+            UPDATE profiles SET source_prefs =
+                '{"preferred":null,"only":[],"fewest_seeds_first":false}' WHERE id = 9;
+            UPDATE profiles SET source_prefs = '{"preferred":' WHERE id = 12;"#;
+        let ours: [&str; 4] = [
+            "UPDATE profiles SET language = 'es-419' WHERE id = 3;",
+            "INSERT INTO source_languages (info_hash, file_index, languages) VALUES ('abc', 0, 'jpn');",
+            "UPDATE profiles SET subtitles = 'en' WHERE id = 3;",
+            "UPDATE source_languages SET subtitles = 'spa';",
+        ];
+        let kept = [
+            "SELECT id, name FROM profiles ORDER BY id",
+            "SELECT * FROM settings ORDER BY key",
+            "SELECT * FROM library_entries",
+            "SELECT rowid, profile_id, title_kind, title_id, name, poster, season, episode,
+                    position_secs, duration_secs, updated_at_ms, watched FROM playback_progress",
+        ];
+        let everything = [
+            "SELECT * FROM profiles ORDER BY id",
+            "SELECT * FROM settings ORDER BY key",
+            "SELECT * FROM source_languages",
+        ];
+        // (nombre, si es la de la otra versión, cuántas migraciones propias tenía)
+        for (name, theirs, own) in [
+            ("published", false, 0),
+            ("theirs", true, 0),
+            ("own-10", false, 1),
+            ("own-11", false, 2),
+            ("own-12", false, 3),
+            ("own-13", false, 4),
+        ] {
+            with_temp_db(&format!("unify-{name}"), |path| {
+                let then: Vec<_> = if theirs {
+                    vec![MIGRATIONS[9]]
+                } else {
+                    UNPUBLISHED[..own].to_vec()
+                };
+                let mut data = PROFILES.to_owned();
+                if theirs {
+                    data += THEIRS;
+                }
+                data += &ours[..own].concat();
+                legacy(path, &then, &data);
+                let before = Connection::open(path).unwrap();
+                let kept_before: Vec<_> = kept.iter().map(|sql| rows(&before, sql)).collect();
+                drop(before);
+
+                let store = SqliteStore::open(path).unwrap();
+                // Con el puerto antes de tomar la conexión, que no es reentrante. El perfil con el
+                // JSON dañado también se lee.
+                assert_eq!(application::ProfileStore::list(&store).unwrap().len(), 3);
+                let conn = store.conn().unwrap();
+                assert_eq!(schema_version(&conn), 15, "{name}");
+                let kept_after: Vec<_> = kept.iter().map(|sql| rows(&conn, sql)).collect();
+                assert_eq!(kept_after, kept_before, "{name}");
+                let ana = if theirs || own >= 1 {
+                    text("es-419")
+                } else {
+                    Value::Null
+                };
+                let subtitles = if own >= 3 { text("en") } else { Value::Null };
+                assert_eq!(
+                    rows(
+                        &conn,
+                        "SELECT language, subtitles FROM profiles ORDER BY id"
+                    ),
+                    [
+                        [ana, subtitles],
+                        [Value::Null, Value::Null],
+                        [Value::Null, Value::Null]
+                    ],
+                    "{name}"
+                );
+                let checked = rows(&conn, "SELECT * FROM source_languages");
+                if own >= 2 {
+                    let subtitles = if own >= 4 { text("spa") } else { Value::Null };
+                    assert_eq!(
+                        checked,
+                        [[text("abc"), Value::Integer(0), text("jpn"), subtitles]],
+                        "{name}"
+                    );
+                } else {
+                    assert!(checked.is_empty(), "{name}");
+                }
+                let prefs = rows(&conn, "SELECT count(source_prefs) FROM profiles");
+                let saved = if theirs { 3 } else { 0 };
+                assert_eq!(prefs, [[Value::Integer(saved)]], "{name}");
+                let first: Vec<_> = everything.iter().map(|sql| rows(&conn, sql)).collect();
+                drop(conn);
+                drop(store);
+                let store = SqliteStore::open(path).unwrap();
+                let conn = store.conn().unwrap();
+                assert_eq!(schema_version(&conn), 15, "{name}");
+                let again: Vec<_> = everything.iter().map(|sql| rows(&conn, sql)).collect();
+                assert_eq!(again, first, "{name}");
+            });
+        }
+    }
+
+    /// Lo que se eligió por dispositivo antes de la publicada pasa a cada perfil (AD-101).
+    #[test]
+    fn the_device_preferences_reach_every_profile() {
+        use application::{SettingsStore, SourcePrefs, SourceTab};
+        use domain::{AudioPreference, Language};
+        with_temp_db("device-preferences-upgrade", |path| {
+            legacy(
+                path,
+                &[],
+                r#"INSERT INTO profiles (id, name) VALUES (3, 'Ana');
+                   INSERT INTO settings VALUES ('source_prefs', '{"preferred":"ja","only":["ko"]}');"#,
+            );
+            let store = SqliteStore::open(path).unwrap();
+            let profiles = application::ProfileStore::list(&store).unwrap();
+            let japanese = AudioPreference::Language(Language::Japanese);
+            assert_eq!(profiles[0].preferences.audio, Some(japanese));
+            let korean = SourceTab::language(Language::Other(*b"kor"));
+            assert_eq!(
+                store.source_prefs(profiles[0].id),
+                Ok(Some(SourcePrefs { tab: Some(korean) }))
+            );
+        });
+    }
+
+    /// El idioma preferente de la publicada pasa al audio del perfil (AD-108).
+    #[test]
+    fn the_preferred_language_becomes_the_audio_of_the_profile() {
+        use domain::AudioPreference::Language as Audio;
+        use domain::Language::{self, English, Japanese, Other, Spanish, SpanishLatam};
+        let codes: [(&str, Option<Language>); 15] = [
+            (r#""es-mx""#, Some(SpanishLatam)),
+            (r#""es""#, Some(Spanish)),
+            (r#""en""#, Some(English)),
+            (r#""ja""#, Some(Japanese)),
+            (r#""fr""#, Some(Other(*b"fra"))),
+            (r#""it""#, Some(Other(*b"ita"))),
+            (r#""de""#, Some(Other(*b"deu"))),
+            (r#""pt""#, Some(Other(*b"por"))),
+            (r#""ko""#, Some(Other(*b"kor"))),
+            (r#""zh""#, Some(Other(*b"zho"))),
+            (r#""ru""#, Some(Other(*b"rus"))),
+            (r#""hi""#, Some(Other(*b"hin"))),
+            (r#""xx""#, None),
+            ("7", None),
+            (r#"{"a":1}"#, None),
+        ];
+        with_temp_db("preferred-upgrade", |path| {
+            let data: String = codes
+                .iter()
+                .enumerate()
+                .map(|(i, (code, _))| {
+                    format!(
+                        r#"INSERT INTO profiles (id, name, source_prefs)
+                           VALUES ({i}, 'P{i}', '{{"preferred":{code}}}');"#
+                    )
+                })
+                .collect();
+            legacy(path, &[MIGRATIONS[9]], &data);
+            let store = SqliteStore::open(path).unwrap();
+            let profiles = application::ProfileStore::list(&store).unwrap();
+            for (profile, (code, expected)) in profiles.iter().zip(codes) {
+                assert_eq!(profile.preferences.audio, expected.map(Audio), "{code}");
+            }
+            assert_eq!(profiles.len(), codes.len());
+        });
     }
 
     #[test]

@@ -1,27 +1,69 @@
 //! Diálogo para guardar la ficha actual en las listas y colecciones del perfil (HU-24, HU-26).
 
-use crate::input::{self, Spot, actions::GoBack};
+use crate::input::{self, Spot};
 use crate::screens::library::{ActiveLibrary, SavedList};
 use crate::theme;
 use crate::widgets::{
-    button::{button, glass_button},
+    button::round_icon_button,
     collection_name::CollectionName,
-    selectable::selectable,
+    icon::{self, glyph},
+    side_panel::{SidePanel, fading_list},
 };
 use application::Collection;
 use domain::Title;
 use gpui::{
-    AnyElement, Context, Div, FontWeight, ScrollHandle, Stateful,
+    AnyElement, Context, Div, ScrollHandle, SharedString, Stateful,
     accesskit::{Role, Toggled},
     div,
     prelude::*,
-    rems,
 };
 
 const DIALOG: &str = "add-to";
 const NAME_DIALOG: &str = "add-to-collection-name";
 const NEW: &str = "add-to/new-collection";
 pub(crate) const TRIGGER: &str = "add-to/open";
+
+/// Fila del panel: el hueco de la marca deja todos los textos en la misma línea.
+fn entry(id: impl Into<gpui::ElementId>) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex()
+        .flex_shrink_0()
+        .items_center()
+        .gap_3()
+        .px_3()
+        .py_2()
+        .rounded_md()
+}
+
+/// Casilla con su cuadro siempre a la vista: marcada o no se distingue sin el color (CA-56.3).
+fn checkbox(key: String, label: String, marked: bool) -> Stateful<Div> {
+    let mark = if marked { "✓" } else { "○" };
+    let selector = format!("add-to-{key}-{mark}");
+    theme::pointer(entry(SharedString::from(key)))
+        .debug_selector(move || selector)
+        .role(Role::CheckBox)
+        .aria_label(label.clone())
+        .aria_toggled(if marked {
+            Toggled::True
+        } else {
+            Toggled::False
+        })
+        .bg(theme::surface_2())
+        .child(
+            div()
+                .size_5()
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded_sm()
+                .border_1()
+                .border_color(theme::text_secondary())
+                .children(marked.then(|| glyph(icon::CHECK, theme::text()).size_4())),
+        )
+        .child(div().min_w_0().truncate().child(label))
+}
 
 #[derive(Default)]
 pub(crate) struct AddToPanel {
@@ -93,9 +135,7 @@ impl AddToPanel {
     ) -> (Stateful<Div>, Option<AnyElement>) {
         let opened = title.clone();
         let trigger = input::clickable(
-            glass_button("add-to", "+")
-                .role(Role::Button)
-                .aria_label("Agregar a")
+            round_icon_button("add-to", icon::PLUS, "Agregar a", TRIGGER)
                 .aria_expanded(self.panel.is_some()),
             Spot::new(TRIGGER),
             cx,
@@ -224,41 +264,20 @@ impl Panel {
         cx: &mut Context<V>,
         state: fn(&mut V) -> &mut AddToPanel,
     ) -> AnyElement {
-        let close = input::clickable(
-            button("add-to-close", "Cerrar", theme::surface_2()).role(Role::Button),
-            Spot::new("add-to/close").in_dialog(DIALOG).initial(),
-            cx,
-            move |view, _, _, cx| state(view).close(cx),
-        );
-        let on_back = cx.listener(move |view, _: &GoBack, _, cx| state(view).close(cx));
         let destinations: Vec<_> = self
             .destinations
             .iter()
             .enumerate()
             .map(|(index, destination)| {
                 let key = destination.kind.key();
-                let label = destination.kind.label();
+                let label = destination.kind.label().to_owned();
                 let spot = Spot::new(format!("add-to/{key}"))
                     .in_dialog(DIALOG)
                     .in_list(&self.scroll, index);
-                let marker = if destination.marked { "✓" } else { "○" };
+                let spot = if index == 0 { spot.initial() } else { spot };
                 let chosen = title.clone();
                 input::clickable(
-                    selectable(
-                        key.clone(),
-                        format!("{marker}  {label}"),
-                        destination.marked,
-                    )
-                    .role(Role::CheckBox)
-                    .aria_label(label)
-                    .aria_toggled(if destination.marked {
-                        Toggled::True
-                    } else {
-                        Toggled::False
-                    })
-                    .debug_selector(move || format!("add-to-{key}-{marker}"))
-                    .px_4()
-                    .py_2(),
+                    checkbox(key, label, destination.marked),
                     spot,
                     cx,
                     move |view, _, _, cx| {
@@ -277,13 +296,23 @@ impl Panel {
             }
         };
         let create = input::clickable(
-            button(
-                "add-to-new-collection",
-                "Nueva colección",
-                theme::surface_2(),
-            )
-            .role(Role::Button),
-            Spot::new(NEW).in_dialog(DIALOG),
+            theme::pointer(entry("add-to-new-collection"))
+                .debug_selector(|| "add-to-new".into())
+                .role(Role::Button)
+                .aria_label("Nueva colección")
+                .child(
+                    div()
+                        .debug_selector(|| "add-to-new-icon".into())
+                        .size_5()
+                        .flex_none()
+                        .child(glyph(icon::PLUS, theme::text()).size_5()),
+                )
+                .child("Nueva colección"),
+            if self.destinations.is_empty() {
+                Spot::new(NEW).in_dialog(DIALOG).initial()
+            } else {
+                Spot::new(NEW).in_dialog(DIALOG)
+            },
             cx,
             move |view, _, _, cx| {
                 if let Some(panel) = state(view).panel.as_mut() {
@@ -293,64 +322,34 @@ impl Panel {
                 }
             },
         );
-        let dialog = input::dialog(
-            DIALOG,
+        let list = div()
+            .id("add-to-destinations")
+            .track_scroll(&self.scroll)
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .gap_1p5()
+            .children(destinations);
+        let mut content = vec![
+            fading_list(&self.scroll, list, cx).into_any_element(),
+            create.into_any_element(),
+        ];
+        content.extend(self.error.as_ref().map(|error| {
             div()
-                .absolute()
-                .inset_0()
-                .px_4()
-                .flex()
-                .items_center()
-                .justify_center()
-                .on_action(on_back)
-                .child(
-                    div()
-                        .w_full()
-                        .max_w(rems(24.))
-                        .max_h(gpui::relative(0.9))
-                        .rounded_lg()
-                        .p_5()
-                        .bg(theme::glass_panel())
-                        .border_1()
-                        .border_color(theme::border())
-                        .flex()
-                        .flex_col()
-                        .gap_3()
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_3()
-                                .child(
-                                    div()
-                                        .flex_1()
-                                        .text_xl()
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .child("Agregar a"),
-                                )
-                                .child(close),
-                        )
-                        .child(
-                            div()
-                                .id("add-to-destinations")
-                                .track_scroll(&self.scroll)
-                                .overflow_y_scroll()
-                                .min_h_0()
-                                .flex()
-                                .flex_col()
-                                .gap_3()
-                                .children(destinations),
-                        )
-                        .child(create)
-                        .children(self.error.as_ref().map(|error| {
-                            div()
-                                .debug_selector(|| format!("add-to-error:{error}"))
-                                .text_color(theme::error())
-                                .child(error.clone())
-                        })),
-                ),
-            cx,
-        );
+                .debug_selector(|| format!("add-to-error:{error}"))
+                .flex_shrink_0()
+                .text_color(theme::error())
+                .child(error.clone())
+                .into_any_element()
+        }));
+        let dialog = SidePanel {
+            dialog: DIALOG,
+            subject: title.name.clone(),
+            title: "Agregar a",
+            close_key: "add-to/close",
+            note: None,
+        }
+        .render(content, move |view, cx| state(view).close(cx), cx);
         div()
             .absolute()
             .inset_0()

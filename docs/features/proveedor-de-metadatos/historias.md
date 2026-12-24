@@ -11,6 +11,7 @@ Como espectador quiero explorar sin configurar una clave y poder usar mi propia 
 - CA-46.7 Configuración → Catálogo solo ofrece lo que aplica: «Usar Cinemeta» con TMDB en uso y «Quitar clave guardada» con una clave en el almacén del sistema (la de TMDB_API_KEY no cuenta). El botón y la nota de la clave dicen qué pasa en cada estado.
 - CA-46.8 Con Cinemeta los géneros de los filtros y de las fichas se ven en español; las peticiones siguen usando el nombre original y un género desconocido se muestra tal cual.
 - CA-46.9 Las entidades HTML básicas de los textos de Cinemeta se ven como su carácter, decodificadas una sola vez.
+- CA-46.10 «Quitar clave guardada» pregunta antes de borrar y dice qué cambia. El foco empieza en «Cancelar»; «Cancelar» y Atrás conservan la clave, y solo «Quitar clave» la borra.
 
 # HU-47 También te puede gustar
 
@@ -32,3 +33,17 @@ Como espectador con Cinemeta quiero ver quién actúa, con su foto y sabiendo de
 - CA-48.4 La ficha se pinta igual de pronto que antes; el reparto llega después, antes que los relacionados, sin mover el foco ni desplazar lo que ya estaba. Si la persona cambia de ficha, la respuesta tardía no aparece en la otra.
 - CA-48.5 Si Wikidata o Commons fallan, tardan o no dan nada, no hay aviso y la ficha queda como sin ellos.
 - CA-48.6 Con TMDB no se consulta Wikidata ni Commons.
+
+# HU-49 Portadas guardadas en el dispositivo
+
+Como espectador quiero que las portadas que ya vi se guarden, para que no se descarguen otra vez cada vez que abro el programa.
+
+- CA-49.1 Una imagen de catálogo (portada, fondo, miniatura de episodio o retrato de TMDB) queda guardada en el dispositivo en cuanto se descarga para mostrarse. Al cerrar y volver a abrir el programa se lee de ahí y no se vuelve a descargar.
+- CA-49.2 Las imágenes guardadas ocupan como máximo el espacio elegido, 512 MB si no se ha elegido ninguno. Al llegar al tope, las nuevas reemplazan a las que llevan más tiempo sin verse.
+- CA-49.3 Una imagen descargada hace más de 180 días se borra al volver a usar el programa y se descarga de nuevo si hace falta.
+- CA-49.4 Una respuesta que no es una imagen no se guarda. Si no se puede leer o escribir en el disco, las imágenes se descargan como antes, sin aviso.
+- CA-49.5 En Configuración → Catálogo se elige el espacio entre 128 MB, 256 MB, 512 MB y 1 GB, con ratón, teclado y mando. La elección persiste al reabrir, y bajarla libera el espacio en el momento.
+- CA-49.6 Una portada ya guardada se muestra en cuanto se conoce su título, sin esperar a la medida de la conexión ni a que terminen otras descargas.
+- CA-49.7 Desde la segunda apertura, Inicio muestra en cuanto se entra las populares, el destacado y sus fotos de la última vez, sin esperar a la red. Al llegar las listas nuevas reemplazan a las guardadas y el destacado que se ve se conserva si sigue entre ellas. Sin conexión se queda lo guardado; una clave rechazada se avisa igual. Lo guardado hace más de 180 días no se usa.
+- CA-49.8 Cada imagen de MetaHub se guarda con un nombre que dice el ID de IMDb, el tipo y tamaño y el peso (`tt0133093_poster-small_34606.img`). Antes de pedirla a la web se busca por ese nombre; si está y pesa lo que dice, se usa. Lo guardado por versiones anteriores sigue sirviendo.
+- CA-49.9 En la ficha de un título y en los episodios, las imágenes guardadas se muestran antes de descargar las que faltan.

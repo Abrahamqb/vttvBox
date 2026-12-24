@@ -69,6 +69,7 @@ impl TmdbClient {
                 .unwrap_or_default()
                 .into_iter()
                 .filter_map(|genre| nonblank(genre.name))
+                .map(crate::browse::spanish)
                 .collect(),
             runtime_minutes,
             directors: credits
@@ -323,6 +324,7 @@ mod tests {
         .await
         .unwrap();
         assert!(matches!(error, MetadataError::Unavailable(_)));
+        assert!(error.to_string().contains("se agotó el plazo"));
         assert!(!error.to_string().contains("clave-falsa"));
     }
 

@@ -1,4 +1,4 @@
-//! Captura del progreso de una reproducción, sin datos de la fuente.
+//! Captura del progreso de una reproducción, con la huella de la fuente y nunca su dirección.
 
 use application::{ManageProgress, PlaybackInfo, PlaybackState, Player, ProgressEntry, SavedTitle};
 use domain::ProfileId;
@@ -36,7 +36,7 @@ impl PlaybackProgress {
         (service, profile): (ManageProgress, ProfileId),
         title: SavedTitle,
         episode: Option<(u16, u16)>,
-        resume: Option<f64>,
+        (resume, source): (Option<f64>, Option<String>),
         now: Instant,
     ) -> Self {
         Self {
@@ -50,6 +50,7 @@ impl PlaybackProgress {
                 duration_secs: None,
                 updated_at_ms: 0,
                 watched: false,
+                source,
             },
             resume: resume.filter(|position| *position > 0. && position.is_finite()),
             pending_seek: None,
@@ -95,6 +96,13 @@ impl PlaybackProgress {
             self.capture(info);
         }
         self.save();
+    }
+
+    /// Por dónde va, aunque aún no se haya llegado a saltar ahí.
+    pub fn position(&self) -> Option<f64> {
+        self.resume
+            .or_else(|| self.pending_seek.as_ref().map(|seek| seek.target))
+            .or_else(|| Some(self.entry.position_secs).filter(|position| *position > 0.))
     }
 
     pub fn restart(&mut self, now: Instant) {

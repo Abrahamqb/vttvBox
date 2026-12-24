@@ -1,25 +1,41 @@
 use super::view::PlayerView;
 use crate::input::actions::Activate;
 use crate::theme;
-use crate::widgets::button::{button, plain_button};
+use crate::widgets::button::{hint, hint_while, icon_button, icon_text_button, named, square};
+use crate::widgets::icon::{self, glyph};
 use application::PlaybackState;
 use gpui::{
-    ClickEvent, Context, Div, FontWeight, KeyBinding, MouseButton, SharedString, Stateful, Window,
-    actions, canvas, deferred, div, prelude::*, px, relative,
+    Animation, AnimationExt, ClickEvent, Context, Div, FontWeight, KeyBinding, MouseButton,
+    SharedString, Stateful, Window, accesskit::Role, actions, canvas, deferred, div, prelude::*,
+    px, relative, rems,
 };
-use std::{cell::Cell, rc::Rc};
+use std::{cell::Cell, rc::Rc, time::Duration};
 
 pub(super) const CONTEXT: &str = "Player";
 pub(super) const TRACKS_DIALOG: &str = "player/tracks";
 
-actions!(playback, [Fullscreen, Mute, ChooseTracks]);
+actions!(
+    playback,
+    [
+        Fullscreen,
+        Mute,
+        ChooseTracks,
+        TogglePause,
+        PreviousEpisode,
+        NextEpisode
+    ]
+);
 
 pub(crate) fn bindings() -> Vec<KeyBinding> {
     vec![
+        // El último manda: Espacio pausa y, si el panel de pistas lo deja pasar, elige la fila.
         KeyBinding::new("space", Activate, Some(CONTEXT)),
+        KeyBinding::new("space", TogglePause, Some(CONTEXT)),
         KeyBinding::new("f", Fullscreen, Some(CONTEXT)),
         KeyBinding::new("m", Mute, Some(CONTEXT)),
         KeyBinding::new("t", ChooseTracks, Some(CONTEXT)),
+        KeyBinding::new("p", PreviousEpisode, Some(CONTEXT)),
+        KeyBinding::new("n", NextEpisode, Some(CONTEXT)),
     ]
 }
 
@@ -32,6 +48,14 @@ pub(super) enum Command {
     Mute,
     Fullscreen,
     Tracks,
+    Episode(Step),
+}
+
+/// A qué episodio se pasa.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Step {
+    Previous,
+    Next,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -40,29 +64,34 @@ pub(super) enum Slider {
     Volume,
 }
 
+/// El botón ya pintado, con su selector de pruebas y su orden.
 fn control(
+    el: Stateful<Div>,
     id: &'static str,
-    label: &'static str,
     command: Command,
-    primary: bool,
     cx: &mut Context<PlayerView>,
 ) -> Stateful<Div> {
-    let color = if primary {
-        theme::selection_fill()
-    } else {
-        theme::surface_2()
-    };
-    button(id, label, color)
-        .role(gpui::accesskit::Role::Button)
-        .aria_label(label)
-        .debug_selector(|| id.to_owned())
-        .h(px(44.))
-        .flex()
-        .items_center()
-        .justify_center()
-        .on_click(cx.listener(move |view, _: &ClickEvent, window, cx| {
+    el.debug_selector(|| id.to_owned()).on_click(cx.listener(
+        move |view, _: &ClickEvent, window, cx| {
             view.perform(command, window, cx);
-        }))
+        },
+    ))
+}
+
+/// Botón de la banda o la cabecera que solo lleva icono; ninguno toma el foco.
+fn icon_control(
+    id: &'static str,
+    data: &'static [u8],
+    name: &'static str,
+    command: Command,
+    cx: &mut Context<PlayerView>,
+) -> Stateful<Div> {
+    control(
+        icon_button(id, data, name, None, theme::text()),
+        id,
+        command,
+        cx,
+    )
 }
 
 pub(super) fn header(
@@ -77,16 +106,22 @@ pub(super) fn header(
         .w_full()
         .bg(theme::video_glass())
         .px_6()
-        .py_2()
+        .pt_2()
+        .pb_2()
         .flex()
         .flex_col()
-        .gap_2()
+        .gap_3()
         .child(
             div()
                 .flex()
                 .items_center()
                 .gap_4()
-                .child(control("player-back", "← Volver", Command::Back, false, cx))
+                .child(
+                    // El margen negativo de los iconos de los extremos quita el aire del botón:
+                    // su dibujo empieza donde el tiempo y la barra.
+                    icon_control("player-back", icon::ARROW_LEFT, "Volver", Command::Back, cx)
+                        .ml(rems(-1.)),
+                )
                 .child(
                     div()
                         .min_w_0()
@@ -97,6 +132,13 @@ pub(super) fn header(
                 ),
         )
         .children(message.map(|text| div().child(SharedString::from(text.to_owned()))))
+}
+
+/// El «volver» de la pantalla de apertura, donde el de la cabecera.
+pub(super) fn loading_back(cx: &mut Context<PlayerView>) -> Div {
+    div().absolute().top_0().left_0().px_6().pt_2().child(
+        icon_control("player-back", icon::ARROW_LEFT, "Volver", Command::Back, cx).ml(rems(-1.)),
+    )
 }
 
 pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerView>) -> Div {
@@ -110,40 +152,118 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
         .zip(duration)
         .map_or(0., |(pos, total)| pos / total);
     let volume = view.preview(Slider::Volume).unwrap_or(view.volume() / 100.);
-    let pause_label = match view.info.state {
-        PlaybackState::Ended => "Ver de nuevo",
-        PlaybackState::Paused => "Reanudar",
-        _ => "Pausar",
+    let (pause_icon, pause_label) = match view.info.state {
+        PlaybackState::Ended => (icon::ROTATE_CCW, "Ver de nuevo"),
+        PlaybackState::Paused => (icon::PLAY, "Reanudar"),
+        _ => (icon::PAUSE, "Pausar"),
     };
+    let fill = theme::surface_2();
     let pause = match view.info.state {
-        PlaybackState::Playing | PlaybackState::Paused | PlaybackState::Ended => {
-            control("player-pause", pause_label, Command::Pause, true, cx)
+        PlaybackState::Ended => control(
+            icon_text_button("player-pause", pause_icon, pause_label, fill, theme::text())
+                .role(Role::Button)
+                .aria_label(pause_label)
+                .h(rems(2.75)),
+            "player-pause",
+            Command::Pause,
+            cx,
+        ),
+        // Es el principal: se distingue por el tamaño del icono.
+        PlaybackState::Playing | PlaybackState::Paused => {
+            let face = square("player-pause", glyph(pause_icon, theme::text()).size_6());
+            let face = named(theme::pointer(face), pause_label, None);
+            control(face, "player-pause", Command::Pause, cx)
         }
-        _ => disabled("player-pause", pause_label),
+        _ => disabled("player-pause", pause_icon, pause_label),
     };
-    let jump = |id, label, seconds, cx: &mut Context<PlayerView>| {
-        if view.can_seek() {
-            control(id, label, Command::Seek(seconds), false, cx)
+    // Los saltos llevan además cuánto saltan.
+    let jump = |id, data, name, seconds, cx: &mut Context<PlayerView>| {
+        let enabled = view.can_seek();
+        let tint = if enabled {
+            theme::text()
         } else {
-            disabled(id, label)
+            theme::text_disabled()
+        };
+        let face = div()
+            .id(id)
+            .h(rems(2.75))
+            .px_2()
+            .rounded_md()
+            .flex()
+            .items_center()
+            .gap_1()
+            .text_color(tint)
+            .child(glyph(data, tint))
+            .child("10");
+        let face = named(face, name, None);
+        if enabled {
+            control(theme::pointer(face), id, Command::Seek(seconds), cx)
+        } else {
+            face
         }
     };
-    let fullscreen = if window.is_fullscreen() {
-        "Salir de pantalla completa"
-    } else {
-        "Pantalla completa"
+    // Solo en una serie; apagados si no hay a dónde ir.
+    let step = |id, data, name, step, cx: &mut Context<PlayerView>| {
+        let there = view.episodes.map(|episodes| episodes.has(step))?;
+        Some(if there {
+            icon_control(id, data, name, Command::Episode(step), cx)
+        } else {
+            disabled(id, data, name).debug_selector(|| id.to_owned())
+        })
     };
-    let mute = if view.muted() {
-        "Activar sonido"
+    let (fullscreen_icon, fullscreen) = if window.is_fullscreen() {
+        (icon::MINIMIZE, "Salir de pantalla completa")
     } else {
-        "Silenciar"
+        (icon::MAXIMIZE, "Pantalla completa")
+    };
+    let muted = view.muted();
+    let mute_icon = if muted || volume == 0. {
+        icon::VOLUME_OFF
+    } else {
+        icon::VOLUME
+    };
+    let mute = if muted { "Activar sonido" } else { "Silenciar" };
+    // El botón se llama por lo que hace al verlo y dice cuánto suena a un lector de pantalla.
+    let level = format!(
+        "Volumen, {:.0} %{}",
+        100. * volume,
+        if muted { ", silenciado" } else { "" }
+    );
+    // Sin el aviso de GPUI, que sale junto al puntero y taparía la barra.
+    let speaker = theme::pointer(square("player-mute", glyph(mute_icon, theme::text())))
+        .role(Role::Button)
+        .aria_label(level)
+        .on_hover(cx.listener(|view, over: &bool, _, cx| {
+            view.mute_hint = *over;
+            cx.notify();
+        }));
+    let speaker = control(speaker, "player-mute", Command::Mute, cx);
+    // Su hueco está siempre: nada de la banda se mueve al aparecer.
+    let bar = div().w(px(84.)).flex_none().ml_2();
+    let bar = if view.volume_shown() {
+        bar.child(div().when(muted, |bar| bar.opacity(0.4)).child(slider(
+            Slider::Volume,
+            volume,
+            true,
+            cx,
+        )))
+        .with_animation(
+            "player-volume-fade",
+            Animation::new(Duration::from_millis(120)),
+            |bar, shown| bar.opacity(shown),
+        )
+        .into_any_element()
+    } else {
+        bar.h(px(28.)).into_any_element()
     };
 
     let body = div()
         .w_full()
+        .relative()
         .bg(theme::video_glass())
         .px_6()
-        .py_3()
+        .pt_3()
+        .pb_2()
         .flex()
         .flex_col()
         .debug_selector(|| "player-band".to_owned())
@@ -154,68 +274,120 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
                 .child(clock(position))
                 .child(clock(duration)),
         )
-        .child(slider(
+        // La línea llega a los bordes del texto; el aire para arrastrarla queda por fuera.
+        .child(div().mx(rems(-0.5)).child(slider(
             Slider::Progress,
             progress,
             duration.is_some() && view.can_seek(),
             cx,
-        ))
+        )))
         .child(
             div()
                 .flex()
                 .flex_wrap()
                 .items_center()
-                .justify_between()
                 .gap_2()
+                // Los dos lados miden igual para que la pausa quede en el centro.
                 .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .child(control("player-mute", mute, Command::Mute, false, cx))
-                        .child(
-                            div()
-                                .w(px(84.))
-                                .child(slider(Slider::Volume, volume, true, cx)),
-                        )
-                        .child(div().text_sm().child(format!("{:.0} %", 100. * volume))),
+                    div().flex_1().flex().child(
+                        // Icono y barra son una sola zona, sin huecos para el puntero.
+                        div()
+                            .id("player-volume-control")
+                            .flex()
+                            .items_center()
+                            .on_hover(cx.listener(|view, over: &bool, _, cx| {
+                                view.point_volume(*over, cx);
+                            }))
+                            .child(speaker.ml(rems(-0.85)))
+                            .child(bar),
+                    ),
                 )
                 .child(
                     div()
                         .flex()
                         .items_center()
                         .gap_2()
-                        .child(jump("player-back-10", "−10 s", -10., cx))
+                        .children(step(
+                            "player-previous",
+                            icon::PREVIOUS,
+                            "Episodio anterior",
+                            Step::Previous,
+                            cx,
+                        ))
+                        .child(jump(
+                            "player-back-10",
+                            icon::ROTATE_CCW,
+                            "Retroceder 10 s",
+                            -10.,
+                            cx,
+                        ))
                         .child(pause)
-                        .child(jump("player-forward-10", "+10 s", 10., cx)),
+                        .child(jump(
+                            "player-forward-10",
+                            icon::ROTATE_CW,
+                            "Avanzar 10 s",
+                            10.,
+                            cx,
+                        ))
+                        .children(step(
+                            "player-next",
+                            icon::NEXT,
+                            "Episodio siguiente",
+                            Step::Next,
+                            cx,
+                        )),
                 )
                 .child(
                     div()
+                        .flex_1()
                         .flex()
+                        .justify_end()
                         .items_center()
                         .gap_2()
                         .when(view.has_tracks(), |row| {
-                            row.child(
-                                control(
-                                    "player-tracks",
-                                    "Audio y subtítulos",
-                                    Command::Tracks,
-                                    false,
-                                    cx,
-                                )
-                                .track_focus(&view.tracks_focus)
-                                .focus(crate::input::ring),
+                            let name = "Audio y subtítulos";
+                            let focus = view.tracks_focus.clone();
+                            let button = icon_control(
+                                "player-tracks",
+                                icon::CAPTIONS,
+                                name,
+                                Command::Tracks,
+                                cx,
                             )
+                            .track_focus(&view.tracks_focus)
+                            .child(hint_while(
+                                move |window, _| focus.is_focused(window),
+                                name.into(),
+                                None,
+                            ));
+                            let shown = crate::input::ring_visible(cx);
+                            let button = crate::input::focus_ring(button, shown);
+                            row.child(button)
                         })
-                        .child(control(
-                            "player-fullscreen",
-                            fullscreen,
-                            Command::Fullscreen,
-                            false,
-                            cx,
-                        )),
+                        .child(
+                            icon_control(
+                                "player-fullscreen",
+                                fullscreen_icon,
+                                fullscreen,
+                                Command::Fullscreen,
+                                cx,
+                            )
+                            .mr(rems(-0.8)),
+                        ),
                 ),
-        );
+        )
+        // Encima de toda la banda: no tapa ni la barra de volumen ni la de progreso.
+        .when(view.mute_hint, |band| {
+            band.child(
+                div()
+                    .absolute()
+                    .bottom(relative(1.))
+                    .left_6()
+                    .mb_1()
+                    .debug_selector(|| "player-mute-hint".to_owned())
+                    .child(hint(mute.into())),
+            )
+        });
     // El panel de pistas va sobre la banda en el mismo contenedor: sigue su altura si la banda
     // se parte en filas. Cada capa diferida cuelga directamente de un padre sin diferir, para
     // que el foco del diálogo siga dentro del reproductor.
@@ -232,13 +404,8 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
         .child(deferred(body.occlude()))
 }
 
-fn disabled(id: &'static str, label: &'static str) -> Stateful<Div> {
-    plain_button(id, label, theme::surface_2())
-        .h(px(44.))
-        .flex()
-        .items_center()
-        .justify_center()
-        .text_color(theme::text_disabled())
+fn disabled(id: &'static str, data: &'static [u8], name: &'static str) -> Stateful<Div> {
+    named(square(id, glyph(data, theme::text_disabled())), name, None)
 }
 
 fn clock(secs: Option<f64>) -> String {
@@ -303,8 +470,8 @@ fn slider(
             canvas(move |rect, _, _| probe.set(Some(rect)), |_, (), _, _| {})
                 .absolute()
                 .top_0()
-                .left(px(8.))
-                .right(px(8.))
+                .left_2()
+                .right_2()
                 .h_full(),
         )
         .on_mouse_down(

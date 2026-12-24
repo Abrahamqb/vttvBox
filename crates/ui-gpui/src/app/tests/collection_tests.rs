@@ -302,10 +302,46 @@ fn keyboard_reaches_the_last_of_many_collections_in_add_to(cx: &mut TestAppConte
     }
     click("catalog/movie/0", cx);
     click("add-to/open", cx);
-    focused("add-to/close", cx);
-    // Cierre, Favoritos y Pendientes preceden a las 30 colecciones.
-    for _ in 0..32 {
+    focused("add-to/favorites", cx);
+    // Favoritos y Pendientes preceden a las 30 colecciones.
+    for _ in 0..31 {
         cx.simulate_keystrokes("down");
     }
     focused("add-to/collection/30", cx);
+}
+
+/// CA-56.3 a CA-56.5: con muchas colecciones «Nueva colección» sigue a la vista, la lista dice
+/// que hay más y el clic en el velo cierra; dentro del panel, no.
+#[gpui::test]
+fn add_to_keeps_new_collection_in_view_and_closes_only_from_outside(cx: &mut TestAppContext) {
+    let collections = Arc::new(Collections::default());
+    let cx = open_with_collections(cx, Arc::new(Lists::default()), collections.clone());
+    let profile = active(cx);
+    for n in 1..=30 {
+        collections.create(profile, &format!("c{n}")).unwrap();
+    }
+    click("catalog/movie/0", cx);
+    click("add-to/open", cx);
+    cx.run_until_parked();
+
+    let window = cx.update(|window, _| window.viewport_size());
+    let panel = cx.debug_bounds("add-to-panel").expect("el panel");
+    let new = cx.debug_bounds("add-to-new").expect("Nueva colección");
+    assert!(new.bottom() <= window.height, "{new:?}");
+    assert!(cx.debug_bounds("list-more").is_some());
+    assert_eq!(panel.size.height, window.height);
+
+    cx.simulate_click(
+        gpui::point(panel.left() + gpui::px(4.), panel.top() + gpui::px(4.)),
+        gpui::Modifiers::default(),
+    );
+    cx.update(|_, cx| assert_eq!(input::top_dialog(cx), Some("add-to")));
+
+    cx.simulate_click(
+        gpui::point(panel.left() / 2., window.height / 2.),
+        gpui::Modifiers::default(),
+    );
+    cx.run_until_parked();
+    cx.update(|_, cx| assert_eq!(input::top_dialog(cx), None));
+    focused("add-to/open", cx);
 }

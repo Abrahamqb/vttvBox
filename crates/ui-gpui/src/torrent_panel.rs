@@ -1,12 +1,15 @@
-//! Motor de torrents (HU-07, AD-34): el control de su estado (Privacidad) y, aparte, el aviso
+//! Motor de torrents (HU-07, AD-34): el control de su estado (Fuentes) y, aparte, el aviso
 //! antes de activarlo. Sin lógica de negocio: llama al caso de uso `Torrents`.
 
 use crate::input::{self, Spot};
+use crate::screens::library::Languages;
+use crate::settings::{checkbox, group, label, rows, switch};
 use crate::theme;
-use crate::widgets::button::button;
-use crate::widgets::selectable::selectable;
+use crate::widgets::button::{RING_ROOM, button, confirm_button};
+use crate::widgets::collection_name::{actions, card, scrim};
+use crate::widgets::selectable::chip;
 use application::{CACHE_CHOICES_GB, TORRENT_WARNING, TorrentError, Torrents};
-use gpui::{ClickEvent, Context, Div, FontWeight, SharedString, Window, div, prelude::*, px};
+use gpui::{ClickEvent, Context, Div, FontWeight, Window, div, prelude::*, px, rems};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Engine {
@@ -25,14 +28,25 @@ pub(crate) const DIALOG: &str = "torrents";
 pub struct TorrentPanel {
     service: Result<Torrents, String>,
     engine: Engine,
+    /// La casilla «Mantener siempre activo» del aviso; se guarda al aceptar (CA-07.6).
+    keep: bool,
 }
 
 impl TorrentPanel {
     pub fn new(service: Result<Torrents, String>) -> Self {
-        // El motor arranca apagado siempre (CA-07.5).
+        // Cambiar de proveedor crea otra vista sin apagar el motor.
+        let on = service.as_ref().is_ok_and(Torrents::is_on);
         Self {
             service,
-            engine: Engine::Off,
+            engine: if on { Engine::On } else { Engine::Off },
+            keep: false,
+        }
+    }
+
+    /// Enciende el motor sin preguntar si la persona lo pidió al aceptar el aviso (CA-07.6).
+    pub fn resume(&mut self, cx: &mut Context<Self>) {
+        if self.engine == Engine::Off && self.service.as_ref().is_ok_and(Torrents::always_on) {
+            self.start(cx);
         }
     }
 
@@ -48,6 +62,7 @@ impl TorrentPanel {
     pub fn ask(&mut self, cx: &mut Context<Self>) {
         if matches!(self.engine, Engine::Off | Engine::Failed(_)) {
             self.engine = Engine::Asking;
+            self.keep = self.service.as_ref().is_ok_and(Torrents::always_on);
             input::open_dialog(DIALOG, cx);
             cx.notify();
         }
@@ -59,11 +74,27 @@ impl TorrentPanel {
         cx.notify();
     }
 
-    fn accept(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn accept(&mut self, cx: &mut Context<Self>) {
+        if self.service.is_err() {
+            return;
+        }
+        input::close_dialog(DIALOG, cx);
+        self.set_always_on(self.keep);
+        self.start(cx);
+    }
+
+    fn set_always_on(&self, on: bool) {
+        if let Ok(service) = &self.service
+            && let Err(error) = service.set_always_on(on)
+        {
+            tracing::warn!(%error, "no se pudo guardar si el motor de torrents sigue activo");
+        }
+    }
+
+    fn start(&mut self, cx: &mut Context<Self>) {
         let Ok(service) = self.service.clone() else {
             return;
         };
-        input::close_dialog(DIALOG, cx);
         self.engine = Engine::Starting;
         cx.notify();
         cx.spawn(async move |this, cx| {
@@ -117,53 +148,38 @@ impl TorrentPanel {
     }
 }
 
-/// Texto del estado del motor.
-fn status(engine: &Engine) -> String {
+/// Cómo está el motor, bajo su nombre.
+fn status(engine: &Engine, always_on: bool) -> String {
     match engine {
-        Engine::Off | Engine::Asking => "Motor de torrents: apagado".into(),
-        Engine::Starting => "Motor de torrents: activando…".into(),
-        Engine::On => "Motor de torrents: activo".into(),
-        Engine::Stopping => "Motor de torrents: desactivando…".into(),
+        Engine::Off | Engine::Asking => "Apagado. Antes de activarlo verás qué comparte.".into(),
+        Engine::Starting => "Activando…".into(),
+        Engine::On if always_on => "Activo. Se activa solo al abrir vttvBox.".into(),
+        Engine::On => "Activo.".into(),
+        Engine::Stopping => "Desactivando…".into(),
         Engine::Failed(why) => why.clone(),
     }
 }
 
 impl TorrentPanel {
-    /// Estado y encendido o apagado del motor. Solo Configuración → Privacidad lo pinta.
+    /// El motor y sus ajustes. Solo Configuración → Fuentes lo pinta.
     pub fn control(&self, cx: &mut Context<Self>) -> Div {
-        let line = div()
-            .flex()
-            .items_center()
-            .gap_2()
-            .child(SharedString::from(status(&self.engine)));
-        let line = match (&self.service, &self.engine) {
-            (Err(_), _) => line.child(
-                div()
-                    .text_color(theme::text_secondary())
-                    .child("El motor de torrents no está disponible."),
-            ),
-            (Ok(_), Engine::Off | Engine::Failed(_)) => line.child(input::clickable(
-                button("torrents-on", "Activar", theme::selection_fill()),
-                Spot::new("torrents/on"),
-                cx,
-                |panel, _: &ClickEvent, _, cx| panel.ask(cx),
-            )),
-            (Ok(_), Engine::On) => line.child(input::clickable(
-                button("torrents-off", "Desactivar", theme::surface_2()),
-                Spot::new("torrents/off"),
-                cx,
-                |panel, _: &ClickEvent, _, cx| panel.turn_off(|_| {}, cx),
-            )),
-            _ => line,
-        };
-        let panel = div().flex().flex_col().gap_2().text_sm().child(line);
+        let name = "Motor de torrents";
         let Ok(service) = &self.service else {
-            return panel;
+            let off = rows().child(label(name, "No está disponible."));
+            return group("Torrents").child(off);
         };
+        let engine = switch(
+            "torrents/engine",
+            name,
+            label(name, status(&self.engine, service.always_on())),
+            matches!(self.engine, Engine::On | Engine::Starting),
+            cx,
+            Self::choose_engine,
+        );
         let chosen = service.cache_gb();
         let choices = CACHE_CHOICES_GB.map(|gb| {
             input::clickable(
-                selectable(
+                chip(
                     format!("torrents-space-{gb}"),
                     format!("{gb} GB"),
                     gb == chosen,
@@ -173,20 +189,49 @@ impl TorrentPanel {
                 move |panel, _: &ClickEvent, _, cx| panel.choose_space(gb, cx),
             )
         });
-        panel
+        let space = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
             .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child("Espacio para streaming")
-                    .children(choices),
+                label("Espacio para streaming", "Lo que ya viste se borra solo.").min_w(rems(15.)),
             )
-            .child(
-                div()
-                    .text_color(theme::text_secondary())
-                    .child("Lo que ya viste se borra solo para no pasar de este límite."),
+            .child(div().flex().mr(px(-RING_ROOM)).children(choices));
+        let automatic = service.auto_check();
+        let check = Languages::on(cx).then(|| {
+            let name = "Comprobar el idioma de las fuentes";
+            switch(
+                "torrents/check",
+                name,
+                label(
+                    name,
+                    "Al abrir «Elegir fuente», revisa las 5 con más semillas que no lo dicen.",
+                ),
+                automatic,
+                cx,
+                Self::choose_check,
             )
+        });
+        group("Torrents").child(rows().child(engine).child(space).children(check))
+    }
+
+    fn choose_engine(&mut self, on: bool, cx: &mut Context<Self>) {
+        if on {
+            self.ask(cx);
+        } else if self.engine == Engine::On {
+            // Apagarlo a mano retira el permiso; cambiar de perfil, no (CA-07.7).
+            self.set_always_on(false);
+            self.turn_off(|_| {}, cx);
+        }
+    }
+
+    fn choose_check(&mut self, on: bool, cx: &mut Context<Self>) {
+        if let Ok(service) = &self.service
+            && let Err(error) = service.set_auto_check(on)
+        {
+            tracing::warn!(%error, "no se pudo guardar la comprobación automática");
+        }
+        cx.notify();
     }
 
     fn choose_space(&mut self, gb: u32, cx: &mut Context<Self>) {
@@ -204,18 +249,8 @@ impl TorrentPanel {
 impl Render for TorrentPanel {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let warning = (self.engine == Engine::Asking).then(|| {
-            div()
-                .w_full()
-                .max_w(px(560.))
-                .flex()
-                .flex_col()
-                .gap_3()
-                .p_6()
-                .rounded(px(12.))
-                .bg(theme::glass_panel())
-                .text_color(theme::text())
+            card()
                 .text_sm()
-                .border_1()
                 .border_color(theme::warning())
                 .child(
                     div()
@@ -223,20 +258,20 @@ impl Render for TorrentPanel {
                         .child("¿Activar el motor de torrents?"),
                 )
                 .child(TORRENT_WARNING)
+                .child(checkbox(
+                    "torrents/keep",
+                    DIALOG,
+                    "Mantener siempre activo",
+                    Some("Se activará solo al abrir vttvBox, sin volver a preguntar."),
+                    self.keep,
+                    cx,
+                    |panel: &mut Self, cx| {
+                        panel.keep = !panel.keep;
+                        cx.notify();
+                    },
+                ))
                 .child(
-                    div()
-                        .flex()
-                        .gap_2()
-                        .child(input::clickable(
-                            button(
-                                "torrents-accept",
-                                "Aceptar y activar",
-                                theme::selection_fill(),
-                            ),
-                            Spot::new("torrents/accept").in_dialog(DIALOG),
-                            cx,
-                            |panel, _: &ClickEvent, _, cx| panel.accept(cx),
-                        ))
+                    actions()
                         .child(
                             // La acción segura es el foco de partida del diálogo.
                             input::clickable(
@@ -245,22 +280,20 @@ impl Render for TorrentPanel {
                                 cx,
                                 |panel, _: &ClickEvent, _, cx| panel.reject(cx),
                             ),
-                        ),
+                        )
+                        .child(input::clickable(
+                            confirm_button("torrents-accept", "Aceptar y activar"),
+                            Spot::new("torrents/accept").in_dialog(DIALOG),
+                            cx,
+                            |panel, _: &ClickEvent, _, cx| panel.accept(cx),
+                        )),
                 )
         });
         // Sin envoltorio: el velo se posiciona respecto a la ventana, no a un hueco sin tamaño.
         let Some(warning) = warning else {
             return div().into_any_element();
         };
-        let overlay = div()
-            .absolute()
-            .inset_0()
-            .p_4()
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(theme::scrim())
-            .child(warning);
+        let overlay = scrim().child(warning);
         input::dialog(DIALOG, overlay, cx)
     }
 }
@@ -280,13 +313,64 @@ pub(crate) fn category(error: &TorrentError) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use application::{ManageSettings, MediaSource, TorrentEngine};
+    use domain::TorrentFile;
+    use std::sync::Arc;
+
+    struct Off;
+
+    impl TorrentEngine for Off {
+        fn is_on(&self) -> bool {
+            false
+        }
+        fn turn_on(&self) -> Result<(), TorrentError> {
+            Ok(())
+        }
+        fn turn_off(&self) {}
+        fn open(&self, _: &TorrentFile) -> Result<Box<dyn MediaSource>, TorrentError> {
+            Err(TorrentError::Off)
+        }
+    }
+
+    struct Page(gpui::Entity<TorrentPanel>);
+
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let control = self.0.update(cx, |panel, cx| panel.control(cx));
+            input::root(div().size_full().child(control), cx)
+        }
+    }
+
+    /// CA-65.8: la comprobación automática empieza encendida y se apaga desde Fuentes.
+    #[gpui::test]
+    fn the_automatic_check_is_switched_off_and_on(cx: &mut gpui::TestAppContext) {
+        let store = infra_store::SqliteStore::open(std::path::Path::new(":memory:")).unwrap();
+        let settings = ManageSettings::new(Arc::new(store));
+        let torrents = Torrents::new(Arc::new(Off)).remembering(settings.clone());
+        let (_, cx) = cx.add_window_view(|_, cx| {
+            let panel = cx.new(|_| TorrentPanel::new(Ok(torrents)));
+            cx.observe(&panel, |_, _, cx| cx.notify()).detach();
+            Page(panel)
+        });
+        cx.run_until_parked();
+        assert_eq!(settings.check_languages(), Ok(true));
+        for (key, on) in [("torrents/check", false), ("torrents/check", true)] {
+            let at = cx.update(|_, cx| input::center_for_test(key, cx));
+            cx.simulate_click(at, gpui::Modifiers::default());
+            assert_eq!(settings.check_languages(), Ok(on));
+        }
+    }
 
     #[test]
     fn the_status_says_whether_the_engine_is_on() {
-        assert_eq!(status(&Engine::Asking), "Motor de torrents: apagado");
-        assert_eq!(status(&Engine::On), "Motor de torrents: activo");
+        assert!(status(&Engine::Asking, false).starts_with("Apagado."));
+        assert_eq!(status(&Engine::On, false), "Activo.");
+        assert!(status(&Engine::On, true).contains("solo al abrir"));
         assert_eq!(
-            status(&Engine::Failed(crate::messages::START_TORRENTS.into())),
+            status(
+                &Engine::Failed(crate::messages::START_TORRENTS.into()),
+                false
+            ),
             "No se pudo activar el motor de torrents. Inténtalo de nuevo."
         );
     }

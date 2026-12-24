@@ -107,9 +107,15 @@ fn retrying(
     let mut attempt = 1;
     let mut backoff = FIRST_BACKOFF;
     loop {
+        let started = Instant::now();
         match send(request(), pause) {
-            Err((_, true)) if attempt < ATTEMPTS => {
-                tracing::warn!(attempt, "fallo transitorio de metadatos; se reintenta");
+            Err((error, true)) if attempt < ATTEMPTS => {
+                let ms = started.elapsed().as_millis();
+                let error = MetadataError::from(error);
+                // Solo el servidor: la dirección completa puede llevar la clave de TMDB.
+                let request = request().build().ok();
+                let host = request.as_ref().and_then(|r| r.url().host_str());
+                tracing::warn!(attempt, host, ms, %error, "fallo transitorio de metadatos; se reintenta");
                 std::thread::sleep(backoff);
                 attempt += 1;
                 backoff *= 2;
@@ -125,7 +131,11 @@ fn send(request: RequestBuilder, pause: Option<&Pause>) -> Result<Vec<u8>, (Requ
     let response = request.send().map_err(|e| {
         let offline = e.is_connect();
         let retry = offline || e.is_timeout() || e.is_request();
-        let reason = e.without_url().to_string();
+        let reason = if e.is_timeout() {
+            "se agotó el plazo".to_owned()
+        } else {
+            e.without_url().to_string()
+        };
         let error = if offline {
             RequestError::Offline(reason)
         } else {

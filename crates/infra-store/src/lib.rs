@@ -1,12 +1,20 @@
 //! Persistencia local en SQLite, en el directorio de datos del usuario (AD-21).
 
+mod backup;
 mod collections;
+mod home;
+mod images;
+mod languages;
 mod library;
 mod metadata;
 mod migrations;
 mod profiles;
 mod progress;
 mod settings;
+
+pub use backup::JsonAddons;
+pub use home::DiskHome;
+pub use images::DiskImages;
 
 use application::{AddonError, AddonStore};
 use domain::Addon;
@@ -68,7 +76,19 @@ fn storage(error: impl std::fmt::Display) -> AddonError {
     AddonError::Storage(error.to_string())
 }
 
+/// Clave de `settings`: se aceptó el aviso de los addons.
+const ADDONS_ACCEPTED: &str = "addons_warning_accepted";
+
 impl AddonStore for SqliteStore {
+    fn warning_accepted(&self) -> Result<bool, AddonError> {
+        let saved = self.text(ADDONS_ACCEPTED).map_err(storage)?;
+        Ok(saved.as_deref() == Some("1"))
+    }
+
+    fn accept_warning(&self) -> Result<(), AddonError> {
+        self.save_setting(ADDONS_ACCEPTED, "1").map_err(storage)
+    }
+
     fn list(&self) -> Result<Vec<Addon>, AddonError> {
         let conn = self.conn().map_err(storage)?;
         let mut stmt = conn
@@ -186,12 +206,15 @@ mod tests {
                 .save(&addon("http://127.0.0.1:1/b/manifest.json", "B"))
                 .unwrap();
             store.save(&updated).unwrap();
+            assert_eq!(store.warning_accepted(), Ok(false));
+            store.accept_warning().unwrap();
         }
         let store = SqliteStore::open(&path).unwrap();
         assert_eq!(
             store.list().unwrap(),
             [updated, addon("http://127.0.0.1:1/b/manifest.json", "B")]
         );
+        assert_eq!(store.warning_accepted(), Ok(true));
         store.remove("http://127.0.0.1:1/a/manifest.json").unwrap();
         drop(store);
         let store = SqliteStore::open(&path).unwrap();
@@ -211,10 +234,10 @@ mod tests {
     }
 
     #[test]
-    fn new_database_has_version_eight_and_no_profiles() {
+    fn new_database_has_the_current_version_and_no_profiles() {
         with_temp_db("profile-schema", |path| {
             let store = Arc::new(SqliteStore::open(path).unwrap());
-            assert_eq!(schema_version(&store.conn().unwrap()), 9);
+            assert_eq!(schema_version(&store.conn().unwrap()), 15);
             assert!(ManageProfiles::new(store).list().unwrap().is_empty());
         });
     }
@@ -234,7 +257,7 @@ mod tests {
 
             for _ in 0..2 {
                 let store = SqliteStore::open(path).unwrap();
-                assert_eq!(schema_version(&store.conn().unwrap()), 9);
+                assert_eq!(schema_version(&store.conn().unwrap()), 15);
                 assert_eq!(
                     store.list().unwrap(),
                     [
@@ -253,15 +276,15 @@ mod tests {
             store
                 .conn()
                 .unwrap()
-                .pragma_update(None, "user_version", 10)
+                .pragma_update(None, "user_version", 16)
                 .unwrap();
             drop(store);
 
             assert!(matches!(
                 SqliteStore::open(path),
-                Err(AddonError::NewerDatabase(10))
+                Err(AddonError::NewerDatabase(16))
             ));
-            assert_eq!(schema_version(&Connection::open(path).unwrap()), 10);
+            assert_eq!(schema_version(&Connection::open(path).unwrap()), 16);
         });
     }
 
@@ -310,6 +333,48 @@ mod tests {
             let manage = ManageProfiles::new(Arc::new(SqliteStore::open(path).unwrap()));
             assert_eq!(manage.list().unwrap(), [renamed]);
             assert!(manage.create("Luis").unwrap().id.0 > luis.id.0);
+        });
+    }
+
+    #[test]
+    fn the_profile_languages_persist_and_an_unknown_value_reads_as_none() {
+        use domain::{AudioPreference, Language, Preferences};
+
+        with_temp_db("profile-language", |path| {
+            let manage = ManageProfiles::new(Arc::new(SqliteStore::open(path).unwrap()));
+            let ana = manage.create("Ana").unwrap();
+            let chosen = Preferences {
+                audio: Some(AudioPreference::Original),
+                subtitles: Some(Language::SpanishLatam),
+            };
+            let saved = manage.set_preferences(ana.id, chosen).unwrap();
+            assert_eq!(saved.preferences, chosen);
+            drop(manage);
+
+            let store = Arc::new(SqliteStore::open(path).unwrap());
+            let manage = ManageProfiles::new(store.clone());
+            assert_eq!(manage.choose(ana.id).unwrap().preferences, chosen);
+            assert_eq!(manage.rename(ana.id, "Zoé").unwrap().preferences, chosen);
+            // Lo que no se conoce, o no se ofrece en ese ajuste, es sin preferencia.
+            for (audio, subtitles) in [("xx", "xx"), ("sv", "ja"), ("other", "es")] {
+                store
+                    .conn()
+                    .unwrap()
+                    .execute(
+                        "UPDATE profiles SET language = ?1, subtitles = ?2",
+                        (audio, subtitles),
+                    )
+                    .unwrap();
+                assert_eq!(
+                    manage.choose(ana.id).unwrap().preferences,
+                    Preferences::default()
+                );
+            }
+            manage.delete(ana.id).unwrap();
+            assert_eq!(
+                manage.set_preferences(ana.id, chosen),
+                Err(ProfileError::NotFound)
+            );
         });
     }
 

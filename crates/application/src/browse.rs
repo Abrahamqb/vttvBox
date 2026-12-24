@@ -1,7 +1,13 @@
-use crate::{MetadataError, MetadataProvider};
-use domain::{Title, TitleKind};
+use crate::streams::{declares, type_name};
+use crate::{
+    AddonError, AddonStore, Connection, HomeCache, ImageCache, MetadataError, MetadataProvider,
+    StreamError,
+};
+use domain::{Addon, Title, TitleKind};
+use std::collections::HashMap;
 use std::num::NonZeroU16;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 /// Destacados que ofrece Inicio como máximo (HU-15).
 pub const MAX_FEATURED: usize = 5;
@@ -19,6 +25,8 @@ pub struct BrowseCatalog {
     pub(super) provider: Arc<dyn MetadataProvider>,
     pub(super) related: Option<Arc<crate::extras::Related>>,
     pub(super) portraits: Option<Arc<crate::extras::Portraits>>,
+    images: Option<Arc<dyn ImageCache>>,
+    pub(super) home: Option<Arc<dyn HomeCache>>,
 }
 
 impl BrowseCatalog {
@@ -27,34 +35,65 @@ impl BrowseCatalog {
             provider,
             related: None,
             portraits: None,
+            images: None,
+            home: None,
         }
+    }
+
+    pub fn with_images(mut self, images: Arc<dyn ImageCache>) -> Self {
+        self.images = Some(images);
+        self
     }
 
     /// Carga ambas listas. Descarta los títulos sin póster, nombre o sinopsis, porque
     /// cada elemento debe mostrar las tres cosas (CA-01.2, AD-17).
     pub fn load(&self) -> Result<Catalog, MetadataError> {
+        // A la vez: con una conexión lenta, una tras otra tardan el doble en abrir Inicio.
+        let (movies, series) = std::thread::scope(|scope| {
+            let movies = scope.spawn(|| self.list(TitleKind::Movie));
+            let series = self.list(TitleKind::Series);
+            (movies.join(), series)
+        });
         Ok(Catalog {
-            movies: self.list(TitleKind::Movie)?,
-            series: self.list(TitleKind::Series)?,
+            movies: movies
+                .map_err(|_| MetadataError::Unavailable("la consulta se interrumpió".into()))??,
+            series: series?,
         })
     }
 
-    /// Inicio reutiliza las dos listas de populares. Los destacados son las primeras
-    /// películas con año conocido (hasta `MAX_FEATURED`), listas para abrir el diálogo de fuentes.
     pub fn load_home(&self) -> Result<Home, MetadataError> {
-        let popular = self.load()?;
-        let featured = popular
-            .movies
-            .iter()
-            .filter(|title| title.year.is_some())
-            .take(MAX_FEATURED)
-            .cloned()
-            .collect();
-        Ok(Home { featured, popular })
+        self.load().map(Home::new)
+    }
+
+    /// Si hay dónde guardar imágenes: sin eso no vale la pena mirar.
+    pub fn keeps_images(&self) -> bool {
+        self.images.is_some()
+    }
+
+    /// La imagen guardada en el dispositivo, sin usar la red (CA-49.6). Toca el disco.
+    pub fn saved_poster(&self, poster: &str) -> Option<Vec<u8>> {
+        self.images.as_ref()?.get(poster)
+    }
+
+    /// `posters` con las guardadas delante, para que no esperen a las que se descargan (CA-49.9).
+    /// Puede tocar el disco.
+    pub fn saved_first(&self, mut posters: Vec<String>) -> Vec<String> {
+        if let Some(images) = &self.images {
+            posters.sort_by_cached_key(|poster| !images.has(poster));
+        }
+        posters
     }
 
     pub fn poster(&self, poster: &str) -> Result<Vec<u8>, MetadataError> {
-        self.provider.poster(poster)
+        let Some(images) = &self.images else {
+            return self.provider.poster(poster);
+        };
+        if let Some(bytes) = images.get(poster) {
+            return Ok(bytes);
+        }
+        let bytes = self.provider.poster(poster)?;
+        images.put(poster, &bytes);
+        Ok(bytes)
     }
 
     fn list(&self, kind: TitleKind) -> Result<Vec<Title>, MetadataError> {
@@ -72,6 +111,21 @@ pub(super) fn has_card_metadata(title: &Title) -> bool {
 pub struct Home {
     pub featured: Vec<Title>,
     pub popular: Catalog,
+}
+
+impl Home {
+    /// Inicio reutiliza las dos listas de populares. Los destacados son las primeras
+    /// películas con año conocido (hasta `MAX_FEATURED`), listas para abrir el diálogo de fuentes.
+    pub(super) fn new(popular: Catalog) -> Self {
+        let featured = popular
+            .movies
+            .iter()
+            .filter(|title| title.year.is_some())
+            .take(MAX_FEATURED)
+            .cloned()
+            .collect();
+        Self { featured, popular }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -105,16 +159,187 @@ pub trait CatalogProvider: Send + Sync {
         genre_id: Option<u32>,
         page: NonZeroU16,
     ) -> Result<CatalogPage, MetadataError>;
+
+    /// El id con que este proveedor abre la ficha de un título ajeno, o `None` si `imdb_id` no
+    /// tiene la forma esperada.
+    fn identify(
+        &self,
+        kind: TitleKind,
+        imdb_id: &str,
+        tmdb_id: Option<u64>,
+    ) -> Result<Option<u64>, MetadataError>;
+}
+
+/// Un catálogo que declara un addon instalado (HU-35).
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct AddonCatalog {
+    /// Nombre del addon.
+    pub addon: String,
+    /// Puede llevar claves: no se registra ni se muestra.
+    pub manifest_url: String,
+    pub id: String,
+    pub kind: TitleKind,
+    pub name: String,
+    /// Títulos por página, si se puede pedir más de una.
+    pub page_size: Option<NonZeroU16>,
+}
+
+/// Un título de un catálogo de addon. Su portada no se usa: la sirve cualquier servidor.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AddonTitle {
+    pub imdb_id: String,
+    pub tmdb_id: Option<u64>,
+    pub name: String,
+    pub year: Option<u16>,
+    pub synopsis: String,
+}
+
+/// Una página de un catálogo de addon.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct AddonPage {
+    pub titles: Vec<AddonTitle>,
+    /// Cuántos títulos traía, contando los que no se pueden abrir.
+    pub received: usize,
+}
+
+/// Puerto de los catálogos de los addons instalados.
+pub trait AddonCatalogSource: Send + Sync {
+    /// Los catálogos de películas y series que `addon` deja ver sin pedir nada antes.
+    fn catalogs(&self, addon: &Addon, wait: Duration) -> Result<Vec<AddonCatalog>, StreamError>;
+
+    fn titles(
+        &self,
+        catalog: &AddonCatalog,
+        skip: usize,
+        wait: Duration,
+    ) -> Result<AddonPage, StreamError>;
+}
+
+/// Los catálogos de un addon, o por qué no se pudieron leer.
+pub type AddonCatalogs = (String, Result<Vec<AddonCatalog>, StreamError>);
+
+/// Los addons instalados, de dónde leer sus catálogos y los ya leídos en esta sesión.
+#[derive(Clone)]
+struct Shelves {
+    store: Arc<dyn AddonStore>,
+    source: Arc<dyn AddonCatalogSource>,
+    known: Arc<Mutex<HashMap<String, Vec<AddonCatalog>>>>,
 }
 
 #[derive(Clone)]
 pub struct DiscoverCatalog {
     provider: Arc<dyn CatalogProvider>,
+    shelves: Option<Shelves>,
 }
 
 impl DiscoverCatalog {
     pub fn new(provider: Arc<dyn CatalogProvider>) -> Self {
-        Self { provider }
+        Self {
+            provider,
+            shelves: None,
+        }
+    }
+
+    /// Añade los catálogos de los addons instalados (HU-35).
+    #[must_use]
+    pub fn with_addons(
+        mut self,
+        store: Arc<dyn AddonStore>,
+        source: Arc<dyn AddonCatalogSource>,
+    ) -> Self {
+        self.shelves = Some(Shelves {
+            store,
+            source,
+            known: Arc::default(),
+        });
+        self
+    }
+
+    /// Los catálogos de `kind` de cada addon que los declara, en su orden. El manifiesto de cada
+    /// uno se lee una vez por sesión, salvo que falle.
+    pub fn addon_catalogs(&self, kind: TitleKind) -> Result<Vec<AddonCatalogs>, AddonError> {
+        let Some(shelves) = &self.shelves else {
+            return Ok(vec![]);
+        };
+        let mut addons = shelves.store.list()?;
+        addons.retain(|addon| {
+            addon.resources.iter().any(|resource| resource == "catalog")
+                && declares(&addon.types, type_name(kind))
+        });
+        let read = |addon: Addon| {
+            let known = |url| shelves.known.lock().ok()?.get(url).cloned();
+            let result = known(&addon.manifest_url).map_or_else(
+                || {
+                    let found = shelves
+                        .source
+                        .catalogs(&addon, Connection::Stable.addon_wait())?;
+                    if let Ok(mut known) = shelves.known.lock() {
+                        known.insert(addon.manifest_url.clone(), found.clone());
+                    }
+                    Ok(found)
+                },
+                Ok,
+            );
+            let of_kind = |mut found: Vec<AddonCatalog>| {
+                found.retain(|catalog| catalog.kind == kind);
+                found
+            };
+            (addon.name, result.map(of_kind))
+        };
+        Ok(std::thread::scope(|scope| {
+            let asked: Vec<_> = (addons.into_iter())
+                .map(|addon| scope.spawn(|| read(addon)))
+                .collect();
+            (asked.into_iter())
+                .filter_map(|asked| asked.join().ok())
+                .collect()
+        }))
+    }
+
+    /// Una página de un catálogo de addon, con títulos que abren la misma ficha que los demás.
+    pub fn addon_page(
+        &self,
+        catalog: &AddonCatalog,
+        page: NonZeroU16,
+    ) -> Result<CatalogPage, MetadataError> {
+        let shelves = (self.shelves.as_ref())
+            .ok_or_else(|| MetadataError::Unavailable("sin addons".into()))?;
+        let size = catalog.page_size.map_or(0, |size| usize::from(size.get()));
+        let skip = size * usize::from(page.get() - 1);
+        let wait = Connection::Stable.addon_wait();
+        let found = (shelves.source.titles(catalog, skip, wait)).map_err(|error| match error {
+            StreamError::InvalidResponse(why) => MetadataError::InvalidResponse(why),
+            other => MetadataError::Unavailable(other.to_string()),
+        })?;
+        let mut entries = Vec::with_capacity(found.titles.len());
+        for title in found.titles {
+            let AddonTitle { imdb_id, .. } = &title;
+            let Some(id) = self
+                .provider
+                .identify(catalog.kind, imdb_id, title.tmdb_id)?
+            else {
+                continue;
+            };
+            entries.push(CatalogEntry {
+                title: Title {
+                    id,
+                    kind: catalog.kind,
+                    poster: Some(format!(
+                        "https://images.metahub.space/poster/small/{imdb_id}/img"
+                    )),
+                    name: title.name,
+                    year: title.year,
+                    synopsis: title.synopsis,
+                    original_language: None,
+                },
+                primary_genre_id: None,
+            });
+        }
+        let more = size > 0 && found.received >= size;
+        Ok(CatalogPage {
+            entries,
+            next_page: page.checked_add(1).filter(|_| more),
+        })
     }
 
     pub fn genres(&self, kind: TitleKind) -> Result<Vec<Genre>, MetadataError> {
@@ -190,6 +415,7 @@ mod tests {
 
     fn title(name: &str, synopsis: &str, poster: Option<&str>) -> Title {
         Title {
+            original_language: None,
             id: 1,
             kind: TitleKind::Movie,
             name: name.into(),
@@ -305,6 +531,34 @@ mod tests {
     }
 
     #[test]
+    fn a_saved_poster_is_not_downloaded_again() {
+        #[derive(Default)]
+        struct Saved(std::sync::Mutex<std::collections::HashMap<String, Vec<u8>>>);
+        impl ImageCache for Saved {
+            fn get(&self, url: &str) -> Option<Vec<u8>> {
+                self.0.lock().unwrap().get(url).cloned()
+            }
+            fn has(&self, url: &str) -> bool {
+                self.0.lock().unwrap().contains_key(url)
+            }
+            fn put(&self, url: &str, bytes: &[u8]) {
+                self.0.lock().unwrap().insert(url.into(), bytes.into());
+            }
+            fn set_limit(&self, _: u64) {}
+        }
+        let saved = Arc::new(Saved::default());
+        saved.put("visto", b"del disco");
+        let catalog = service(Ok(vec![])).with_images(saved.clone());
+        assert_eq!(catalog.poster("visto").unwrap(), b"del disco");
+        assert_eq!(catalog.saved_poster("visto").unwrap(), b"del disco");
+        assert_eq!(catalog.saved_poster("nuevo"), None);
+        let mixed = ["nuevo", "otro", "visto"].map(String::from).to_vec();
+        assert_eq!(catalog.saved_first(mixed), ["visto", "nuevo", "otro"]);
+        assert_eq!(catalog.poster("nuevo").unwrap(), b"nuevo");
+        assert_eq!(saved.get("nuevo").unwrap(), b"nuevo");
+    }
+
+    #[test]
     fn home_features_first_playable_movie_with_year_and_keeps_popular_rows() {
         let without_year = Title {
             year: None,
@@ -361,6 +615,122 @@ mod tests {
             assert_eq!(page.get(), 2);
             self.result.clone()
         }
+
+        fn identify(
+            &self,
+            _: TitleKind,
+            imdb_id: &str,
+            tmdb_id: Option<u64>,
+        ) -> Result<Option<u64>, MetadataError> {
+            Ok((imdb_id != "raro").then(|| tmdb_id.unwrap_or(99)))
+        }
+    }
+
+    /// Un addon por entrada: «cine» declara dos catálogos, «caido» falla y «fuentes» no declara.
+    #[derive(Default)]
+    struct FakeAddons(Mutex<Vec<String>>);
+
+    impl AddonStore for FakeAddons {
+        fn list(&self) -> Result<Vec<Addon>, AddonError> {
+            Ok(["cine", "caido", "fuentes"]
+                .map(|name| Addon {
+                    manifest_url: name.into(),
+                    name: name.into(),
+                    version: None,
+                    resources: vec![
+                        if name == "fuentes" {
+                            "stream"
+                        } else {
+                            "catalog"
+                        }
+                        .into(),
+                    ],
+                    types: vec![],
+                })
+                .to_vec())
+        }
+        fn save(&self, _: &Addon) -> Result<(), AddonError> {
+            Ok(())
+        }
+        fn remove(&self, _: &str) -> Result<(), AddonError> {
+            Ok(())
+        }
+        fn warning_accepted(&self) -> Result<bool, AddonError> {
+            Ok(true)
+        }
+        fn accept_warning(&self) -> Result<(), AddonError> {
+            Ok(())
+        }
+    }
+
+    impl AddonCatalogSource for FakeAddons {
+        fn catalogs(&self, addon: &Addon, _: Duration) -> Result<Vec<AddonCatalog>, StreamError> {
+            self.0.lock().unwrap().push(addon.name.clone());
+            if addon.name == "caido" {
+                return Err(StreamError::TimedOut);
+            }
+            Ok([TitleKind::Movie, TitleKind::Series]
+                .map(|kind| AddonCatalog {
+                    addon: addon.name.clone(),
+                    manifest_url: addon.manifest_url.clone(),
+                    id: "top".into(),
+                    kind,
+                    name: "Lo más visto".into(),
+                    page_size: NonZeroU16::new(3),
+                })
+                .to_vec())
+        }
+
+        fn titles(
+            &self,
+            _: &AddonCatalog,
+            skip: usize,
+            _: Duration,
+        ) -> Result<AddonPage, StreamError> {
+            let title = |imdb_id: &str, tmdb_id| AddonTitle {
+                imdb_id: imdb_id.into(),
+                tmdb_id,
+                name: format!("T{skip}"),
+                year: None,
+                synopsis: String::new(),
+            };
+            Ok(AddonPage {
+                titles: vec![title("tt1", Some(7)), title("raro", None)],
+                // La segunda página viene a medias.
+                received: if skip == 0 { 3 } else { 2 },
+            })
+        }
+    }
+
+    /// HU-35: solo de los addons que los declaran y del tipo pedido; se leen una vez, salvo el
+    /// que falla, que no quita los demás.
+    #[test]
+    fn addon_catalogs_are_read_once_and_their_titles_open_like_any_other() {
+        let addons = Arc::new(FakeAddons::default());
+        let failing = Arc::new(FakeCatalog {
+            result: Err(MetadataError::Unauthorized),
+        });
+        let service = DiscoverCatalog::new(failing).with_addons(addons.clone(), addons.clone());
+        service.addon_catalogs(TitleKind::Movie).unwrap();
+        let found = service.addon_catalogs(TitleKind::Series).unwrap();
+        assert_eq!(found.len(), 2);
+        assert!(matches!(found[1], (_, Err(StreamError::TimedOut))));
+        let asked = addons.0.lock().unwrap().clone();
+        assert_eq!(asked.iter().filter(|name| *name == "cine").count(), 1);
+        assert_eq!(asked.len(), 3);
+
+        let catalog = &found[0].1.as_ref().unwrap()[0];
+        assert_eq!(catalog.kind, TitleKind::Series);
+        let page = service.addon_page(catalog, NonZeroU16::MIN).unwrap();
+        assert_eq!(page.entries.len(), 1, "sin identificador no se puede abrir");
+        let title = &page.entries[0].title;
+        assert_eq!((title.id, title.kind), (7, TitleKind::Series));
+        assert!(title.poster.as_ref().unwrap().contains("/tt1/"));
+        let second = NonZeroU16::new(2);
+        assert_eq!(page.next_page, second);
+        let last = service.addon_page(catalog, second.unwrap()).unwrap();
+        assert_eq!(last.entries[0].title.name, "T3");
+        assert_eq!(last.next_page, None);
     }
 
     fn entry(title: Title) -> CatalogEntry {

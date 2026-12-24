@@ -4,28 +4,34 @@
 //! (`listen: None`); el DHT usa un puerto UDP que elige el sistema. Los datos descargados van
 //! a `data_dir`, que se borra al crear el motor y al apagarlo (CA-07.3). De cada torrent solo
 //! se conserva en disco una ventana que avanza con la lectura (AD-78, `cache`).
+//!
+//! Las pistas de audio (HU-65, AD-106) se leen en una segunda sesión: librqbit comparte el
+//! torrent por hash y lo que pide por delante es del torrent entero, así que solo aparte se
+//! puede pedir la pieza que se lee sin tocar la ventana de quien reproduce.
 
-use application::{MediaSource, TorrentEngine, TorrentError};
+use application::{MediaSource, TorrentEngine, TorrentError, Tracks};
 use domain::TorrentFile;
 use librqbit::api::TorrentIdOrHash;
 use librqbit::storage::StorageFactoryExt;
 use librqbit::{
     AddTorrent, AddTorrentOptions, AddTorrentResponse, ConnectionOptions, DhtSessionConfig,
-    ListOnlyResponse, PeerConnectionOptions, Session, SessionOptions,
+    ListOnlyResponse, ManagedTorrent, PeerConnectionOptions, Session, SessionOptions,
 };
 use std::collections::HashMap;
-use std::io;
+use std::io::{self, Read, Seek};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncSeek, AsyncSeekExt};
 use tokio::runtime::{Handle, Runtime};
-use tokio::sync::{Notify, watch};
+use tokio::sync::{Notify, OnceCell, Semaphore, watch};
+use tokio::time::Instant;
 
 mod cache;
 mod damaged;
 mod storage;
+mod tracks;
 #[cfg(test)]
 mod window_tests;
 
@@ -35,6 +41,14 @@ use storage::{VideoOnlyFactory, is_video_path};
 
 /// Espera máxima a conocer el contenido de un torrent (sus metadatos) por DHT y trackers.
 const OPEN_TIMEOUT: Duration = Duration::from_secs(60);
+/// Plazo de una comprobación de pistas; queda 1 s de los 15 para soltar el torrent.
+const PROBE_TIMEOUT: Duration = Duration::from_secs(14);
+/// Cada cuánto se mira si una comprobación se canceló.
+const CANCEL_POLL: Duration = Duration::from_millis(100);
+/// Comprobaciones a la vez: cada flujo retiene uno de los 8 permisos de disco de su sesión,
+/// que también hacen falta para escribir las piezas.
+const MAX_PROBES: usize = 5;
+const PROBE_DIR: &str = "sondas";
 /// Hilos del runtime del motor: el equipo de referencia tiene 2 núcleos (AD-30).
 const WORKERS: usize = 2;
 const SHUTDOWN_WAIT: Duration = Duration::from_secs(5);
@@ -47,6 +61,15 @@ struct Running {
     /// Al soltar el emisor se despiertan todas las aperturas y lecturas pendientes.
     stop: watch::Sender<()>,
     users: Arc<Users>,
+    /// Se crean con la primera comprobación de pistas.
+    probes: Arc<OnceCell<Probes>>,
+}
+
+/// La sesión aparte en la que se comprueban las pistas, y sus torrents.
+struct Probes {
+    session: Arc<Session>,
+    users: Arc<Users>,
+    slots: Semaphore,
 }
 
 /// Motor de torrents de `librqbit`. Apagado al crearse (CA-07.5).
@@ -70,6 +93,92 @@ impl RqbitEngine {
             #[cfg(test)]
             test_peers: Vec::new(),
         }
+    }
+
+    fn options(&self) -> SessionOptions {
+        #[allow(unused_mut)]
+        let mut options = session_options();
+        #[cfg(test)]
+        if !self.test_peers.is_empty() {
+            options.dht = None;
+        }
+        options
+    }
+
+    fn peers(&self) -> Vec<std::net::SocketAddr> {
+        #[cfg(test)]
+        return self.test_peers.clone();
+        #[cfg(not(test))]
+        Vec::new()
+    }
+
+    async fn start_probes(&self) -> Result<Probes, TorrentError> {
+        let start = |e: &dyn std::fmt::Display| TorrentError::Start(e.to_string());
+        let dir = self.data_dir.join(PROBE_DIR);
+        std::fs::create_dir_all(&dir).map_err(|e| start(&e))?;
+        let session = Session::new_with_opts(dir, self.options())
+            .await
+            .map_err(|e| start(&format!("{e:#}")))?;
+        Ok(Probes {
+            users: Users::new(Handle::current(), &session),
+            session,
+            slots: Semaphore::new(MAX_PROBES),
+        })
+    }
+
+    /// Abre el archivo para comprobar sus pistas y lo entrega a `read`. Al volver, el torrent
+    /// ya se ha soltado.
+    fn probe<T>(
+        &self,
+        file: &TorrentFile,
+        cancelled: &AtomicBool,
+        read: impl FnOnce(&mut Probe<'_>, &Probes) -> T,
+    ) -> Result<T, TorrentError> {
+        let deadline = Instant::now() + PROBE_TIMEOUT;
+        let (runtime, mut stopped, probes) = {
+            let running = lock(&self.running);
+            let running = running.as_ref().ok_or(TorrentError::Off)?;
+            (
+                running.runtime.handle().clone(),
+                running.stop.subscribe(),
+                running.probes.clone(),
+            )
+        };
+        if cancelled.load(Ordering::SeqCst) {
+            return Err(cancelled_probe());
+        }
+        let probes = runtime.block_on(bounded(
+            &mut stopped,
+            cancelled,
+            deadline,
+            probes.get_or_try_init(|| self.start_probes()),
+        ))??;
+        let _slot = runtime.block_on(bounded(
+            &mut stopped,
+            cancelled,
+            deadline,
+            probes.slots.acquire(),
+        ))?;
+        let lease = probes.users.reserve(&file.info_hash);
+        let request = Request {
+            data_dir: self.data_dir.join(PROBE_DIR),
+            limit: self.cache_limit.load(Ordering::Relaxed),
+            users: probes.users.clone(),
+        };
+        let session = probes.session.clone();
+        let peers = self.peers();
+        let mut watched = stopped.clone();
+        let source = TorrentSource::open(runtime, stopped, lease, PROBE_TIMEOUT, async {
+            let opening = open_probe(&session, file, request, peers);
+            bounded(&mut watched, cancelled, deadline, opening).await?
+        })?;
+        let mut probe = Probe {
+            source,
+            deadline,
+            cancelled,
+            failure: None,
+        };
+        Ok(read(&mut probe, probes))
     }
 }
 
@@ -137,14 +246,11 @@ impl TorrentEngine for RqbitEngine {
             .thread_name("vttvbox-torrents")
             .build()
             .map_err(|e| start(&e))?;
-        #[allow(unused_mut)]
-        let mut options = session_options();
-        #[cfg(test)]
-        if !self.test_peers.is_empty() {
-            options.dht = None;
-        }
         let session = runtime
-            .block_on(Session::new_with_opts(self.data_dir.clone(), options))
+            .block_on(Session::new_with_opts(
+                self.data_dir.clone(),
+                self.options(),
+            ))
             .map_err(|e| start(&format!("{e:#}")))?;
         tracing::info!("motor de torrents encendido");
         let users = Users::new(runtime.handle().clone(), &session);
@@ -153,6 +259,7 @@ impl TorrentEngine for RqbitEngine {
             session,
             stop: watch::channel(()).0,
             users,
+            probes: Arc::default(),
         });
         Ok(())
     }
@@ -163,13 +270,27 @@ impl TorrentEngine for RqbitEngine {
         let Some(running) = slot.take() else {
             return;
         };
+        if let Some(probes) = running.probes.get() {
+            probes.users.clear();
+        }
         running.users.shutdown(running.stop);
         drop(running.users);
+        if let Some(probes) = running.probes.get() {
+            running.runtime.block_on(probes.session.stop());
+        }
         running.runtime.block_on(running.session.stop());
         drop(running.session);
+        drop(running.probes);
         running.runtime.shutdown_timeout(SHUTDOWN_WAIT);
         remove_dir(&self.data_dir);
         tracing::info!("motor de torrents apagado");
+    }
+
+    fn received(&self, file: &TorrentFile) -> Option<u64> {
+        // `try_lock`: apagar el motor tiene el candado varios segundos.
+        let session = self.running.try_lock().ok()?.as_ref()?.session.clone();
+        let id = TorrentIdOrHash::try_from(file.info_hash.as_str()).ok()?;
+        Some(session.get(id)?.stats().live?.snapshot.fetched_bytes)
     }
 
     fn open(&self, file: &TorrentFile) -> Result<Box<dyn MediaSource>, TorrentError> {
@@ -188,10 +309,7 @@ impl TorrentEngine for RqbitEngine {
             limit: self.cache_limit.load(Ordering::Relaxed),
             users: lease.users.clone(),
         };
-        #[cfg(test)]
-        let peers = self.test_peers.clone();
-        #[cfg(not(test))]
-        let peers = Vec::new();
+        let peers = self.peers();
         let source = TorrentSource::open(
             runtime,
             stopped,
@@ -200,6 +318,85 @@ impl TorrentEngine for RqbitEngine {
             open_file(&session, file, request, peers),
         )?;
         Ok(Box::new(source))
+    }
+
+    fn tracks(&self, file: &TorrentFile, cancelled: &AtomicBool) -> Result<Tracks, TorrentError> {
+        self.probe(file, cancelled, |probe, _| probe.tracks())?
+    }
+}
+
+fn cancelled_probe() -> TorrentError {
+    TorrentError::Open("comprobación cancelada".into())
+}
+
+/// `future`, salvo que antes se apague el motor, se cancele o venza el plazo.
+async fn bounded<T>(
+    stopped: &mut watch::Receiver<()>,
+    cancelled: &AtomicBool,
+    deadline: Instant,
+    future: impl Future<Output = T>,
+) -> Result<T, TorrentError> {
+    let cancel = async {
+        let mut poll = tokio::time::interval(CANCEL_POLL);
+        while !cancelled.load(Ordering::SeqCst) {
+            poll.tick().await;
+        }
+    };
+    tokio::select! {
+        biased;
+        _ = stopped.changed() => Err(TorrentError::Off),
+        () = cancel => Err(cancelled_probe()),
+        () = tokio::time::sleep_until(deadline) => Err(TorrentError::NotFound),
+        value = future => Ok(value),
+    }
+}
+
+/// El flujo de una comprobación como `Read + Seek`, con su plazo y su cancelación.
+struct Probe<'a> {
+    source: TorrentSource,
+    deadline: Instant,
+    cancelled: &'a AtomicBool,
+    /// Por qué falló una lectura, que el analizador no distingue de un archivo ilegible.
+    failure: Option<TorrentError>,
+}
+
+impl Probe<'_> {
+    fn tracks(&mut self) -> Result<Tracks, TorrentError> {
+        let size = self.source.size;
+        let tracks = tracks::tracks(&mut *self, size);
+        match self.failure.take() {
+            Some(error) => Err(error),
+            None => tracks.map_err(|_| {
+                TorrentError::Open("no se puede leer la lista de pistas de este video".into())
+            }),
+        }
+    }
+}
+
+impl Read for Probe<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let source = &mut self.source;
+        let read = source.runtime.block_on(bounded(
+            &mut source.stopped,
+            self.cancelled,
+            self.deadline,
+            source.stream.read(buf),
+        ));
+        // Nunca `Interrupted`: `read_to_end` lo reintentaría sin fin.
+        let error = match read {
+            Ok(Ok(read)) => return Ok(read),
+            Ok(Err(_)) => TorrentError::Open("no se pudo leer el video".into()),
+            Err(error) => error,
+        };
+        self.failure = Some(error);
+        Err(io::ErrorKind::Other.into())
+    }
+}
+
+impl Seek for Probe<'_> {
+    fn seek(&mut self, to: io::SeekFrom) -> io::Result<u64> {
+        let source = &mut self.source;
+        source.runtime.block_on(source.stream.seek(to))
     }
 }
 
@@ -239,15 +436,14 @@ struct Request {
     users: Arc<Users>,
 }
 
-/// `peers` son pares ya conocidos; la aplicación no tiene ninguno.
-async fn open_file(
+/// Solo los metadatos: se decide por los nombres antes de descargar o crear nada. `peers`
+/// son pares ya conocidos; la aplicación no tiene ninguno.
+async fn list(
     session: &Arc<Session>,
     file: &TorrentFile,
-    request: Request,
     peers: Vec<std::net::SocketAddr>,
-) -> Result<Opened, TorrentError> {
+) -> Result<ListOnlyResponse, TorrentError> {
     let open = |e: &dyn std::fmt::Display| TorrentError::Open(e.to_string());
-    // Primero solo los metadatos: se decide por los nombres antes de descargar o crear nada.
     let listed = session
         .add_torrent(
             AddTorrent::from_url(magnet(file)),
@@ -263,17 +459,57 @@ async fn open_file(
         return Err(open(&"respuesta inesperada al listar el torrent"));
     };
     listed.seen_peers.extend(peers);
+    Ok(listed)
+}
+
+async fn open_file(
+    session: &Arc<Session>,
+    file: &TorrentFile,
+    request: Request,
+    peers: Vec<std::net::SocketAddr>,
+) -> Result<Opened, TorrentError> {
+    let listed = list(session, file, peers).await?;
     open_listed(session, file, listed, request, SKIP_AFTER, KEEP_EDGES).await
 }
 
-async fn open_listed(
+/// Como `open_file`, sin ventana: no da de alta una lectura y, con 1 byte por delante,
+/// librqbit solo pide la pieza que se está leyendo (HU-65).
+async fn open_probe(
+    session: &Arc<Session>,
+    file: &TorrentFile,
+    request: Request,
+    peers: Vec<std::net::SocketAddr>,
+) -> Result<Opened, TorrentError> {
+    let open = |e: &dyn std::fmt::Display| TorrentError::Open(e.to_string());
+    let listed = list(session, file, peers).await?;
+    let added = add_listed(session, file, listed, request).await?;
+    added
+        .handle
+        .set_stream_lookahead(1)
+        .map_err(|e| open(&format!("{e:#}")))?;
+    let stream = added
+        .handle
+        .stream(added.index)
+        .await
+        .map_err(|e| open(&format!("{e:#}")))?;
+    let size = stream.len();
+    Ok((Box::new(stream), size, Arc::default()))
+}
+
+/// Un torrent ya añadido e inicializado, del que aún no se ha pedido ninguna pieza.
+struct Added {
+    handle: Arc<ManagedTorrent>,
+    ring: Arc<Ring>,
+    index: usize,
+    file_start: u64,
+}
+
+async fn add_listed(
     session: &Arc<Session>,
     file: &TorrentFile,
     listed: ListOnlyResponse,
     request: Request,
-    wait: Duration,
-    keep_edges: u64,
-) -> Result<Opened, TorrentError> {
+) -> Result<Added, TorrentError> {
     let open = |e: &dyn std::fmt::Display| TorrentError::Open(e.to_string());
     let files: Vec<_> = listed
         .info
@@ -314,6 +550,29 @@ async fn open_listed(
         .wait_until_initialized()
         .await
         .map_err(|e| open(&format!("{e:#}")))?;
+    Ok(Added {
+        handle,
+        ring,
+        index,
+        file_start,
+    })
+}
+
+async fn open_listed(
+    session: &Arc<Session>,
+    file: &TorrentFile,
+    listed: ListOnlyResponse,
+    request: Request,
+    wait: Duration,
+    keep_edges: u64,
+) -> Result<Opened, TorrentError> {
+    let open = |e: &dyn std::fmt::Display| TorrentError::Open(e.to_string());
+    let Added {
+        handle,
+        ring,
+        index,
+        file_start,
+    } = add_listed(session, file, listed, request).await?;
     let reading = ring.reading(&handle, index);
     let stream = handle
         .stream(index)
@@ -412,11 +671,16 @@ impl Users {
         data_dir.join(format!("{}-{n}.ring", hash.to_ascii_lowercase()))
     }
 
-    fn shutdown(&self, stop: watch::Sender<()>) {
-        // Espera cualquier borrado en curso antes de despertar a los lectores.
-        // Desde aquí se limpia la sesión entera, sin borrados por archivo.
+    /// Espera cualquier borrado en curso; desde aquí se limpia la sesión entera, sin
+    /// borrados por archivo.
+    fn clear(&self) {
         lock(&self.counts).clear();
         lock(&self.rings).clear();
+    }
+
+    fn shutdown(&self, stop: watch::Sender<()>) {
+        // Los borrados en curso terminan antes de despertar a los lectores.
+        self.clear();
         drop(stop);
     }
 }
@@ -627,6 +891,55 @@ mod tests {
         let error = finished.recv_timeout(SHUTDOWN_WAIT).unwrap().unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::Interrupted);
         reader.join().unwrap();
+    }
+
+    #[test]
+    fn a_probe_read_waiting_for_a_piece_is_woken_by_cancel_and_deadline() {
+        let runtime = runtime();
+        let (users, deleted) = fake_users();
+        let (_stop, stopped) = watch::channel(());
+        let cancelled = AtomicBool::new(false);
+        for (hash, wait, expected) in [
+            ("a", OPEN_TIMEOUT, cancelled_probe()),
+            ("b", Duration::from_millis(50), TorrentError::NotFound),
+        ] {
+            let (started, reading) = mpsc::channel();
+            let source = TorrentSource::open(
+                runtime.handle().clone(),
+                stopped.clone(),
+                users.reserve(hash),
+                OPEN_TIMEOUT,
+                async {
+                    Ok((
+                        Box::new(Waiting(started)) as Box<dyn ReadSeek>,
+                        1,
+                        Arc::default(),
+                    ))
+                },
+            )
+            .unwrap();
+            let mut probe = Probe {
+                source,
+                deadline: Instant::now() + wait,
+                cancelled: &cancelled,
+                failure: None,
+            };
+            std::thread::scope(|scope| {
+                if hash == "a" {
+                    let cancelled = &cancelled;
+                    scope.spawn(move || {
+                        reading.recv_timeout(SHUTDOWN_WAIT).unwrap();
+                        cancelled.store(true, Ordering::SeqCst);
+                    });
+                }
+                let error = probe.read(&mut [0]).unwrap_err();
+                assert_ne!(error.kind(), io::ErrorKind::Interrupted);
+            });
+            assert_eq!(probe.failure.take(), Some(expected));
+            drop(probe);
+            assert_eq!(deleted.try_recv().unwrap(), hash);
+            cancelled.store(false, Ordering::SeqCst);
+        }
     }
 
     #[test]

@@ -2,9 +2,11 @@ use super::controls::{Command, TRACKS_DIALOG as TRACKS};
 use super::view::PlayerView;
 use crate::input::{self, Spot};
 use crate::theme;
-use crate::widgets::button::button;
-use crate::widgets::selectable::selectable;
+use crate::widgets::button::icon_button;
+use crate::widgets::icon;
+use crate::widgets::selectable::{marked, selectable};
 use application::Track;
+use domain::Language;
 use gpui::{
     AnyElement, ClickEvent, Context, FontWeight, ScrollHandle, SharedString, Window, div,
     prelude::*, px,
@@ -37,18 +39,27 @@ pub(super) fn tracks_panel(
             .into_any_element()
     };
     let audio = &view.info.audio_tracks;
+    let audio_labels = track_labels(audio);
     let scroll = view.tracks.scroll.clone();
+    // El foco empieza en la pista que suena, como en las demás listas para elegir.
+    let current = audio.iter().position(|track| track.selected).unwrap_or(0);
     // Cada fila es hijo de la lista: tras el título «Audio» (0) vienen las de audio.
     let mut audio_rows: Vec<AnyElement> = audio
         .iter()
         .enumerate()
         .map(|(n, track)| {
             let id = track.id;
+            let spot = Spot::new(format!("player/audio/{id}"))
+                .in_dialog(TRACKS)
+                .in_list(&scroll, 1 + n);
             input::clickable(
-                track_button(("audio", id as usize), track),
-                Spot::new(format!("player/audio/{id}"))
-                    .in_dialog(TRACKS)
-                    .in_list(&scroll, 1 + n),
+                marked(
+                    ("audio", id as usize),
+                    audio_labels[n].clone(),
+                    track.selected,
+                    false,
+                ),
+                if n == current { spot.initial() } else { spot },
                 cx,
                 move |view, _: &ClickEvent, _, cx| view.pick_audio(id, cx),
             )
@@ -61,6 +72,7 @@ pub(super) fn tracks_panel(
         audio_rows.push(note("No hay otras pistas de audio."));
     }
     let subtitles = &view.info.subtitle_tracks;
+    let labels = track_labels(subtitles);
     let none_selected = subtitles.iter().all(|t| !t.selected);
     let mut subtitle_rows: Vec<AnyElement> = Vec::new();
     if subtitles.is_empty() {
@@ -70,11 +82,7 @@ pub(super) fn tracks_panel(
         let first = audio_rows.len() + 3;
         subtitle_rows.push(
             input::clickable(
-                selectable(
-                    "sub-off",
-                    checked("Desactivados".into(), none_selected),
-                    none_selected,
-                ),
+                marked("sub-off", "Desactivados".into(), none_selected, false),
                 Spot::new("player/sub/off")
                     .in_dialog(TRACKS)
                     .in_list(&scroll, first),
@@ -86,7 +94,12 @@ pub(super) fn tracks_panel(
         subtitle_rows.extend(subtitles.iter().enumerate().map(|(n, track)| {
             let id = track.id;
             input::clickable(
-                track_button(("sub", id as usize), track),
+                marked(
+                    ("sub", id as usize),
+                    labels[n].clone(),
+                    track.selected,
+                    false,
+                ),
                 Spot::new(format!("player/sub/{id}"))
                     .in_dialog(TRACKS)
                     .in_list(&scroll, first + 1 + n),
@@ -96,6 +109,22 @@ pub(super) fn tracks_panel(
             .into_any_element()
         }));
     }
+    // Última acción, separada de las pistas y solo si la fuente no trae el idioma.
+    let other = view.lacks_language.then(|| {
+        // Tras las filas de audio y de subtítulos, sus dos títulos, su hueco y este.
+        let at = audio_rows.len() + subtitle_rows.len() + 4;
+        input::clickable(
+            selectable("player-other-source", "Elegir otra fuente".into(), false)
+                .debug_selector(|| "player-other-source".into())
+                .role(gpui::accesskit::Role::Button)
+                .aria_label("Elegir otra fuente"),
+            Spot::new("player/tracks/other")
+                .in_dialog(TRACKS)
+                .in_list(&scroll, at),
+            cx,
+            |view, _: &ClickEvent, _, cx| view.choose_source(cx),
+        )
+    });
     let rows = div()
         .id("tracks")
         .track_scroll(&scroll)
@@ -108,10 +137,28 @@ pub(super) fn tracks_panel(
         .children(audio_rows)
         .child(div().h(px(8.)))
         .child(heading("Subtítulos"))
-        .children(subtitle_rows);
+        .children(subtitle_rows)
+        .children(
+            other
+                .is_some()
+                .then(|| div().flex_shrink_0().h(px(1.)).my_2().bg(theme::border())),
+        )
+        .children(other);
+    let close_spot = Spot::new("player/tracks/close").in_dialog(TRACKS);
     let close = input::clickable(
-        button("player-close-tracks", "Cerrar", theme::surface_2()),
-        Spot::new("player/tracks/close").in_dialog(TRACKS).initial(),
+        icon_button(
+            "player-close-tracks",
+            icon::CLOSE,
+            "Cerrar",
+            // Sin su nombre al enfocarlo: bajo la X parecía un segundo botón de cerrar.
+            None,
+            theme::text(),
+        ),
+        if audio.is_empty() {
+            close_spot.initial()
+        } else {
+            close_spot
+        },
         cx,
         |view, _, window, cx| view.perform(Command::Tracks, window, cx),
     );
@@ -145,32 +192,40 @@ pub(super) fn tracks_panel(
     )
 }
 
-fn track_button(id: impl Into<gpui::ElementId>, track: &Track) -> gpui::Stateful<gpui::Div> {
-    selectable(
-        id,
-        checked(track_label(track), track.selected),
-        track.selected,
-    )
+/// Los textos de una lista: los que coinciden se numeran, para poder distinguirlos.
+fn track_labels(tracks: &[Track]) -> Vec<String> {
+    let labels: Vec<_> = tracks.iter().map(track_label).collect();
+    (labels.iter().enumerate())
+        .map(|(n, label)| {
+            let same = |labels: &[String]| labels.iter().filter(|other| *other == label).count();
+            match same(&labels) {
+                1 => label.clone(),
+                _ => format!("{label} ({})", same(&labels[..=n])),
+            }
+        })
+        .collect()
 }
 
-/// La pista en uso se marca con texto además del color (CA-19.2).
-fn checked(label: String, selected: bool) -> String {
-    if selected {
-        format!("✓ {label}")
-    } else {
-        label
-    }
-}
-
-/// Texto de una pista: título e idioma si los hay. Los subtítulos de un addon llegan sin título;
-/// los del respaldo llevan su origen (AD-74).
+/// Texto de una pista: su idioma en español y su título, si dice algo más. Un código que no se
+/// conoce se muestra tal cual. Los subtítulos de un addon llegan sin título; los del respaldo
+/// llevan su origen (AD-74).
 fn track_label(track: &Track) -> String {
-    let base = match (&track.title, &track.lang) {
-        (Some(title), Some(lang)) => format!("{title} ({lang})"),
-        (Some(name), None) | (None, Some(name)) => name.clone(),
-        (None, None) => format!("Pista {}", track.id),
+    let title = track.title.as_deref();
+    let language = Language::of_track(track.lang.as_deref(), title);
+    let name = language.and_then(Language::name);
+    let base = match (name, language) {
+        (Some(name), Some(language)) => match title.filter(|title| !language.is_all_of(title)) {
+            Some(title) => format!("{name} · {title}"),
+            None => name.to_owned(),
+        },
+        _ => match (title, &track.lang) {
+            (Some(title), Some(lang)) => format!("{title} ({lang})"),
+            (Some(only), None) => only.to_owned(),
+            (None, Some(only)) => only.clone(),
+            (None, None) => format!("Pista {}", track.id),
+        },
     };
-    if track.external && track.title.is_none() {
+    if track.external && title.is_none() {
         format!("{base} · del addon")
     } else {
         base
@@ -195,31 +250,68 @@ mod tests {
             title: title.map(Into::into),
             selected: false,
             external,
+            forced: false,
+            hearing_impaired: false,
         }
     }
 
     #[test]
-    fn track_labels_use_title_language_and_origin() {
-        assert_eq!(
-            track_label(&track(1, Some("spa"), Some("Español"), false)),
-            "Español (spa)"
-        );
-        assert_eq!(track_label(&track(2, Some("eng"), None, false)), "eng");
-        assert_eq!(track_label(&track(3, None, None, false)), "Pista 3");
-        assert_eq!(
-            track_label(&track(4, Some("fra"), None, true)),
-            "fra · del addon"
-        );
-        assert_eq!(
-            track_label(&track(5, Some("en"), Some("OpenSubtitles"), true)),
-            "OpenSubtitles (en)"
-        );
+    fn track_labels_name_the_language_in_spanish_without_repeating_it() {
+        for (lang, title, external, expected) in [
+            (Some("eng"), None, false, "Inglés"),
+            (Some("spa"), Some("Español"), false, "Español"),
+            (Some("spa"), Some("Latino"), false, "Español (Latino)"),
+            (
+                Some("spa"),
+                Some("Español (LAT)"),
+                false,
+                "Español (Latino)",
+            ),
+            (Some("spa"), Some("Castellano"), false, "Español (España)"),
+            (
+                Some("es-ES"),
+                Some("Español de España"),
+                false,
+                "Español (España)",
+            ),
+            (None, Some("Latino"), false, "Español (Latino)"),
+            (Some("fre"), Some("French"), false, "Francés"),
+            (Some("eng"), Some("SDH"), false, "Inglés · SDH"),
+            (
+                Some("spa"),
+                Some("Latino 5.1"),
+                false,
+                "Español (Latino) · Latino 5.1",
+            ),
+            (
+                Some("es-419"),
+                Some("OpenSubtitles"),
+                true,
+                "Español (Latino) · OpenSubtitles",
+            ),
+            (Some("fra"), None, true, "Francés · del addon"),
+            (Some("tlh"), None, false, "tlh"),
+            (Some("tlh"), Some("Klingon"), false, "Klingon (tlh)"),
+            (Some("und"), None, false, "und"),
+            (None, Some("Surround"), false, "Surround"),
+            (None, None, false, "Pista 3"),
+        ] {
+            assert_eq!(track_label(&track(3, lang, title, external)), expected);
+        }
     }
 
     #[test]
-    fn the_active_track_is_marked_with_text() {
-        assert_eq!(checked("eng".into(), true), "✓ eng");
-        assert_eq!(checked("eng".into(), false), "eng");
+    fn tracks_with_the_same_text_are_numbered() {
+        let latin = |id| track(id, Some("es-419"), Some("OpenSubtitles"), true);
+        let english = track(2, Some("eng"), None, false);
+        assert_eq!(
+            track_labels(&[latin(1), english, latin(3)]),
+            [
+                "Español (Latino) · OpenSubtitles (1)",
+                "Inglés",
+                "Español (Latino) · OpenSubtitles (2)",
+            ]
+        );
     }
 
     #[test]

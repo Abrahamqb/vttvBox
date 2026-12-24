@@ -8,6 +8,10 @@ publish.workspace = true
 name = "vttvbox"
 path = "src/main.rs"
 
+[build-dependencies]
+embed-resource = "3.0.12"
+sha2.workspace = true
+
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
 proptest.workspace = true
@@ -23,7 +27,7 @@ futures.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
 infra-addons.workspace = true
-image = { workspace = true, features = ["jpeg"] }
+image = { workspace = true, features = ["jpeg", "png"] }
 infra-meta.workspace = true
 infra-player.workspace = true
 infra-store.workspace = true

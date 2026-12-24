@@ -49,6 +49,9 @@ pub fn player(error: &PlayerError) -> &'static str {
 
 pub fn player_start(error: &PlayerError) -> &'static str {
     match error {
+        PlayerError::MissingLibrary if cfg!(target_os = "linux") => {
+            "Falta el reproductor. Copia libmpv.so.2 junto a vttvbox y vuelve a abrir la app."
+        }
         PlayerError::MissingLibrary => {
             "Falta el reproductor. Copia libmpv-2.dll junto a vttvbox.exe y vuelve a abrir la app."
         }
@@ -80,10 +83,10 @@ pub fn streams(error: &StreamsError) -> &'static str {
 
 const SOURCES: &str = "No se pudieron cargar las fuentes. Inténtalo de nuevo en unos minutos.";
 
-pub fn addon(error: &AddonError, installing: bool) -> &'static str {
-    if !installing {
-        return "No se pudo quitar el addon. Inténtalo de nuevo.";
-    }
+pub const ADDONS: &str = "No se pudieron leer tus addons. Cierra y vuelve a abrir vttvBox.";
+pub const REMOVE_ADDON: &str = "No se pudo quitar el addon. Inténtalo de nuevo.";
+
+pub fn addon(error: &AddonError) -> &'static str {
     match error {
         AddonError::InvalidAddress(_) => {
             "Escribe una dirección completa que termine en /manifest.json."
@@ -95,6 +98,38 @@ pub fn addon(error: &AddonError, installing: bool) -> &'static str {
         AddonError::WarningNotAccepted => "Marca «Entiendo los riesgos» para instalar.",
         _ => "No se pudo instalar el addon. Inténtalo de nuevo.",
     }
+}
+
+/// Fallo al exportar o importar la lista de addons.
+pub fn addon_file(error: &AddonError, importing: bool) -> &'static str {
+    match error {
+        AddonError::WarningNotAccepted => "Marca «Entiendo los riesgos» para importar.",
+        AddonError::InvalidFile(_) => "Ese archivo no es una lista de addons de vttvBox.",
+        _ if importing => "No se pudo importar el archivo. Inténtalo de nuevo.",
+        _ => "No se pudo guardar el archivo. Prueba en otra carpeta.",
+    }
+}
+
+/// Lo que se importó, y aparte lo que falló, si algo falló.
+pub fn imported(result: &application::Imported) -> (String, Option<String>) {
+    let mut done = match result.added {
+        0 => "No se agregó ningún addon.".to_owned(),
+        1 => "Se agregó 1 addon.".to_owned(),
+        n => format!("Se agregaron {n} addons."),
+    };
+    match result.kept {
+        0 => {}
+        1 => done.push_str(" 1 ya estaba instalado."),
+        n => done.push_str(&format!(" {n} ya estaban instalados.")),
+    }
+    let names: Vec<_> = (result.failed.iter())
+        .map(|name| if name.is_empty() { "sin nombre" } else { name })
+        .collect();
+    let failed = (!names.is_empty()).then(|| {
+        let names = names.join(", ");
+        format!("No se pudieron agregar: {names}. Revisa sus direcciones o inténtalo más tarde.")
+    });
+    (done, failed)
 }
 
 pub fn store(error: &AddonError) -> &'static str {
@@ -144,6 +179,7 @@ pub fn profile(error: &ProfileError) -> String {
         ),
         ProfileError::DuplicateName => "Ya existe un perfil con ese nombre.".into(),
         ProfileError::NotFound => "El perfil no existe.".into(),
+        ProfileError::UnsupportedLanguage => "Ese idioma no se puede elegir.".into(),
         ProfileError::Storage(_) => {
             tracing::warn!(%error, "fallo al leer o guardar un perfil");
             "No se pudo leer o guardar el perfil. Inténtalo de nuevo.".into()
@@ -183,20 +219,20 @@ mod tests {
                 "No hay espacio suficiente en el disco para reproducir. Libera espacio e inténtalo de nuevo.",
             ),
             (
-                addon(&AddonError::InvalidAddress(detail.clone()), true),
+                addon(&AddonError::InvalidAddress(detail.clone())),
                 "Escribe una dirección completa que termine en /manifest.json.",
             ),
             (
-                addon(&AddonError::Unavailable(detail.clone()), true),
+                addon(&AddonError::Unavailable(detail.clone())),
                 "El addon no responde. Revisa la dirección o inténtalo más tarde.",
             ),
             (
-                addon(&AddonError::NotAnAddon(detail.clone()), true),
+                addon(&AddonError::NotAnAddon(detail.clone())),
                 "Esta dirección no es de un addon. Revisa que esté completa.",
             ),
             (
-                addon(&AddonError::Storage(detail.clone()), false),
-                "No se pudo quitar el addon. Inténtalo de nuevo.",
+                addon(&AddonError::Storage(detail.clone())),
+                "No se pudo instalar el addon. Inténtalo de nuevo.",
             ),
             (store(&AddonError::Storage(detail)), STORE),
             (

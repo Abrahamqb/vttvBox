@@ -188,6 +188,12 @@ impl Ring {
         }))
     }
 
+    /// Piezas que hay en la caché.
+    #[cfg(test)]
+    pub(crate) fn pieces(&self) -> usize {
+        lock(&self.state).slots.len()
+    }
+
     /// El disco sobre el que escribe `VideoOnlyStorage`.
     pub(crate) fn storage(self: &Arc<Self>) -> Box<dyn TorrentStorage> {
         Box::new(Storage(self.clone()))

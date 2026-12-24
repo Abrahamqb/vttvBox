@@ -33,7 +33,7 @@
 
 **Consecuencias.** Mientras tanto, HU-36 es solo una propuesta y el código sigue como está.
 
-**Estado** Propuesta.
+**Estado** Sustituida por AD-126.
 
 ## AD-74: OpenSubtitles v3 como servicio de subtítulos de respaldo
 
@@ -80,3 +80,54 @@ Configuración → Privacidad explica cuándo se consulta OpenSubtitles y qué d
 - La lista aparece completa cuando han respondido todos o ha vencido su espera, como antes: no hay llegada por partes, así que no se mueve bajo el foco. Si se añade, el foco deberá seguir a la fuente y no a la posición (las claves de fila son hoy por posición). Desde el 2026-12-21 llegan por partes: ver AD-80.
 
 **Estado** Activa. Sustituye el error por addon de CA-03.5, CA-03.6 y CA-37.4.
+
+## AD-113: Lista de addons en un archivo JSON
+
+**Fecha** 2026-12-22
+
+**Contexto.** El usuario pidió exportar e importar los addons con JSON y dos botones en su apartado (HU-67).
+
+**Decisión.**
+- El formato es `{"addons": [{"name": "…", "manifestUrl": "…"}]}`. El nombre solo sirve para reconocer el addon; la versión, los recursos y los tipos se leen del manifiesto al importar.
+- El puerto `AddonFile` está en `application` y el adaptador `JsonAddons` en `infra-store`. El selector de archivos es el del sistema, que ya da GPUI: no hay dependencias nuevas.
+- Importar pasa por las mismas comprobaciones que instalar: aviso aceptado (RF-12.1) y manifiesto válido. Se consultan 8 a la vez.
+- Los ya instalados se dejan como están, y ninguno se quita: importar solo agrega.
+- Las direcciones se escriben completas, porque sin su configuración muchos addons no funcionan. Pueden llevar claves: se avisa junto a los botones y no se escriben en el registro.
+
+**Límites.** El selector de archivos es del sistema y no se maneja con el mando. El archivo lo crea y lo elige la persona: la aplicación no trae ni enlaza ninguna lista (`AGENTS.md` §6).
+
+**Estado** Activa.
+
+## AD-126: Subtítulos de los addons instalados
+
+**Fecha** 2026-12-23
+
+**Contexto.** El usuario probó dos addons que ofrecen subtítulos y no hacían nada. Aprobó HU-36, que complementa AD-28: además de los que trae cada stream, se piden al recurso `subtitles` de los addons.
+
+**Decisión.**
+- Se consultan siempre que se reproduce, aunque el video ya traiga: la persona instaló el addon para eso. OpenSubtitles sigue siendo el último recurso (AD-74).
+- Se eligen con la misma regla que los de OpenSubtitles (AD-74): 3 por idioma, español e inglés, los de nombre más parecido a la fuente primero. Un addon puede devolver casi 200 y cada uno que se ofrece se descarga.
+- La espera es de 15 s y no los 45 de AD-124, porque retrasa a OpenSubtitles.
+- Se activa solo el mejor para el perfil, con el orden de CA-60.3: medio, addons, OpenSubtitles.
+
+**Consecuencias.** El addon recibe la dirección IP y el título o episodio, como ya pasa al pedirle fuentes; «Acerca de» lo dice. Los subtítulos en otros idiomas que ofrezca un addon no salen.
+
+**Estado** Activa.
+
+## AD-127: Catálogos de los addons en Películas y Series
+
+**Fecha** 2026-12-23
+
+**Contexto.** El usuario aprobó HU-35. Quedaba abierto dónde verlos: un addon declaraba 6 catálogos y otro, 70.
+
+**Decisión.**
+- Van en Películas y Series, tras un botón que abre la lista, y no como filas de Inicio: 70 filas taparían lo demás. Usan la misma rejilla, con su paginación.
+- El elegido no se recuerda al cerrar la aplicación.
+- Un título se abre por su identificador de IMDb, que el addon da como id, en `imdb_id` o en el enlace a su página. Los que no lo dicen se descartan y se anota cuántos (HU-38 sigue como propuesta).
+- La portada se pide a MetaHub por ese identificador, no a la dirección que dé el addon: así ningún servidor ajeno a la lista ya aprobada recibe la IP por mostrar una rejilla. Un título que MetaHub no tenga sale sin portada.
+- El manifiesto se lee una vez por sesión, al entrar en la pantalla. No se guarda en la base.
+- Los filtros propios de cada catálogo (`extra`) no se ofrecen, salvo la paginación.
+
+**Consecuencias.** El addon recibe la IP al leer sus catálogos. Los nombres de los títulos salen en el idioma del addon, y su ficha, en el del proveedor.
+
+**Estado** Activa.

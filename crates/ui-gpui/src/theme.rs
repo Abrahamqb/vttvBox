@@ -3,11 +3,33 @@
 //! Solo se declara lo que alguien usa; los valores aún sin consumidor (radios, escala de 4 px,
 //! cristal) viven en diseno.md y AD-42, y cada historia los añade cuando los necesite.
 
+use application::NavPlace;
 use gpui::{
-    App, Div, Global, Pixels, Rems, Rgba, Stateful, Window, div, hsla, linear_color_stop,
-    linear_gradient, prelude::*, rems, rgb, rgba,
+    App, Div, FontWeight, Global, Image, IndentAdjustment, LineFragment, ObjectFit, Pixels, Rgba,
+    Stateful, Window, div, hsla, img, linear_color_stop, linear_gradient, prelude::*, px, rems,
+    rgb, rgba,
 };
-use std::time::{Duration, Instant};
+use std::sync::Arc;
+
+/// Inter (OFL), incrustada para que la interfaz se vea igual en todos los sistemas (AD-114). Va en
+/// tres archivos porque DirectWrite no encontró la versión variable por su nombre.
+const FONT: &str = "Inter";
+pub fn font_files() -> Vec<std::borrow::Cow<'static, [u8]>> {
+    [
+        include_bytes!("../assets/Inter-Regular.ttf").as_slice(),
+        include_bytes!("../assets/Inter-SemiBold.ttf").as_slice(),
+        include_bytes!("../assets/Inter-Bold.ttf").as_slice(),
+    ]
+    .map(std::borrow::Cow::Borrowed)
+    .to_vec()
+}
+/// Pone la tipografía de la aplicación, con la «a» de un solo piso y las comillas redondas de Inter.
+pub fn typeface(el: Div) -> Div {
+    el.font(gpui::Font {
+        features: gpui::FontFeatures(Arc::new(vec![("cv11".into(), 1), ("ss03".into(), 1)])),
+        ..gpui::font(FONT)
+    })
+}
 
 /// Tamaño base del rem y factor del modo televisión (HU-10).
 pub const BASE_REM: f32 = 16.;
@@ -20,13 +42,13 @@ pub fn scale(mode: application::DisplayMode) -> f32 {
 
 // Superficies.
 pub fn bg() -> Rgba {
-    rgb(0x111315)
+    rgb(0x121212)
 }
 pub fn surface_color() -> Rgba {
-    rgb(0x1B1E21)
+    rgb(0x1C1C1C)
 }
 pub fn surface_2() -> Rgba {
-    rgb(0x25292D)
+    rgb(0x262626)
 }
 /// Fondo del área de vídeo: no es cromo de interfaz.
 pub fn video_bg() -> Rgba {
@@ -34,7 +56,7 @@ pub fn video_bg() -> Rgba {
 }
 /// Fondo de un elemento activable bajo el puntero (CA-12.1).
 pub fn hover() -> Rgba {
-    rgb(0x32373C)
+    rgb(0x333333)
 }
 /// Puntero de mano y fondo resaltado al pasar el ratón sobre un elemento activable. Uno ya
 /// seleccionado que quiere conservar su color no lo usa.
@@ -44,7 +66,7 @@ pub fn pointer(el: Stateful<Div>) -> Stateful<Div> {
 /// Velo plano y uniforme (no degradado) detrás de un diálogo modal: el fondo se lee, pero no
 /// compite con el panel.
 pub fn scrim() -> Rgba {
-    rgba(0x111315D9)
+    rgba(0x121212D9)
 }
 /// Alto de la banda con foto (Inicio y fichas), como parte del alto de la ventana.
 pub const HERO_HEIGHT: f32 = 0.66;
@@ -68,14 +90,12 @@ fn side_shade(edge: f32) -> [(f32, f32, f32); SHADE_STEPS] {
 }
 /// Abajo la foto se funde con la página: opaco hasta `SHADE_SOLID` y, por encima, capas cada vez
 /// más débiles y más altas (opacidad y dónde queda limpia), para que no empiece en una línea.
+/// Ninguna pasa del 30 % de la banda (AD-88).
 const SHADE_SOLID: f32 = 0.02;
-const SHADE_FOOT: [(f32, f32); 4] = [(1., 0.27), (0.5, 0.36), (0.3, 0.45), (0.2, 0.55)];
+const SHADE_FOOT: [(f32, f32); 4] = [(1., 0.13), (0.6, 0.19), (0.35, 0.245), (0.15, 0.30)];
 
-/// Lo que tarda la página en pasar al tono de otra foto.
-const TINT_FADE: Duration = Duration::from_millis(250);
-
-/// Tono oscuro sacado de la foto, para fundirla con la página (AD-38): el matiz dominante, pesando
-/// más la izquierda y abajo, que es lo que se funde. Sin un matiz claro, el fondo neutro.
+/// Tono oscuro sacado de la foto para su oscurecido lateral (AD-88): el matiz dominante, pesando
+/// más la izquierda y abajo, que es lo que se oscurece. Sin un matiz claro, el fondo neutro.
 pub fn photo_tint(bytes: &[u8]) -> Rgba {
     // Se reduce antes de mirar los píxeles; se llama fuera del hilo de la interfaz.
     image::load_from_memory(bytes).map_or_else(
@@ -138,73 +158,123 @@ fn tint_of(photo: &image::RgbImage) -> Rgba {
     hsla(hue, (saturation / weight).min(0.45), 0.1, 1.).into()
 }
 
-/// Color de la página bajo una foto en el fotograma que se pinta; lo pone la ventana.
-pub struct PageColor(pub Rgba);
+/// Dónde va la barra de navegación, para que cada pantalla le deje sitio (AD-119).
+pub struct Nav(pub NavPlace);
 
-impl Global for PageColor {}
+impl Global for Nav {}
 
-pub fn page_color(cx: &App) -> Rgba {
-    cx.try_global::<PageColor>().map_or_else(bg, |page| page.0)
+pub fn nav(cx: &App) -> NavPlace {
+    cx.try_global::<Nav>().map_or(NavPlace::Top, |nav| nav.0)
 }
 
-/// Paso corto de un color de página a otro.
-#[derive(Default)]
-pub struct Fade(Option<(Rgba, Rgba, Instant)>);
+/// Margen del lado donde está la barra vertical: ella y aire (rem).
+const RAIL: f32 = 5.5;
 
-impl Fade {
-    /// Color de este fotograma camino de `target`; mientras no llega, pide otro. `None` es una
-    /// foto que aún no ha llegado: se sigue con el color que había, sin pasar por el neutro.
-    pub fn toward(&mut self, target: Option<Rgba>, window: &Window) -> Rgba {
-        let (color, running) = self.step(target, Instant::now());
-        if running {
-            window.request_animation_frame();
-        }
-        color
-    }
-
-    fn step(&mut self, target: Option<Rgba>, now: Instant) -> (Rgba, bool) {
-        let target = target.unwrap_or_else(|| self.0.map_or_else(bg, |(_, to, _)| to));
-        let (from, to, since) = self.0.get_or_insert((target, target, now));
-        let t = (now.duration_since(*since).as_secs_f32() / TINT_FADE.as_secs_f32()).min(1.);
-        let mix = |a: f32, b: f32| a + (b - a) * t;
-        let color = Rgba {
-            r: mix(from.r, to.r),
-            g: mix(from.g, to.g),
-            b: mix(from.b, to.b),
-            a: 1.,
-        };
-        if *to != target {
-            // Cambio a medio camino: sigue desde el color que se ve, sin salto.
-            (*from, *to, *since) = (color, target, now);
-            return (color, true);
-        }
-        (color, t < 1. && from != to)
-    }
-}
-
-/// Margen izquierdo del contenido sobre una foto: deja sitio a la barra lateral, que en
-/// televisión no está.
-pub fn content_left(window: &Window) -> Rems {
-    if f32::from(window.rem_size()) > BASE_REM {
-        rems(3.)
+/// Aire a la derecha de todas las pantallas (rem).
+pub fn right(cx: &App) -> f32 {
+    if nav(cx) == NavPlace::Right {
+        RAIL
     } else {
-        rems(7.5)
+        1.5
     }
+}
+
+/// Margen izquierdo del contenido en todas las pantallas (rem).
+pub fn left(cx: &App) -> f32 {
+    if nav(cx) == NavPlace::Left { RAIL } else { 3. }
+}
+
+/// Lo que se desplaza se pierde bajo la barra fija, para que no choque con ella. `scrolled` es
+/// cuánto ha bajado la página: arriba del todo no se ve.
+pub fn under_bar(scrolled: Pixels, rem: Pixels) -> Div {
+    let shown = (f32::from(scrolled) / (4. * f32::from(rem))).clamp(0., 1.);
+    div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .w_full()
+        .h(rems(6.5))
+        .bg(linear_gradient(
+            180.,
+            linear_color_stop(Rgba { a: shown, ..bg() }, 0.6),
+            linear_color_stop(Rgba { a: 0., ..bg() }, 1.),
+        ))
+}
+
+/// Columnas de al menos `min` que caben en `width` y el ancho que las hace llenarlo (rem).
+pub fn columns(width: f32, min: f32, gap: f32) -> (usize, f32) {
+    let cols = (((width + gap) / (min + gap)).floor() as usize).max(1);
+    let size = (width - (cols - 1) as f32 * gap) / cols as f32;
+    (cols, size.max(min))
+}
+
+/// Título de una pantalla: el mismo tamaño en todas.
+pub fn screen_title(text: &'static str) -> Div {
+    div().text_2xl().font_weight(FontWeight::BOLD).child(text)
+}
+
+/// El mayor tamaño (rem), sin pasar de `big`, con el que `name` cabe en dos líneas de `width`
+/// sin partir ninguna palabra.
+pub fn title_size(name: &str, big: f32, width: Pixels, window: &Window, cx: &App) -> f32 {
+    let mut font = window.text_style().font();
+    font.weight = FontWeight::BOLD;
+    let rem = window.rem_size();
+    let sizes = [1., 0.85, 0.7, 0.55].map(|step| big * step);
+    sizes
+        .into_iter()
+        .find(|&size| {
+            let mut wrapper = cx
+                .text_system()
+                .line_wrapper(font.clone(), rems(size).to_pixels(rem));
+            let mut breaks = |text: &str| {
+                wrapper
+                    .wrap_line(
+                        &[LineFragment::text(text)],
+                        width,
+                        IndentAdjustment::NoIndent,
+                    )
+                    .count()
+            };
+            breaks(name) < 2 && name.split_whitespace().all(|word| breaks(word) == 0)
+        })
+        .unwrap_or(sizes[3])
+}
+
+/// Cuánto se mete la foto por dentro del oscurecido, para que el redondeo a píxeles no la deje
+/// asomar por debajo (CA-57.6).
+const PHOTO_INSET: f32 = 2.;
+
+/// La foto de una banda bajo su oscurecido.
+pub fn photo(image: Arc<Image>, tint: Rgba, edge: f32) -> Div {
+    let clip = div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .right_0()
+        .bottom(px(PHOTO_INSET))
+        .overflow_hidden()
+        .child(img(image).size_full().object_fit(ObjectFit::Cover));
+    div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+        .child(clip)
+        .children(photo_shade(tint, edge))
 }
 
 /// Dónde acaba la columna de texto sobre una foto, en fracción del ancho: a 48 rem del margen y
 /// sin pasar del 60 %. Hasta ahí llega la parte densa del oscurecido.
-pub fn text_edge(window: &Window) -> f32 {
+pub fn text_edge(window: &Window, cx: &App) -> f32 {
     let rem = window.rem_size();
-    let right: Pixels = content_left(window).to_pixels(rem) + rems(48.).to_pixels(rem);
+    let right: Pixels = rems(left(cx)).to_pixels(rem) + rems(48.).to_pixels(rem);
     (f32::from(right) / f32::from(window.viewport_size().width)).min(0.6)
 }
 
-/// Oscurecido funcional sobre una foto (AD-38): denso a la izquierda hasta `edge`, donde va el
-/// texto, y abajo, donde la foto se funde con la página, que es del color `color`.
-pub fn photo_shade(color: Rgba, edge: f32) -> Vec<Div> {
-    let clear = Rgba { a: 0., ..color };
-    let layer = |angle, from: (Rgba, f32), to: (Rgba, f32)| {
+/// Oscurecido funcional sobre una foto (AD-38, AD-88): denso a la izquierda hasta `edge`, donde
+/// va el texto, con el tono `tint` de la foto; y corto abajo, donde termina en el fondo neutro.
+pub fn photo_shade(tint: Rgba, edge: f32) -> Vec<Div> {
+    let layer = |angle, color: Rgba, alpha: f32, from: f32, to: f32| {
         div()
             .debug_selector(|| "photo-shade".into())
             .absolute()
@@ -213,16 +283,14 @@ pub fn photo_shade(color: Rgba, edge: f32) -> Vec<Div> {
             .size_full()
             .bg(linear_gradient(
                 angle,
-                linear_color_stop(from.0, from.1),
-                linear_color_stop(to.0, to.1),
+                linear_color_stop(Rgba { a: alpha, ..color }, from),
+                linear_color_stop(Rgba { a: 0., ..color }, to),
             ))
     };
     side_shade(edge)
-        .map(|(a, start, end)| layer(90., (Rgba { a, ..color }, start), (clear, end)))
+        .map(|(alpha, start, end)| layer(90., tint, alpha, start, end))
         .into_iter()
-        .chain(
-            SHADE_FOOT.map(|(a, end)| layer(0., (Rgba { a, ..color }, SHADE_SOLID), (clear, end))),
-        )
+        .chain(SHADE_FOOT.map(|(alpha, end)| layer(0., bg(), alpha, SHADE_SOLID, end)))
         .collect()
 }
 
@@ -266,13 +334,13 @@ pub(crate) fn contrast_over_white_photo(x: f32, foot: f32, edge: f32) -> f32 {
 
 /// Indicador de un destacado que no se muestra: 3:1 sobre la portada velada.
 pub fn dot_idle() -> Rgba {
-    rgba(0xF2F3F4C0)
+    rgba(0xF2F2F2C0)
 }
 /// Cristal de los paneles flotantes (AD-38).
 pub fn glass_panel() -> Rgba {
     Rgba {
         a: 0.88,
-        ..rgb(0x171A1D)
+        ..rgb(0x181818)
     }
 }
 /// Tinte uniforme para superponer los controles al vídeo (AD-42).
@@ -280,11 +348,16 @@ pub fn video_glass() -> Rgba {
     Rgba { a: 0.72, ..bg() }
 }
 pub fn border() -> Rgba {
-    rgb(0x3A4045)
+    rgb(0x404040)
 }
 /// Borde fino claro de un control de cristal (diseno.md).
 pub fn glass_border() -> Rgba {
-    rgba(0xF2F3F440)
+    rgba(0xF2F2F240)
+}
+
+/// Parte vacía de una barra de avance: 3:1 sobre la página, para que se vea cuánto falta.
+pub fn progress_track() -> Rgba {
+    rgba(0xF2F2F266)
 }
 
 /// Relleno marfil del botón principal y del destino activo de la barra lateral.
@@ -296,18 +369,18 @@ pub fn ivory_hover() -> Rgba {
 }
 /// Texto e icono sobre el marfil.
 pub fn on_ivory() -> Rgba {
-    rgb(0x111315)
+    rgb(0x121212)
 }
 
 // Texto.
 pub fn text() -> Rgba {
-    rgb(0xF2F3F4)
+    rgb(0xF2F2F2)
 }
 pub fn text_secondary() -> Rgba {
-    rgb(0xB8BEC4)
+    rgb(0xBDBDBD)
 }
 pub fn text_disabled() -> Rgba {
-    rgb(0x777F86)
+    rgb(0x808080)
 }
 
 // Color semántico.
@@ -320,15 +393,9 @@ pub fn error() -> Rgba {
 pub fn warning() -> Rgba {
     rgb(0xF2C66D)
 }
-/// Relleno de la selección; va con borde de acento.
+/// Relleno del texto seleccionado en un campo.
 pub fn selection_fill() -> Rgba {
     rgb(0x293746)
-}
-/// Fondo sólido del avatar de un perfil (CA-23.7): uno de seis tonos apagados según su id, con
-/// la inicial en `text()`.
-pub fn avatar(id: i64) -> Rgba {
-    const TONES: [u32; 6] = [0x3B5B8C, 0x6B4A8F, 0x2F6F5E, 0x8A4B3A, 0x7A5F1F, 0x56606B];
-    rgb(TONES[id.rem_euclid(6) as usize])
 }
 
 #[cfg(test)]
@@ -349,6 +416,17 @@ mod tests {
     fn contrast(a: Rgba, b: Rgba) -> f32 {
         let (x, y) = (luminance(a), luminance(b));
         (x.max(y) + 0.05) / (x.min(y) + 0.05)
+    }
+
+    #[test]
+    fn columns_fill_the_width_and_never_shrink_below_the_minimum() {
+        for width in [21., 30.5, 43.5, 51., 72.75] {
+            let (cols, size) = columns(width, 10., 1.);
+            assert!(size >= 10., "{width}: {size}");
+            let used = cols as f32 * size + (cols - 1) as f32;
+            assert!((used - width).abs() < 0.01, "{width}: {used}");
+        }
+        assert_eq!(columns(5., 10., 1.), (1, 10.));
     }
 
     #[test]
@@ -388,12 +466,17 @@ mod tests {
     }
 
     #[test]
-    fn the_initial_reaches_4_5_on_every_avatar_tone() {
-        for id in 0..6 {
-            let ratio = contrast(text(), avatar(id));
-            assert!(ratio >= 4.5, "avatar {id}: {ratio:.2}:1 < 4,5:1");
-        }
-        assert_eq!(avatar(-1), avatar(5));
+    fn a_progress_bar_is_told_apart_from_the_page_and_from_its_track() {
+        let (track, page) = (progress_track(), bg());
+        let mix = |over: f32, under: f32| over * track.a + under * (1. - track.a);
+        let shown = Rgba {
+            r: mix(track.r, page.r),
+            g: mix(track.g, page.g),
+            b: mix(track.b, page.b),
+            a: 1.,
+        };
+        assert!(contrast(shown, page) >= 3.);
+        assert!(contrast(ivory(), shown) >= 3.);
     }
 
     #[test]
@@ -435,9 +518,28 @@ mod tests {
             );
             let onset = shade_alpha(edge, 1., edge) - shade_alpha(edge + 0.03, 1., edge);
             assert!(onset < 0.03, "empieza a aclarar sin quiebro: {onset}");
-            let onset = shade_alpha(1., 0.52, edge) - shade_alpha(1., 0.55, edge);
+            assert!(
+                shade_alpha(1., 0.30, edge) < 1e-4,
+                "el pie no pasa del 30 % de la banda"
+            );
+            let onset = shade_alpha(1., 0.27, edge) - shade_alpha(1., 0.30, edge);
             assert!(onset < 0.02, "el pie empieza sin quiebro: {onset}");
         }
+    }
+
+    #[test]
+    fn the_foot_of_the_photo_ends_in_the_neutral_page_whatever_its_tint() {
+        let tint = rgb(0x300000);
+        let foot = |color: Rgba| {
+            let mut layers = photo_shade(color, 0.5);
+            layers
+                .split_off(SHADE_STEPS)
+                .iter_mut()
+                .map(|layer| layer.style().background.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(foot(tint), foot(bg()));
+        assert_eq!(foot(tint).len(), SHADE_FOOT.len());
     }
 
     #[test]
@@ -500,24 +602,6 @@ mod tests {
         let tint = photo_tint(&jpeg.into_inner());
         assert!(tint.g > tint.r && tint.g > tint.b, "{tint:?}");
         assert_eq!(photo_tint(b"no es una imagen"), bg());
-    }
-
-    #[test]
-    fn the_page_tint_moves_without_jumps_and_stops() {
-        let (dark, green, red) = (rgb(0x000000), rgb(0x001000), rgb(0x100000));
-        let start = Instant::now();
-        let mut fade = Fade::default();
-        assert_eq!(fade.step(Some(dark), start), (dark, false));
-        assert_eq!(fade.step(Some(green), start), (dark, true));
-        let half = start + TINT_FADE / 2;
-        let (middle, running) = fade.step(Some(green), half);
-        assert!(
-            running && (middle.g - green.g / 2.).abs() < 1e-4,
-            "{middle:?}"
-        );
-        assert_eq!(fade.step(Some(red), half), (middle, true));
-        assert_eq!(fade.step(Some(red), half + TINT_FADE), (red, false));
-        assert_eq!(fade.step(None, half + TINT_FADE * 2), (red, false));
     }
 
     #[test]

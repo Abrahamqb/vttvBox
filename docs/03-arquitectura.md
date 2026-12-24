@@ -141,3 +141,49 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-81](features/proveedor-de-metadatos/decisiones.md) Cinemeta por defecto y TMDB opcional con credencial personal.
 - [AD-82](features/proveedor-de-metadatos/decisiones.md#ad-82-relacionados-calculados-con-cinemeta) Relacionados calculados con Cinemeta
 - [AD-83](features/proveedor-de-metadatos/decisiones.md#ad-83-fotos-del-reparto-desde-wikidata-y-wikimedia-commons) Fotos del reparto desde Wikidata y Wikimedia Commons
+- [AD-84](features/proveedor-de-metadatos/decisiones.md#ad-84-imágenes-de-catálogo-guardadas-en-disco) Imágenes de catálogo guardadas en disco
+- [AD-85](features/primera-prueba-de-reproduccion/decisiones.md#ad-85-la-compilación-descarga-libmpv-si-falta) La compilación descarga libmpv si falta
+- [AD-86](features/interfaz-adaptativa/decisiones.md#ad-86-controles-habituales-solo-con-icono) Controles habituales solo con icono
+- [AD-87](features/interfaz-adaptativa/decisiones.md#ad-87-botones-de-icono-sin-caja-y-foco-fino-solo-con-teclado-o-mando) Botones de icono sin caja y foco fino solo con teclado o mando
+- [AD-88](features/interfaz-adaptativa/decisiones.md#ad-88-página-neutra-y-degradado-corto-bajo-la-foto) Página neutra y degradado corto bajo la foto
+- [AD-89](features/interfaz-adaptativa/decisiones.md#ad-89-inicio-continuo-por-género) Inicio continuo por género
+- [AD-90](features/interfaz-adaptativa/decisiones.md#ad-90-elegir-fuente-como-panel-lateral-de-filas-cortas) Elegir fuente como panel lateral de filas cortas
+- [AD-91](features/interfaz-adaptativa/decisiones.md#ad-91-la-atribución-de-los-metadatos-solo-va-en-acerca-de) La atribución de los metadatos solo va en Acerca de
+- [AD-92](features/interfaz-adaptativa/decisiones.md#ad-92-menú-de-configuración-sin-cajas-y-secciones-con-cabecera) Menú de Configuración sin cajas y secciones con cabecera
+- [AD-93](features/interfaz-adaptativa/decisiones.md#ad-93-bloques-de-carga-con-la-forma-del-contenido) Bloques de carga con la forma del contenido
+- [AD-94](features/interfaz-adaptativa/decisiones.md#ad-94-ayudas-según-teclado-xbox-o-playstation) Ayudas según teclado, Xbox o PlayStation
+- [AD-95](features/interfaz-adaptativa/decisiones.md#ad-95-clics-sobre-el-vídeo) Clics sobre el vídeo
+- [AD-96](features/interfaz-adaptativa/decisiones.md#ad-96-un-solo-panel-lateral-para-elegir) Un solo panel lateral para elegir
+- [AD-97](features/interfaz-adaptativa/decisiones.md#ad-97-posición-fija-de-la-navegación-y-tamaño-mínimo) Posición fija de la navegación y tamaño mínimo
+- [AD-98](features/interfaz-adaptativa/decisiones.md#ad-98-filtros-en-marfil-y-teclado-en-pantalla-solo-con-mando-en-escritorio) Filtros en marfil y teclado en pantalla solo con mando en Escritorio
+- [AD-99](features/interfaz-adaptativa/decisiones.md#ad-99-idioma-preferente-y-filtro-de-las-fuentes) Idioma preferente y filtro de las fuentes
+- [AD-100](features/interfaz-adaptativa/decisiones.md#ad-100-la-pista-de-audio-se-elige-antes-de-leer-el-medio) La pista de audio se elige antes de leer el medio
+- [AD-101](features/interfaz-adaptativa/decisiones.md#ad-101-las-preferencias-de-fuentes-son-de-cada-perfil) Las preferencias de fuentes son de cada perfil
+- [AD-102](features/idioma-de-fuentes/decisiones.md#ad-102-un-interruptor-para-todo-lo-del-idioma) Un interruptor para todo lo del idioma
+- [AD-103](features/idioma-de-fuentes/decisiones.md#ad-103-doblada-y-subtitulada-en-cada-fuente) Doblada y subtitulada en cada fuente
+- [AD-104](features/interfaz-adaptativa/decisiones.md#ad-104-ondas-y-foto-del-título-mientras-carga-el-vídeo) Ondas y foto del título mientras carga el vídeo
+- [AD-105](features/idioma-de-fuentes/decisiones.md#ad-105-idioma-de-audio-por-perfil) Idioma de audio por perfil
+- [AD-106](features/idioma-de-fuentes/decisiones.md#ad-106-comprobar-el-idioma-leyendo-el-principio-del-vídeo) Comprobar el idioma leyendo el principio del vídeo
+- [AD-107](features/idioma-de-fuentes/decisiones.md#ad-107-audio-y-subtítulos-por-separado-en-el-perfil) Audio y subtítulos por separado en el perfil
+- [AD-108](features/idioma-de-fuentes/decisiones.md#ad-108-unión-de-las-dos-versiones-del-idioma-de-las-fuentes) Unión de las dos versiones del idioma de las fuentes
+- [AD-109](features/interfaz-adaptativa/decisiones.md#ad-109-continuar-viendo-abre-la-ficha) «Continuar viendo» abre la ficha
+- [AD-110](features/idioma-de-fuentes/decisiones.md#ad-110-varios-idiomas-a-la-vez-y-listas-largas-fluidas) Varios idiomas a la vez y listas largas fluidas
+- [AD-111](features/idioma-de-fuentes/decisiones.md#ad-111-dos-opciones-de-español-sin-castellano) Dos opciones de español, sin «Castellano»
+- [AD-112](features/proveedor-de-metadatos/decisiones.md#ad-112-último-inicio-guardado-en-disco) Último Inicio guardado en disco
+- [AD-113](features/addons-completos/decisiones.md#ad-113-lista-de-addons-en-un-archivo-json) Lista de addons en un archivo JSON
+- [AD-118](features/interfaz-adaptativa/decisiones.md#ad-118-un-solo-lenguaje-para-lo-elegido-y-las-acciones) Un solo lenguaje para lo elegido y las acciones
+- [AD-114](features/interfaz-adaptativa/decisiones.md#ad-114-tipografía-iconos-avatares-y-grises) Tipografía, iconos, avatares y grises
+- [AD-115](features/interfaz-adaptativa/decisiones.md#ad-115-icono-de-la-aplicación) Icono de la aplicación
+- [AD-116](features/interfaz-adaptativa/decisiones.md#ad-116-una-sola-barra-de-navegación-para-los-dos-modos) Una sola barra de navegación para los dos modos
+- [AD-117](features/interfaz-adaptativa/decisiones.md#ad-117-la-marca-solo-en-acerca-de) La marca solo en Acerca de
+- [AD-119](features/interfaz-adaptativa/decisiones.md#ad-119-la-barra-también-a-un-lado) La barra también a un lado
+- [AD-120](features/streams-por-torrent/decisiones.md#ad-120-mantener-activo-el-motor-de-torrents-si-la-persona-lo-pide) Mantener activo el motor de torrents si la persona lo pide
+- [AD-121](features/proveedor-de-metadatos/decisiones.md#ad-121-imágenes-guardadas-por-título-y-decodificadores-optimizados-en-desarrollo) Imágenes guardadas por título y decodificadores optimizados en desarrollo
+- [AD-122](features/interfaz-adaptativa/decisiones.md#ad-122-huella-de-la-última-fuente-usada) Huella de la última fuente usada
+- [AD-123](features/interfaz-adaptativa/decisiones.md#ad-123-addons-y-torrents-en-una-sola-sección) Addons y torrents en una sola sección
+- [AD-124](features/interfaz-adaptativa/decisiones.md#ad-124-esperar-45-segundos-a-un-addon-también-con-buena-conexión) Esperar 45 segundos a un addon también con buena conexión
+- [AD-125](features/interfaz-adaptativa/decisiones.md#ad-125-un-anillo-de-foco-de-25-px-para-todo) Un anillo de foco de 2,5 px para todo
+- [AD-126](features/addons-completos/decisiones.md#ad-126-subtítulos-de-los-addons-instalados) Subtítulos de los addons instalados
+- [AD-127](features/addons-completos/decisiones.md#ad-127-catálogos-de-los-addons-en-películas-y-series) Catálogos de los addons en Películas y Series
+- [AD-128](features/interfaz-adaptativa/decisiones.md#ad-128-seguir-con-la-misma-fuente-al-cambiar-de-episodio) Seguir con la misma fuente al cambiar de episodio
+- [AD-129](features/interfaz-adaptativa/decisiones.md#ad-129-continuar-viendo-reproduce-la-última-fuente) «Continuar viendo» reproduce la última fuente

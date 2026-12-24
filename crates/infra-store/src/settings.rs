@@ -1,12 +1,20 @@
-//! Adaptador SQLite de las preferencias del dispositivo (AD-52).
+//! Adaptador SQLite de las preferencias del dispositivo (AD-52) y de la pestaña de fuentes de
+//! cada perfil (AD-101, AD-108).
 
 use crate::SqliteStore;
-use application::{DisplayMode, SettingsError, SettingsStore};
+use application::{DisplayMode, NavPlace, SettingsError, SettingsStore, SourcePrefs, SourceTab};
+use domain::{Language, ProfileId};
 use rusqlite::OptionalExtension;
 use rusqlite::types::ValueRef;
+use serde_json::{Value, json};
 
 const DISPLAY_MODE: &str = "display_mode";
+const NAV_PLACE: &str = "nav_place";
 const CACHE_GB: &str = "torrent_cache_gb";
+const IMAGE_MB: &str = "image_cache_mb";
+const CHECK_LANGUAGES: &str = "check_source_languages";
+const TORRENTS_ALWAYS_ON: &str = "torrents_always_on";
+const LANGUAGES: &str = "language_preferences";
 
 fn error(e: impl std::fmt::Display) -> SettingsError {
     SettingsError::Storage(e.to_string())
@@ -14,23 +22,11 @@ fn error(e: impl std::fmt::Display) -> SettingsError {
 
 impl SettingsStore for SqliteStore {
     fn display_mode(&self) -> Result<Option<DisplayMode>, SettingsError> {
-        let mode = self
-            .conn()
-            .map_err(error)?
-            .query_row(
-                "SELECT value FROM settings WHERE key = ?1",
-                [DISPLAY_MODE],
-                |row| {
-                    Ok(match row.get_ref(0)? {
-                        ValueRef::Text(b"desktop") => Some(DisplayMode::Desktop),
-                        ValueRef::Text(b"television") => Some(DisplayMode::Television),
-                        _ => None,
-                    })
-                },
-            )
-            .optional()
-            .map_err(error)?;
-        Ok(mode.flatten())
+        Ok(match self.text(DISPLAY_MODE)?.as_deref() {
+            Some("desktop") => Some(DisplayMode::Desktop),
+            Some("television") => Some(DisplayMode::Television),
+            _ => None,
+        })
     }
 
     fn set_display_mode(&self, mode: DisplayMode) -> Result<(), SettingsError> {
@@ -41,33 +37,164 @@ impl SettingsStore for SqliteStore {
         self.save_setting(DISPLAY_MODE, value)
     }
 
+    fn nav_place(&self) -> Result<Option<NavPlace>, SettingsError> {
+        Ok(match self.text(NAV_PLACE)?.as_deref() {
+            Some("top") => Some(NavPlace::Top),
+            Some("left") => Some(NavPlace::Left),
+            Some("right") => Some(NavPlace::Right),
+            _ => None,
+        })
+    }
+
+    fn set_nav_place(&self, place: NavPlace) -> Result<(), SettingsError> {
+        let value = match place {
+            NavPlace::Top => "top",
+            NavPlace::Left => "left",
+            NavPlace::Right => "right",
+        };
+        self.save_setting(NAV_PLACE, value)
+    }
+
     fn cache_gb(&self) -> Result<Option<u32>, SettingsError> {
-        let gb = self
-            .conn()
-            .map_err(error)?
-            .query_row(
-                "SELECT value FROM settings WHERE key = ?1",
-                [CACHE_GB],
-                |row| {
-                    Ok(match row.get_ref(0)? {
-                        ValueRef::Text(text) => std::str::from_utf8(text)
-                            .ok()
-                            .and_then(|text| text.parse().ok()),
-                        _ => None,
-                    })
-                },
-            )
-            .optional()
-            .map_err(error)?;
-        Ok(gb.flatten())
+        self.number(CACHE_GB)
     }
 
     fn set_cache_gb(&self, gb: u32) -> Result<(), SettingsError> {
         self.save_setting(CACHE_GB, &gb.to_string())
     }
+
+    fn image_mb(&self) -> Result<Option<u32>, SettingsError> {
+        self.number(IMAGE_MB)
+    }
+
+    fn set_image_mb(&self, mb: u32) -> Result<(), SettingsError> {
+        self.save_setting(IMAGE_MB, &mb.to_string())
+    }
+
+    fn check_languages(&self) -> Result<Option<bool>, SettingsError> {
+        Ok(self.number(CHECK_LANGUAGES)?.map(|value| value != 0))
+    }
+
+    fn set_check_languages(&self, on: bool) -> Result<(), SettingsError> {
+        self.save_setting(CHECK_LANGUAGES, if on { "1" } else { "0" })
+    }
+
+    fn torrents_always_on(&self) -> Result<Option<bool>, SettingsError> {
+        // Solo lo que se guardó al aceptar cuenta como consentimiento.
+        Ok(self.text(TORRENTS_ALWAYS_ON)?.map(|value| value == "1"))
+    }
+
+    fn set_torrents_always_on(&self, on: bool) -> Result<(), SettingsError> {
+        self.save_setting(TORRENTS_ALWAYS_ON, if on { "1" } else { "0" })
+    }
+
+    fn languages(&self) -> Result<Option<bool>, SettingsError> {
+        Ok(self.number(LANGUAGES)?.map(|value| value != 0))
+    }
+
+    fn set_languages(&self, on: bool) -> Result<(), SettingsError> {
+        self.save_setting(LANGUAGES, if on { "1" } else { "0" })
+    }
+
+    fn source_prefs(&self, profile: ProfileId) -> Result<Option<SourcePrefs>, SettingsError> {
+        let saved: Option<String> = self
+            .conn()
+            .map_err(error)?
+            .query_row(
+                "SELECT source_prefs FROM profiles WHERE id = ?1",
+                [profile.0],
+                |row| row.get(0),
+            )
+            .map_err(error)?;
+        // Un texto dañado cuenta como sin elegir.
+        Ok(saved
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+            .filter(Value::is_object)
+            .map(|saved| SourcePrefs { tab: tab(&saved) }))
+    }
+
+    fn set_source_prefs(
+        &self,
+        profile: ProfileId,
+        prefs: SourcePrefs,
+    ) -> Result<(), SettingsError> {
+        let value = match prefs.tab {
+            None => json!({}),
+            Some(SourceTab::All) => json!({ "tab": ALL }),
+            // Uno solo, como lo guardaban las versiones anteriores.
+            Some(SourceTab::Languages(languages)) => match languages.as_slice() {
+                [one] => json!({ "tab": one.code() }),
+                several => {
+                    let codes: Vec<_> = several.iter().map(|language| language.code()).collect();
+                    json!({ "tab": codes })
+                }
+            },
+        };
+        let saved = self
+            .conn()
+            .map_err(error)?
+            .execute(
+                "UPDATE profiles SET source_prefs = ?1 WHERE id = ?2",
+                (value.to_string(), profile.0),
+            )
+            .map_err(error)?;
+        if saved == 0 {
+            return Err(error("el perfil no existe"));
+        }
+        Ok(())
+    }
+}
+
+/// Lo que guarda `tab` con todas las fuentes.
+const ALL: &str = "all";
+
+/// La pestaña guardada o, en lo que guardó la versión publicada, el primer idioma de su filtro.
+/// Lo que no se conoce no elige ninguna.
+fn tab(saved: &Value) -> Option<SourceTab> {
+    if let Some(codes) = saved["tab"].as_array() {
+        let mut languages: Vec<Language> = Vec::new();
+        for language in codes.iter().filter_map(Value::as_str) {
+            if let Some(language) = Language::from_code(language)
+                && !languages.contains(&language)
+            {
+                languages.push(language);
+            }
+        }
+        return (!languages.is_empty()).then_some(SourceTab::Languages(languages));
+    }
+    match saved["tab"].as_str() {
+        Some(ALL) => Some(SourceTab::All),
+        Some(code) => Language::from_code(code).map(SourceTab::language),
+        None => saved["only"]
+            .as_array()?
+            .iter()
+            .filter_map(|code| Language::of_track(code.as_str(), None))
+            .find(|language| language.name().is_some())
+            .map(SourceTab::language),
+    }
 }
 
 impl SqliteStore {
+    fn number(&self, key: &str) -> Result<Option<u32>, SettingsError> {
+        Ok(self.text(key)?.and_then(|text| text.parse().ok()))
+    }
+
+    /// Lo guardado en `key`; `None` si no hay nada o no es texto.
+    pub(super) fn text(&self, key: &str) -> Result<Option<String>, SettingsError> {
+        let text = self
+            .conn()
+            .map_err(error)?
+            .query_row("SELECT value FROM settings WHERE key = ?1", [key], |row| {
+                Ok(match row.get_ref(0)? {
+                    ValueRef::Text(text) => std::str::from_utf8(text).ok().map(str::to_owned),
+                    _ => None,
+                })
+            })
+            .optional()
+            .map_err(error)?;
+        Ok(text.flatten())
+    }
+
     pub(super) fn save_setting(&self, key: &str, value: &str) -> Result<(), SettingsError> {
         self.conn()
             .map_err(error)?
@@ -98,11 +225,101 @@ mod tests {
             assert_eq!(settings.cache_gb(), Ok(None));
             settings.set_cache_gb(16).unwrap();
             settings.set_cache_gb(8).unwrap();
+            assert_eq!(settings.image_mb(), Ok(None));
+            settings.set_image_mb(256).unwrap();
+            assert_eq!(settings.torrents_always_on(), Ok(false));
+            settings.set_torrents_always_on(true).unwrap();
+            assert_eq!(settings.nav_place(), Ok(NavPlace::Top));
+            for place in [NavPlace::Left, NavPlace::Top, NavPlace::Right] {
+                settings.set_nav_place(place).unwrap();
+                assert_eq!(settings.nav_place(), Ok(place));
+            }
             drop(settings);
             let settings = ManageSettings::new(Arc::new(SqliteStore::open(path).unwrap()));
             assert_eq!(settings.display_mode(), Ok(DisplayMode::Television));
             assert_eq!(settings.cache_gb(), Ok(Some(8)));
+            assert_eq!(settings.image_mb(), Ok(Some(256)));
+            assert_eq!(settings.torrents_always_on(), Ok(true));
+            assert_eq!(settings.nav_place(), Ok(NavPlace::Right));
         });
+    }
+
+    #[test]
+    fn the_source_tab_is_of_each_profile_and_survives_reopening() {
+        with_temp_db("settings-source-tab", |path| {
+            let store = Arc::new(SqliteStore::open(path).unwrap());
+            let profiles = ManageProfiles::new(store.clone());
+            let ana = profiles.create("Ana").unwrap().id;
+            let luis = profiles.create("Luis").unwrap().id;
+            assert_eq!(store.source_prefs(ana), Ok(None));
+            let french = SourceTab::language(Language::Other(*b"fra"));
+            let two = french.toggled(Language::Japanese);
+            for tab in [None, Some(SourceTab::All), Some(two), Some(french.clone())] {
+                let prefs = SourcePrefs { tab };
+                store.set_source_prefs(ana, prefs.clone()).unwrap();
+                assert_eq!(store.source_prefs(ana), Ok(Some(prefs)));
+            }
+            assert_eq!(store.source_prefs(luis), Ok(None), "cada perfil, el suyo");
+            drop(profiles);
+            drop(store);
+
+            let store = SqliteStore::open(path).unwrap();
+            assert_eq!(
+                store.source_prefs(ana),
+                Ok(Some(SourcePrefs { tab: Some(french) }))
+            );
+            let gone = ProfileId(99);
+            assert!(store.source_prefs(gone).is_err());
+            assert!(
+                store
+                    .set_source_prefs(gone, SourcePrefs::default())
+                    .is_err()
+            );
+        });
+    }
+
+    #[test]
+    fn the_published_format_is_read_and_a_damaged_value_counts_as_unset() {
+        let store = Arc::new(SqliteStore::open(std::path::Path::new(":memory:")).unwrap());
+        let ana = ManageProfiles::new(store.clone()).create("Ana").unwrap().id;
+        let read = |saved: &str| {
+            store
+                .conn()
+                .unwrap()
+                .execute("UPDATE profiles SET source_prefs = ?1", [saved])
+                .unwrap();
+            store.source_prefs(ana).unwrap()
+        };
+        let tab = |language| {
+            Some(SourcePrefs {
+                tab: Some(SourceTab::language(language)),
+            })
+        };
+        let none = Some(SourcePrefs::default());
+        for (saved, expected) in [
+            (
+                r#"{"preferred":"ja","only":["es-mx","en"],"fewest_seeds_first":true}"#,
+                tab(Language::SpanishLatam),
+            ),
+            (r#"{"only":["xx",4,"fr"]}"#, tab(Language::Other(*b"fra"))),
+            (r#"{"only":["es"]}"#, tab(Language::Spanish)),
+            (r#"{"preferred":"ja","only":[]}"#, none.clone()),
+            (r#"{"only":"en"}"#, none.clone()),
+            (r#"{"tab":"xx"}"#, none.clone()),
+            (r#"{"tab":["xx",4]}"#, none),
+            (r#"{"tab":["xx","en","en"]}"#, tab(Language::English)),
+            (
+                r#"{"tab":"all"}"#,
+                Some(SourcePrefs {
+                    tab: Some(SourceTab::All),
+                }),
+            ),
+            ("{", None),
+            ("3", None),
+            ("", None),
+        ] {
+            assert_eq!(read(saved), expected, "{saved}");
+        }
     }
 
     #[test]
@@ -172,6 +389,10 @@ mod tests {
                      ALTER TABLE addons DROP COLUMN version;
                      ALTER TABLE addons DROP COLUMN resources;
                      ALTER TABLE addons DROP COLUMN types;
+                     ALTER TABLE profiles DROP COLUMN language;
+                     ALTER TABLE profiles DROP COLUMN subtitles;
+                     ALTER TABLE profiles DROP COLUMN source_prefs;
+                     DROP TABLE source_languages;
                      PRAGMA user_version = 2;",
                 )
                 .unwrap();
@@ -179,7 +400,7 @@ mod tests {
             drop(store);
 
             let store = Arc::new(SqliteStore::open(path).unwrap());
-            assert_eq!(schema_version(&store.conn().unwrap()), 9);
+            assert_eq!(schema_version(&store.conn().unwrap()), 15);
             assert_eq!(
                 ManageProfiles::new(store.clone()).list().unwrap(),
                 expected_profiles

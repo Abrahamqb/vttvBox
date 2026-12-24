@@ -412,7 +412,7 @@ El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal co
 **Decisión.**
 - **Dónde vive.** `screens/search.rs` guarda el estado (`Search`, un campo de `CatalogView`, como `Library`) y pinta la pantalla; `widgets/osk.rs` es el teclado, sin lógica de búsqueda. El texto, el filtro y los resultados viven en `CatalogView`, así que sobreviven a abrir una ficha y a cambiar de destino (CA-22.7). La búsqueda usa `SearchTitles` de B10 (AD-59): `Services.search` lleva el `SearchProvider` (el mismo `TmdbClient`).
 - **Una sola petición por consulta.** El campo se observa y, tras 300 ms sin cambios, se lanza la consulta recortada. Un texto que no cambia la consulta recortada no pide nada, y vaciar el campo invalida la anterior y no llama a la red. Cambiar de chip busca al instante. La respuesta vigente la decide `SearchTitles::accept`; la red no se cancela, como dice AD-59.
-- **Teclado en pantalla.** Letras de la A a la Z y la Ñ, «123» (cambia a 1 a 0 y la tecla pasa a «ABC»), Espacio y Borrar. Cada tecla es un elemento enfocable (`osk/<tecla>`), así que flechas, ratón y mando la recorren con la misma navegación. Escribe en minúsculas, en el cursor del campo (`TextField::insert` y `backspace`, que respetan la selección y el grafema). Está siempre visible, en escritorio y en televisión: la historia permite ocultarlo en escritorio y no se añadió el interruptor.
+- **Teclado en pantalla.** Letras de la A a la Z y la Ñ, «123» (cambia a 1 a 0 y la tecla pasa a «ABC»), Espacio y Borrar. Cada tecla es un elemento enfocable (`osk/<tecla>`), así que flechas, ratón y mando la recorren con la misma navegación. Escribe en minúsculas, en el cursor del campo (`TextField::insert` y `backspace`, que respetan la selección y el grafema). Está siempre visible, en escritorio y en televisión: la historia permite ocultarlo en escritorio y no se añadió el interruptor. Sustituido por [AD-98](#ad-98-filtros-en-marfil-y-teclado-en-pantalla-solo-con-mando-en-escritorio) en Escritorio.
 - **Foco.** Al elegir Buscar, `input::focus_initial` pide el foco de partida y el campo es el elemento inicial (CA-22.1). Esto cambia la prueba de la barra superior, que esperaba el foco en la barra. «✕» vacía el campo y le devuelve el foco.
 - **Resultados.** La tarjeta de HU-21 con «año · Película» o «año · Serie», en una rejilla que se ajusta al ancho con su propio desplazamiento. Los pósters pasan por el mismo cupo de descargas que el catálogo (`fetch_posters`).
 - **Estados.** Vacío («Escribe el nombre…»), «Buscando…», sin resultados con el texto buscado, y error con «Reintentar» (sin conexión o respuesta inválida). La barra sigue operativa en todos.
@@ -601,5 +601,413 @@ Usar fuente, Agregar, Quitar, Eliminar, Biblioteca, Audio y subtítulos, video, 
 - En una lista tocada se añade al final un hueco del alto de la lista, para poder mantener la fila en listas cortas; se puede desplazar hasta él.
 - Cada addon ocupa un hilo del ejecutor de fondo de GPUI mientras responde. En Windows es el pool del sistema, que crece; en Linux tiene tantos hilos como núcleos y muchos addons lentos harían cola. No se ha medido.
 - `for_movie` y `for_episode` quedan para las pruebas del caso de uso; la interfaz usa `prepare` y `ask`.
+
+**Estado** Activa.
+
+## AD-86: Controles habituales solo con icono
+
+**Fecha** 2026-12-22
+
+**Contexto.** `diseno.md` pide etiqueta visible en las acciones principales. El usuario pidió sustituir texto por iconos porque lo considera ruido visual, y aprobó dejar sin texto también pausar, silenciar y pantalla completa.
+
+**Decisión aprobada por el usuario.**
+- Los controles de HU-50 son una excepción a esa regla. Su nombre sigue siendo accesible y se ve al pasar el ratón o enfocarlos.
+- Los iconos son de Lucide (ISC), el juego de la barra lateral, incrustados en `widgets/icon.rs`. No hay dependencia nueva. El trazo es fino (1,5 sobre 24, en lugar del 2 de Lucide) e igual en todos, por petición del usuario, para acompañar las líneas finas de la interfaz.
+- «← Volver» de AD-79 pasa a ser el icono y la palabra en las fichas, y solo el icono en el reproductor.
+- En el reproductor, el mando llega a silenciar y a pantalla completa con botones propios (Y y Menú), no haciendo enfocable la banda: las flechas ya saltan y cambian el volumen (CA-13.2, CA-18.8).
+- Ampliación del usuario (2026-12-22): silenciar y volumen se unen en un control cuya barra solo aparece al usarlo, y «Audio y subtítulos» pasa a ser solo icono. Deja sin efecto CA-44.3.
+
+**Consecuencias.** Los atajos Y y Menú no se anuncian en pantalla. En mandos leídos por WinMM, sin disposición estándar, dependen del orden de botones del fabricante.
+
+**Estado** Activa.
+
+## AD-87: Botones de icono sin caja y foco fino solo con teclado o mando
+
+**Fecha** 2026-12-22
+
+**Contexto.** El usuario pidió botones transparentes con solo el icono, y quitar el contorno grueso de foco o hacerlo transparente, más fino en televisión por el mando. `diseno.md` pedía un contorno sólido de 3 px y CA-11.2 un indicador siempre visible.
+
+**Decisión.**
+- Un botón de solo icono no pinta fondo ni borde en reposo; el fondo suave aparece con el ratón.
+- La línea de foco baja de 3 a 1,5 px en los dos modos (2,5 desde AD-125). Conserva el color del texto y el contraste de 3:1 (RNF-07.1).
+- Se oculta mientras se usa el ratón y vuelve con la primera tecla o botón del mando. No se quita del todo: sin ella, con el mando no se sabe qué está elegido.
+- La regla es la misma en Escritorio y Televisión. Depende de lo último que se usó, no del modo.
+
+**Consecuencias.** CA-11.2 y CA-10.7 pasan a leerse «con teclado o mando». `diseno.md` queda sustituido en el grosor.
+
+**Estado** Activa; interpretación de la petición por confirmar por el usuario al verla.
+
+## AD-88: Página neutra y degradado corto bajo la foto
+
+**Fecha** 2026-12-22
+
+**Contexto.** El usuario pidió menos degradado tras la portada y que abajo mande el color de la aplicación, no el de la portada. El 2026-12-21 había pedido que el degradado se adaptara a la foto (AD-38).
+
+**Decisión.** Se conservan las dos peticiones: el tono de la foto queda solo en el oscurecido lateral, sobre la propia foto. El pie del degradado y la página usan `theme::bg()`, y el pie baja del 55 % al 30 % de la banda como máximo. Se aplica también a las fichas, que tenían el mismo efecto, para que abrir un título no cambie el color de la aplicación.
+
+**Consecuencias.** Sustituye el «fondo de la página» teñido de AD-38 y el fundido de 250 ms del color de página.
+
+**Estado** Activa. Extenderlo a las fichas es una interpretación por confirmar por el usuario.
+
+## AD-89: Inicio continuo por género
+
+**Fecha** 2026-12-22
+
+**Contexto.** El usuario pidió desplazamiento infinito en Inicio, hacia los lados y hacia abajo.
+
+**Decisión.** Las filas usan `DiscoverCatalog::page`, el mismo caso de uso de Películas y Series, y se añaden filas por género al bajar. No hay puertos ni dependencias nuevas.
+
+**Consecuencias.** «Infinito» significa hasta agotar lo que ofrece el proveedor: no se repiten filas ni títulos para simular un final que no llega. Un título puede salir en filas de géneros distintos. Hay más peticiones al proveedor cuanto más se baja; se piden de una en una por fila. La rueda vertical sobre una fila mueve solo la página: antes movía las dos a la vez, y con tantas filas estorbaba. Sustituye a AD-50 en ese punto. Los géneros que TMDB no traduce se traducen en el adaptador.
+
+**Estado** Activa.
+
+## AD-90: Elegir fuente como panel lateral de filas cortas
+
+**Fecha** 2026-12-22
+
+**Contexto.** Cada fuente ocupaba hasta ocho líneas con datos repetidos, y el texto de la ficha se leía a través del panel. El usuario pidió rediseñarlo.
+
+**Decisión.** Panel lateral a la derecha con velo, filas de dos líneas y una zona fija con el texto completo de la fuente enfocada. No se expande la fila enfocada, porque movería la lista (AD-80). El pie con los atajos se conserva, adaptado a lo que se está usando (AD-94).
+
+**Consecuencias.** Sustituye el diálogo centrado de 640 px. El orden de AD-76 y las reglas de AD-80 se conservan.
+
+**Estado** Activa.
+
+## AD-91: La atribución de los metadatos solo va en Acerca de
+
+**Fecha** 2026-12-22
+
+**Contexto.** El usuario pidió quitar del todo el crédito de TMDB de las pantallas, porque parece publicidad y TMDB es opcional. AGENTS.md (sección 6) y RF-10 exigen cumplir la atribución de TMDB cuando se usa.
+
+**Decisión.** Se quita de Inicio y del pie de las demás pantallas, también el de Cinemeta. Se conserva en Configuración → Acerca de, que ya la mostraba, según el proveedor activo.
+
+**Consecuencias.** Sustituye a AD-19 y a la resolución C-2 de AD-39 en la ubicación, y deja sin efecto CA-01.4, CA-15.7 y la frase de CA-16.7 y CA-27.6 que sitúa el crédito en Inicio. Quitarla también de Acerca de incumpliría los términos de TMDB.
+
+**Estado** Activa.
+
+## AD-92: Menú de Configuración sin cajas y secciones con cabecera
+
+**Fecha** 2026-12-22
+
+**Contexto.** El menú era una columna de seis botones con caja, y el contenido empezaba sin decir en qué sección se estaba. El usuario pidió rediseñarlo.
+
+**Decisión.** Lista de icono y nombre sin caja, con relleno solo en la sección actual, y una cabecera con nombre y propósito en cada sección. Catálogo y Addons suben porque son los ajustes que se tocan para ver algo. Es la misma en Escritorio y Televisión.
+
+**Estado** Activa.
+
+## AD-93: Bloques de carga con la forma del contenido
+
+**Fecha** 2026-12-22
+
+**Contexto.** Al abrir se veía el nombre del destacado sobre un fondo vacío hasta que llegaba la foto. `diseno.md` pedía texto breve de carga y no mostrar tarjetas falsas. El usuario pidió bloques de carga y que no se muestren nombres sueltos.
+
+**Decisión.** Bloques neutros sin datos, con la forma del contenido. No son «tarjetas falsas como si fueran datos», porque no imitan títulos ni arte. El latido es de opacidad y sin brillo que recorra la pantalla (AD-38). La portada espera a su foto como mucho 4 segundos.
+
+**Consecuencias.** Sustituye la frase de `diseno.md` sobre el estado de carga. El reproductor conserva su texto con el tiempo transcurrido (CA-18.11), que informa mejor de una espera larga. Si se implementa «Reducir movimiento» (HU-34), el latido deberá detenerse.
+
+**Estado** Activa.
+
+## AD-94: Ayudas según teclado, Xbox o PlayStation
+
+**Fecha** 2026-12-22
+
+**Contexto.** El usuario pidió que las teclas de ayuda cambien por los botones del mando cuando se detecta uno de PS4, PS5 o Xbox.
+
+**Decisión.**
+- La familia sale de la vía de lectura: XInput es Xbox; WinMM con fabricante `0x054C` (Sony) en `wMid` es PlayStation; el resto es genérico y muestra el número de cada botón, que es como los identifica Windows y como los rotulan muchos de estos mandos (petición del usuario).
+- Los mandos de Sony llevan su propio mapa de botones en WinMM (cuadrado, cruz, círculo y triángulo son los cuatro primeros; Options es el décimo). Con el mapa único de AD-41, cruz habría vuelto y cuadrado habría aceptado.
+- Los símbolos son letras y formas simples dibujadas para vttvBox, sin logotipos ni arte de los fabricantes.
+- El reproductor no muestra ayudas (petición del usuario, 2026-12-22): sobre el vídeo son ruido, y la pantalla queda limpia. Las teclas y los botones siguen funcionando. Sustituye a la primera versión, que las ponía bajo cada icono.
+- Espacio y el botón principal del mando pausan aunque el icono de audio y subtítulos tenga el foco; Enter lo pulsa.
+- En el reproductor, el tiempo, la barra y los iconos de los extremos comparten los mismos bordes.
+
+**Consecuencias.** Amplía AD-41, que dejaba pendiente el mapa por dispositivo, y deja en pie la consecuencia de AD-86: Y y Menú no se anuncian en pantalla. Un mando de PlayStation que pase por Steam o DS4Windows se presenta como Xbox y mostrará los símbolos de Xbox. El mapa de Sony sale del orden conocido de sus botones, sin verificar aquí con un mando.
+
+**Estado** Activa.
+
+## AD-95: Clics sobre el vídeo
+
+**Fecha** 2026-12-22
+
+**Contexto.** El usuario pidió pausar con un clic en el centro y saltar con doble clic a cada lado, como acostumbra mucha gente en otros reproductores.
+
+**Decisión.** El vídeo se divide en tres tercios. El central pausa con un clic y los lados saltan 10 segundos con doble clic. Un solo clic a un lado no hace nada: si también pausara, habría que esperar para saber si llega el segundo, o el salto pausaría y reanudaría.
+
+**Consecuencias.** El doble clic no cambia a pantalla completa, que sigue en su botón y en F.
+
+**Estado** Activa.
+
+## AD-96: Un solo panel lateral para elegir
+
+**Fecha** 2026-12-22
+
+**Contexto.** «Elegir fuente» es un panel lateral (AD-90), mientras «Temporadas», «Agregar a» y los créditos de las fotos eran diálogos centrados con otro ancho, otra cabecera y otro cierre. El usuario pidió la misma filosofía en todos.
+
+**Decisión.** Un componente común pone velo, panel, cabecera, cuerpo y pie de ayudas, y los cuatro lo usan. Los formularios cortos y las confirmaciones siguen centrados: piden una respuesta, no elegir de una lista. El de audio y subtítulos del reproductor sigue compacto, para no tapar el vídeo.
+
+**Consecuencias.** Un cambio de aspecto se hace en un solo sitio. Con el ratón no hay pie ni hueco para él: la lista crece por abajo. Sustituye la presentación de los diálogos de temporadas, de «Agregar a» y de créditos.
+
+**Estado** Activa.
+
+## AD-97: Posición fija de la navegación y tamaño mínimo
+
+**Fecha** 2026-12-22
+
+**Contexto.** En Escritorio la barra lateral se centraba en la portada en Inicio y en la ventana en lo demás, así que bajaba unos 100 px al cambiar de pantalla. La ventana podía estrecharse hasta cortar la navegación.
+
+**Decisión.** La navegación ocupa la misma posición en todas las pantallas, la que tenía en Inicio. La ventana tiene un tamaño mínimo, elegido midiendo desde dónde cabe todo en Televisión, y por encima de él cada pantalla se adapta.
+
+**Consecuencias.** No se diseña para ventanas más pequeñas que ese mínimo. Es de 960 × 600 píxeles lógicos; no se buscó desde dónde deja de caber por debajo. El título de una portada o ficha se encoge antes que partir una palabra. En Televisión al mínimo, una ficha con título de dos líneas se abre desplazada, porque «Reproducir» no cabe.
+
+**Estado** Activa.
+
+## AD-98: Filtros en marfil y teclado en pantalla solo con mando en Escritorio
+
+**Fecha** 2026-12-22
+
+**Contexto.** Al usuario no le gustaron las marcas de verificación de los filtros, y no entendió ver un teclado en pantalla en Escritorio, donde ya tiene uno físico.
+
+**Decisión.** El filtro elegido usa el mismo relleno marfil que el destino activo de la navegación. En Escritorio, el teclado en pantalla se muestra solo si lo último que se usó fue un mando, que no tiene otra forma de escribir. En Televisión sigue siempre visible.
+
+**Consecuencias.** Sustituye a AD-66 en la visibilidad del teclado. Las listas donde se marca algo (pistas y «Agregar a») conservan su marca.
+
+**Estado** Activa.
+
+## AD-99: Idioma preferente y filtro de las fuentes
+
+**Fecha** 2026-12-22
+
+**Contexto.** El usuario pidió ordenar las fuentes por idioma y semillas, con el idioma preferente siempre primero, y filtros que valgan para todos los títulos y sesiones. Los addons solo declaran el idioma dentro del texto.
+
+**Decisión.**
+- **Lectura.** `domain` lee banderas, códigos («ENG», «LAT»), códigos con región («es-MX», «pt-BR») y nombres. Un nombre de idioma solo cuenta detrás del año, la resolución o el episodio, porque también sale en títulos. El idioma de unos subtítulos no cuenta como audio.
+- **Palabras del usuario.** «mx», «lat», «es-mx» y «Cinecalidad» indican español latino. «Multiaudio» y «multidub» valen para cualquier idioma, sin mostrarse como uno. «YTS.MX» se excluye: es la firma de un grupo que publica sobre todo en inglés.
+- **Orden.** Las que declaran el idioma preferente, las «multi audio» (corregido el 2026-12-22: el usuario vio fuentes en francés por delante de las suyas), la otra variante del español, y el resto; dentro de cada grupo, el orden de AD-76. De menos a más semillas, las de 0 van primero.
+- **Dónde se guarda.** En los ajustes del dispositivo. Sustituido por AD-101: ahora es de cada perfil.
+
+**Consecuencias.** Una fuente que no declara idioma queda detrás de las preferentes y desaparece al filtrar. Quien ya usaba la aplicación verá la pregunta una vez. Para que sigan cabiendo seis fuentes a 1280 × 720, el texto completo del pie pasa de unas seis líneas a unas cuatro y media; el resto, con la rueda. Amplía AD-76.
+
+**Por confirmar con el usuario.** «Cinecalidad» es el nombre de un sitio de terceros. Aquí solo es una palabra que se reconoce en el texto de un addon ya instalado: no se muestra, no se enlaza ni se consulta. Conviene revisarlo con la consulta legal de `AGENTS.md`, sección 6.
+
+**Estado** Activa.
+
+## AD-100: La pista de audio se elige antes de leer el medio
+
+**Fecha** 2026-12-22
+
+**Contexto.** El usuario pidió que el vídeo empiece en el doblaje del idioma preferente. Cambiar la pista cuando el medio ya cargó hizo que una fuente sin saltos empezara en el segundo 7,9.
+
+**Decisión.** El puerto `Player` recibe el idioma antes de cargar. El adaptador usa el aviso `on_preloaded` de libmpv, que llega con el medio abierto y las pistas aún sin elegir, y decide por el código y el título de cada una.
+
+**Consecuencias.** Vale para direcciones y torrents. Si libmpv no acepta el aviso, se registra y suena la pista del medio. Una pista sin código ni título no se reconoce. `infra-player` pasa a depender de `domain`.
+
+**Estado** Activa.
+
+## AD-101: Las preferencias de fuentes son de cada perfil
+
+**Fecha** 2026-12-22
+
+**Contexto.** AD-99 las guardaba por dispositivo. El usuario pidió que sean de cada perfil, por ejemplo para tener uno de anime en japonés.
+
+**Decisión.** Idioma preferente, orden y filtro van en una columna de la tabla de perfiles, así que se borran con él. Se pregunta la primera vez que entra cada perfil. La migración 10 copia a los perfiles existentes lo que se hubiera elegido por dispositivo.
+
+**Consecuencias.** Sustituye a AD-99 en dónde se guarda y cuándo se pregunta. Una versión anterior de la aplicación no abre una base ya migrada. El modo de pantalla sigue siendo del dispositivo.
+
+**Estado** Activa.
+
+## AD-104: Ondas y foto del título mientras carga el vídeo
+
+**Fecha** 2026-12-22
+
+**Contexto.** Un torrent puede tardar un minuto en dar el primer dato, y la pantalla solo mostraba un contador sobre negro. El usuario pidió un indicador que no fuera una barra ni bloques de carga, con respuesta de que el vídeo se descarga.
+
+**Decisión.** Tres círculos finos que salen de un punto, sobre la foto del título. Su ritmo depende de si llegan datos, no de la velocidad, para que no sea nervioso. El motor de torrents informa de los bytes recibidos y la interfaz calcula la velocidad. El número de equipos conectados no se muestra: no ayuda a quien va a ver una película. Tampoco un avance, porque no se sabe cuánto falta.
+
+**Consecuencias.** Sustituye el contador de carga y el porcentaje al esperar datos. Los bloques de AD-93 siguen en las demás pantallas. La espera no se acorta: a los 20 segundos se ofrece otra fuente.
+
+**Estado** Activa.
+
+## AD-109: «Continuar viendo» abre la ficha
+
+**Fecha** 2026-12-22
+
+**Contexto.** Las tarjetas iban directas a «Elegir fuente» (AD-56). El usuario señaló que quien retoma algo puede querer ver antes el reparto o los capítulos.
+
+**Decisión.** La tarjeta abre la ficha con «Continuar» enfocado. La ficha de película lee ella misma el avance guardado, como ya hacía la de serie, así que retoma también desde Buscar o el catálogo. El Historial sigue yendo a las fuentes, porque su botón ya nombra la acción: «Ver de nuevo» o «Continuar».
+
+**Consecuencias.** Sustituye a AD-56 en a dónde lleva la tarjeta. Retomar cuesta una pulsación más. Al salir del reproductor se vuelve a las fuentes y a la ficha, no directo a Inicio.
+
+**Estado** Activa.
+
+## AD-118: Un solo lenguaje para lo elegido y las acciones
+
+**Fecha** 2026-12-22
+
+**Contexto.** El azul marcaba lo elegido en Configuración y en las pistas, y era también el fondo de botones normales, mientras la navegación y los filtros usaban marfil. El usuario aceptó unificarlo.
+
+**Decisión.**
+- Marfil es lo elegido y la acción que confirma. Los demás botones son grises.
+- En una fila de lista, lo elegido lleva el texto y la marca en marfil sobre gris, sin relleno marfil: la línea de foco, que es clara, no se vería encima.
+- Botones y filtros son píldoras. Campos, filas y tarjetas conservan sus esquinas.
+- El Resumen de Biblioteca lee las listas y colecciones con los casos de uso que ya existían, hasta 20 títulos por fila.
+
+**Consecuencias.** Sustituye el color de selección de `diseno.md`, el relleno del menú de AD-92 y su frase por sección, y extiende AD-98 a toda la aplicación. Las fotos de «Continuar viendo» en Biblioteca siguen CA-25.15: hasta 24, y sin foto se ve el nombre.
+
+**Estado** Activa.
+
+## AD-114: Tipografía, iconos, avatares y grises
+
+**Fecha** 2026-12-22
+
+**Contexto.** La interfaz usaba la letra del sistema, iconos Lucide (AD-86), la inicial como avatar (CA-23.7) y grises azulados. La revisión de diseño propuso cambiarlos y avisó de que chocaban con decisiones anteriores; el usuario respondió «acepto todo hasta lo que choca con mis decisiones», que se entendió como «incluso».
+
+**Decisión.**
+- **Tipografía.** Inter 4.1 (OFL) en tres pesos dentro del ejecutable. No la variable, porque DirectWrite no la encontró por su nombre.
+- **Iconos.** Hugeicons gratuitos (MIT), que ya vienen con trazo de 1,5. Borrar en el teclado, comprobar el idioma y los botones del mando conservan su dibujo: no hay equivalente.
+- **Avatares.** Imagen generada por la aplicación: seis tonos por cuatro esquinas, 24 distintos.
+- **Grises.** Sin matiz: `#121212`, `#1C1C1C`, `#262626`, `#333333` y `#404040`; textos `#F2F2F2`, `#BDBDBD` y `#808080`.
+
+**Consecuencias.** Sustituye el juego de iconos de AD-86, no sus reglas, los avatares de AD-53 y los colores y la tipografía de `diseno.md`. El ejecutable crece 1,2 MB. Las licencias van en `crates/ui-gpui/assets/` y deben acompañar a cualquier distribución. Un título puede ocupar algo más, porque Inter es más ancha que Segoe UI.
+
+**Estado** Activa. Por confirmar por el usuario la interpretación de su respuesta.
+
+## AD-115: Icono de la aplicación
+
+El usuario eligió Menta lisa redondeada el 2026-12-22. Ese mismo día la cambió por mango, el definitivo: `assets/icons/mango/original/redondo/`. La marca se guarda en assets/ en la raíz y se distingue de los controles de AD-114. La versión cuadrada y las ampliaciones son material gráfico y quedan fuera del binario.
+
+Windows carga el recurso 1 del ejecutable al crear la clase de ventana de GPUI. Se declara embed-resource como dependencia directa de compilación, en la misma versión que ya usa GPUI, para compilar el ICO con las herramientas de Windows. En Linux se pasa el PNG a GPUI para X11. El empaquetado para otros escritorios queda separado.
+
+## AD-116: Una sola barra de navegación para los dos modos
+
+**Fecha** 2026-12-22
+
+**Contexto.** Escritorio tenía una barra lateral de iconos (AD-61) y Televisión una superior de nombres (AD-63), con destinos distintos y dos disposiciones que mantener. El usuario prefirió la de Televisión y pidió ver el nombre solo en lo seleccionado.
+
+**Decisión.**
+- Barra superior a la derecha con los seis destinos, y el avatar solo para cambiar de perfil.
+- Fija también en Inicio y en las fichas. Debajo, un degradado hacia el fondo que aparece al bajar: su función es que el contenido no choque con la barra.
+- Las flechas recorren primero la página, como antes. A los lados no se cruza entre el contenido y la barra.
+- El cambio de destino no se anima, porque es muy frecuente.
+
+**Consecuencias.** Sustituye a AD-61, la parte de AD-63 sobre la barra y Configuración (C-4), y la posición de AD-97. Los modos se distinguen por el tamaño y por el teclado en pantalla. Los iconos cambian de sitio al navegar, porque el nombre del actual ocupa más; el borde derecho no se mueve. Con teclado o mando, desde muy abajo hay que subir hasta el principio para llegar a la barra.
+
+**Estado** Activa.
+
+## AD-117: La marca solo en Acerca de
+
+**Fecha** 2026-12-22
+
+**Contexto.** El texto «vttvBox» de la cabecera se cambió por el icono y, al verlo, el usuario prefirió ocultarlo: más limpio. Pidió enseñar icono y nombre en los créditos, y mango como icono definitivo.
+
+**Decisión.** Sin marca en la cabecera ni en el selector de perfiles. En Acerca de van el icono, el nombre y la versión, y pulsar el icono cambia su cara entre las variantes de mango. También se acreditan ahí Inter y Hugeicons, cuyas licencias piden conservar su aviso.
+
+**Consecuencias.** Sustituye la parte de AD-97 sobre la posición de la marca. Las cuatro caras añaden al ejecutable sus PNG de 192 px. La carpeta de menta queda sin uso en la aplicación.
+
+**Estado** Activa.
+
+## AD-119: La barra también a un lado
+
+**Fecha** 2026-12-22
+
+**Contexto.** AD-116 dejó una sola barra, arriba. El usuario pidió poder ponerla vertical, a la izquierda o a la derecha, solo con iconos (HU-73).
+
+**Decisión.**
+- Es la misma barra girada, no otra: mismos destinos, iconos y avatar. AD-116 sigue siendo la disposición por defecto.
+- Es una preferencia del dispositivo (`nav_place` en `settings`, AD-52), como el modo de pantalla, y no de cada perfil.
+- Las pantallas preguntan sus márgenes a `theme::left` y `theme::right`, que crecen en el lado de la barra. La foto no se recorta: la barra flota sobre ella, y sin degradado, porque el contenido ya no pasa por debajo.
+- Las flechas llegan a la barra por su lado y no subiendo. Desde una fila o una rejilla se va directo al destino actual, sin pasar por lo que quede en diagonal.
+
+**Consecuencias.** En una fila larga con la barra a la derecha hay que llegar a su última tarjeta para salir a la barra. CA-72.1, CA-72.2, CA-72.3, CA-72.5 y CA-72.6 valen para la barra arriba.
+
+**Estado** Activa.
+
+## AD-122: Huella de la última fuente usada
+
+**Fecha** 2026-12-23
+
+**Contexto.** El usuario pidió recordar la fuente elegida (HU-75). Contradice RF-17 y AD-56, que solo guardaban el título y la posición. La dirección no se puede guardar: puede llevar credenciales y suele caducar.
+
+**Decisión.**
+- Se guarda una huella junto al avance (columna `source`, migración 15) y se busca en la lista recién pedida. En un torrent es su hash y el archivo; en una directa, el addon, la resolución, el tamaño y el nombre de la versión. Si el nombre de la versión o el del addon lleva una dirección, no se guarda nada.
+- Se escribe con el avance, así que una fuente que no arrancó no cuenta, y se borra con él.
+- Va la primera, por delante del orden de CA-17.10. No se reproduce sola: puede haber dejado de funcionar, y la lista tiene que estar a mano.
+- El siguiente episodio, si no tiene la suya, propone otro archivo del mismo torrent (mismo hash, otro índice). Solo si es inequívoco: sin índice, el motor abriría el video más grande, que puede ser otro episodio.
+- No se propone una versión parecida del mismo addon: no se sabe si se eligió por el doblaje, la edición o porque funcionaba. Para las directas queda por estudiar `behaviorHints.bingeGroup`, que hoy se descarta.
+
+**Consecuencias.** Modifica RF-17, CA-25.8 y AD-56, y el orden de CA-17.10 y CA-66.3 para esa fila. El hash de un torrent dice qué se vio y queda en la base local, como ya ocurría con sus idiomas (AD-106). Si un addon cambia el texto de una fuente directa, no se reconoce; si ofrece varias con el mismo texto y tamaño, se marca la primera. Que el addon señale bien el archivo del episodio no se comprueba. Una versión anterior de la aplicación no abre la base migrada.
+
+**Estado** Activa.
+
+## AD-123: Addons y torrents en una sola sección
+
+**Fecha** 2026-12-23
+
+**Contexto.** El usuario pidió unir los addons y los torrents, y no repetir el aviso a quien ya aceptó los riesgos (HU-76). Contradice C-3, que él aprobó el 2026-12-21 (los torrents en Privacidad), CA-53.2 y CA-28.1, y acorta CA-02.7 y CA-28.3, que pedían aceptar en cada instalación.
+
+**Decisión.**
+- La sección se llama Fuentes, como «Elegir fuente». Privacidad solo conservaría dos textos sin controles (CA-27.2), que pasan a «Acerca de».
+- El formulario y la importación van en un panel lateral, porque se usan poco y los dos exigen la misma aceptación.
+- La aceptación se guarda en `settings` (`addons_warning_accepted`) por dispositivo, igual que los addons, que no son de cada perfil. Tener addons cuenta como aceptada, porque instalarlos ya la exigía.
+- `ADDON_WARNING` se sigue leyendo en el panel, en pequeño: `AGENTS.md` §6 y RF-12 piden avisar antes de instalar, y no solo la primera vez.
+- La fila muestra el servidor y no la dirección. Dos configuraciones del mismo addon en el mismo servidor se ven iguales.
+- Al moverse con flechas, lo que está justo delante de una fila ancha, o al revés, ya no cuenta como lejano por tener lejos su centro. Es una regla común a todas las pantallas.
+
+**Consecuencias.** «Instalar» está siempre activo y dice qué falta, en lugar de aparecer deshabilitado. Si cambia el texto del aviso de forma importante, hay que cambiar también la clave guardada para volver a pedirlo.
+
+**Estado** Activa.
+
+## AD-124: Esperar 45 segundos a un addon también con buena conexión
+
+**Fecha** 2026-12-23
+
+**Contexto.** El usuario pidió comprobar que los addons funcionan. Uno que junta varios buscadores tardó entre 18 y 32 s en responder con 160 Mbps, y la aplicación lo descartaba a los 10 (RNF-04, que el usuario fijó el 2026-12-19).
+
+**Decisión.** La espera con conexión estable pasa de 10 a 45 s, la que ya había con conexión lenta. Desde HU-45 cada addon aparece al responder, así que esperar a uno lento no retrasa a los demás.
+
+**Consecuencias.** Cambia RNF-04, RNF-04.1 y CA-03.5, pendiente de que el usuario lo confirme. Si ningún addon responde, el aviso de que no hay fuentes tarda hasta 45 s. Saber si la conexión es lenta ya solo sirve para decirlo en la lista. También se espera más a los subtítulos de respaldo, que llegan con el video ya en marcha.
+
+**Estado** Activa.
+
+## AD-125: Un anillo de foco de 2,5 px para todo
+
+**Fecha** 2026-12-23
+
+**Contexto.** AD-87 lo dejó en 1,5 px porque el usuario lo pidió más fino. Al probarlo con un mando vio que se notaban los píxeles y pidió para toda la aplicación el grosor del selector de perfiles. Medido en su pantalla, al 125 %: GPUI recorta el grosor a píxeles enteros, así que 1,5 quedaba en uno solo.
+
+**Decisión.** 2,5 px en todos los elementos y en los dos modos: 2 píxeles de pantalla al 100 % y 3 al 125 % y al 150 %. El selector de perfiles deja su grosor propio. Bajo el puntero, los avatares llevan el mismo anillo en gris.
+
+**Consecuencias.** Cambia CA-50.8. Sigue saliendo solo con teclado o mando. Es un único valor, `RING` en `input/mod.rs`.
+
+**Estado** Activa.
+
+## AD-128: Seguir con la misma fuente al cambiar de episodio
+
+**Fecha** 2026-12-23
+
+**Contexto.** El usuario pidió botones de episodio anterior y siguiente en el reproductor (HU-78). AD-122 decidió que la fuente recordada no se reproduce sola y dejó por estudiar `behaviorHints.bingeGroup`.
+
+**Decisión.**
+- Al pasar de episodio desde el reproductor, la fuente con la que seguir sí se reproduce sola: la persona acaba de pedir verlo. Al abrir un episodio desde la ficha todo sigue como en AD-122.
+- Primero se busca otro archivo del mismo torrent, con la regla de CA-75.8. Si no, la fuente del mismo addon con el mismo `bingeGroup`, que es como el protocolo dice que dos fuentes son equivalentes, y con los mismos idiomas declarados, porque el grupo no los garantiza.
+- El `bingeGroup` se usa mientras se reproduce y no se guarda.
+- Un addon que no lo declara no permite seguir solo con sus fuentes directas: se abre la lista. No se adivina por el texto.
+- Los episodios de al lado se piden al proveedor de metadatos al empezar a reproducir, también desde el Historial.
+
+**Consecuencias.** Matiza AD-122. Mientras responde el addon se ve la pantalla de apertura (cambiado el 2026-12-23 a petición del usuario: antes se veía un momento «Elegir fuente»). Que haya otro episodio no asegura que la fuente lo tenga: eso solo se sabe al pulsar.
+
+**Estado** Activa.
+
+## AD-129: «Continuar viendo» reproduce la última fuente
+
+**Fecha** 2026-12-23
+
+**Contexto.** El usuario pidió entrar directo a ver lo que dejó a medias (HU-79). Contradice CA-25.12, que abría la ficha, y AD-122, que no reproducía sola la fuente recordada.
+
+**Decisión.**
+- La tarjeta busca la huella guardada tras la pantalla de apertura y la reproduce en cuanto el addon responde. Se vuelven a pedir las fuentes: la dirección no se guarda.
+- El usuario habló de películas; se aplica también a los episodios, porque comparten fila y un mismo gesto no debe hacer dos cosas.
+- Abrir la ficha y pulsar «Continuar» sigue llevando a la lista, para poder cambiar de fuente. El Historial no cambia.
+
+**Consecuencias.** Matiza AD-122. Desde la tarjeta de una serie ya no se llega a sus episodios: hay que abrirla desde el catálogo o la búsqueda. Lo que tarda en empezar depende del addon.
 
 **Estado** Activa.

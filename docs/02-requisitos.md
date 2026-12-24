@@ -60,7 +60,7 @@ Fuente: declaración del usuario (usar el motor de Stremio en Rust para toda la 
 
 ### RF-12: Aviso sobre addons externos
 
-El sistema debe mostrar, antes de agregar un addon, un aviso de que los addons externos no están asociados al proyecto, pueden ser peligrosos y se usan bajo la propia responsabilidad del usuario, y no debe agregarlo si el usuario no lo acepta.
+El sistema debe mostrar, antes de agregar un addon, un aviso de que los addons externos no están asociados al proyecto, pueden ser peligrosos y se usan bajo la propia responsabilidad del usuario, y no debe agregarlo si el usuario nunca lo ha aceptado en ese dispositivo (AD-123).
 Fuente: declaración del usuario (avisar al usuario de que los addons externos no están asociados, son peligrosos y están bajo su responsabilidad).
 
 ### RF-10: Atribución de TMDB
@@ -108,7 +108,7 @@ Fuente: declaración del usuario del 2026-12-20 (biblioteca y colecciones aproba
 
 Estado: derivado (pantallas 01, 06 y 09).
 
-El sistema debe recordar por perfil la posición de lo que se reprodujo, ofrecer reanudarlo y listar lo visto. Para ello solo guarda datos del título y la posición, nunca la dirección del stream. [inferido]
+El sistema debe recordar por perfil la posición de lo que se reprodujo, ofrecer reanudarlo y listar lo visto. Para ello solo guarda datos del título, la posición y una huella de la última fuente usada (HU-75, AD-122), nunca la dirección del stream. [inferido]
 Fuente: declaración del usuario del 2026-12-20 (biblioteca aprobada) y regla de `AGENTS.md` sobre datos de streams y datos personales.
 
 ### RF-18: Colecciones del perfil
@@ -122,7 +122,7 @@ Fuente: declaración del usuario del 2026-12-20 (biblioteca y colecciones aproba
 
 Estado: derivado (pantallas 11 y 12).
 
-El sistema debe agrupar los ajustes disponibles en secciones de Configuración como General, Perfiles y Addons. Configuración permite elegir el proveedor y gestionar la credencial personal de TMDB (HU-46). General contiene el selector de modo y Addons mantiene el aviso previo de RF-12. El control del motor de torrents (RF-11) está solo en Privacidad (C-3 de AD-39, aprobada el 2026-12-21); el consentimiento se pide desde cualquier pantalla que intente encenderlo. «Acerca de» sigue como propuesta. La atribución a TMDB se muestra de forma discreta al final del contenido de Inicio (RF-10). [inferido: organización de secciones]
+El sistema debe agrupar los ajustes disponibles en secciones de Configuración como General, Perfiles y Fuentes. Configuración permite elegir el proveedor y gestionar la credencial personal de TMDB (HU-46). General contiene el selector de modo y Fuentes mantiene el aviso previo de RF-12. El control del motor de torrents (RF-11) está solo en Fuentes (HU-76, AD-123); el consentimiento se pide desde cualquier pantalla que intente encenderlo. «Acerca de» sigue como propuesta. La atribución a TMDB se muestra de forma discreta al final del contenido de Inicio (RF-10). [inferido: organización de secciones]
 Fuente: declaración del usuario del 2026-12-20 (configuración y addons aprobados); ubicación de atribución resuelta en C-2.
 
 ### RF-20: Tráiler
@@ -155,20 +155,20 @@ Fuente: interruptor del mockup y la palabra "adaptativa" de la declaración del 
 
 ### Addons completos (RF-24 a RF-28)
 
-Corte propuesto `addons-completos` (2026-12-21). Todos son `propuesta`: no se planifican ni se implementan sin aprobación. El detalle y las preguntas abiertas están en `docs/features/addons-completos/requisitos.md`.
+Corte propuesto `addons-completos` (2026-12-21). Son `propuesta` salvo que digan otra cosa: no se planifican ni se implementan sin aprobación. El detalle y las preguntas abiertas están en `docs/features/addons-completos/requisitos.md`.
 
 ### RF-24: Catálogos de los addons
 
-Estado: propuesta.
+Estado: aprobado el 2026-12-23 (HU-35, AD-127).
 
 Mostrar los catálogos que declaran los addons instalados, además del de TMDB.
 Fuente: hallazgo de la prueba con addons externos del 2026-12-21, sin declaración del usuario.
 
 ### RF-25: Subtítulos pedidos a los addons
 
-Estado: propuesta.
+Estado: aprobado el 2026-12-23 (HU-36, AD-126).
 
-Pedir subtítulos a los addons que declaran ese recurso y ofrecerlos en el selector de pistas. Posible revisión de AD-28.
+Pedir subtítulos a los addons que declaran ese recurso y ofrecerlos en el selector de pistas. Complementa AD-28.
 Fuente: RF-07 y la prueba del 2026-12-21.
 
 ### RF-26: Pedir a cada addon solo lo que declara
@@ -221,8 +221,8 @@ Fuente: `AGENTS.md`, sección de pruebas y puertas de calidad (reglas que el usu
 
 Característica ISO/IEC 25010: fiabilidad (tolerancia a fallos).
 
-Con una conexión estable de más de 15 Mbps, el sistema debe esperar como máximo 10 segundos la respuesta de un addon. Con una conexión de 15 Mbps o menos, o con caídas, debe esperar entre 30 y 60 segundos. Agotado el tiempo, debe mostrar un mensaje de error y seguir funcionando. [inferido: mostrar error y no cerrarse]
-Fuente: declaración del usuario (10 segundos con más de 15 Mbps estables; 30 a 60 con menos o con caídas) y regla de timeouts de `AGENTS.md`.
+Con una conexión estable de más de 15 Mbps, el sistema debe esperar como máximo 45 segundos la respuesta de un addon, sin retrasar a los demás. Con una conexión de 15 Mbps o menos, o con caídas, debe esperar entre 30 y 60 segundos. Agotado el tiempo, debe mostrar un mensaje de error y seguir funcionando. [inferido: mostrar error y no cerrarse]
+Fuente: declaración del usuario (10 segundos con más de 15 Mbps estables, ampliados a 45 por AD-124; 30 a 60 con menos o con caídas) y regla de timeouts de `AGENTS.md`.
 
 ### RNF-05: El motor de torrents no abre puertos de escucha
 

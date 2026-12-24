@@ -4,6 +4,8 @@
 
 use crate::input::{self, Spot};
 use crate::theme;
+use crate::widgets::button::named;
+use crate::widgets::icon::{self, glyph};
 use gpui::{ClickEvent, Context, Div, SharedString, Window, div, prelude::*, rems};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -15,6 +17,8 @@ pub enum Key {
     Layout,
 }
 
+/// Ancho del teclado (rem): nueve teclas, sus separaciones y el aire del marco.
+pub const WIDTH: f32 = 25.75;
 const LETTERS: [&str; 3] = ["ABCDEFGHI", "JKLMNÑOPQ", "RSTUVWXYZ"];
 const DIGITS: [&str; 2] = ["12345", "67890"];
 
@@ -35,11 +39,17 @@ pub fn osk<V: 'static>(
             .items_center()
             .justify_center()
             .rounded_md()
-            .bg(theme::surface_2())
-            .child(SharedString::from(label.to_owned()));
+            .bg(theme::surface_2());
+        let spot = format!("osk/{name}");
+        let cap = if key == Key::Backspace {
+            let cap = cap.child(glyph(icon::BACKSPACE, theme::text()));
+            named(cap, label.to_owned(), Some(&spot))
+        } else {
+            cap.child(SharedString::from(label.to_owned()))
+        };
         input::clickable(
             theme::pointer(cap),
-            Spot::new(format!("osk/{name}")),
+            Spot::new(spot),
             cx,
             move |this, _: &ClickEvent, window, cx| on_key(this, key, window, cx),
         )

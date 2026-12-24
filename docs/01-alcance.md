@@ -13,6 +13,7 @@ Objetivo del proyecto:
 - Carga de addons y de subtítulos con el motor de Stremio en Rust: `stremio-core` embebido, y un motor de torrents integrado en el mismo proceso, apagado por defecto, que se activa con el consentimiento del usuario (AD-34).
 - Interfaz en GPUI como interfaz principal, para llegar a todos los dispositivos que sea posible.
 - Metadatos de películas y series desde Cinemeta o TMDB (AD-81).
+- Portadas e imágenes de catálogo guardadas en el dispositivo, con tope de espacio y caducidad (AD-84), y el último Inicio (AD-112).
 - Perfiles locales sin inicio de sesión.
 - Proveedores de contenido adicionales, que se agregan más adelante como addons de terceros instalados por el usuario.
 
@@ -50,7 +51,7 @@ Alcance propuesto, sin aprobar para implementar (2026-12-21, `docs/features/addo
 - **Incluir, distribuir o preconfigurar addons, o integraciones propias con sitios de contenido.** La aplicación es compatible con ellos, pero el usuario los instala bajo su propia responsabilidad (decisión AD-09, 2026-12-18).
 - **Servidor de streaming en la primera prueba.** Es un módulo opcional y la primera prueba usa streams que no lo necesitan. Se verifica en un corte posterior (RF-11).
 - **Activar el motor de torrents por defecto.** Viene integrado pero apagado en una instalación nueva (AD-34, 2026-12-20; antes, AD-12 lo dejaba fuera de la instalación).
-- **Propuestas de los mockups sin aprobar** (2026-12-20): tráiler (RF-20), ajuste de subtítulos (RF-21), búsquedas recientes y búsqueda de personas (RF-22), cambio automático de modo (RF-23), reducir movimiento (RNF-12), preferencias de audio y subtítulos por defecto, idioma de la interfaz, filtros avanzados y órdenes del catálogo distintos de "Más populares", avatares con imagen propia o incluida, el engranaje de ajustes del reproductor y la sección “Acerca de” en Configuración.
+- **Propuestas de los mockups sin aprobar** (2026-12-20): tráiler (RF-20), ajuste de subtítulos (RF-21), búsquedas recientes y búsqueda de personas (RF-22), cambio automático de modo (RF-23), reducir movimiento (RNF-12), preferencias de subtítulos por defecto (las de audio se aprobaron el 2026-12-22, HU-58 y HU-59; salvo el idioma de audio del perfil, HU-64), idioma de la interfaz, filtros avanzados y órdenes del catálogo distintos de "Más populares", avatares con imagen propia o incluida, el engranaje de ajustes del reproductor y la sección “Acerca de” en Configuración.
 - **Reproducir contenido o mostrar nombres de proveedores que el usuario no instaló.** Los nombres de addons de los mockups (Cine Norte, Luz Films, Archivo Sur) son de ejemplo y no se distribuyen (RNF-02).
 - **Ideas ofrecidas y no elegidas todavía** (fuera del primer corte, 2026-12-18): sincronización con Trakt, Chromecast o DLNA, omitir intros, biblioteca local y Jellyfin o Plex como proveedores.
 
@@ -59,7 +60,7 @@ Alcance propuesto, sin aprobar para implementar (2026-12-21, `docs/features/addo
 Cada uno es un riesgo hasta confirmarse.
 
 - El usuario instala por su cuenta al menos un addon que entrega streams para probar la reproducción.
-- La aplicación necesita conexión a internet para metadatos y streams.
+- La aplicación necesita conexión a internet para metadatos y streams; sin ella solo se ve el último Inicio guardado (AD-112).
 - "Pista" significa pista de audio. [inferido]
 - La primera prueba es un prototipo de desarrollo y no se distribuye públicamente. Confirmado por el usuario el 2026-12-20: por ahora el código es solo para uso personal (AD-31).
 - Existe un acuerdo de uso de la API de TMDB compatible con un proyecto que será público. [inferido, por verificar]
@@ -77,6 +78,13 @@ Ninguna que bloquee los siguientes pasos. El usuario declaró irrelevantes por a
 - El idioma en que se publicarán los documentos y la interfaz.
 - Qué licencia tendrá el propio proyecto. Ya no condiciona las dependencias (AD-35).
 - Cuándo se hace la revisión legal con un abogado de propiedad intelectual. Al ofrecer el módulo de torrents (AD-12) se recomienda antes de publicar el repositorio.
+
+Pendiente para la primera descarga pública (el usuario lo aplazó el 2026-12-22; mientras tanto, el README no ofrece ninguna descarga):
+
+- Crear y publicar el instalador de Windows, con `libmpv-2.dll` incluida.
+- Elegir la licencia del proyecto.
+- Escribir los términos de uso, la política de retiro de contenido y el contacto, y hacer la consulta legal (`AGENTS.md`, sección 6).
+- Unir `develop` en `main` y devolver al README el botón de descarga.
 
 Preguntas nuevas, que no bloquean y se retoman cuando afecten una decisión:
 

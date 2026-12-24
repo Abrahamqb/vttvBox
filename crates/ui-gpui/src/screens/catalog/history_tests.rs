@@ -59,6 +59,7 @@ impl StreamProvider for Sources {
             description: String::new(),
             source: StreamSource::Url("https://example.invalid/fixture.mp4".into()),
             size_bytes: None,
+            binge_group: None,
             subtitles: Vec::new(),
         };
         let subtitled = Stream {
@@ -70,6 +71,15 @@ impl StreamProvider for Sources {
 
     fn subtitle(&self, _: &Subtitle, _: Duration) -> Result<String, StreamError> {
         Ok(String::new())
+    }
+
+    fn subtitles(
+        &self,
+        _: &Addon,
+        _: &StreamTarget,
+        _: Duration,
+    ) -> Result<Vec<FoundSubtitle>, StreamError> {
+        Ok(Vec::new())
     }
 }
 
@@ -100,6 +110,11 @@ fn services() -> (
     let profiles = ManageProfiles::new(store.clone());
     let profile = profiles.create("Ana").unwrap();
     let other = profiles.create("Luis").unwrap().id;
+    // Ya contestaron la pregunta del idioma.
+    let settings = ManageSettings::new(store.clone());
+    for id in [profile.id, other] {
+        settings.set_source_prefs(id, Default::default()).unwrap();
+    }
     store
         .save(&Addon {
             name: "Addon de prueba".into(),
@@ -129,7 +144,8 @@ fn services() -> (
             addons: ManageAddons::new(Arc::new(infra_addons::StremioAddons), store.clone()),
             profiles,
             progress: progress.clone(),
-            settings: ManageSettings::new(store),
+            languages: store.clone(),
+            settings,
             streams: Ok(streams),
         }),
         player: Ok(player.clone()),
@@ -180,6 +196,7 @@ fn sample(player: &FakePlayer, state: PlaybackState, position: f64, duration: f6
 
 fn movie(id: u64) -> Title {
     Title {
+        original_language: None,
         id,
         kind: TitleKind::Movie,
         name: format!("Película de prueba {id}"),
@@ -216,6 +233,8 @@ fn fallback_subtitles_are_added_only_when_the_media_has_none(cx: &mut TestAppCon
         title: None,
         selected: false,
         external: false,
+        forced: false,
+        hearing_impaired: false,
     }];
     wait(cx);
     player.info.lock().unwrap().subtitle_tracks.clear();
@@ -266,9 +285,10 @@ fn exit_saves_latest_position_and_resume_waits_for_a_fresh_source(cx: &mut TestA
     assert!(visible("continue/0", cx));
     assert!(cx.debug_bounds("progress-bar").is_some());
 
+    // CA-79.1: la tarjeta retoma con la última fuente, sin ficha ni lista.
+    player.calls.lock().unwrap().clear();
     click("continue/0", cx);
-    assert!(visible("sources/row/0-0", cx));
-    click("sources/row/0-0", cx);
+    assert!(player.calls.lock().unwrap().contains(&Call::Load));
     sample(&player, PlaybackState::Loading, 0., 600.);
     cx.executor().advance_clock(Duration::from_secs(1));
     assert!(!player.calls.lock().unwrap().contains(&Call::Seek(303.)));
@@ -288,8 +308,17 @@ fn exit_saves_latest_position_and_resume_waits_for_a_fresh_source(cx: &mut TestA
         "salir antes de que el salto se refleje conserva el avance"
     );
 
+    assert!(visible("continue/0", cx), "CA-79.4: vuelve a donde estaba");
+
+    // Desde la ficha, otra fuente también retoma donde iba.
+    cx.update(|window, cx| catalog.update(cx, |view, cx| view.open(movie(1), window, cx)));
+    cx.run_until_parked();
+    let resume = catalog.read_with(cx, |view, cx| {
+        view.opened_movie().unwrap().read(cx).resume_for_test()
+    });
+    assert_eq!(resume, Some(303.));
+    click("movie/play", cx);
     player.calls.lock().unwrap().clear();
-    click("continue/0", cx);
     click("sources/row/0-0", cx);
     sample(&player, PlaybackState::Paused, 0., 600.);
     cx.executor().advance_clock(Duration::from_secs(1));
@@ -437,23 +466,18 @@ fn history_retains_watched_on_rewatch_and_both_tabs_confirm_removal(cx: &mut Tes
                 duration_secs: Some(100.),
                 updated_at_ms: 100,
                 watched: false,
+                source: None,
             },
         )
         .unwrap();
-    // Sin AppRoot no hay sesión de biblioteca: se pone la que da los pósteres.
-    cx.update(|_, cx| {
-        cx.set_global(ActiveLibrary(Some(LibrarySession {
-            profile,
-            service: Err("sin listas".into()),
-            collections: Err("sin colecciones".into()),
-            catalog: Some(BrowseCatalog::new(Arc::new(Sources))),
-        })));
+    catalog.update(cx, |view, _| {
+        view.service = Some(BrowseCatalog::new(Arc::new(Sources)));
     });
     click("library/summary", cx);
     assert!(visible("continue/0", cx));
     assert!(
-        catalog.read_with(cx, |view, _| view.library.poster_requested("poster-4")),
-        "el Resumen pide el póster de cada tarjeta"
+        catalog.read_with(cx, |view, _| view.art.contains_key(&(TitleKind::Series, 4))),
+        "el Resumen pide la foto apaisada de cada tarjeta, no su póster"
     );
     assert!(
         cx.debug_bounds("remove-0-hidden").is_some(),
@@ -513,7 +537,8 @@ fn home_shows_continue_watching_only_with_progress_and_play_opens_the_sources(
         });
         cx.run_until_parked();
         let height = f32::from(cx.debug_bounds("home-title").unwrap().size.height);
-        let size = 48.;
+        // Un título largo puede encogerse para caber sin recortarse (CA-57.2).
+        let size = 16. * cx.update(|window, cx| super::home::hero_title_size(name, window, cx));
         let lines = ((height - size * 0.2) / (size * 1.1)).round();
         assert!(
             height >= size * (1.1 * (lines - 1.) + 1.215),
@@ -536,7 +561,39 @@ fn home_shows_continue_watching_only_with_progress_and_play_opens_the_sources(
         "con progreso aparece"
     );
     click("continue/0", cx);
-    assert!(visible("sources/row/0-0", cx));
+    assert!(!visible("continue/0", cx) && !visible("sources/row/0-0", cx));
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(visible("continue/0", cx), "Volver regresa a Inicio");
+}
+
+/// CA-25.13: abierta desde cualquier sitio, la ficha retoma; terminada, empieza de cero.
+#[gpui::test]
+fn the_sheet_resumes_wherever_it_was_opened_from(cx: &mut TestAppContext) {
+    let (catalog, _, progress, profile, _, cx) = open(cx);
+    for (id, position, expected) in [(1, 120., Some(120.)), (2, 570., None)] {
+        progress
+            .save(
+                profile,
+                &ProgressEntry {
+                    title: (&movie(id)).into(),
+                    season: None,
+                    episode: None,
+                    position_secs: position,
+                    duration_secs: Some(600.),
+                    updated_at_ms: 1,
+                    watched: false,
+                    source: None,
+                },
+            )
+            .unwrap();
+        cx.update(|window, cx| catalog.update(cx, |view, cx| view.open(movie(id), window, cx)));
+        cx.run_until_parked();
+        let resume = catalog.read_with(cx, |view, cx| {
+            view.opened_movie().unwrap().read(cx).resume_for_test()
+        });
+        assert_eq!(resume, expected);
+    }
 }
 
 #[gpui::test]
@@ -557,4 +614,130 @@ fn offline_home_shows_the_error_and_retry_recovers_without_closing_the_app(
 
     assert!(!visible("home/retry", cx));
     assert!(catalog.read_with(cx, |view, _| matches!(view.state, State::Ready(_))));
+}
+
+/// CA-60.4: con subtítulos que no son del idioma pedido también se consulta el respaldo, no
+/// cuando ya hay uno que sirve; lo que llega de una reproducción anterior no se añade.
+#[gpui::test]
+fn the_fallback_is_asked_when_no_subtitle_is_in_the_wanted_language(cx: &mut TestAppContext) {
+    let (catalog, player, _, profile, _, cx) = open(cx);
+    let wants = |language, cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            cx.set_global(ActiveLibrary(Some(LibrarySession {
+                profile,
+                preferences: domain::Preferences {
+                    audio: None,
+                    subtitles: Some(language),
+                },
+                service: Err("sin listas".into()),
+                collections: Err("sin colecciones".into()),
+                catalog: None,
+                settings: None,
+            })));
+        });
+    };
+    let found = Call::AddSubtitle(Some("es".into()), Some("OpenSubtitles".into()));
+    let count = |player: &FakePlayer| {
+        let calls = player.calls.lock().unwrap();
+        calls.iter().filter(|call| **call == found).count()
+    };
+    let wait = |cx: &mut VisualTestContext| {
+        for _ in 0..8 {
+            cx.executor().advance_clock(Duration::from_millis(500));
+            cx.run_until_parked();
+        }
+    };
+    let english = Track {
+        id: 1,
+        lang: Some("eng".into()),
+        title: None,
+        selected: false,
+        external: false,
+        forced: false,
+        hearing_impaired: false,
+    };
+    let play = |row: &str, cx: &mut VisualTestContext| {
+        click(row, cx);
+        sample(&player, PlaybackState::Playing, 1., 600.);
+        player.info.lock().unwrap().subtitle_tracks = vec![english.clone()];
+    };
+
+    wants(domain::Language::SpanishLatam, cx);
+    let title = movie(1);
+    cx.update(|window, cx| catalog.update(cx, |view, cx| view.open(title, window, cx)));
+    cx.run_until_parked();
+    click("movie/play", cx);
+    // Se sale antes de que cargue: esa búsqueda ya no añade nada.
+    click("sources/row/0-0", cx);
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    play("sources/row/0-0", cx);
+    wait(cx);
+    assert_eq!(count(&player), 1, "había inglés y se pedía español");
+
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    // El de este addon ya sirve: no hace falta.
+    click("sources/row/0-1", cx);
+    sample(&player, PlaybackState::Playing, 1., 600.);
+    let spanish = Track {
+        id: 2,
+        lang: Some("spa".into()),
+        external: true,
+        ..english.clone()
+    };
+    player.info.lock().unwrap().subtitle_tracks = vec![spanish];
+    wait(cx);
+    assert_eq!(count(&player), 1, "el addon traía español");
+    assert!(cx.debug_bounds("player-notice").is_none());
+
+    // Se pide inglés y no hay en ninguna parte: se dice al acabar de buscar.
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    wants(domain::Language::English, cx);
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    click("movie/play", cx);
+    click("sources/row/0-0", cx);
+    sample(&player, PlaybackState::Playing, 1., 600.);
+    wait(cx);
+    assert_eq!(count(&player), 2);
+    assert!(cx.debug_bounds("player-notice").is_some());
+}
+
+/// CA-79.2 y CA-79.3: una fuente que ya no está abre la lista; sin ninguna guardada, la ficha.
+#[gpui::test]
+fn without_its_last_source_a_card_opens_the_list_or_the_sheet(cx: &mut TestAppContext) {
+    let (_, player, progress, profile, _, cx) = open(cx);
+    for (id, source) in [(1, None), (2, Some("otra fuente".to_owned()))] {
+        let entry = ProgressEntry {
+            title: (&movie(id)).into(),
+            season: None,
+            episode: None,
+            position_secs: 60.,
+            duration_secs: Some(600.),
+            updated_at_ms: id as i64,
+            watched: false,
+            source,
+        };
+        progress.save(profile, &entry).unwrap();
+    }
+    click("shell/library", cx);
+    click("continue/0", cx);
+    assert!(visible("sources/row/0-0", cx));
+    assert!(
+        player
+            .calls
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|call| *call != Call::Load)
+    );
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    cx.update(|window, cx| assert!(input::is_focused("continue/0", window, cx)));
+
+    click("continue/1", cx);
+    assert!(!visible("sources/row/0-0", cx));
+    cx.update(|window, cx| assert!(input::is_focused("movie/play", window, cx)));
 }

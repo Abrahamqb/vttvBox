@@ -395,7 +395,7 @@ Decision: A (propuesta del asistente, aprobada por el usuario el 2026-12-19).
 - Todo el `unsafe` está en `crates/infra-player/src/api.rs`, cada bloque con su `// SAFETY:`. `ui-gpui` no tiene ninguno. `Core` no es `Send`, así que el compilador impide llamar a mpv desde otro hilo.
 - GPUI: cada fotograma es un `RenderImage`, y el anterior se retira del atlas con `Window::drop_image`. Medido el 2026-12-19 sobre `9567989`: tres muestras separadas 10 s durante un HLS de 30 s dieron 157, 157 y 148 MB. En una corrida anterior sobre `0e0ee1a`, con la ventana abierta más tiempo y tres reproducciones, la memoria se mantuvo en 448 a 452 MB; la diferencia entre corridas no se investigó, y en ambas no creció.
 - Dónde está la biblioteca: la ruta de la variable `VTTVBOX_LIBMPV` si existe, y si no, `libmpv-2.dll` junto a `vttvbox.exe`. Nunca se busca por nombre, para que Windows no cargue una copia del directorio actual o de `PATH`. Si falta o no carga, la aplicación sigue y el error aparece al elegir un stream, con la ruta que se probó.
-- En desarrollo: se obtiene como dice `experiments/spikes/README.md` (queda en `experiments/spikes/vendor/`, que `.gitignore` excluye) y se copia a `target/<perfil>/`, o se apunta con `VTTVBOX_LIBMPV`. `cargo run` no la copia. Cómo la trae un instalador queda para cuando haya distribución, junto con el aviso de licencia que pide AD-11.
+- En desarrollo: se obtiene como dice `experiments/spikes/README.md` (queda en `experiments/spikes/vendor/`, que `.gitignore` excluye) y se copia a `target/<perfil>/`, o se apunta con `VTTVBOX_LIBMPV`. `cargo run` no la copia (sustituido por AD-85). Cómo la trae un instalador queda para cuando haya distribución, junto con el aviso de licencia que pide AD-11.
 - Opciones de mpv fijas: `config=no`, `load-scripts=no`, `ytdl=no`, `terminal=no`, `input-default-bindings=no`, `osc=no`, `hwdec=no`, `vo=libmpv`, y una lista blanca de protocolos para el demuxer de ffmpeg (`http,https,tcp,tls,crypto,data`), para que una lista HLS no pueda abrir `file://`. HLS reproduce con esa lista; que bloquee `file://` no se probó. El audio usa la salida por defecto de mpv (`wasapi` en Windows).
 - Solo se aceptan direcciones `http` y `https`.
 - Dependencias, licencia leída con `cargo metadata` el 2026-12-19. Las tres ya estaban en `Cargo.lock` por `gpui`, con la misma versión, y `cargo deny check` pasa sin excepciones nuevas: `libloading` 0.8.9 (ISC, en `infra-player`), `image` 0.25.10 (MIT OR Apache-2.0, sin opciones por defecto, en `ui-gpui` para `Frame` y `RgbaImage`) y `smallvec` 1.16.6 (MIT OR Apache-2.0, en `ui-gpui` para `RenderImage::new`). `futures` pasa también a `ui-gpui` para el canal de avisos.
@@ -461,3 +461,24 @@ Status: active
 - Repositorio `stremio-native/stream-server` en GitHub (descripción, licencia y estructura): motor de streaming de torrents.
 - Resultados de búsqueda sobre GPUI: licencia Apache-2.0, soporte de Windows, macOS y Linux, iOS experimental, sin evidencia de Android, y reproductor de video con GStreamer.
 - Resultados de búsqueda sobre Rust y WinUI 3: soporte oficial de Rust vía `windows-rs`, XAML en Rust cubierto por crates de la comunidad con cobertura parcial.
+
+## AD-85: La compilación descarga libmpv si falta
+
+Date: 2026-12-21
+Context: libmpv se copiaba a mano a `target/<perfil>/` (AD-24), así que cada `cargo clean` o clon nuevo dejaba la aplicación sin video. El usuario pidió que en Windows y en Linux se descargue sola si no está. La compilación que se usaba, de `zhongfly/mpv-winbuild`, se borra de GitHub a los 30 días.
+Alternatives considered:
+- A) `crates/ui-gpui/build.rs` descarga un archivo fijado por SHA-256 y deja la biblioteca junto al ejecutable.
+- B) Versionar el binario en el repositorio. Rechazada: el usuario prefiere la descarga, y suma unos 40 MB al historial para siempre.
+- C) Descargar al abrir la aplicación. Rechazada: el programa distribuido bajaría y ejecutaría código por su cuenta.
+- D) En Linux, usar la del sistema. Rechazada: instalarla pide permisos de administrador, así que no puede ser automática.
+Decision: A.
+- Origen: `flow-vid/flowvid-libmpv-desktop`, con publicaciones inmutables, para Windows y Linux x86_64. Declara mpv con `-Dgpl=false` y FFmpeg sin componentes GPL, como pide AD-11. Es un proyecto pequeño y no oficial: el SHA-256 asegura que el archivo no cambia, no que quien lo compiló sea de confianza.
+- Usa `curl` y `tar` del sistema (Windows 10 o posterior los trae) y `sha2`, que ya estaba en `Cargo.lock`, para comprobar el archivo antes de extraerlo.
+- Si la biblioteca ya está, no se toca. Para pasar a otra versión fijada hay que borrarla y compilar.
+- Sin red, la compilación avisa y sigue, para que las pruebas y el CI no dependan de la descarga.
+Consequences:
+- La primera compilación de cada perfil baja 26 MB en Windows o 14 MB en Linux.
+- Si el proyecto de origen desaparece, hay que fijar otro en `build.rs`. `VTTVBOX_LIBMPV` sigue sirviendo.
+- Otras arquitecturas y macOS siguen a mano. No se probó en Linux, por indicación del usuario.
+- El instalador sigue pendiente: tendrá que llevar la biblioteca y su aviso de licencia (AD-24).
+Status: active

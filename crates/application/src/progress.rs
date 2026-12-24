@@ -15,6 +15,8 @@ pub struct ProgressEntry {
     pub updated_at_ms: i64,
     /// Se llegó alguna vez al 90 %. Pegajosa: volver a ver y parar pronto no la quita (AD-56).
     pub watched: bool,
+    /// Huella de la fuente con la que se vio (`ReadSource::fingerprint`), no su dirección.
+    pub source: Option<String>,
 }
 
 impl ProgressEntry {
@@ -191,6 +193,7 @@ mod tests {
             duration_secs: Some(100.0),
             updated_at_ms: 1,
             watched: false,
+            source: None,
         }
     }
 

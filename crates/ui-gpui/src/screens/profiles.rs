@@ -1,30 +1,90 @@
 //! Selector y gestión de perfiles locales (HU-23, AD-49, AD-51): primer perfil, «¿Quién está
-//! viendo?» y «Editar perfiles». Sin lógica de negocio: las reglas del nombre y el borrado en
+//! viendo?», «Editar perfiles» y la pregunta del idioma (HU-66). Sin lógica de negocio: las reglas del nombre y el borrado en
 //! cascada viven en `application` y en el almacén.
 
 use crate::input::{self, Spot, actions::GoBack};
+use crate::screens::library::Languages;
 use crate::theme;
-use crate::widgets::button::button;
+use crate::widgets::avatar::ringed_avatar;
+use crate::widgets::button::{RING_ROOM, button, confirm_button};
+use crate::widgets::collection_name::{actions, card, scrim};
+use crate::widgets::icon::{self, glyph};
+use crate::widgets::selectable::narrow_chip;
 use crate::widgets::text_field::{Submit, TextField};
 use application::ManageProfiles;
 #[cfg(test)]
 use application::ProfileError;
-use domain::Profile;
+use domain::{AudioPreference, Language, Preferences, Profile, ProfileId};
+use gpui::accesskit::Role;
 use gpui::{
-    ClickEvent, Context, Div, Entity, EventEmitter, FontWeight, ScrollHandle, Window, div,
-    prelude::*, px,
+    ClickEvent, Context, Div, Entity, EventEmitter, FontWeight, ScrollHandle, SharedString, Window,
+    div, prelude::*, px, rems,
 };
 
 /// Diálogo de crear o editar, y el de confirmar el borrado que se apila encima.
 const DIALOG: &str = "profiles";
 const CONFIRM: &str = "profiles-confirm";
 const AVATAR: f32 = 144.;
+/// Entre el círculo y su anillo de foco.
+const RING_GAP: f32 = 6.;
+/// Audio y subtítulos que se pueden elegir en un perfil (CA-60.1). Los demás idiomas de audio
+/// van tras «Más idiomas» (CA-66.8).
+const AUDIO: [(&str, Option<AudioPreference>, &str); 6] = [
+    (
+        "profiles/audio/latino",
+        Some(AudioPreference::Language(Language::SpanishLatam)),
+        "Latino",
+    ),
+    (
+        "profiles/audio/spain",
+        Some(AudioPreference::Language(Language::SpanishSpain)),
+        "España",
+    ),
+    (
+        "profiles/audio/english",
+        Some(AudioPreference::Language(Language::English)),
+        "Inglés",
+    ),
+    (
+        "profiles/audio/japanese",
+        Some(AudioPreference::Language(Language::Japanese)),
+        "Japonés",
+    ),
+    (
+        "profiles/audio/original",
+        Some(AudioPreference::Original),
+        "Idioma original",
+    ),
+    ("profiles/audio/none", None, "Sin preferencia"),
+];
+const MORE: &str = "profiles/audio/more";
+const SUBTITLES: [(&str, Option<Language>, &str); 4] = [
+    ("profiles/subtitles/none", None, "Ninguno"),
+    (
+        "profiles/subtitles/latino",
+        Some(Language::SpanishLatam),
+        "Latino",
+    ),
+    (
+        "profiles/subtitles/spain",
+        Some(Language::SpanishSpain),
+        "España",
+    ),
+    (
+        "profiles/subtitles/english",
+        Some(Language::English),
+        "Inglés",
+    ),
+];
 
 /// La persona eligió este perfil. Quien la escucha lo conserva en memoria (AD-49).
 pub struct Chosen(pub Profile);
+/// La persona vio audio y subtítulos de este perfil y los guardó: no se le pregunta (CA-66.7).
+pub struct LanguagesChosen(pub ProfileId);
 pub struct RetryStore;
 
 impl EventEmitter<Chosen> for ProfilesView {}
+impl EventEmitter<LanguagesChosen> for ProfilesView {}
 impl EventEmitter<RetryStore> for ProfilesView {}
 
 enum Form {
@@ -40,6 +100,12 @@ pub struct ProfilesView {
     form: Option<Form>,
     confirm: Option<Profile>,
     name: Entity<TextField>,
+    /// Lo elegido en el formulario; se guarda con él.
+    preferences: Preferences,
+    /// Se pidió ver «Más idiomas».
+    more: bool,
+    /// El perfil al que se le pregunta su idioma antes de entrar.
+    asking: Option<Profile>,
     /// Error del formulario (nombre vacío, largo o repetido, o fallo al guardar).
     error: Option<String>,
     /// Fallo de la pantalla en sí: leer la lista o elegir un perfil.
@@ -80,6 +146,9 @@ impl ProfilesView {
             form: None,
             confirm: None,
             name,
+            preferences: Preferences::default(),
+            more: false,
+            asking: None,
             error: None,
             notice: None,
             retrying: false,
@@ -94,9 +163,37 @@ impl ProfilesView {
         self.managing = false;
         self.form = None;
         self.confirm = None;
+        self.asking = None;
         self.set_name("", cx);
         self.error = None;
         self.reload();
+        cx.notify();
+    }
+
+    /// La primera vez que entra un perfil que no eligió idioma (CA-66.7).
+    pub fn ask(&mut self, profile: Profile, cx: &mut Context<Self>) {
+        self.preferences = profile.preferences;
+        self.more = false;
+        self.error = None;
+        self.asking = Some(profile);
+        input::reset(cx);
+        cx.notify();
+    }
+
+    /// Guarda también «Sin preferencia» y «Ninguno», y entra.
+    fn answer(&mut self, cx: &mut Context<Self>) {
+        let (Ok(service), Some(profile)) = (&self.service, &self.asking) else {
+            return;
+        };
+        match service.set_preferences(profile.id, self.preferences) {
+            Ok(profile) => {
+                self.asking = None;
+                self.reload();
+                cx.emit(LanguagesChosen(profile.id));
+                cx.emit(Chosen(profile));
+            }
+            Err(error) => self.error = Some(describe(&error)),
+        }
         cx.notify();
     }
 
@@ -120,6 +217,7 @@ impl ProfilesView {
         }
         // Sin perfiles solo cabe crear el primero (CA-23.1, CA-23.9).
         if self.notice.is_none() && self.profiles.is_empty() {
+            self.preferences = Preferences::default();
             self.form = Some(Form::Create);
         }
     }
@@ -129,9 +227,9 @@ impl ProfilesView {
         self.profiles.is_empty()
     }
 
-    fn spot(&self, key: &'static str) -> Spot {
+    fn spot(&self, key: impl Into<SharedString>) -> Spot {
         let spot = Spot::new(key);
-        if self.inline() {
+        if self.inline() || self.asking.is_some() {
             spot
         } else {
             spot.in_dialog(DIALOG)
@@ -144,7 +242,12 @@ impl ProfilesView {
             Form::Create => String::new(),
         };
         self.set_name(&name, cx);
+        self.preferences = match &form {
+            Form::Edit(profile) => profile.preferences,
+            Form::Create => Preferences::default(),
+        };
         self.error = None;
+        self.more = false;
         self.form = Some(form);
         input::open_dialog(DIALOG, cx);
         cx.notify();
@@ -181,6 +284,33 @@ impl ProfilesView {
             _ => service.create(&name),
         };
         let first = self.inline();
+        // Los idiomas se guardan aparte: si falla, el perfil ya existe y el formulario pasa a
+        // editarlo, para que reintentar no lo duplique.
+        let saved = match saved {
+            Ok(profile) if profile.preferences != self.preferences => {
+                match service.set_preferences(profile.id, self.preferences) {
+                    Ok(profile) => Ok(profile),
+                    Err(error) => {
+                        let message = describe(&error);
+                        self.form = Some(Form::Edit(profile));
+                        self.reload();
+                        if first {
+                            input::open_dialog(DIALOG, cx);
+                        }
+                        self.error = Some(message);
+                        cx.notify();
+                        return;
+                    }
+                }
+            }
+            saved => saved,
+        };
+        // El formulario ya preguntó (CA-66.7).
+        if let Ok(profile) = &saved
+            && Languages::on(cx)
+        {
+            cx.emit(LanguagesChosen(profile.id));
+        }
         match saved {
             Ok(profile) if first => {
                 self.form = None;
@@ -229,8 +359,15 @@ impl ProfilesView {
         cx.notify();
     }
 
-    /// Escape cierra el diálogo de arriba; sin diálogos, sale de «Editar perfiles».
+    /// Escape cierra el diálogo de arriba; sin diálogos, sale de la pregunta del idioma (sin
+    /// guardar) o de «Editar perfiles».
     fn back(&mut self, cx: &mut Context<Self>) {
+        if let Some(profile) = self.asking.take() {
+            input::reset(cx);
+            input::refocus(format!("profiles/tile/{}", profile.id.0), cx);
+            cx.notify();
+            return;
+        }
         match input::top_dialog(cx) {
             Some(CONFIRM) => self.cancel_delete(cx),
             Some(DIALOG) => self.close_form(cx),
@@ -247,47 +384,26 @@ impl ProfilesView {
         self.name.update(cx, |field, cx| field.set_text(name, cx));
     }
 
-    fn avatar(profile: &Profile, size: f32, text: f32) -> Div {
-        div()
-            .w(px(size))
-            .h(px(size))
-            .flex_shrink_0()
-            .rounded_full()
-            .bg(theme::avatar(profile.id.0))
-            .flex()
-            .items_center()
-            .justify_center()
-            .text_size(px(text))
-            .font_weight(FontWeight::BOLD)
-            .child(initial(&profile.name))
-    }
-
-    fn tile(&self, index: usize, profile: &Profile, cx: &mut Context<Self>) -> Div {
+    fn tile(&self, index: usize, profile: &Profile, lit: Lit, cx: &mut Context<Self>) -> Div {
         let target = profile.clone();
-        let spot =
-            Spot::new(format!("profiles/tile/{}", profile.id.0)).in_list(&self.scroll, index + 1);
+        let key = SharedString::from(format!("profiles/tile/{}", profile.id.0));
+        let spot = Spot::new(key.clone()).in_list(&self.scroll, index + 1);
         // El foco de partida es el primer perfil (CA-23.8).
         let spot = if index == 0 { spot.initial() } else { spot };
-        // Un tono sólido por perfil: el resaltado del ratón es un borde, no el gris de `hover`.
-        let circle = Self::avatar(profile, AVATAR, 64.)
-            .id(("profile", index))
-            .cursor_pointer()
-            .hover(|el| el.border_4().border_color(theme::text_secondary()));
-        let circle = input::clickable(circle, spot, cx, move |this, _: &ClickEvent, _, cx| {
-            if this.managing {
-                this.open_form(Form::Edit(target.clone()), cx);
-            } else {
-                this.choose(&target, cx);
-            }
-        });
-        div()
-            .flex()
-            .flex_col()
-            .items_center()
-            .gap_3()
-            .w(px(AVATAR + 24.))
-            .child(circle)
-            .child(div().text_xl().text_center().child(profile.name.clone()))
+        let circle = ringed_avatar(profile.id.0, px(AVATAR), px(RING_GAP));
+        let circle = input::clickable(
+            circle_button(circle, key.clone(), profile.name.clone().into(), cx),
+            spot,
+            cx,
+            move |this, _: &ClickEvent, _, cx| {
+                if this.managing {
+                    this.open_form(Form::Edit(target.clone()), cx);
+                } else {
+                    this.choose(&target, cx);
+                }
+            },
+        );
+        column(circle, profile.name.clone().into(), lit.of(&key))
             // Alto fijo: el diseño no salta al entrar y salir de «Editar perfiles».
             .child(
                 div()
@@ -298,11 +414,10 @@ impl ProfilesView {
             )
     }
 
-    fn add_tile(&self, cx: &mut Context<Self>) -> Div {
-        let circle = div()
-            .id("profile-add")
-            .w(px(AVATAR))
-            .h(px(AVATAR))
+    fn add_tile(&self, lit: Lit, cx: &mut Context<Self>) -> Div {
+        let key = SharedString::from("profiles/add");
+        let face = div()
+            .size(px(AVATAR))
             .rounded_full()
             .bg(theme::surface_color())
             .border_1()
@@ -310,22 +425,20 @@ impl ProfilesView {
             .flex()
             .items_center()
             .justify_center()
-            .text_size(px(64.))
-            .child("+");
+            .child(glyph(icon::PLUS, theme::text()).size(px(32.)));
+        let circle = div()
+            .flex_none()
+            .rounded_full()
+            .p(px(RING_GAP))
+            .m(px(-RING_GAP))
+            .child(face);
         let circle = input::clickable(
-            theme::pointer(circle),
-            Spot::new("profiles/add").in_list(&self.scroll, self.profiles.len() + 1),
+            circle_button(circle, key.clone(), "Agregar perfil".into(), cx),
+            Spot::new(key.clone()).in_list(&self.scroll, self.profiles.len() + 1),
             cx,
             |this, _: &ClickEvent, _, cx| this.open_form(Form::Create, cx),
         );
-        div()
-            .flex()
-            .flex_col()
-            .items_center()
-            .gap_3()
-            .w(px(AVATAR + 24.))
-            .child(circle)
-            .child(div().text_xl().text_center().child("Agregar perfil"))
+        column(circle, "Agregar perfil".into(), lit.of(&key))
     }
 
     /// Panel con el campo del nombre: crear el primero, crear otro o renombrar.
@@ -342,40 +455,49 @@ impl ProfilesView {
         });
         let field = self.name.clone();
         let save = input::clickable(
-            button("save", save, theme::selection_fill()),
+            confirm_button("save", save).debug_selector(|| "profiles-save".into()),
             self.spot("profiles/save"),
             cx,
             |this, _: &ClickEvent, _, cx| this.submit(cx),
         );
-        let row = div().gap_2();
-        let mut buttons = if let Some(Form::Edit(target)) = &self.form {
-            let target = target.clone();
-            let delete = input::clickable(
-                button("delete", "Eliminar perfil", theme::surface_2()).text_color(theme::error()),
-                self.spot("profiles/delete"),
-                cx,
-                move |this, _: &ClickEvent, _, cx| {
-                    this.confirm = Some(target.clone());
-                    input::open_dialog(CONFIRM, cx);
-                    cx.notify();
-                },
-            );
-            row.grid()
-                .grid_cols(3)
-                .child(div().flex().justify_center().child(delete))
-                .child(div().flex().justify_center().child(save))
-        } else {
-            row.flex().child(save)
-        };
-        if !self.inline() {
-            buttons = buttons.child(div().flex().justify_center().child(input::clickable(
+        let cancel = (!self.inline()).then(|| {
+            input::clickable(
                 button("cancel", "Cancelar", theme::surface_2()),
                 self.spot("profiles/cancel"),
                 cx,
                 |this, _: &ClickEvent, _, cx| this.close_form(cx),
-            )));
-        }
-        panel()
+            )
+        });
+        let delete = match &self.form {
+            Some(Form::Edit(target)) => {
+                let target = target.clone();
+                Some(input::clickable(
+                    button("delete", "Eliminar perfil", theme::surface_2())
+                        .text_color(theme::error()),
+                    self.spot("profiles/delete"),
+                    cx,
+                    move |this, _: &ClickEvent, _, cx| {
+                        this.confirm = Some(target.clone());
+                        input::open_dialog(CONFIRM, cx);
+                        cx.notify();
+                    },
+                ))
+            }
+            _ => None,
+        };
+        // Eliminar, apartado a la izquierda; las otras acaban en el borde del campo (CA-57.10).
+        let buttons = div().flex().flex_wrap().gap_2().children(delete).child(
+            div()
+                .flex()
+                .gap_2()
+                .when(!self.inline(), |end| end.ml_auto())
+                .children(cancel)
+                .child(save),
+        );
+        card()
+            .debug_selector(|| "profiles-card".into())
+            // En la pantalla del primer perfil hay menos alto que en el diálogo.
+            .when(self.inline(), |card| card.gap_2())
             .child(div().text_xl().font_weight(FontWeight::BOLD).child(title))
             .children(self.inline().then(|| {
                 div()
@@ -383,6 +505,9 @@ impl ProfilesView {
                     .child("Solo necesitas un nombre. Se guarda en este equipo.")
             }))
             .child(field)
+            .when(Languages::on(cx), |card| {
+                card.children(self.language_choices(cx))
+            })
             .children(
                 self.error
                     .clone()
@@ -391,8 +516,114 @@ impl ProfilesView {
             .child(buttons)
     }
 
+    /// Audio y subtítulos, iguales en el formulario y en la pregunta.
+    fn language_choices(&self, cx: &mut Context<Self>) -> [Div; 2] {
+        let fixed = AUDIO
+            .iter()
+            .map(|&(key, value, label)| (SharedString::from(key), value, label));
+        // «Español» llega de la versión publicada: solo se ofrece a quien ya lo tiene.
+        let others = Language::MORE_AUDIO_CHOICES
+            .into_iter()
+            .chain([Language::Spanish])
+            .map(|language| (language, Some(AudioPreference::Language(language))))
+            .filter(|&(language, value)| {
+                self.preferences.audio == value || self.more && language != Language::Spanish
+            })
+            .map(|(language, value)| {
+                let key = format!("profiles/audio/{}", language.code());
+                (key.into(), value, language.name().unwrap_or_default())
+            });
+        let mut audio: Vec<_> = fixed
+            .chain(others)
+            .map(|(key, value, label)| {
+                let chosen = self.preferences.audio == value;
+                self.option(key, label, chosen, cx, move |view| {
+                    view.preferences.audio = value;
+                })
+            })
+            .collect();
+        if !self.more {
+            audio.push(self.option(MORE.into(), "Más idiomas", false, cx, |view| {
+                view.more = true;
+            }));
+        }
+        let subtitles = SUBTITLES.iter().map(|&(key, value, label)| {
+            let chosen = self.preferences.subtitles == value;
+            self.option(key.into(), label, chosen, cx, move |view| {
+                view.preferences.subtitles = value;
+            })
+        });
+        [
+            group("Audio", audio),
+            group("Subtítulos", subtitles.collect()),
+        ]
+    }
+
+    /// Una ficha de `language_choices`.
+    fn option(
+        &self,
+        key: SharedString,
+        label: &'static str,
+        chosen: bool,
+        cx: &mut Context<Self>,
+        choose: impl Fn(&mut Self) + 'static,
+    ) -> gpui::Stateful<Div> {
+        let selector = key.to_string();
+        let chip =
+            narrow_chip(key.clone(), label.into(), chosen).debug_selector(move || selector.clone());
+        let mut spot = self.spot(key.clone());
+        // La pregunta empieza en la primera opción de audio.
+        if self.asking.is_some() && key == AUDIO[0].0 {
+            spot = spot.initial();
+        }
+        input::clickable(chip, spot, cx, move |this, _: &ClickEvent, _, cx| {
+            choose(this);
+            // La ficha «Más idiomas» desaparece: el foco pasa al primero de ellos.
+            if key == MORE {
+                input::refocus("profiles/audio/fr", cx);
+            }
+            cx.notify();
+        })
+    }
+
+    /// Antes de entrar por primera vez: una sola pantalla y un solo botón.
+    fn question(&self, profile: &Profile, cx: &mut Context<Self>) -> Div {
+        let proceed = input::clickable(
+            confirm_button("continue", "Continuar").debug_selector(|| "profiles-continue".into()),
+            self.spot("profiles/continue"),
+            cx,
+            |this, _: &ClickEvent, _, cx| this.answer(cx),
+        );
+        div()
+            .debug_selector(|| "profiles-question".into())
+            .w_full()
+            .max_w(rems(34.))
+            .px_6()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(
+                div()
+                    .text_color(theme::text_secondary())
+                    .child(profile.name.clone()),
+            )
+            .child(
+                div()
+                    .text_3xl()
+                    .font_weight(FontWeight::BOLD)
+                    .child("¿En qué idioma quieres ver?"),
+            )
+            .children(self.language_choices(cx))
+            .children(
+                self.error
+                    .clone()
+                    .map(|e| div().text_color(theme::error()).child(e)),
+            )
+            .child(div().flex().justify_end().child(proceed))
+    }
+
     fn confirm_panel(&self, profile: &Profile, cx: &mut Context<Self>) -> Div {
-        panel()
+        card()
             .child(
                 div()
                     .text_xl()
@@ -404,29 +635,27 @@ impl ProfilesView {
                      No se puede deshacer.",
             ))
             .child(
-                div()
-                    .flex()
-                    .gap_2()
+                actions()
+                    // La acción segura es el foco de partida.
+                    .child(input::clickable(
+                        button("confirm-cancel", "Cancelar", theme::surface_2()),
+                        Spot::new("profiles/confirm-cancel")
+                            .in_dialog(CONFIRM)
+                            .initial(),
+                        cx,
+                        |this, _: &ClickEvent, _, cx| this.cancel_delete(cx),
+                    ))
                     .child(input::clickable(
                         button("confirm-delete", "Eliminar", theme::surface_2())
                             .text_color(theme::error()),
                         Spot::new("profiles/confirm-delete").in_dialog(CONFIRM),
                         cx,
                         |this, _: &ClickEvent, _, cx| this.delete(cx),
-                    ))
-                    // La acción segura es el foco de partida.
-                    .child(input::clickable(
-                        button("confirm-cancel", "Cancelar", theme::selection_fill()),
-                        Spot::new("profiles/confirm-cancel")
-                            .in_dialog(CONFIRM)
-                            .initial(),
-                        cx,
-                        |this, _: &ClickEvent, _, cx| this.cancel_delete(cx),
                     )),
             )
     }
 
-    fn picker(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn picker(&self, lit: &Lit, cx: &mut Context<Self>) -> impl IntoElement {
         let manage = input::clickable(
             button(
                 "manage",
@@ -474,43 +703,81 @@ impl ProfilesView {
                 self.profiles
                     .iter()
                     .enumerate()
-                    .map(|(i, profile)| self.tile(i, profile, cx)),
+                    .map(|(i, profile)| self.tile(i, profile, lit.clone(), cx)),
             )
-            .child(self.add_tile(cx))
+            .child(self.add_tile(lit.clone(), cx))
             .child(div().w_full().flex().justify_center().child(manage))
     }
 }
 
-fn panel() -> Div {
+/// El elemento enfocado, mientras el anillo esté a la vista.
+#[derive(Clone)]
+struct Lit(Option<SharedString>);
+
+impl Lit {
+    /// `None` si no hay nada que destacar; si no, si es `key`.
+    fn of(&self, key: &SharedString) -> Option<bool> {
+        self.0.as_ref().map(|lit| lit == key)
+    }
+}
+
+/// Lo que se pulsa de un perfil.
+fn circle_button(
+    circle: Div,
+    key: SharedString,
+    name: SharedString,
+    cx: &mut Context<ProfilesView>,
+) -> gpui::Stateful<Div> {
+    let circle = circle
+        .id(key)
+        .role(Role::Button)
+        .aria_label(name)
+        .cursor_pointer();
+    input::hover_ring(circle, cx)
+}
+
+/// Un perfil con su nombre, que se destaca o se apaga según dónde esté el foco.
+fn column(circle: gpui::Stateful<Div>, name: SharedString, lit: Option<bool>) -> Div {
+    let name = div().w_full().text_xl().text_center().child(name);
     div()
-        .w(px(420.))
         .flex()
         .flex_col()
+        .items_center()
         .gap_3()
-        .p_6()
-        .rounded(px(12.))
-        .bg(theme::surface_2())
-        .border_1()
-        .border_color(theme::border())
+        .w(px(AVATAR + 24.))
+        .child(circle)
+        .child(match lit {
+            Some(true) => name.font_weight(FontWeight::BOLD),
+            Some(false) => name.text_color(theme::text_secondary()),
+            None => name,
+        })
+}
+
+/// Un grupo de fichas con su título.
+fn group(heading: &'static str, chips: Vec<gpui::Stateful<Div>>) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .child(div().text_sm().child(heading))
+        .child(div().flex().flex_wrap().mx(px(-RING_ROOM)).children(chips))
 }
 
 /// Centra un panel sobre toda la pantalla; `input::dialog` lo pinta encima y bloquea lo demás.
 fn modal(panel: Div) -> Div {
-    div()
-        .absolute()
-        .size_full()
-        .bg(theme::scrim())
-        .flex()
-        .items_center()
-        .justify_center()
-        .child(panel)
+    scrim().child(panel)
 }
 
 impl Render for ProfilesView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let focused = input::focused(window, cx)
+            .filter(|key| key == "profiles/add" || key.starts_with("profiles/tile/"));
+        let lit = Lit(focused.filter(|_| input::ring_visible(cx)));
         // Sin perfiles y con la lista rota no hay nada que elegir ni crear: solo el aviso.
-        let body = if !self.inline() {
-            Some(self.picker(cx).into_any_element())
+        let body = if let Some(profile) = self.asking.clone() {
+            Some(self.question(&profile, cx).into_any_element())
+        } else if !self.inline() {
+            Some(self.picker(&lit, cx).into_any_element())
         } else if self.notice.is_none() {
             Some(self.form_panel(cx).into_any_element())
         } else {
@@ -530,19 +797,10 @@ impl Render for ProfilesView {
             .items_center()
             .justify_center()
             .gap_6()
-            .pt_16()
-            .pb_6()
+            // El primer perfil usa todo el alto: su formulario es lo único que hay.
+            .when(!self.inline(), |page| page.pt_16().pb_6())
             .bg(theme::bg())
             .text_color(theme::text())
-            .child(
-                div()
-                    .absolute()
-                    .top_6()
-                    .left_8()
-                    .text_xl()
-                    .font_weight(FontWeight::BOLD)
-                    .child("vttvBox"),
-            )
             .children(body)
             .children(self.notice.clone().map(|message| {
                 let notice = div()
@@ -559,7 +817,7 @@ impl Render for ProfilesView {
                     notice.child("Abriendo…")
                 } else if self.service.is_err() {
                     notice.child(input::clickable(
-                        button("retry-store", "Reintentar", theme::selection_fill()),
+                        button("retry-store", "Reintentar", theme::surface_2()),
                         Spot::new("profiles/retry").initial(),
                         cx,
                         |this, _: &ClickEvent, _, cx| {
@@ -589,11 +847,13 @@ mod tests {
     use application::ProfileStore;
     use domain::ProfileId;
     use gpui::{Modifiers, ScrollDelta, ScrollEvent, TestAppContext, point};
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
 
     /// Almacén en memoria con la unicidad sin distinguir mayúsculas del real.
+    /// El segundo campo hace que falle guardar el idioma.
     #[derive(Default)]
-    struct Memory(Mutex<(i64, Vec<Profile>)>);
+    struct Memory(Mutex<(i64, Vec<Profile>)>, AtomicBool);
 
     impl ProfileStore for Memory {
         fn list(&self) -> Result<Vec<Profile>, ProfileError> {
@@ -612,6 +872,7 @@ mod tests {
             let profile = Profile {
                 id: ProfileId(state.0),
                 name: name.into(),
+                preferences: Preferences::default(),
             };
             state.1.push(profile.clone());
             Ok(profile)
@@ -620,6 +881,19 @@ mod tests {
             let mut state = self.0.lock().unwrap();
             let at = (state.1.iter().position(|p| p.id == id)).ok_or(ProfileError::NotFound)?;
             state.1[at].name = name.into();
+            Ok(state.1[at].clone())
+        }
+        fn set_preferences(
+            &self,
+            id: ProfileId,
+            preferences: Preferences,
+        ) -> Result<Profile, ProfileError> {
+            if self.1.load(Ordering::SeqCst) {
+                return Err(ProfileError::NotFound);
+            }
+            let mut state = self.0.lock().unwrap();
+            let at = (state.1.iter().position(|p| p.id == id)).ok_or(ProfileError::NotFound)?;
+            state.1[at].preferences = preferences;
             Ok(state.1[at].clone())
         }
         fn delete(&self, id: ProfileId) -> Result<(), ProfileError> {
@@ -689,6 +963,22 @@ mod tests {
         cx.simulate_keystrokes("right enter");
 
         assert_eq!(chosen.lock().unwrap().as_deref(), Some("Luis"));
+    }
+
+    /// CA-77.1: el anillo se pinta por dentro del elemento, así que la imagen no puede llegar al
+    /// borde o lo tapa entero.
+    #[gpui::test]
+    fn the_avatar_leaves_room_for_its_focus_ring(cx: &mut TestAppContext) {
+        let (_, cx) = open(&["Ana"], cx);
+        cx.run_until_parked();
+        let ring = cx.debug_bounds("avatar-ring").unwrap();
+        let face = cx.debug_bounds("avatar-face").unwrap();
+        assert_eq!(face.size.width, px(AVATAR));
+        assert!(
+            face.left() - ring.left() >= px(RING_GAP),
+            "{ring:?} {face:?}"
+        );
+        assert!(ring.right() - face.right() >= px(RING_GAP));
     }
 
     #[gpui::test]
@@ -781,7 +1071,9 @@ mod tests {
         click("profiles/tile/1", cx);
         assert!(focused("profiles/field", cx));
 
-        cx.simulate_keystrokes("backspace backspace backspace z o e down");
+        cx.simulate_keystrokes(
+            "backspace backspace backspace z o e down down down down right right",
+        );
         assert!(focused("profiles/save", cx));
         cx.simulate_keystrokes("enter");
         cx.run_until_parked();
@@ -818,6 +1110,247 @@ mod tests {
         assert!(names(&view, cx).is_empty());
         assert!(view.read_with(cx, |v, _| v.inline() && !v.managing));
         assert!(focused("profiles/field", cx));
+    }
+
+    fn languages(store: &Memory) -> Vec<(String, Preferences)> {
+        let profiles = store.list().unwrap();
+        profiles
+            .into_iter()
+            .map(|p| (p.name, p.preferences))
+            .collect()
+    }
+
+    fn preferences(audio: Option<Language>, subtitles: Option<Language>) -> Preferences {
+        Preferences {
+            audio: audio.map(AudioPreference::Language),
+            subtitles,
+        }
+    }
+
+    fn open_store(
+        store: Arc<Memory>,
+        cx: &mut TestAppContext,
+    ) -> (gpui::Entity<ProfilesView>, &mut gpui::VisualTestContext) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let service = ManageProfiles::new(store);
+        cx.add_window_view(|_, cx| ProfilesView::new(Ok(service), cx))
+    }
+
+    /// CA-61.2: apagado, el formulario solo pide el nombre y guardar conserva lo elegido.
+    #[gpui::test]
+    fn with_languages_off_the_form_hides_them_and_keeps_the_choice(cx: &mut TestAppContext) {
+        let store = Arc::new(Memory::default());
+        let id = store.insert("Ana").unwrap().id;
+        let chosen = preferences(Some(Language::SpanishLatam), None);
+        store.set_preferences(id, chosen).unwrap();
+        cx.update(|cx| cx.set_global(Languages(false)));
+        let (_, cx) = open_store(store.clone(), cx);
+        cx.run_until_parked();
+        click("profiles/manage", cx);
+        click("profiles/tile/1", cx);
+        assert!(!cx.update(|_, cx| input::is_painted_for_test(AUDIO[0].0, cx)));
+        cx.simulate_keystrokes("x");
+        click("profiles/save", cx);
+        let saved = store.list().unwrap().remove(0);
+        assert_eq!((saved.name.as_str(), saved.preferences), ("Anax", chosen));
+    }
+
+    #[gpui::test]
+    fn audio_and_subtitles_are_chosen_when_creating_and_editing(cx: &mut TestAppContext) {
+        let store = Arc::new(Memory::default());
+        store.insert("Ana").unwrap();
+        let (view, cx) = open_store(store.clone(), cx);
+        cx.run_until_parked();
+        let chosen = |cx: &mut gpui::VisualTestContext| view.read_with(cx, |v, _| v.preferences);
+
+        // Uno nuevo empieza sin preferencia y con el foco en el nombre.
+        click("profiles/add", cx);
+        assert!(focused("profiles/field", cx));
+        assert_eq!(chosen(cx), Preferences::default());
+        // Las flechas bajan del nombre a las fichas.
+        cx.simulate_keystrokes("l u i s down");
+        assert!(AUDIO.iter().any(|&(key, ..)| focused(key, cx)));
+        click("profiles/audio/latino", cx);
+        click("profiles/save", cx);
+        let latino = preferences(Some(Language::SpanishLatam), None);
+        assert_eq!(
+            languages(&store),
+            [
+                ("Ana".into(), Preferences::default()),
+                ("luis".into(), latino)
+            ]
+        );
+
+        // Al editar se ve lo guardado; audio y subtítulos se guardan juntos.
+        click("profiles/manage", cx);
+        click("profiles/tile/2", cx);
+        assert_eq!(chosen(cx), latino);
+        click("profiles/audio/original", cx);
+        click("profiles/subtitles/spain", cx);
+        click("profiles/save", cx);
+        assert_eq!(
+            languages(&store)[1].1,
+            Preferences {
+                audio: Some(AudioPreference::Original),
+                subtitles: Some(Language::SpanishSpain),
+            }
+        );
+
+        click("profiles/tile/2", cx);
+        click("profiles/audio/none", cx);
+        click("profiles/subtitles/none", cx);
+        click("profiles/save", cx);
+        assert_eq!(languages(&store)[1].1, Preferences::default());
+    }
+
+    /// CA-60.1: a 960×600, en Escritorio y en Televisión, el diálogo más alto cabe entero.
+    #[gpui::test]
+    fn the_profile_dialog_fits_a_960_by_600_window(cx: &mut TestAppContext) {
+        let store = Arc::new(Memory::default());
+        store.insert("Ana").unwrap();
+        let (view, cx) = open_store(store.clone(), cx);
+        cx.simulate_resize(gpui::size(px(960.), px(600.)));
+        click("profiles/manage", cx);
+        click("profiles/tile/1", cx);
+        // Con «Eliminar perfil» y una línea de error, que es lo más alto.
+        view.update(cx, |view, cx| {
+            view.error = Some("Ya existe un perfil con ese nombre.".into());
+            cx.notify();
+        });
+        for rem in [16., 20.] {
+            cx.update(|window, _| {
+                window.set_rem_size(px(rem));
+                window.refresh();
+            });
+            cx.run_until_parked();
+            let card = cx.debug_bounds("profiles-card").unwrap();
+            let save = cx.debug_bounds("profiles-save").unwrap();
+            assert!(
+                card.origin.y >= px(0.) && card.bottom() <= px(600.),
+                "{rem}: {card:?}"
+            );
+            assert!(save.bottom() <= px(600.), "{rem}: {save:?}");
+        }
+    }
+
+    /// CA-66.8: «Más idiomas» los muestra ahí mismo, se guardan y el ya elegido no se pierde.
+    #[gpui::test]
+    fn more_languages_show_in_place_and_the_chosen_one_is_kept(cx: &mut TestAppContext) {
+        let store = Arc::new(Memory::default());
+        store.insert("Ana").unwrap();
+        let (_, cx) = open_store(store.clone(), cx);
+        cx.run_until_parked();
+        let painted = |key: &str, cx: &mut gpui::VisualTestContext| {
+            cx.update(|_, cx| input::is_painted_for_test(key, cx))
+        };
+        click("profiles/manage", cx);
+        click("profiles/tile/1", cx);
+        assert!(!painted("profiles/audio/fr", cx));
+        click(MORE, cx);
+        assert!(focused("profiles/audio/fr", cx));
+        assert!(!painted(MORE, cx) && painted("profiles/audio/hi", cx));
+        assert!(!painted("profiles/audio/es", cx));
+        click("profiles/audio/ko", cx);
+        click("profiles/save", cx);
+        let korean = Language::Other(*b"kor");
+        assert_eq!(languages(&store)[0].1, preferences(Some(korean), None));
+        click("profiles/tile/1", cx);
+        assert!(painted("profiles/audio/ko", cx) && painted(MORE, cx));
+        assert!(!painted("profiles/audio/fr", cx));
+    }
+
+    /// Con todos los idiomas a la vista sigue cabiendo a 960 × 600 en los dos modos, igual que
+    /// la pregunta.
+    #[gpui::test]
+    fn every_language_fits_a_960_by_600_window(cx: &mut TestAppContext) {
+        let store = Arc::new(Memory::default());
+        let profile = store.insert("Ana").unwrap();
+        let (view, cx) = open_store(store.clone(), cx);
+        cx.simulate_resize(gpui::size(px(960.), px(600.)));
+        click("profiles/manage", cx);
+        click("profiles/tile/1", cx);
+        click(MORE, cx);
+        let fits = |selectors: [&'static str; 2], cx: &mut gpui::VisualTestContext| {
+            for rem in [16., 20.] {
+                cx.update(|window, _| {
+                    window.set_rem_size(px(rem));
+                    window.refresh();
+                });
+                cx.run_until_parked();
+                for selector in selectors {
+                    let bounds = cx.debug_bounds(selector).unwrap();
+                    assert!(
+                        bounds.origin.y >= px(0.) && bounds.bottom() <= px(600.),
+                        "{rem} {selector}: {bounds:?}"
+                    );
+                }
+            }
+        };
+        fits(["profiles-card", "profiles-save"], cx);
+        view.update(cx, |view, cx| {
+            view.form = None;
+            view.ask(profile, cx);
+            view.more = true;
+        });
+        cx.run_until_parked();
+        fits(["profiles-question", "profiles-continue"], cx);
+    }
+
+    /// El primer perfil va en la pantalla, sin diálogo: también debe caber.
+    #[gpui::test]
+    fn the_first_profile_form_fits_a_960_by_600_window(cx: &mut TestAppContext) {
+        let (view, cx) = open_store(Arc::new(Memory::default()), cx);
+        cx.simulate_resize(gpui::size(px(960.), px(600.)));
+        view.update(cx, |view, cx| {
+            view.error = Some("El nombre del perfil está vacío.".into());
+            cx.notify();
+        });
+        for rem in [16., 20.] {
+            cx.update(|window, _| {
+                window.set_rem_size(px(rem));
+                window.refresh();
+            });
+            cx.run_until_parked();
+            let card = cx.debug_bounds("profiles-card").unwrap();
+            let save = cx.debug_bounds("profiles-save").unwrap();
+            assert!(save.bottom() <= px(600.), "{rem}: {save:?}");
+            assert!(
+                card.origin.y >= px(0.) && card.bottom() <= px(600.),
+                "{rem}: {card:?}"
+            );
+        }
+    }
+
+    #[gpui::test]
+    fn a_language_that_fails_to_save_does_not_duplicate_the_new_profile(cx: &mut TestAppContext) {
+        for names in [&["Ana"][..], &[]] {
+            let store = Arc::new(Memory::default());
+            for name in names {
+                store.insert(name).unwrap();
+            }
+            store.1.store(true, Ordering::SeqCst);
+            let (view, cx) = open_store(store.clone(), cx);
+            cx.run_until_parked();
+            if !names.is_empty() {
+                click("profiles/add", cx);
+            }
+            cx.simulate_keystrokes("l u i s");
+            click("profiles/audio/english", cx);
+            click("profiles/save", cx);
+
+            assert_eq!(languages(&store).len(), names.len() + 1);
+            assert!(view.read_with(cx, |v, _| matches!(v.form, Some(Form::Edit(_)))));
+            assert!(view.read_with(cx, |v, _| v.error.is_some()));
+
+            store.1.store(false, Ordering::SeqCst);
+            click("profiles/save", cx);
+            assert_eq!(languages(&store).len(), names.len() + 1);
+            assert_eq!(
+                languages(&store).last(),
+                Some(&("luis".into(), preferences(Some(Language::English), None)))
+            );
+            assert!(view.read_with(cx, |v, _| v.form.is_none()));
+        }
     }
 
     #[test]

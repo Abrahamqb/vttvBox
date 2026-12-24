@@ -1,12 +1,28 @@
+use super::details::{is_imdb_id, is_tmdb_id, synthetic_id};
 use super::{TmdbClient, images::is_image_path, kind_path};
 use application::{CatalogEntry, CatalogPage, CatalogProvider, Genre, MetadataError};
-use domain::{Title, TitleKind};
+use domain::{Language, Title, TitleKind};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use std::num::NonZeroU16;
 
 /// La API acepta páginas 1 a 500 aunque anuncie más resultados.
 const MAX_PAGE: u16 = 500;
+
+/// TMDB deja sin traducir algunos géneros de series aunque se le pida español.
+pub(crate) fn spanish(genre: String) -> String {
+    let name = match genre.as_str() {
+        "Action & Adventure" => "Acción y aventura",
+        "Kids" => "Infantil",
+        "News" => "Noticias",
+        "Sci-Fi & Fantasy" => "Ciencia ficción y fantasía",
+        "Soap" => "Telenovela",
+        "Talk" => "Entrevistas",
+        "War & Politics" => "Guerra y política",
+        _ => return genre,
+    };
+    name.into()
+}
 
 impl CatalogProvider for TmdbClient {
     fn genres(&self, kind: TitleKind) -> Result<Vec<Genre>, MetadataError> {
@@ -16,7 +32,7 @@ impl CatalogProvider for TmdbClient {
             .into_iter()
             .map(|genre| Genre {
                 id: genre.id,
-                name: genre.name,
+                name: spanish(genre.name),
             })
             .collect())
     }
@@ -37,6 +53,16 @@ impl CatalogProvider for TmdbClient {
             TitleKind::Movie => self.discover_page::<MovieItem>(kind, genre_id, page),
             TitleKind::Series => self.discover_page::<ShowItem>(kind, genre_id, page),
         }
+    }
+
+    fn identify(
+        &self,
+        _: TitleKind,
+        imdb_id: &str,
+        tmdb_id: Option<u64>,
+    ) -> Result<Option<u64>, MetadataError> {
+        let from_imdb = || is_imdb_id(imdb_id).then(|| synthetic_id(imdb_id));
+        Ok(tmdb_id.filter(|&id| is_tmdb_id(id)).or_else(from_imdb))
     }
 }
 
@@ -115,6 +141,10 @@ impl TmdbClient {
                 .poster_path
                 .filter(|p| is_image_path(p))
                 .map(|p| format!("{}{p}", self.image_base)),
+            original_language: item
+                .original_language
+                .as_deref()
+                .and_then(Language::of_original),
         }
     }
 }
@@ -154,6 +184,7 @@ struct DiscoverPage<T> {
 #[derive(Deserialize)]
 pub(super) struct MovieItem {
     id: u64,
+    original_language: Option<String>,
     title: String,
     release_date: Option<String>,
     overview: Option<String>,
@@ -164,6 +195,7 @@ pub(super) struct MovieItem {
 #[derive(Deserialize)]
 pub(super) struct ShowItem {
     id: u64,
+    original_language: Option<String>,
     name: String,
     first_air_date: Option<String>,
     overview: Option<String>,
@@ -174,6 +206,7 @@ pub(super) struct ShowItem {
 /// Forma común de película y serie antes de pasar al dominio.
 pub(super) struct Item {
     id: u64,
+    original_language: Option<String>,
     name: String,
     date: Option<String>,
     overview: Option<String>,
@@ -185,6 +218,7 @@ impl From<MovieItem> for Item {
     fn from(m: MovieItem) -> Self {
         Self {
             id: m.id,
+            original_language: m.original_language,
             name: m.title,
             date: m.release_date,
             overview: m.overview,
@@ -198,6 +232,7 @@ impl From<ShowItem> for Item {
     fn from(s: ShowItem) -> Self {
         Self {
             id: s.id,
+            original_language: s.original_language,
             name: s.name,
             date: s.first_air_date,
             overview: s.overview,

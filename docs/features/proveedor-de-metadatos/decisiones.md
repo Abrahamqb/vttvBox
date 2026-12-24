@@ -81,3 +81,40 @@ Por título: una consulta a Wikidata, una a Commons y hasta 6 miniaturas, de una
 ### Orden en pantalla
 
 El reparto se aplica de una vez y siempre antes que los relacionados, que van debajo: así nada de lo ya pintado se desplaza. Si Wikimedia tarda, los relacionados esperan como mucho sus reintentos.
+
+# AD-84 Imágenes de catálogo guardadas en disco
+
+Pedida por el usuario el 2026-12-21 (HU-49). El mismo día el usuario pidió poder elegir el tope en Configuración, 512 MB por defecto y reemplazar primero lo que lleva más tiempo sin verse. Las otras opciones (128 MB, 256 MB y 1 GB) son del asistente.
+
+- El puerto `ImageCache` está en `application` y `BrowseCatalog::poster` lo consulta antes que al proveedor. Todas las pantallas piden ahí sus imágenes, así que ninguna cambia. El adaptador `DiskImages` está en `infra-store`.
+- Las imágenes son archivos en la carpeta `images`, junto a la base de datos, y no filas de SQLite; el espacio elegido sí se guarda en `settings` (AD-52): borrar una fila no reduce el archivo de la base, y así la carpeta se puede eliminar sin perder perfiles ni biblioteca.
+- La fecha de modificación es la de descarga y la de acceso, que se escribe a mano, la del último uso. No hace falta un índice en disco (desde AD-121 hay uno en memoria). Al pasar del tope se borra hasta el 90 %, para no limpiar con cada imagen nueva. Dos ventanas del programa abiertas a la vez no se ven entre sí y pueden pasarse del tope hasta la siguiente limpieza.
+- Caducan a los 180 días porque los términos de la API de TMDB prohíben guardar lo obtenido de ella más de 6 meses (consultados el 2026-12-21). La limpieza corre con la primera imagen de cada sesión. Se aplica igual a las de MetaHub.
+- Esos términos piden también borrar lo guardado al dejar de usar la API. Quitar la clave no borra todavía las imágenes: queda pendiente antes de distribuir.
+- La caché es del dispositivo, no de cada perfil, y no depende del proveedor: la portada de un título guardado con TMDB que se vio con Cinemeta puede seguir siendo la de MetaHub al volver a TMDB, hasta que caduque.
+- Desde el 2026-12-22 las rejillas, Inicio y Buscar miran primero el disco, fuera del cupo de descargas y sin esperar a la medida de AD-25, que solo afecta a la red (CA-49.6). El usuario vio que lo guardado tardaba como lo nuevo. Las dos listas de Inicio se piden a la vez.
+- No se guardan en disco las fotos de Wikimedia (AD-83), que siguen en memoria. Las listas y fichas de Inicio sí se guardan desde el 2026-12-22 (AD-112); las demás no.
+- No contradice la regla de neutralidad de `AGENTS.md` §6: son imágenes de metadatos en el dispositivo del usuario, no streams ni servidores propios.
+
+# AD-112 Último Inicio guardado en disco
+
+Pedida por el usuario el 2026-12-22: con las imágenes ya guardadas, la segunda apertura seguía unos 5 segundos en bloques esperando las listas. Cambia lo que decía AD-84, que dejaba las listas y fichas fuera del disco.
+
+- El puerto `HomeCache` está en `application` y el adaptador `DiskHome` en `infra-store`. Es un archivo JSON por proveedor (`home-cinemeta.json`, `home-tmdb.json`) junto a la base de datos: se reemplaza entero y se puede borrar sin perder perfiles ni biblioteca. `infra-store` usa ahora `serde`, que ya estaba en el espacio de trabajo.
+- Contiene las dos listas de populares y, de las fichas de los destacados y de «Continuar viendo», el título, la foto de fondo, los géneros y la duración. Las filas por género se siguen pidiendo a la red.
+- Al abrir se muestra lo guardado y siempre se piden las listas y fichas nuevas. Solo se escribe cuando todo es de esa sesión: la fecha del archivo vale para todo lo que contiene, y a los 180 días se borra, como las imágenes, por los términos de TMDB.
+- Si la red falla se conserva lo guardado, sin mensaje; Inicio no lo vuelve a intentar hasta abrir el catálogo otra vez. CA-15.8 queda para cuando no hay nada guardado. Una clave rechazada sí muestra el error: ocultarlo dejaría a la persona sin saber por qué falla el resto.
+- El archivo es del dispositivo, no de cada perfil: si dos perfiles se alternan, las fotos de «Continuar viendo» del otro se piden otra vez. El archivo incluye esos títulos, igual que la base de datos.
+- Quitar la clave de TMDB no borra este archivo todavía, igual que las imágenes: queda pendiente antes de distribuir.
+
+# AD-121 Imágenes guardadas por título y decodificadores optimizados en desarrollo
+
+Pedida por el usuario el 2026-12-23: las portadas guardadas tardaban como si vinieran de la web, y pidió guardarlas con el ID de IMDb y buscarlas por nombre, tamaño y peso.
+
+- Medido en su equipo: las 108 imágenes de su Inicio ya estaban en el disco, y leer las 411 guardadas tardó como mucho 0,5 s. Lo lento era decodificarlas en la compilación de desarrollo: 94 ms por portada y 928 ms por foto de fondo, contra 5 y 48 ms en `--release`. Además se leían de una en una.
+- `[profile.dev]` optimiza `image`, `image-webp`, `zune-core`, `zune-jpeg` y `gpui`, que compila dentro de sí parte de los decodificadores. Por la ruta real de `gpui`, con solo los decodificadores optimizados, una portada tardaba 172 ms en JPEG y 30 ms en WebP; al optimizar también `gpui`, 2,3 y 7,5 ms. Es una excepción a AD-30: compilar todo eso una vez tardó 13 min en el equipo del usuario; después no se repite, porque son dependencias.
+- El archivo se llama `{ID de IMDb}_{tipo}-{tamaño}_{peso}.img`. `live.metahub.space` da otra imagen del mismo título y lleva `live-` delante del tipo. Las de TMDB siguen con el hash de su dirección, que no dice el ID de IMDb; pedirlo costaría una consulta por título.
+- El peso se compara con el del archivo, no con el del servidor: preguntárselo sería usar la red, que es lo que se evita. Si no coincide, la imagen está dañada y se descarga otra vez.
+- Al primer uso de la sesión se recorre la carpeta y queda un índice en memoria, así que saber que una imagen falta no toca el disco. Los archivos anteriores se renombran, sin descargarlos.
+- Las guardadas que se ven se leen a la vez y se pintan juntas. En la ficha y en los episodios van delante de las que se descargan.
+- Las listas de Películas, Series y los géneros se siguen pidiendo a la red: hasta que llegan no se sabe qué portadas buscar. Solo Inicio guarda las suyas (AD-112).

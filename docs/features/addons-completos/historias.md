@@ -6,36 +6,38 @@
 
 Origen: la prueba con addons externos del usuario del 2026-12-21 (`docs/04-calidad.md`). HU-35 a HU-39 son propuestas: **sin aprobar. No planificar ni implementar.** HU-41 la pidió el usuario el 2026-12-21. Las pruebas usan el addon de prueba propio (`experiments/test-addon/`) y `wiremock`; ningún criterio exige contenido protegido ni nombra addons de terceros (RNF-02). Los requisitos están en `requisitos.md`.
 
-## HU-35: Ver los catálogos de los addons instalados (propuesta)
+## HU-35: Ver los catálogos de los addons instalados
 
-Cubre: RF-24.1. **Sin aprobar. No planificar.**
+Cubre: RF-24.1. Aprobada por el usuario el 2026-12-23.
 
-**Historia.** Como espectador, quiero ver los catálogos que declaran mis addons, además del de TMDB, para explorar lo que cada addon ofrece.
+**Historia.** Como espectador, quiero ver los catálogos que declaran mis addons, además del propio, para explorar lo que cada addon ofrece.
 
 **Criterios de aceptación.**
 
-1. CA-35.1: Con un addon cuyo manifiesto declara catálogos de películas o series, cada catálogo aparece con el nombre y el tipo que declara el manifiesto.
-2. CA-35.2: Seleccionar un título de un catálogo de addon abre su ficha, con las mismas acciones que un título de TMDB.
-3. CA-35.3: Con un addon que no declara catálogos, no aparece ningún catálogo suyo.
-4. CA-35.4: Al quitar el addon, sus catálogos desaparecen y no reaparecen tras reiniciar.
-5. CA-35.5: Un catálogo que no responde muestra un error local y el resto de la pantalla sigue funcionando.
+1. CA-35.1: Con un addon que declara catálogos de películas o series, en esa pantalla hay un botón «Catálogos» junto al título. Abre una lista agrupada por addon, con el nombre que declara el manifiesto. El elegido ocupa la rejilla y su nombre queda en el botón.
+2. CA-35.2: Un título de un catálogo de addon abre su ficha, con las mismas acciones que los demás.
+3. CA-35.3: Sin addons que declaren catálogos de ese tipo no hay botón. Los que exigen algo antes, como una búsqueda, no salen.
+4. CA-35.4: Al quitar el addon, sus catálogos desaparecen y, si se estaba viendo uno, vuelve el catálogo propio.
+5. CA-35.5: Un catálogo que no responde muestra el error y «Reintentar» en su rejilla, y el resto de la pantalla sigue funcionando.
+6. CA-35.6: «Todo» o cualquier género vuelve al catálogo propio. Los catálogos que lo permiten cargan más al desplazarse.
 
-**Estado.** propuesta.
+**Estado.** implementada (2026-12-23); pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-127](decisiones.md#ad-127-catálogos-de-los-addons-en-películas-y-series).
 
-## HU-36: Pedir subtítulos a los addons (propuesta)
+## HU-36: Pedir subtítulos a los addons
 
-Cubre: RF-25.1, RF-07. **Sin aprobar. No planificar.**
+Cubre: RF-25.1, RF-07. Aprobada por el usuario el 2026-12-23.
 
 **Historia.** Como espectador, quiero que la aplicación pida subtítulos a mis addons de subtítulos y los ofrezca al reproducir, para elegir uno aunque el stream no traiga ninguno.
 
 **Criterios de aceptación.**
 
-1. CA-36.1: Con un addon que declara el recurso de subtítulos, al abrir una reproducción la aplicación le pide subtítulos del título (y del episodio, si es una serie).
-2. CA-36.2: Los subtítulos recibidos aparecen en el selector de pistas, agrupados por origen, junto con los del propio stream, y se pueden activar, cambiar y quitar (CA-05.x).
-3. CA-36.3: Un addon de subtítulos que falla o tarda más que su espera no retrasa el video ni deja un error en la ficha.
-4. CA-36.4: Sin addons de subtítulos instalados, el selector se comporta como hoy.
+1. CA-36.1: Al reproducir se piden subtítulos del título, y del episodio si es una serie, a los addons instalados que los declaran para ese tipo.
+2. CA-36.2: Los recibidos aparecen en el selector de pistas con el nombre del addon, junto a los del propio stream, y se pueden activar, cambiar y quitar (CA-05.x). De cada addon salen hasta 3 por idioma, en español y en inglés, con los más parecidos a la fuente primero.
+3. CA-36.3: Un addon de subtítulos que falla o tarda más de 15 segundos no retrasa el video ni deja un error en pantalla.
+4. CA-36.4: Sin addons de subtítulos instalados, el selector se comporta como antes.
+5. CA-36.5: OpenSubtitles (HU-41) solo se consulta si ni el stream ni los addons dieron con qué cumplir.
 
-**Estado.** propuesta. Posible revisión de AD-28 (subtítulos solo desde el stream); queda registrada en `decisiones.md` (AD-46) y AD-28 no se cambia.
+**Estado.** implementada (2026-12-23); pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-126](decisiones.md#ad-126-subtítulos-de-los-addons-instalados).
 
 ## HU-37: Pedir a cada addon solo lo que declara
 
@@ -94,6 +96,23 @@ Cubre: RF-25.2, RF-07. Pedida por el usuario el 2026-12-21.
 2. CA-41.2: Si el addon o el video ya traen subtítulos, no se consulta el servicio.
 3. CA-41.3: Un fallo del servicio no retrasa ni detiene el video y no muestra ningún error.
 4. CA-41.4: Ningún subtítulo se activa solo: lo elige el usuario, como hoy.
-5. CA-41.5: Configuración → Privacidad muestra «Si una fuente no trae subtítulos, vttvBox los busca en OpenSubtitles. El servicio recibe tu dirección IP y el título o episodio.» (AD-74, AD-79).
+5. CA-41.5: Configuración → Acerca de (HU-76) muestra «Se piden a tus addons que los ofrecen. Si aun así falta el idioma de tu perfil, vttvBox los busca en OpenSubtitles. Quien los sirve recibe tu dirección IP y el título o episodio.» (AD-74, AD-79).
 
 **Estado.** en progreso (2026-12-21): implementada según AD-74, con pruebas automáticas. Falta la observación en la aplicación (ver `docs/04-calidad.md`).
+
+## HU-67: Exportar e importar los addons
+
+Cubre: RF-03.3, RF-12.1. Pedida por el usuario el 2026-12-22.
+
+**Historia.** Como espectador, quiero guardar mis addons en un archivo JSON y cargarlos desde él, para no volver a escribir sus direcciones en otro equipo o tras reinstalar.
+
+**Criterios de aceptación.**
+
+1. CA-67.1: En Configuración → Fuentes, «Exportar» pide dónde guardar y escribe un JSON con el nombre y la dirección de cada addon instalado, en su orden. Sin addons no se muestra.
+2. CA-67.2: «Importar» pide un archivo e instala los addons que falten. Antes hay que haber aceptado los riesgos (CA-76.4); sin eso no se abre el selector y se explica por qué.
+3. CA-67.3: Los ya instalados no cambian. Un addon que no responde o no es válido se nombra en pantalla y no impide instalar los demás.
+4. CA-67.4: Un archivo que no es una lista de addons, está vacío, supera 1 MB o tiene más de 100 addons muestra un error y no cambia nada.
+5. CA-67.5: Antes de exportar se avisa de que el archivo puede incluir claves y no debe compartirse.
+6. CA-67.6: Cancelar el selector no cambia nada.
+
+**Estado.** Implementada (2026-12-22), pendiente de observar en la aplicación. Decisión [AD-113](decisiones.md#ad-113-lista-de-addons-en-un-archivo-json).

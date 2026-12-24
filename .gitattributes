@@ -1,2 +1,4 @@
 # Se aplica sobre archivos con LF (vendor/README.md).
 *.patch -text
+*.sh text eol=lf
+*.bat text eol=crlf

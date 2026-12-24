@@ -10,13 +10,23 @@ pub mod nav;
 
 use actions::{Activate, MoveDown, MoveLeft, MoveRight, MoveUp};
 use gpui::{
-    AnyElement, App, Bounds, BoxShadow, ClickEvent, Context, Div, FocusHandle, Global, Pixels,
-    Point, ScrollHandle, SharedString, Size, Stateful, StyleRefinement, Window, canvas, deferred,
-    div, point, prelude::*, px,
+    AbsoluteLength, AnyElement, App, Bounds, BoxShadow, ClickEvent, Context, DispatchPhase, Div,
+    FocusHandle, Global, MouseDownEvent, MouseMoveEvent, Pixels, Point, Rgba, ScrollHandle,
+    SharedString, Size, Stateful, StyleRefinement, Window, canvas, deferred, div, point,
+    prelude::*, px,
 };
-use nav::{Dir, Rect};
+pub(crate) use nav::Dir;
+use nav::Rect;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+
+/// Familia del mando: decide qué botones muestran las ayudas (AD-94).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Family {
+    Xbox,
+    PlayStation,
+    Generic,
+}
 
 type Listener = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
@@ -80,29 +90,36 @@ fn focus(target: Target, window: &mut Window, cx: &mut App) {
     if let Some((list, ix)) = target.list {
         list.scroll_to_item(ix);
     }
-    if let Some((page, rect)) = target.page
-        && reveal(&page, rect, f32::from(window.rem_size()) * 3.)
-    {
-        // Puede llamarse mientras se pinta, cuando `refresh` no hace nada.
-        window.defer(cx, |window, _| window.refresh());
+    if let Some((page, rect)) = target.page {
+        let rem = f32::from(window.rem_size());
+        // Una página que empieza arriba del todo pasa bajo la barra: también hay que librarla.
+        let above = if page.bounds().origin.y < px(1.) {
+            7.5
+        } else {
+            3.
+        };
+        reveal(&page, rect, (above * rem, 3. * rem));
     }
+    // Puede llamarse mientras se pinta, cuando `refresh` no hace nada: sin otro fotograma no se
+    // vería el desplazamiento ni el nombre del botón enfocado.
+    window.defer(cx, |window, _| window.refresh());
 }
 
-/// Desplaza la página lo justo para que `rect` se vea con `air` de margen (el título de su
-/// sección). Lo que cabe sin desplazar deja la página arriba del todo.
-fn reveal(page: &ScrollHandle, rect: Rect, air: f32) -> bool {
+/// Desplaza la página lo justo para que `rect` se vea con `air` de margen arriba (el título de su
+/// sección) y abajo. Lo que ya se ve entero arriba del todo deja la página allí (CA-57.3).
+fn reveal(page: &ScrollHandle, rect: Rect, (above, below): (f32, f32)) {
     let view = page.bounds();
     let height = f32::from(view.size.height);
     let scrolled = -f32::from(page.offset().y);
     let top = rect.y - f32::from(view.origin.y) + scrolled;
     let bottom = top + rect.h;
-    let wanted = if bottom + air <= height {
+    let wanted = if bottom <= height {
         0.
     } else {
         // Si no cabe entero manda el borde de arriba.
-        scrolled.clamp((bottom + air - height).min(top - air), top - air)
+        scrolled.clamp((bottom + below - height).min(top - above), top - above)
     };
-    scroll_page(page, wanted)
+    scroll_page(page, wanted);
 }
 
 /// Deja la página `wanted` píxeles por debajo de su inicio; `false` si ya estaba ahí.
@@ -145,6 +162,14 @@ struct Nav {
     meanwhile: usize,
     /// Veces que la persona movió el foco con las flechas o el mando.
     moves: u64,
+    /// Lo último que se usó fue el teclado o el mando: el anillo de foco se ve (CA-50.8).
+    keyboard: bool,
+    /// Mando que fue lo último usado aparte del ratón; `None` si fue el teclado.
+    pad: Option<Family>,
+    /// Mando cuya acción se está despachando: sus acciones son las mismas que las del teclado.
+    from_pad: Option<Family>,
+    /// Última posición conocida del puntero, para no tomar un aviso repetido por movimiento.
+    pointer: Option<Point<Pixels>>,
 }
 
 impl Default for Nav {
@@ -162,6 +187,10 @@ impl Default for Nav {
             origins: Vec::new(),
             meanwhile: 0,
             moves: 0,
+            keyboard: true,
+            pad: None,
+            from_pad: None,
+            pointer: None,
         }
     }
 }
@@ -216,6 +245,12 @@ impl Nav {
         window: Size<Pixels>,
     ) -> Option<usize> {
         let item = |p: usize| &self.items[pool[p]];
+        if let Some((toward, key)) = &item(at).spot.toward
+            && *toward == dir
+            && let Some(to) = (0..pool.len()).find(|&p| item(p).spot.key == *key)
+        {
+            return Some(to);
+        }
         let within = |scope: fn(&Item) -> Option<&ScrollHandle>| {
             let area = scope(item(at))?.bounds();
             // shortcut: dos áreas son la misma si miden igual; `ScrollHandle` no se compara
@@ -237,19 +272,54 @@ impl Nav {
                 return found;
             }
         }
+        // A los lados no se entra en otra entrada de un menú vertical.
+        let sideways = matches!(dir, Dir::Left | Dir::Right);
         // A los lados no se salta a algo que no se ve, como una tarjeta oculta de otra fila o la
         // cabecera que ya subió con la página.
         let window = Bounds::new(Point::default(), window);
+        let side = (0..pool.len()).find_map(|p| item(p).spot.side);
+        let from_bar = item(at).spot.bar;
+        // De la barra vertical solo se sale hacia el contenido.
+        let leaving = from_bar
+            && matches!(
+                (side, dir),
+                (Some(Dir::Left), Dir::Right) | (Some(Dir::Right), Dir::Left)
+            );
         let reach: Vec<usize> = (0..pool.len())
             .filter(|&p| {
+                let bar = item(p).spot.bar;
+                let visible = item(p).spot.menu != Some(false)
+                    && !item(p).hidden()
+                    && window.contains(&item(p).centre());
                 p == at
-                    || matches!(dir, Dir::Up | Dir::Down)
-                    || (!item(p).hidden() && window.contains(&item(p).centre()))
+                    || ((!sideways || visible)
+                        && match side {
+                            Some(_) if leaving => !bar,
+                            Some(_) => bar == from_bar,
+                            None => !sideways || bar == from_bar,
+                        })
             })
             .collect();
         let rects: Vec<Rect> = reach.iter().map(|&p| item(p).rect).collect();
         let from = reach.iter().position(|&p| p == at)?;
-        nav::next(&rects, from, dir).map(|to| reach[to])
+        let found = nav::next(&rects, from, dir).map(|to| reach[to]);
+        let beside = found.filter(|&to| {
+            let (a, b) = (item(at).rect, item(to).rect);
+            a.y < b.y + b.h && b.y < a.y + a.h
+        });
+        // Desde el contenido, salir por la izquierda de su fila vuelve a la entrada en uso del
+        // menú y no a lo que quede en diagonal (CA-53.5).
+        let menu = (0..pool.len())
+            .filter(|_| dir == Dir::Left && !from_bar && item(at).spot.menu.is_none())
+            .find(|&p| item(p).spot.menu == Some(true));
+        // Hacia la barra vertical se llega al destino en uso (CA-73.4). Desde una fila o una
+        // rejilla, sin pasar por lo que quede en diagonal.
+        let toward_bar = !from_bar && side == Some(dir);
+        let found = found.filter(|_| !toward_bar || item(at).spot.list.is_none());
+        let bar = (0..pool.len())
+            .filter(|_| toward_bar)
+            .find(|&p| item(p).spot.bar && item(p).spot.meanwhile);
+        beside.or(menu).or(found).or(bar)
     }
 
     /// Posición en `pool` del foco de partida.
@@ -349,6 +419,14 @@ pub struct Spot {
     dialog: Option<&'static str>,
     initial: bool,
     meanwhile: bool,
+    /// Entrada de un menú vertical junto a su contenido; `true` si es la sección en uso.
+    menu: Option<bool>,
+    /// De la barra de navegación, fija sobre la página.
+    bar: bool,
+    /// El lado de la ventana en el que está esa barra, si es vertical.
+    side: Option<Dir>,
+    /// Adónde lleva una flecha cuando no vale el vecino por posición.
+    toward: Option<(Dir, SharedString)>,
 }
 
 impl Spot {
@@ -360,7 +438,24 @@ impl Spot {
             dialog: None,
             initial: false,
             meanwhile: false,
+            menu: None,
+            bar: false,
+            side: None,
+            toward: None,
         }
+    }
+
+    /// De la barra de navegación: desde el contenido se llega subiendo, no de lado. Si está en un
+    /// `side` de la ventana, al revés: se llega saliendo por él.
+    pub fn in_bar(mut self, side: Option<Dir>) -> Self {
+        self.bar = true;
+        self.side = side;
+        self
+    }
+
+    pub fn in_menu(mut self, current: bool) -> Self {
+        self.menu = Some(current);
+        self
     }
 
     /// Hijo número `ix` de una lista con desplazamiento: al enfocarlo se hace visible.
@@ -381,6 +476,12 @@ impl Spot {
         self
     }
 
+    /// En `dir` se va a `key`, si se está pintando.
+    pub fn toward(mut self, dir: Dir, key: impl Into<SharedString>) -> Self {
+        self.toward = Some((dir, key.into()));
+        self
+    }
+
     /// Donde espera el foco mientras el de partida aún no se pinta; pasa a él si nadie lo movió.
     pub fn meanwhile(mut self) -> Self {
         self.meanwhile = true;
@@ -388,18 +489,122 @@ impl Spot {
     }
 }
 
-/// Anillo sólido de 3 px por dentro del elemento: no mueve el diseño ni lo recorta el
-/// contenedor con desplazamiento. Usa el color del texto principal, distinto del acento de la
+/// Grosor del anillo de foco (AD-125). GPUI lo recorta a píxeles enteros de la pantalla: 2 al
+/// 100 % y 3 al 125 %. Con 1,5 quedaba en uno solo.
+pub(crate) const RING: Pixels = px(2.5);
+
+/// Anillo sólido por dentro del elemento y con su forma: no mueve el diseño ni lo
+/// recorta el contenedor con desplazamiento. Usa el color del texto principal, distinto del acento de la
 /// selección; `theme` ya prueba que `text()` supera 4,5:1 sobre las cuatro superficies.
-pub(crate) fn ring(mut style: StyleRefinement) -> StyleRefinement {
+fn ring(mut style: StyleRefinement, width: Pixels, color: Rgba) -> StyleRefinement {
     style.box_shadow = Some(vec![BoxShadow {
-        color: crate::theme::text().into(),
+        color: color.into(),
         offset: point(px(0.), px(0.)),
         blur_radius: px(0.),
-        spread_radius: px(3.),
+        spread_radius: width,
         inset: true,
     }]);
     style
+}
+
+/// El anillo mientras tiene el foco, si toca verlo. El borde propio del elemento se pinta
+/// encima, así que el anillo le suma su grosor para que asome entero por dentro.
+pub(crate) fn focus_ring(mut el: Stateful<Div>, shown: bool) -> Stateful<Div> {
+    let border = match el.style().border_widths.left {
+        Some(AbsoluteLength::Pixels(width)) => width,
+        _ => px(0.),
+    };
+    el.when(shown, |el| {
+        el.focus(move |style| ring(style, RING + border, crate::theme::text()))
+    })
+}
+
+/// El mismo anillo, apagado, bajo el puntero: para lo que es una imagen y no puede cambiar de
+/// fondo. Con teclado o mando no sale, o taparía el del foco.
+pub(crate) fn hover_ring(el: Stateful<Div>, cx: &mut App) -> Stateful<Div> {
+    let shown = !ring_visible(cx);
+    el.when(shown, |el| {
+        el.hover(|style| ring(style, RING, crate::theme::text_secondary()))
+    })
+}
+
+/// Si el anillo y el nombre del elemento enfocado deben verse.
+pub(crate) fn ring_visible(cx: &mut App) -> bool {
+    cx.default_global::<Nav>().keyboard
+}
+
+/// El único punto que cambia la marca; repinta solo si cambia.
+fn set_keyboard(keyboard: bool, window: &mut Window, cx: &mut App) {
+    let nav = cx.default_global::<Nav>();
+    // El ratón no borra qué se usó antes: las ayudas guardan su hueco (CA-55.1).
+    let pad = if keyboard { nav.from_pad } else { nav.pad };
+    if (nav.keyboard, nav.pad) != (keyboard, pad) {
+        (nav.keyboard, nav.pad) = (keyboard, pad);
+        window.refresh();
+    }
+}
+
+/// Se llama antes de despachar la acción de un mando: la anota y evita que la captura de la
+/// acción la tome por una tecla. La marca dura hasta que termina el despacho, que es diferido.
+pub(crate) fn pad_used(family: Family, window: &mut Window, cx: &mut App) {
+    cx.default_global::<Nav>().from_pad = Some(family);
+    set_keyboard(true, window, cx);
+}
+
+/// Se llama después de `dispatch_action`, que encola el despacho antes que este cierre.
+pub(crate) fn pad_done(cx: &mut App) {
+    cx.defer(|cx| cx.default_global::<Nav>().from_pad = None);
+}
+
+/// Lo que deben mostrar las ayudas: el mando en uso (`None`, el teclado) y si se ven, que con
+/// el ratón no.
+pub(crate) fn help_state(cx: &mut App) -> (Option<Family>, bool) {
+    let nav = cx.default_global::<Nav>();
+    (nav.pad, nav.keyboard)
+}
+
+/// Anota el teclado y el mando. Las teclas con atajo llegan como acción y no como tecla, y el
+/// mando solo envía acciones: por eso se escuchan las dos cosas.
+fn watch_keys(el: Div) -> Div {
+    use crate::player::controls::{
+        ChooseTracks, Fullscreen, Mute, NextEpisode, PreviousEpisode, TogglePause,
+    };
+    fn action<A: gpui::Action>(el: Div) -> Div {
+        el.capture_action(|_: &A, window, cx| set_keyboard(true, window, cx))
+    }
+    let el = el.capture_key_down(|_, window, cx| set_keyboard(true, window, cx));
+    let el = action::<MoveUp>(action::<MoveDown>(action::<MoveLeft>(action::<MoveRight>(
+        el,
+    ))));
+    let el = action::<Activate>(action::<actions::GoBack>(el));
+    let el = action::<TogglePause>(el);
+    let el = action::<PreviousEpisode>(action::<NextEpisode>(el));
+    action::<ChooseTracks>(action::<Mute>(action::<Fullscreen>(el)))
+}
+
+/// Anota el ratón. Escucha en la ventana: un diálogo que tapa la raíz no lo oculta.
+fn watch_pointer() -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        |_, (), window, _| {
+            window.on_mouse_event(|event: &MouseMoveEvent, phase, window, cx| {
+                if phase != DispatchPhase::Capture {
+                    return;
+                }
+                let last = cx.default_global::<Nav>().pointer.replace(event.position);
+                if last.is_some_and(|last| last != event.position) {
+                    set_keyboard(false, window, cx);
+                }
+            });
+            window.on_mouse_event(|_: &MouseDownEvent, phase, window, cx| {
+                if phase == DispatchPhase::Capture {
+                    set_keyboard(false, window, cx);
+                }
+            });
+        },
+    )
+    .absolute()
+    .size_0()
 }
 
 fn register(
@@ -407,6 +612,7 @@ fn register(
     spot: Spot,
     handle: FocusHandle,
     activate: Option<Listener>,
+    ring_shown: bool,
 ) -> Stateful<Div> {
     let tracked = handle.clone();
     let probe = canvas(
@@ -434,10 +640,10 @@ fn register(
     .top_0()
     .left_0()
     .size_full();
-    // shortcut: `.focus` y no `.focus_visible`, que solo pinta tras una tecla física del
-    // teclado; el foco movido por acciones sintéticas (mando, `dispatch_action`) no la cambia
-    // y el anillo desaparecería. Revisar si GPUI deja marcar la modalidad por programa.
-    el.track_focus(&handle).focus(ring).child(probe)
+    // shortcut: `.focus` con marca propia y no `.focus_visible`, que solo pinta tras una tecla
+    // física del teclado; las acciones sintéticas (mando, `dispatch_action`) no cambian la
+    // modalidad de GPUI. Revisar si GPUI deja marcarla por programa.
+    focus_ring(el.track_focus(&handle), ring_shown).child(probe)
 }
 
 fn handle_for<V: 'static>(key: &SharedString, cx: &mut Context<V>) -> FocusHandle {
@@ -480,6 +686,7 @@ pub fn clickable<V: 'static>(
     let listener: Listener = Rc::new(cx.listener(f));
     let on_click = listener.clone();
     let dialog = spot.dialog;
+    let ring_shown = ring_visible(cx);
     register(
         el.on_click(move |event, window, cx| {
             if cx.default_global::<Nav>().active_dialog() == dialog {
@@ -489,6 +696,7 @@ pub fn clickable<V: 'static>(
         spot,
         handle,
         Some(listener),
+        ring_shown,
     )
 }
 
@@ -498,11 +706,13 @@ pub fn field(el: Stateful<Div>, spot: Spot, handle: &FocusHandle, cx: &mut App) 
     cx.default_global::<Nav>()
         .handles
         .insert(spot.key.clone(), handle.clone());
+    let ring_shown = ring_visible(cx);
     register(
         el.key_context(actions::TEXT_FIELD),
         spot,
         handle.clone(),
         None,
+        ring_shown,
     )
 }
 
@@ -547,11 +757,14 @@ pub fn root(el: Div, cx: &mut App) -> Div {
     )
     .absolute()
     .size_0();
-    el.key_context(actions::CONTEXT)
+    watch_keys(el)
+        .key_context(actions::CONTEXT)
+        .child(watch_pointer())
         .on_action(|_: &MoveUp, w, cx| move_focus(Dir::Up, w, cx))
         .on_action(|_: &MoveDown, w, cx| move_focus(Dir::Down, w, cx))
         .on_action(|_: &MoveLeft, w, cx| move_focus(Dir::Left, w, cx))
         .on_action(|_: &MoveRight, w, cx| move_focus(Dir::Right, w, cx))
+        .on_action(|_: &actions::ToggleFullscreen, window, _| window.toggle_fullscreen())
         // El callback de la fila puede actualizar la propia entidad raíz.
         .on_action(|_: &Activate, window, cx| {
             let (reveal, listener) = {
@@ -659,7 +872,15 @@ pub fn forget_screen(cx: &mut App) {
 /// Cambio de pantalla raíz (perfiles a catálogo y al revés): olvida diálogos y orígenes, y pide
 /// el foco de partida de la pantalla nueva.
 pub fn reset(cx: &mut App) {
-    cx.set_global(Nav::default());
+    // El ratón o el teclado no dejan de ser lo último que se usó por cambiar de pantalla.
+    let nav = cx.default_global::<Nav>();
+    let (keyboard, pad, pointer) = (nav.keyboard, nav.pad, nav.pointer);
+    cx.set_global(Nav {
+        keyboard,
+        pad,
+        pointer,
+        ..Nav::default()
+    });
 }
 
 /// Se abre un diálogo: el foco entra en él y no sale hasta cerrarlo. Cada diálogo guarda su
@@ -710,6 +931,25 @@ pub fn close_dialog(name: &'static str, cx: &mut App) {
     }
 }
 
+/// Si un diálogo tapa el control `owner` (la clave de su `Spot`); sin ella, o si ya no se
+/// pinta, lo que haya en `at`: tapado si ningún control del diálogo está ahí.
+pub fn behind_dialog(owner: Option<&SharedString>, at: gpui::Point<Pixels>, cx: &mut App) -> bool {
+    let nav = cx.default_global::<Nav>();
+    let Some(dialog) = nav.active_dialog() else {
+        return false;
+    };
+    if let Some(item) = owner.and_then(|key| nav.items.iter().find(|i| &i.spot.key == key)) {
+        return item.spot.dialog != Some(dialog);
+    }
+    let (x, y) = (f32::from(at.x), f32::from(at.y));
+    !nav.items.iter().any(|item| {
+        let r = item.rect;
+        item.spot.dialog == Some(dialog)
+            && (r.x..r.x + r.w).contains(&x)
+            && (r.y..r.y + r.h).contains(&y)
+    })
+}
+
 /// Diálogo que recibe la navegación, si se está abriendo o está pintado.
 pub fn top_dialog(cx: &mut App) -> Option<&'static str> {
     cx.default_global::<Nav>().active_dialog()
@@ -719,6 +959,11 @@ pub fn top_dialog(cx: &mut App) -> Option<&'static str> {
 /// antes de que sus elementos se registren.
 pub fn last_dialog(cx: &mut App) -> Option<&'static str> {
     cx.default_global::<Nav>().dialogs.last().map(|d| d.name)
+}
+
+/// Clave del elemento con el foco: las filas que solo pintan lo cercano conservan la suya.
+pub fn focused(window: &Window, cx: &mut App) -> Option<SharedString> {
+    focused_key(&cx.default_global::<Nav>().handles, window)
 }
 
 /// Si el elemento con esa clave tiene el foco real: lo usan las tarjetas, que muestran su
@@ -830,6 +1075,52 @@ mod tests {
 
         assert_eq!(counter.read_with(cx, |view, _| view.0), 1);
         cx.update(|_, cx| assert!(cx.default_global::<Nav>().pool().is_empty()));
+    }
+
+    /// CA-50.8: el ratón oculta el anillo sin mover el foco; el teclado y el mando lo traen.
+    #[gpui::test]
+    fn the_ring_follows_what_was_used_last(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(actions::bindings()));
+        let (_, cx) = cx.add_window_view(|_, _| Two);
+        let shown = |cx: &mut gpui::VisualTestContext| cx.update(|_, cx| ring_visible(cx));
+        let focused = |key: &str, cx: &mut gpui::VisualTestContext| {
+            cx.update(|window, cx| assert!(is_focused(key, window, cx), "{key} sin foco"));
+        };
+        let move_to = |x: f32, cx: &mut gpui::VisualTestContext| {
+            cx.simulate_mouse_move(point(px(x), px(300.)), None, Modifiers::default());
+        };
+        assert!(shown(cx), "al arrancar se ve");
+        cx.simulate_keystrokes("right");
+        focused("second", cx);
+        assert!(shown(cx));
+
+        move_to(10., cx);
+        move_to(10., cx);
+        assert!(shown(cx), "un aviso repetido no es movimiento");
+        move_to(20., cx);
+        assert!(!shown(cx));
+        focused("second", cx);
+
+        // Como llega el mando: una acción sin tecla.
+        cx.dispatch_action(MoveLeft);
+        assert!(shown(cx));
+        focused("first", cx);
+
+        cx.simulate_click(point(px(300.), px(300.)), Modifiers::default());
+        assert!(!shown(cx));
+    }
+
+    struct Two;
+
+    impl Render for Two {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let item = |key: &'static str, spot: Spot, cx: &mut Context<Self>| {
+                clickable(div().id(key).size(px(50.)), spot, cx, |_, _, _, _| {})
+            };
+            let first = item("first", Spot::new("first").initial(), cx);
+            let second = item("second", Spot::new("second"), cx);
+            root(div().size_full().flex().child(first).child(second), cx)
+        }
     }
 
     /// Una lista que cambia de elementos entre fotogramas.
@@ -991,6 +1282,36 @@ mod tests {
         }
         assert_eq!(scroll.offset().y, px(0.));
         visible_bar(cx);
+    }
+
+    struct Sheet(ScrollHandle);
+
+    impl Render for Sheet {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let play = div().id("play").h(px(40.)).w(px(100.)).flex_shrink_0();
+            let play = clickable(play, Spot::new("play").initial(), cx, |_, _, _, _| {});
+            let list = div()
+                .id("sheet")
+                .h(px(300.))
+                .flex()
+                .flex_col()
+                .overflow_y_scroll();
+            let list = page(list, &self.0, |el| {
+                // El botón se ve entero, pero a menos de tres rem del borde de abajo.
+                el.child(div().h(px(250.)).flex_shrink_0())
+                    .child(play)
+                    .child(div().h(px(500.)).flex_shrink_0())
+            });
+            root(div().size_full().child(list), cx)
+        }
+    }
+
+    #[gpui::test]
+    fn a_page_stays_at_the_top_when_its_first_focus_is_already_whole(cx: &mut TestAppContext) {
+        let (view, cx) = cx.add_window_view(|_, _| Sheet(ScrollHandle::new()));
+        cx.run_until_parked();
+        cx.update(|window, cx| assert!(is_focused("play", window, cx)));
+        view.read_with(cx, |v, _| assert_eq!(v.0.offset().y, px(0.)));
     }
 
     fn visible_bar(cx: &mut gpui::VisualTestContext) {

@@ -201,6 +201,7 @@ impl Card {
             .or(self.released)
             .and_then(|date| date.get(..4)?.parse().ok());
         Title {
+            original_language: None,
             id,
             kind,
             name: decode(&self.name),
@@ -448,6 +449,18 @@ impl CatalogProvider for CinemetaClient {
         page: NonZeroU16,
     ) -> Result<CatalogPage, Error> {
         self.page(kind, page, genre_id, None)
+    }
+
+    fn identify(
+        &self,
+        kind: TitleKind,
+        imdb_id: &str,
+        tmdb_id: Option<u64>,
+    ) -> Result<Option<u64>, Error> {
+        if !is_imdb_id(imdb_id) {
+            return Ok(None);
+        }
+        self.identity(kind, imdb_id, tmdb_id).map(Some)
     }
 }
 

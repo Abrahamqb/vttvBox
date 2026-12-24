@@ -1,14 +1,20 @@
 //! Piezas de interfaz reutilizables entre pantallas (HU-12).
 
 pub mod add_to_panel;
+pub mod avatar;
 pub mod button;
 pub(crate) mod collection_name;
 pub mod continue_row;
+pub(crate) mod help;
+pub(crate) mod icon;
 pub mod osk;
 pub mod poster_card;
 pub mod row;
 pub mod selectable;
+pub(crate) mod side_panel;
+pub mod skeleton;
 pub mod text_field;
+pub(crate) mod waves;
 
 /// Imagen descargada, con el formato que dicen sus bytes: MetaHub sirve JPEG y WebP.
 pub fn picture(bytes: Vec<u8>) -> gpui::Image {

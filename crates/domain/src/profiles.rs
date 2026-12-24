@@ -1,3 +1,5 @@
+use crate::Language;
+
 /// Identificador local de un perfil.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ProfileId(pub i64);
@@ -7,6 +9,22 @@ pub struct ProfileId(pub i64);
 pub struct Profile {
     pub id: ProfileId,
     pub name: String,
+    pub preferences: Preferences,
+}
+
+/// Audio que prefiere un perfil (CA-60.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AudioPreference {
+    /// El del título, según el proveedor de metadatos (CA-60.2).
+    Original,
+    Language(Language),
+}
+
+/// Idiomas que elige un perfil; `None` es sin preferencia o, en subtítulos, ninguno.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Preferences {
+    pub audio: Option<AudioPreference>,
+    pub subtitles: Option<Language>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

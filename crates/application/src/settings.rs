@@ -1,13 +1,95 @@
-//! Preferencias del dispositivo (HU-10).
+//! Preferencias del dispositivo (HU-10) y lo que cada perfil guarda de «Elegir fuente» (HU-66).
 
+use domain::{Language, Preferences, Profile, ProfileId};
 use std::sync::Arc;
 
-/// Modo de pantalla: barra lateral (escritorio) o barra superior (televisión).
+/// Modo de pantalla: en televisión todo es más grande (AD-116).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum DisplayMode {
     #[default]
     Desktop,
     Television,
+}
+
+/// Dónde va la barra de navegación (HU-73). A los lados es vertical y solo de iconos.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum NavPlace {
+    #[default]
+    Top,
+    Left,
+    Right,
+}
+
+/// Los idiomas que se ven en «Elegir fuente».
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SourceTab {
+    /// Todas las fuentes, sin priorizar ningún idioma.
+    All,
+    /// Uno o varios (AD-110), sin repetir.
+    Languages(Vec<Language>),
+}
+
+impl SourceTab {
+    pub fn language(language: Language) -> Self {
+        Self::Languages(vec![language])
+    }
+
+    /// Los elegidos; ninguno son todas las fuentes.
+    pub fn languages(&self) -> &[Language] {
+        match self {
+            Self::All => &[],
+            Self::Languages(languages) => languages,
+        }
+    }
+
+    /// Con `language` añadido o, si ya estaba, quitado. Sin ninguno, todas.
+    pub fn toggled(&self, language: Language) -> Self {
+        let mut languages = self.languages().to_vec();
+        match languages.iter().position(|&of| of == language) {
+            Some(at) => {
+                languages.remove(at);
+            }
+            None => languages.push(language),
+        }
+        if languages.is_empty() {
+            Self::All
+        } else {
+            Self::Languages(languages)
+        }
+    }
+}
+
+/// Lo que guarda un perfil de «Elegir fuente». Su audio y sus subtítulos van en `Preferences`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SourcePrefs {
+    /// La pestaña elegida; `None` sigue el audio del perfil.
+    pub tab: Option<SourceTab>,
+}
+
+impl SourcePrefs {
+    /// La pestaña que toca, con `audio` el idioma del perfil (ya resuelto si es el original).
+    /// «Español» a secas, de antes o del título, son sus dos variantes (AD-111).
+    pub fn shown(self, audio: Option<Language>) -> SourceTab {
+        let tab = self
+            .tab
+            .unwrap_or_else(|| audio.map_or(SourceTab::All, SourceTab::language));
+        if !tab.languages().contains(&Language::Spanish) {
+            return tab;
+        }
+        let mut languages = Vec::new();
+        for &language in tab.languages() {
+            let variants: &[_] = match language {
+                Language::Spanish => &Language::SPANISH_VARIANTS,
+                _ => &[language],
+            };
+            for &variant in variants {
+                if !languages.contains(&variant) {
+                    languages.push(variant);
+                }
+            }
+        }
+        SourceTab::Languages(languages)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -20,9 +102,28 @@ pub trait SettingsStore: Send + Sync {
     /// `None` si no hay preferencia guardada o su valor no se reconoce.
     fn display_mode(&self) -> Result<Option<DisplayMode>, SettingsError>;
     fn set_display_mode(&self, mode: DisplayMode) -> Result<(), SettingsError>;
+    /// `None` si no se ha elegido o su valor no se reconoce.
+    fn nav_place(&self) -> Result<Option<NavPlace>, SettingsError>;
+    fn set_nav_place(&self, place: NavPlace) -> Result<(), SettingsError>;
     /// Disco para ver torrents, en GB; `None` si no se ha elegido (HU-43).
     fn cache_gb(&self) -> Result<Option<u32>, SettingsError>;
     fn set_cache_gb(&self, gb: u32) -> Result<(), SettingsError>;
+    /// Disco para las imágenes de catálogo, en MB; `None` si no se ha elegido (HU-49).
+    fn image_mb(&self) -> Result<Option<u32>, SettingsError>;
+    fn set_image_mb(&self, mb: u32) -> Result<(), SettingsError>;
+    /// Comprobar solo el idioma de las fuentes; `None` si no se ha elegido (HU-65).
+    fn check_languages(&self) -> Result<Option<bool>, SettingsError>;
+    fn set_check_languages(&self, on: bool) -> Result<(), SettingsError>;
+    /// Encender solo el motor de torrents al abrir; `None` si no se ha elegido (CA-07.6).
+    fn torrents_always_on(&self) -> Result<Option<bool>, SettingsError>;
+    fn set_torrents_always_on(&self, on: bool) -> Result<(), SettingsError>;
+    /// Todo lo del idioma de audio y subtítulos; `None` si no se ha elegido (HU-61).
+    fn languages(&self) -> Result<Option<bool>, SettingsError>;
+    fn set_languages(&self, on: bool) -> Result<(), SettingsError>;
+    /// `None` si el perfil no ha guardado nada aquí.
+    fn source_prefs(&self, profile: ProfileId) -> Result<Option<SourcePrefs>, SettingsError>;
+    fn set_source_prefs(&self, profile: ProfileId, prefs: SourcePrefs)
+    -> Result<(), SettingsError>;
 }
 
 #[derive(Clone)]
@@ -42,12 +143,76 @@ impl ManageSettings {
         self.0.set_display_mode(mode)
     }
 
+    /// Arriba mientras no se elija otro sitio.
+    pub fn nav_place(&self) -> Result<NavPlace, SettingsError> {
+        Ok(self.0.nav_place()?.unwrap_or_default())
+    }
+
+    pub fn set_nav_place(&self, place: NavPlace) -> Result<(), SettingsError> {
+        self.0.set_nav_place(place)
+    }
+
     pub fn cache_gb(&self) -> Result<Option<u32>, SettingsError> {
         self.0.cache_gb()
     }
 
     pub fn set_cache_gb(&self, gb: u32) -> Result<(), SettingsError> {
         self.0.set_cache_gb(gb)
+    }
+
+    pub fn image_mb(&self) -> Result<Option<u32>, SettingsError> {
+        self.0.image_mb()
+    }
+
+    pub fn set_image_mb(&self, mb: u32) -> Result<(), SettingsError> {
+        self.0.set_image_mb(mb)
+    }
+
+    /// Encendida mientras no se apague (CA-65.8).
+    pub fn check_languages(&self) -> Result<bool, SettingsError> {
+        Ok(self.0.check_languages()?.unwrap_or(true))
+    }
+
+    pub fn set_check_languages(&self, on: bool) -> Result<(), SettingsError> {
+        self.0.set_check_languages(on)
+    }
+
+    /// Apagado mientras la persona no lo pida (CA-07.5).
+    pub fn torrents_always_on(&self) -> Result<bool, SettingsError> {
+        Ok(self.0.torrents_always_on()?.unwrap_or(false))
+    }
+
+    pub fn set_torrents_always_on(&self, on: bool) -> Result<(), SettingsError> {
+        self.0.set_torrents_always_on(on)
+    }
+
+    /// Encendido mientras no se apague (CA-61.1).
+    pub fn languages(&self) -> Result<bool, SettingsError> {
+        Ok(self.0.languages()?.unwrap_or(true))
+    }
+
+    pub fn set_languages(&self, on: bool) -> Result<(), SettingsError> {
+        self.0.set_languages(on)
+    }
+
+    pub fn source_prefs(&self, profile: ProfileId) -> Result<Option<SourcePrefs>, SettingsError> {
+        self.0.source_prefs(profile)
+    }
+
+    pub fn set_source_prefs(
+        &self,
+        profile: ProfileId,
+        prefs: SourcePrefs,
+    ) -> Result<(), SettingsError> {
+        self.0.set_source_prefs(profile, prefs)
+    }
+
+    /// Si a `profile` hay que preguntarle su idioma (CA-66.7): no tiene audio ni subtítulos y no
+    /// ha guardado nada de las fuentes. Quien conteste «Sin preferencia» queda anotado con
+    /// `set_source_prefs`.
+    pub fn never_chose(&self, profile: &Profile) -> Result<bool, SettingsError> {
+        Ok(profile.preferences == Preferences::default()
+            && self.0.source_prefs(profile.id)?.is_none())
     }
 }
 
@@ -60,6 +225,11 @@ mod tests {
     struct MemoryStore {
         mode: Mutex<Option<DisplayMode>>,
         cache_gb: Mutex<Option<u32>>,
+        image_mb: Mutex<Option<u32>>,
+        check: Mutex<Option<bool>>,
+        always_on: Mutex<Option<bool>>,
+        languages: Mutex<Option<bool>>,
+        sources: Mutex<Vec<(ProfileId, SourcePrefs)>>,
         fail: bool,
     }
 
@@ -79,6 +249,15 @@ mod tests {
             Ok(())
         }
 
+        // Lo prueba el adaptador, en `infra-store`.
+        fn nav_place(&self) -> Result<Option<NavPlace>, SettingsError> {
+            Ok(None)
+        }
+
+        fn set_nav_place(&self, _: NavPlace) -> Result<(), SettingsError> {
+            Ok(())
+        }
+
         fn cache_gb(&self) -> Result<Option<u32>, SettingsError> {
             Ok(*self.cache_gb.lock().unwrap())
         }
@@ -87,6 +266,149 @@ mod tests {
             *self.cache_gb.lock().unwrap() = Some(gb);
             Ok(())
         }
+
+        fn image_mb(&self) -> Result<Option<u32>, SettingsError> {
+            Ok(*self.image_mb.lock().unwrap())
+        }
+
+        fn set_image_mb(&self, mb: u32) -> Result<(), SettingsError> {
+            if self.fail {
+                return Err(SettingsError::Storage("sin acceso".into()));
+            }
+            *self.image_mb.lock().unwrap() = Some(mb);
+            Ok(())
+        }
+
+        fn check_languages(&self) -> Result<Option<bool>, SettingsError> {
+            if self.fail {
+                return Err(SettingsError::Storage("sin acceso".into()));
+            }
+            Ok(*self.check.lock().unwrap())
+        }
+
+        fn set_check_languages(&self, on: bool) -> Result<(), SettingsError> {
+            *self.check.lock().unwrap() = Some(on);
+            Ok(())
+        }
+
+        fn torrents_always_on(&self) -> Result<Option<bool>, SettingsError> {
+            if self.fail {
+                return Err(SettingsError::Storage("sin acceso".into()));
+            }
+            Ok(*self.always_on.lock().unwrap())
+        }
+
+        fn set_torrents_always_on(&self, on: bool) -> Result<(), SettingsError> {
+            *self.always_on.lock().unwrap() = Some(on);
+            Ok(())
+        }
+
+        fn languages(&self) -> Result<Option<bool>, SettingsError> {
+            Ok(*self.languages.lock().unwrap())
+        }
+
+        fn set_languages(&self, on: bool) -> Result<(), SettingsError> {
+            *self.languages.lock().unwrap() = Some(on);
+            Ok(())
+        }
+
+        fn source_prefs(&self, profile: ProfileId) -> Result<Option<SourcePrefs>, SettingsError> {
+            Ok(self
+                .sources
+                .lock()
+                .unwrap()
+                .iter()
+                .rfind(|(id, _)| *id == profile)
+                .map(|(_, prefs)| prefs.clone()))
+        }
+
+        fn set_source_prefs(
+            &self,
+            profile: ProfileId,
+            prefs: SourcePrefs,
+        ) -> Result<(), SettingsError> {
+            self.sources.lock().unwrap().push((profile, prefs));
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn the_automatic_check_starts_on_and_is_off_if_it_cannot_be_read() {
+        use crate::{MediaSource, TorrentEngine, TorrentError, Torrents};
+        use domain::TorrentFile;
+
+        struct Engine;
+        impl TorrentEngine for Engine {
+            fn is_on(&self) -> bool {
+                true
+            }
+            fn turn_on(&self) -> Result<(), TorrentError> {
+                Ok(())
+            }
+            fn turn_off(&self) {}
+            fn open(&self, _: &TorrentFile) -> Result<Box<dyn MediaSource>, TorrentError> {
+                Err(TorrentError::Off)
+            }
+        }
+
+        let torrents = |store: MemoryStore| {
+            Torrents::new(Arc::new(Engine)).remembering(ManageSettings::new(Arc::new(store)))
+        };
+        let on = torrents(MemoryStore::default());
+        assert!(on.auto_check());
+        on.set_auto_check(false).unwrap();
+        assert!(!on.auto_check());
+        let broken = MemoryStore {
+            fail: true,
+            ..MemoryStore::default()
+        };
+        let broken = torrents(broken);
+        assert!(!broken.auto_check());
+        // Sin poder leer el consentimiento guardado, se vuelve a preguntar (CA-07.6).
+        assert!(!broken.always_on());
+        assert!(!on.always_on());
+        on.set_always_on(true).unwrap();
+        assert!(on.always_on());
+        assert!(!Torrents::new(Arc::new(Engine)).auto_check());
+    }
+
+    #[test]
+    fn the_image_space_starts_at_512_mb_and_is_remembered_and_applied() {
+        use crate::{ImageCache, ImageSpace};
+
+        #[derive(Default)]
+        struct Limits(Mutex<Vec<u64>>);
+        impl ImageCache for Limits {
+            fn get(&self, _: &str) -> Option<Vec<u8>> {
+                None
+            }
+            fn put(&self, _: &str, _: &[u8]) {}
+            fn set_limit(&self, bytes: u64) {
+                self.0.lock().unwrap().push(bytes);
+            }
+        }
+
+        let limits = Arc::new(Limits::default());
+        let settings = ManageSettings::new(Arc::new(MemoryStore::default()));
+        let space = ImageSpace::new(limits.clone(), settings.clone());
+        assert_eq!(space.mb(), 512);
+        space.set_mb(128).unwrap();
+        assert_eq!(ImageSpace::new(limits.clone(), settings.clone()).mb(), 128);
+        assert_eq!(*limits.0.lock().unwrap(), [512 << 20, 128 << 20, 128 << 20]);
+        // Un valor que no se ofrece no se usa.
+        settings.set_image_mb(7).unwrap();
+        assert_eq!(space.mb(), 512);
+
+        let broken = Arc::new(Limits::default());
+        let space = ImageSpace::new(
+            broken.clone(),
+            ManageSettings::new(Arc::new(MemoryStore {
+                fail: true,
+                ..MemoryStore::default()
+            })),
+        );
+        assert!(space.set_mb(128).is_err());
+        assert_eq!(*broken.0.lock().unwrap(), [512 << 20]);
     }
 
     #[test]
@@ -137,6 +459,75 @@ mod tests {
         assert_eq!(settings.display_mode(), Ok(DisplayMode::Television));
         settings.set_display_mode(DisplayMode::Desktop).unwrap();
         assert_eq!(settings.display_mode(), Ok(DisplayMode::Desktop));
+    }
+
+    #[test]
+    fn only_a_profile_that_chose_nothing_is_asked_for_its_language() {
+        use domain::AudioPreference;
+        let settings = ManageSettings::new(Arc::new(MemoryStore::default()));
+        let profile = |id, preferences| Profile {
+            id: ProfileId(id),
+            name: "Ana".into(),
+            preferences,
+        };
+        let fresh = profile(1, Preferences::default());
+        assert_eq!(settings.never_chose(&fresh), Ok(true));
+        for preferences in [
+            Preferences {
+                audio: Some(AudioPreference::Original),
+                subtitles: None,
+            },
+            Preferences {
+                audio: None,
+                subtitles: Some(Language::English),
+            },
+        ] {
+            assert_eq!(settings.never_chose(&profile(1, preferences)), Ok(false));
+        }
+        // «Sin preferencia» también es contestar.
+        settings
+            .set_source_prefs(fresh.id, SourcePrefs::default())
+            .unwrap();
+        assert_eq!(settings.never_chose(&fresh), Ok(false));
+        let other = profile(2, Preferences::default());
+        assert_eq!(settings.never_chose(&other), Ok(true));
+    }
+
+    #[test]
+    fn without_a_chosen_tab_the_audio_of_the_profile_rules() {
+        let french = Language::Other(*b"fra");
+        let follows = SourcePrefs::default();
+        assert_eq!(follows.clone().shown(None), SourceTab::All);
+        assert_eq!(
+            follows.clone().shown(Some(french)),
+            SourceTab::language(french)
+        );
+        let all = SourcePrefs {
+            tab: Some(SourceTab::All),
+        };
+        assert_eq!(all.shown(Some(french)), SourceTab::All);
+        let spanish = SourcePrefs {
+            tab: Some(SourceTab::Languages(vec![
+                Language::SpanishSpain,
+                Language::Spanish,
+                french,
+            ])),
+        };
+        assert_eq!(
+            spanish.shown(None).languages(),
+            [Language::SpanishSpain, Language::SpanishLatam, french]
+        );
+        assert_eq!(
+            follows.shown(Some(Language::Spanish)).languages(),
+            Language::SPANISH_VARIANTS
+        );
+        let both = SourceTab::language(french).toggled(Language::English);
+        assert_eq!(both.languages(), [french, Language::English]);
+        assert_eq!(both.toggled(french), SourceTab::language(Language::English));
+        assert_eq!(
+            both.toggled(french).toggled(Language::English),
+            SourceTab::All
+        );
     }
 
     #[test]

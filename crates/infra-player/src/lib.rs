@@ -10,8 +10,9 @@ mod source;
 use api::{Api, Core, Event};
 use application::{
     AudioInfo, ExternalSubtitle, MediaSource, PlaybackInfo, PlaybackState, Player, PlayerError,
-    Track, VideoFrame,
+    PreferredAudio, Track, VideoFrame, preferred_audio,
 };
+use domain::Language;
 use source::Pending;
 use std::collections::VecDeque;
 use std::ffi::c_void;
@@ -92,6 +93,7 @@ enum Command {
     /// Medio leído dentro del proceso (AD-34).
     LoadSource(Box<dyn MediaSource>),
     AddSubtitle(ExternalSubtitle),
+    PreferAudio(Option<Language>),
     SelectAudio(u32),
     SelectSubtitle(Option<u32>),
     Pause(bool),
@@ -226,6 +228,7 @@ impl MpvPlayer {
             info.state = PlaybackState::Loading;
             info.audio_tracks.clear();
             info.subtitle_tracks.clear();
+            info.subtitle_shown = false;
             info.buffering = None;
         }
         self.shared.send(|s| s.commands.push_back(command));
@@ -242,6 +245,11 @@ impl Player for MpvPlayer {
     fn load_source(&self, source: Box<dyn MediaSource>) -> Result<(), PlayerError> {
         self.start_loading(Command::LoadSource(source));
         Ok(())
+    }
+
+    fn prefer_audio(&self, language: Option<Language>) {
+        self.shared
+            .send(|s| s.commands.push_back(Command::PreferAudio(language)));
     }
 
     fn add_subtitle(&self, subtitle: ExternalSubtitle) {
@@ -345,6 +353,9 @@ fn run(api: Arc<Api>, shared: Arc<Shared>, started: mpsc::Sender<Result<(), Stri
             if let Err(why) = core.add_protocol(source::PROTOCOL, pending, source::open) {
                 tracing::warn!(%why, "mpv no aceptó el protocolo propio; los torrents no se reproducirán");
             }
+            if let Err(why) = core.pause_before_tracks() {
+                tracing::warn!(%why, "el vídeo no empezará en el idioma del perfil");
+            }
             started.send(Ok(())).ok();
             core
         }
@@ -357,6 +368,8 @@ fn run(api: Arc<Api>, shared: Arc<Shared>, started: mpsc::Sender<Result<(), Stri
     // Subtítulos que llegaron antes de que el medio terminara de cargar, que mpv solo acepta
     // una vez cargado.
     let mut subtitles = SubtitleQueue::default();
+    // Idioma de las cargas siguientes: cambiarlo no toca lo que ya suena.
+    let mut preferred = None;
     loop {
         let (commands, render, events) = {
             let mut signal = lock(&shared.signal);
@@ -377,10 +390,11 @@ fn run(api: Arc<Api>, shared: Arc<Shared>, started: mpsc::Sender<Result<(), Stri
         for command in commands {
             match command {
                 Command::Quit => return,
+                Command::PreferAudio(language) => preferred = language,
                 command => apply(&core, &shared, command, &mut subtitles),
             }
         }
-        if events && drain_events(&core, &shared) {
+        if events && drain_events(&core, &shared, preferred) {
             subtitles.media_loaded(&core);
         }
         if render && core.frame_ready() {
@@ -441,7 +455,8 @@ fn apply(core: &Core, shared: &Shared, command: Command, subtitles: &mut Subtitl
             subtitles.reset();
             core.command(&["stop"])
         }
-        Command::Quit => Ok(()),
+        // El hilo atiende estas dos antes de llegar aquí.
+        Command::PreferAudio(_) | Command::Quit => Ok(()),
     };
     if let Err(why) = result {
         tracing::warn!(%why, "mpv rechazó una orden");
@@ -457,7 +472,7 @@ fn warn_control_error(result: Result<(), String>) {
 
 fn load(core: &Core, subtitles: &mut SubtitleQueue, url: &str) -> Result<(), String> {
     subtitles.reset();
-    // Cada medio empieza reproduciendo, con el audio por defecto y sin subtítulos.
+    // Cada medio empieza reproduciendo, con la pista de audio que toque y sin subtítulos.
     for (name, value) in [("aid", "auto"), ("sid", "no"), ("pause", "no")] {
         if let Err(why) = core.set_property(name, value) {
             tracing::warn!(%why, name, "no se pudo restablecer el ajuste para la carga");
@@ -466,12 +481,35 @@ fn load(core: &Core, subtitles: &mut SubtitleQueue, url: &str) -> Result<(), Str
     core.command(&["loadfile", url, "replace"])
 }
 
+/// Con el medio abierto y antes de que mpv lea datos, elige la pista del idioma del perfil con
+/// las reglas de `preferred_audio` (CA-66.9). Cambiarla después dejaría oír otra, y en una fuente
+/// que no admite saltos perdería el principio (AD-100).
+fn start_in(core: &Core, language: Language) {
+    // Aún no suena ninguna: a igualdad manda la que el medio marca por defecto.
+    let (mut audio, _) = read_tracks(|name| match name.strip_suffix("/selected") {
+        Some(track) => core.property(&format!("{track}/default")),
+        None => core.property(name),
+    });
+    audio.sort_by_key(|track| !track.selected);
+    audio.iter_mut().for_each(|track| track.selected = false);
+    if let PreferredAudio::Switch(id) = preferred_audio(&audio, language) {
+        warn_control_error(core.set_property("aid", &id.to_string()));
+    }
+}
+
 /// Vacía la cola de eventos; `true` si el medio acaba de cargarse.
-fn drain_events(core: &Core, shared: &Shared) -> bool {
+fn drain_events(core: &Core, shared: &Shared, preferred: Option<Language>) -> bool {
     let mut loaded = false;
     loop {
         match core.next_event() {
             Event::None | Event::Shutdown => return loaded,
+            // mpv espera la respuesta para seguir cargando: se le da siempre.
+            Event::Opened(id) => {
+                if let Some(language) = preferred {
+                    start_in(core, language);
+                }
+                core.resume_load(id);
+            }
             Event::FileLoaded => {
                 loaded = true;
                 let paused = core.property("pause").as_deref() == Some("yes");
@@ -580,6 +618,9 @@ fn refresh_info(core: &Core, shared: &Shared) {
         clock_secs: number("audio-pts"),
     });
     let (audio_tracks, subtitle_tracks) = read_tracks(|name| core.property(name));
+    // Los subtítulos de imagen no dan texto.
+    let text = core.property("sub-text");
+    let shown = text.is_some_and(|text| !text.trim().is_empty());
     let waiting = buffering(|name| core.property(name));
     let mut info = lock(&shared.info);
     info.buffering = waiting;
@@ -590,6 +631,7 @@ fn refresh_info(core: &Core, shared: &Shared) {
     info.audio = audio;
     info.audio_tracks = audio_tracks;
     info.subtitle_tracks = subtitle_tracks;
+    info.subtitle_shown |= shown;
 }
 
 /// Si mpv espera datos, el porcentaje de búfer que lleva para seguir. Tras un salto mpv busca
@@ -627,6 +669,8 @@ fn read_tracks(get: impl Fn(&str) -> Option<String>) -> (Vec<Track>, Vec<Track>)
             title: text("title"),
             selected: field("selected").as_deref() == Some("yes"),
             external: field("external").as_deref() == Some("yes"),
+            forced: field("forced").as_deref() == Some("yes"),
+            hearing_impaired: field("hearing-impaired").as_deref() == Some("yes"),
         };
         // Cada lista tiene su tope: muchos audios no dejan al medio sin sus subtítulos.
         let list = match field("type").as_deref() {
@@ -688,6 +732,7 @@ mod tests {
             "track-list/4/id" => "2",
             "track-list/4/title" => "  ",
             "track-list/4/external" => "yes",
+            "track-list/3/forced" | "track-list/4/hearing-impaired" => "yes",
             "track-list/5/type" => "sub",
             "track-list/5/id" => "no-es-un-numero",
             _ => return None,
@@ -708,6 +753,8 @@ mod tests {
             title: title.map(Into::into),
             selected,
             external,
+            forced: false,
+            hearing_impaired: false,
         }
     }
 
@@ -724,8 +771,14 @@ mod tests {
         assert_eq!(
             subtitles,
             [
-                track(1, Some("spa"), None, false, false),
-                track(2, None, None, false, true),
+                Track {
+                    forced: true,
+                    ..track(1, Some("spa"), None, false, false)
+                },
+                Track {
+                    hearing_impaired: true,
+                    ..track(2, None, None, false, true)
+                },
             ]
         );
     }

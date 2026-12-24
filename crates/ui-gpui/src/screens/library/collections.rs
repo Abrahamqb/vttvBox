@@ -1,8 +1,11 @@
 //! Rejilla y edición de las colecciones del perfil activo.
 
-use super::{ActiveLibrary, CatalogView, Library, openable};
+use super::{ActiveLibrary, CatalogView, Library, Tab, openable};
 use crate::input::{self, Spot};
+use crate::screens::movie::back_link;
 use crate::theme;
+use crate::widgets::button::{icon_button, icon_text_button};
+use crate::widgets::icon;
 use crate::widgets::{
     button::button,
     collection_name::{self, CollectionName},
@@ -32,7 +35,7 @@ enum Edit {
 }
 
 impl Content {
-    fn load(opened: Option<CollectionId>, cx: &gpui::App) -> Result<Self, String> {
+    pub(super) fn load(opened: Option<CollectionId>, cx: &gpui::App) -> Result<Self, String> {
         let (profile, service) = ActiveLibrary::collections(cx)?;
         let load = || {
             let collections = service.list(profile)?;
@@ -119,58 +122,17 @@ impl Library {
         cx: &mut Context<CatalogView>,
     ) -> Div {
         let create = input::clickable(
-            button(
-                "collections-new",
-                "Nueva colección",
-                theme::selection_fill(),
-            )
-            .role(Role::Button),
+            button("collections-new", "Nueva colección", theme::surface_2()).role(Role::Button),
             Spot::new("collections/new").initial(),
             cx,
             |view, _, _, cx| view.library.edit_collection_name(None, cx),
         );
+        let cards_empty = cards.is_empty();
         let cards = cards
             .iter()
             .enumerate()
             .map(|(index, (collection, poster))| {
-                let id = collection.id;
-                let count = match collection.title_count {
-                    1 => "1 título".to_owned(),
-                    count => format!("{count} títulos"),
-                };
-                input::clickable(
-                    theme::pointer(div().id(("collection", index)))
-                        .role(Role::Button)
-                        .w(rems(10.))
-                        .p_2()
-                        .flex()
-                        .flex_col()
-                        .gap_1()
-                        .rounded_lg()
-                        .bg(theme::surface_color())
-                        .child(self.cover(poster.as_deref()).h(rems(10.)))
-                        .child(
-                            div()
-                                .truncate()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(collection.name.clone()),
-                        )
-                        .child(
-                            div()
-                                .text_sm()
-                                .text_color(theme::text_secondary())
-                                .child(count),
-                        ),
-                    Spot::new(format!("collections/{}", id.0)).in_list(&self.scroll, index),
-                    cx,
-                    move |view, _, window, cx| {
-                        input::open_screen(window, cx);
-                        view.library.collections.opened = Some(id);
-                        view.library.scroll = ScrollHandle::new();
-                        view.library.reload();
-                        cx.notify();
-                    },
-                )
+                self.collection_card(index, collection, poster.as_deref(), &self.scroll, cx)
             });
         div()
             .flex()
@@ -193,7 +155,65 @@ impl Library {
                     )
                     .child(create),
             )
+            .when(cards_empty, |index| {
+                index.child(
+                    div()
+                        .debug_selector(|| "collections-empty".into())
+                        .text_color(theme::text_secondary())
+                        .child("Aún no tienes colecciones. Crea una con «Nueva colección»."),
+                )
+            })
             .child(self.collection_grid().children(cards))
+    }
+
+    /// Una colección con su portada, su nombre y cuántos títulos tiene; abre su contenido.
+    pub(super) fn collection_card(
+        &self,
+        index: usize,
+        collection: &Collection,
+        poster: Option<&str>,
+        scroll: &ScrollHandle,
+        cx: &mut Context<CatalogView>,
+    ) -> gpui::Stateful<Div> {
+        let id = collection.id;
+        let count = match collection.title_count {
+            1 => "1 título".to_owned(),
+            count => format!("{count} títulos"),
+        };
+        input::clickable(
+            theme::pointer(div().id(("collection", index)))
+                .role(Role::Button)
+                .w(rems(10.))
+                .p_2()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .rounded_lg()
+                .bg(theme::surface_color())
+                .child(self.cover(poster).h(rems(10.)))
+                .child(
+                    div()
+                        .truncate()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(collection.name.clone()),
+                )
+                .child(
+                    div()
+                        .text_sm()
+                        .text_color(theme::text_secondary())
+                        .child(count),
+                ),
+            Spot::new(format!("collections/{}", id.0)).in_list(scroll, index),
+            cx,
+            move |view, _, window, cx| {
+                input::open_screen(window, cx);
+                view.library.tab = Tab::Collections;
+                view.library.collections.opened = Some(id);
+                view.library.scroll = ScrollHandle::new();
+                view.library.reload();
+                cx.notify();
+            },
+        )
     }
 
     fn collection_detail(
@@ -203,7 +223,7 @@ impl Library {
         cx: &mut Context<CatalogView>,
     ) -> Div {
         let back = input::clickable(
-            button("collections-back", "Volver", theme::surface_2()).role(Role::Button),
+            back_link().role(Role::Button).aria_label("Volver"),
             Spot::new("collections/back").initial(),
             cx,
             |view, _, _, cx| {
@@ -212,16 +232,28 @@ impl Library {
         );
         let rename = collection.clone();
         let rename = input::clickable(
-            button("collections-rename", "Renombrar", theme::surface_2()).role(Role::Button),
+            icon_text_button(
+                "collections-rename",
+                icon::PENCIL,
+                "Renombrar",
+                theme::surface_2(),
+                theme::text(),
+            )
+            .role(Role::Button),
             Spot::new("collections/rename"),
             cx,
             move |view, _, _, cx| view.library.edit_collection_name(Some(&rename), cx),
         );
         let delete = collection.clone();
         let delete = input::clickable(
-            button("collections-delete", "Eliminar", theme::surface_2())
-                .text_color(theme::error())
-                .role(Role::Button),
+            icon_text_button(
+                "collections-delete",
+                icon::TRASH,
+                "Eliminar",
+                theme::surface_2(),
+                theme::error(),
+            )
+            .role(Role::Button),
             Spot::new("collections/delete"),
             cx,
             move |view, _, _, cx| {
@@ -239,18 +271,22 @@ impl Library {
             .child(
                 div()
                     .flex()
-                    .flex_wrap()
                     .items_center()
                     .gap_2()
-                    .child(back)
+                    // Su relleno se descuenta para que la flecha empiece en el borde de la columna.
+                    .child(back.flex_none().ml(rems(-0.5)))
                     .child(
                         div()
+                            .debug_selector(|| "collection-name".into())
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
                             .text_xl()
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(collection.name.clone()),
                     )
-                    .child(rename)
-                    .child(delete),
+                    .child(rename.flex_none())
+                    .child(delete.flex_none().ml_6()),
             )
             .children(
                 self.remove_error
@@ -311,9 +347,13 @@ impl Library {
             move |view, _, window, cx| view.open(chosen.clone(), window, cx),
         );
         let remove = input::clickable(
-            button(("collection-remove", index), "Quitar", theme::surface_2())
-                .role(Role::Button)
-                .aria_label(format!("Quitar {} de la colección", title.name)),
+            icon_button(
+                ("collection-remove", index),
+                icon::TRASH,
+                format!("Quitar {} de la colección", title.name),
+                Some(&format!("{key}/remove")),
+                theme::text(),
+            ),
             Spot::new(format!("{key}/remove")).in_list(&self.scroll, index),
             cx,
             move |view, _, _, cx| {
@@ -421,6 +461,7 @@ impl Library {
                     .child("Se borra la colección, no sus títulos de Favoritos ni Pendientes. No se puede deshacer.")
                     .into_any_element(),
                 "Eliminar colección",
+                true,
                 error.as_deref(),
                 Self::submit_collection,
                 cancel,

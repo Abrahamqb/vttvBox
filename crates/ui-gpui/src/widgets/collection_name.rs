@@ -3,10 +3,10 @@
 use crate::input::{self, Spot, actions::GoBack};
 use crate::theme;
 use crate::widgets::{
-    button::button,
+    button::{button, confirm_button},
     text_field::{Submit, TextField},
 };
-use gpui::{AnyElement, Context, Entity, FontWeight, accesskit::Role, div, prelude::*, rems};
+use gpui::{AnyElement, Context, Div, Entity, FontWeight, accesskit::Role, div, prelude::*, rems};
 
 pub(crate) struct CollectionName {
     field: Entity<TextField>,
@@ -49,6 +49,7 @@ impl CollectionName {
             title.into(),
             self.field.clone().into_any_element(),
             "Guardar",
+            false,
             self.error.as_deref(),
             submit,
             cancel,
@@ -57,12 +58,53 @@ impl CollectionName {
     }
 }
 
+// Marco de todos los diálogos centrados: mismo velo, ancho, relleno y botones (CA-57.10).
+
+/// Velo que centra su tarjeta sobre lo que haya detrás.
+pub(crate) fn scrim() -> Div {
+    div()
+        .debug_selector(|| "dialog-scrim".into())
+        .absolute()
+        .inset_0()
+        .px_4()
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(theme::scrim())
+}
+
+pub(crate) fn card() -> Div {
+    div()
+        .w_full()
+        .max_w(rems(28.))
+        .p_5()
+        .rounded_lg()
+        .bg(theme::glass_panel())
+        .text_color(theme::text())
+        .border_1()
+        .border_color(theme::border())
+        .flex()
+        .flex_col()
+        .gap_3()
+}
+
+/// Botones al borde derecho: «Cancelar» primero y la acción principal al final.
+pub(crate) fn actions() -> Div {
+    div()
+        .debug_selector(|| "dialog-actions".into())
+        .flex()
+        .flex_wrap()
+        .justify_end()
+        .gap_2()
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn modal<V: 'static>(
     dialog: &'static str,
     title: String,
     body: AnyElement,
     label: &'static str,
+    deletes: bool,
     error: Option<&str>,
     submit: impl Fn(&mut V, &mut Context<V>) + 'static,
     cancel: impl Fn(&mut V, &mut Context<V>) + Copy + 'static,
@@ -77,33 +119,22 @@ pub(crate) fn modal<V: 'static>(
         move |view, _, _, cx| cancel(view, cx),
     );
     let submit_button = input::clickable(
-        button("collection-submit", label, theme::selection_fill()).role(Role::Button),
+        if deletes {
+            button("collection-submit", label, theme::surface_2()).text_color(theme::error())
+        } else {
+            confirm_button("collection-submit", label)
+        }
+        .role(Role::Button),
         Spot::new("collection-dialog/submit").in_dialog(dialog),
         cx,
         move |view, _, _, cx| submit(view, cx),
     );
     input::dialog(
         dialog,
-        div()
-            .absolute()
-            .inset_0()
-            .px_4()
-            .flex()
-            .items_center()
-            .justify_center()
+        scrim()
             .on_action(cx.listener(move |view, _: &GoBack, _, cx| cancel(view, cx)))
             .child(
-                div()
-                    .w_full()
-                    .max_w(rems(24.))
-                    .rounded_lg()
-                    .p_5()
-                    .bg(theme::glass_panel())
-                    .border_1()
-                    .border_color(theme::border())
-                    .flex()
-                    .flex_col()
-                    .gap_3()
+                card()
                     .child(
                         div()
                             .text_xl()
@@ -117,13 +148,7 @@ pub(crate) fn modal<V: 'static>(
                             .text_color(theme::error())
                             .child(error.to_owned())
                     }))
-                    .child(
-                        div()
-                            .flex()
-                            .gap_2()
-                            .child(cancel_button)
-                            .child(submit_button),
-                    ),
+                    .child(actions().child(cancel_button).child(submit_button)),
             ),
         cx,
     )

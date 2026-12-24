@@ -1,14 +1,21 @@
-use super::controls::{self, Command, Slider};
+use super::controls::{self, Command, Slider, Step};
+use super::loading::{self, Cover, Download, Stall, Status};
 use super::progress::PlaybackProgress;
 use super::tracks::{self, Tracks};
 use crate::input::{self, actions::*};
+use crate::screens::sources;
 use crate::theme;
-use application::{PlaybackInfo, PlaybackState, Player};
+use crate::widgets::button::button;
+use application::{
+    PlaybackInfo, PlaybackState, Player, PreferredAudio, preferred_audio, preferred_subtitle,
+};
+use domain::Language;
 use futures::{StreamExt, channel::mpsc};
 use gpui::{
-    Bounds, Context, DispatchPhase, EventEmitter, FocusHandle, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, ObjectFit, Pixels, RenderImage, ScrollEvent, SharedString, Task,
-    Window, canvas, deferred, div, img, prelude::*, px,
+    Animation, AnimationExt, Bounds, ClickEvent, Context, DispatchPhase, EventEmitter, FocusHandle,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, Pixels, RenderImage,
+    ScrollEvent, SharedString, Task, Window, accesskit::Role, canvas, deferred, div, img,
+    prelude::*, px,
 };
 use image::{Frame, RgbaImage};
 use smallvec::smallvec;
@@ -20,6 +27,12 @@ use std::{
 const HIDE_AFTER: Duration = Duration::from_secs(4);
 const NOTICE_TIME: Duration = Duration::from_secs(6);
 const DAMAGED_SOURCE: &str = "A esta fuente le faltan algunas partes. Puede haber saltos.";
+/// Hasta cuándo un subtítulo mejor que llega tarde sustituye al activado (CA-60.5).
+const UPGRADE_WINDOW: Duration = Duration::from_secs(5);
+/// Margen para que el reproductor liste lo último que se le añadió antes de decir que no hay.
+const TRACKS_SETTLE: Duration = Duration::from_secs(1);
+/// Cuánto se enseña la barra de volumen tras cambiarlo sin el ratón.
+const VOLUME_FLASH: Duration = Duration::from_millis(1500);
 const REFRESH_INFO: Duration = Duration::from_millis(200);
 /// Mantener izquierda o derecha repite la acción cada 120 ms: con saltos de 10 s serían 80 s por
 /// segundo. Entre dos saltos de teclado o mando hace falta esta pausa; los botones no la usan.
@@ -28,6 +41,28 @@ const SEEK_COOLDOWN: Duration = Duration::from_millis(500);
 pub(crate) enum PlayerAction {
     Back,
     Replay,
+    /// Volver a «Elegir fuente» porque esta no trae el idioma (CA-64.7).
+    ChooseSource,
+    /// Ya se conocen las pistas de audio del medio (CA-65.6).
+    Heard,
+    /// Pasar a otro episodio (HU-78).
+    Episode(Step),
+}
+
+/// Si hay episodio antes y después del que se ve.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Episodes {
+    pub previous: bool,
+    pub next: bool,
+}
+
+impl Episodes {
+    pub(super) const fn has(self, step: Step) -> bool {
+        match step {
+            Step::Previous => self.previous,
+            Step::Next => self.next,
+        }
+    }
 }
 
 impl EventEmitter<PlayerAction> for PlayerView {}
@@ -49,24 +84,59 @@ impl Drag {
     }
 }
 
+/// La elección automática de subtítulos del medio en curso (HU-60).
+#[derive(Default)]
+struct AutoSubtitles {
+    /// Desde cuándo se reproduce.
+    since: Option<Instant>,
+    /// La pista que activó.
+    chosen: Option<u32>,
+    /// La persona ya eligió, también «Desactivados»: no se toca más (CA-60.6).
+    manual: bool,
+    /// Cuándo se acabaron las vías para encontrar más.
+    searched: Option<Instant>,
+    /// Ya se dijo que no hay.
+    warned: bool,
+}
+
 pub(crate) struct PlayerView {
     title: SharedString,
     player: Arc<dyn Player>,
     frame: Option<Arc<RenderImage>>,
-    pub(super) info: PlaybackInfo,
+    pub(crate) info: PlaybackInfo,
     progress: Option<PlaybackProgress>,
     waiting_for_source: bool,
-    /// Cuándo empezó la carga en curso, para contar lo que lleva.
-    since: Instant,
+    /// Ya llegó el primer fotograma del medio en curso.
+    started: bool,
+    cover: Cover,
+    download: Download,
+    stall: Stall,
+    /// La pantalla de apertura se está fundiendo con el vídeo.
+    fading: Option<Task<()>>,
+    /// «Elegir otra fuente», cuando la apertura tarda.
+    retry_focus: FocusHandle,
     message: Option<String>,
     /// Avisos arriba a la derecha que no piden decidir nada; cada uno se quita solo.
-    notices: Vec<(&'static str, Task<()>)>,
+    notices: Vec<(SharedString, Task<()>)>,
+    /// Idioma del audio del perfil (HU-64).
+    language: Option<Language>,
+    /// Idioma de los subtítulos del perfil (HU-60); `None` es ninguno.
+    subtitles: Option<Language>,
+    auto_subtitles: AutoSubtitles,
+    /// El audio de este medio ya se decidió, por el perfil o por la persona.
+    audio_settled: bool,
+    /// La fuente no trae el idioma del perfil: el panel de pistas ofrece cambiar (CA-64.7).
+    pub(super) lacks_language: bool,
+    /// Ya se avisó de las pistas de este medio.
+    heard: bool,
     focus: FocusHandle,
     /// Botón «Pistas»: recibe el foco al cerrar el panel que abrió.
     pub(super) tracks_focus: FocusHandle,
     /// El panel de pistas se abrió desde el botón y no con el atajo o el mando.
     tracks_from_button: bool,
     was_fullscreen: bool,
+    /// `None` si no es un episodio de una serie.
+    pub(super) episodes: Option<Episodes>,
     visible: bool,
     last_input: Instant,
     last_seek: Option<Instant>,
@@ -75,6 +145,11 @@ pub(crate) struct PlayerView {
     drag: Option<Drag>,
     volume_target: Option<f64>,
     muted_target: Option<bool>,
+    /// El puntero está sobre el control de volumen: se ve su barra.
+    volume_hover: bool,
+    /// El puntero está sobre el altavoz: se ve su nombre.
+    pub(super) mute_hint: bool,
+    volume_flash: Option<Task<()>>,
     _frames: Task<()>,
     _status: Task<()>,
 }
@@ -109,20 +184,38 @@ impl PlayerView {
                 }
             }
         });
+        let title = SharedString::from(title);
         let mut view = Self {
-            title: title.into(),
+            cover: Cover {
+                title: title.clone(),
+                detail: None,
+                art: None,
+                episode: false,
+            },
+            title,
             info: player.info(),
             progress: None,
             waiting_for_source: false,
-            since: cx.background_executor().now(),
+            started: false,
+            download: Download::new(cx.background_executor().now()),
+            stall: Stall::default(),
+            fading: None,
+            retry_focus: cx.focus_handle(),
             player,
             frame: None,
             message: None,
             notices: Vec::new(),
+            language: None,
+            subtitles: None,
+            auto_subtitles: AutoSubtitles::default(),
+            audio_settled: false,
+            lacks_language: false,
+            heard: false,
             focus,
             tracks_focus: cx.focus_handle(),
             tracks_from_button: false,
             was_fullscreen: window.is_fullscreen(),
+            episodes: None,
             visible: true,
             last_input: cx.background_executor().now(),
             last_seek: None,
@@ -131,6 +224,9 @@ impl PlayerView {
             drag: None,
             volume_target: None,
             muted_target: None,
+            volume_hover: false,
+            mute_hint: false,
+            volume_flash: None,
             _frames: frame_task,
             _status: status_task,
         };
@@ -148,6 +244,27 @@ impl PlayerView {
         };
         self.drop_frame(window);
         self.frame = Some(Arc::new(RenderImage::new(smallvec![Frame::new(pixels)])));
+        // mpv puede dibujar en negro antes de abrir el medio: ese no es su primer fotograma.
+        let opened = !self.waiting_for_source
+            && matches!(
+                self.player.info().state,
+                PlaybackState::Playing | PlaybackState::Paused
+            );
+        if !self.started && opened {
+            let covered = self.loading();
+            self.started = true;
+            if covered {
+                self.fading = Some(cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(loading::FADE).await;
+                    this.update(cx, |view, cx| {
+                        view.fading = None;
+                        cx.notify();
+                    })
+                    .ok();
+                }));
+                self.activity(cx);
+            }
+        }
         cx.notify();
     }
 
@@ -158,33 +275,47 @@ impl PlayerView {
         }
     }
 
-    /// Lo que se dice bajo el título: una espera, un mensaje, un error o el aviso de la fuente.
-    pub(super) fn status(&self, now: Instant) -> Option<String> {
-        let playing = matches!(
-            self.info.state,
-            PlaybackState::Playing | PlaybackState::Paused
-        );
-        // Sin esto la imagen quieta parece un bloqueo.
-        if let Some(percent) = self.info.buffering.filter(|_| playing) {
-            return Some(format!("Cargando… {percent} %"));
-        }
-        // El contador distingue una carga lenta de una pantalla muerta.
-        let elapsed = |text: &str| match now.saturating_duration_since(self.since).as_secs() {
-            0..3 => text.to_owned(),
-            secs => format!("{text} {secs} s"),
-        };
+    /// Lo que se dice bajo el título: un mensaje o un error. Las esperas tienen su pantalla.
+    pub(super) fn status(&self) -> Option<String> {
         match (&self.message, &self.info.state) {
-            (Some(message), PlaybackState::Loading) => Some(elapsed(message)),
             (Some(message), _) => Some(message.clone()),
-            (None, PlaybackState::Idle | PlaybackState::Loading) => Some(elapsed("Cargando…")),
             (None, PlaybackState::Failed(_)) => Some(crate::messages::PLAY.into()),
             (None, _) => None,
         }
     }
 
+    /// Se ve la pantalla de apertura: aún no hay fotograma ni nada que lo impida (CA-63.5).
+    pub(super) fn loading(&self) -> bool {
+        !self.started
+            && self.message.is_none()
+            && !matches!(
+                self.info.state,
+                PlaybackState::Ended | PlaybackState::Failed(_)
+            )
+    }
+
+    pub(super) fn loading_status(&self, now: Instant) -> Status {
+        let prepared = matches!(
+            self.info.state,
+            PlaybackState::Playing | PlaybackState::Paused
+        ) && self.info.buffering.is_none();
+        self.download.status(now, prepared, self.cover.episode)
+    }
+
+    /// La foto y el nombre de la pantalla de apertura.
+    pub(crate) fn describe(&mut self, cover: Cover) {
+        self.cover = cover;
+    }
+
+    /// Cuenta lo que va llegando de la fuente que se abre.
+    pub(crate) fn count_received(&mut self, received: Box<dyn Fn() -> Option<u64>>) {
+        self.download.count(received);
+    }
+
     fn refresh_info(&mut self, cx: &mut Context<Self>) {
-        // El contador de la carga avanza aunque el reproductor no diga nada nuevo.
-        if self.visible && self.info.state == PlaybackState::Loading {
+        // La pantalla de apertura cambia aunque el reproductor no diga nada nuevo.
+        if self.loading() {
+            self.download.tick(cx.background_executor().now());
             cx.notify();
         }
         if self.waiting_for_source {
@@ -218,17 +349,127 @@ impl PlayerView {
                 cx.notify();
             }
         }
+        self.settle_audio(cx);
+        self.settle_subtitles(cx);
+        let playing = matches!(
+            self.info.state,
+            PlaybackState::Playing | PlaybackState::Paused
+        );
+        let waiting = self.started && playing && self.info.buffering.is_some();
+        if self.stall.tick(cx.background_executor().now(), waiting) {
+            cx.notify();
+        }
+        if !self.heard && playing && !self.info.audio_tracks.is_empty() {
+            self.heard = true;
+            cx.emit(PlayerAction::Heard);
+        }
+    }
+
+    pub(crate) fn prefer_language(&mut self, language: Option<Language>) {
+        self.language = language;
+    }
+
+    pub(crate) fn prefer_subtitles(&mut self, language: Option<Language>) {
+        self.subtitles = language;
+    }
+
+    /// Ya no van a llegar más subtítulos de este medio (CA-60.4).
+    pub(crate) fn subtitles_searched(&mut self, cx: &mut Context<Self>) {
+        self.auto_subtitles.searched = Some(cx.background_executor().now());
+    }
+
+    /// Activa el subtítulo del perfil en cuanto hay uno (CA-60.5). Uno mejor que llega tarde solo
+    /// lo sustituye al principio y si aún no se vio texto; lo que elija la persona manda.
+    fn settle_subtitles(&mut self, cx: &mut Context<Self>) {
+        let playing = matches!(
+            self.info.state,
+            PlaybackState::Playing | PlaybackState::Paused
+        );
+        let Some(language) = self.subtitles.filter(|_| playing) else {
+            return;
+        };
+        let now = cx.background_executor().now();
+        let auto = &mut self.auto_subtitles;
+        if self.info.position_secs.is_some() && self.info.buffering.is_none() {
+            auto.since.get_or_insert(now);
+        }
+        if auto.manual {
+            return;
+        }
+        let past = |at: Option<Instant>, wait| at.is_some_and(|at| now - at >= wait);
+        match preferred_subtitle(&self.info.subtitle_tracks, language) {
+            Some(id) => {
+                let early = !self.info.subtitle_shown && !past(auto.since, UPGRADE_WINDOW);
+                if auto.chosen != Some(id) && (auto.chosen.is_none() || early) {
+                    auto.chosen = Some(id);
+                    // Sin `pick_subtitle`, que es la elección de la persona.
+                    self.player.select_subtitle(Some(id));
+                    tracks::mark_selected(&mut self.info.subtitle_tracks, Some(id));
+                    cx.notify();
+                }
+            }
+            None => {
+                if auto.chosen.is_none()
+                    && !auto.warned
+                    && past(auto.searched, TRACKS_SETTLE)
+                    && past(auto.since, TRACKS_SETTLE)
+                {
+                    auto.warned = true;
+                    self.notify(
+                        format!(
+                            "No hay subtítulos en {} para esta fuente.",
+                            sources::spoken(language)
+                        ),
+                        cx,
+                    );
+                }
+            }
+        }
+    }
+
+    /// Una sola vez por medio, cuando ya se ven sus pistas, dice si no trae el audio del perfil
+    /// (CA-64.7). La pista la elige el reproductor al abrirlo (CA-66.9).
+    fn settle_audio(&mut self, cx: &mut Context<Self>) {
+        let playing = matches!(
+            self.info.state,
+            PlaybackState::Playing | PlaybackState::Paused
+        );
+        let Some(language) = self.language.filter(|_| !self.audio_settled && playing) else {
+            return;
+        };
+        if self.info.audio_tracks.is_empty() {
+            return;
+        }
+        self.audio_settled = true;
+        if preferred_audio(&self.info.audio_tracks, language) == PreferredAudio::Unavailable {
+            self.lacks_language = true;
+            self.notify(
+                format!(
+                    "Esta fuente no trae audio en {}. Puedes elegir otra en Audio y subtítulos.",
+                    sources::spoken(language)
+                ),
+                cx,
+            );
+        }
     }
 
     pub(crate) fn restart(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.drop_frame(window);
+        self.waiting_for_source = false;
         self.info = self.player.info();
         if let Some(progress) = &mut self.progress {
             progress.restart(cx.background_executor().now());
         }
         self.message = None;
         self.notices.clear();
-        self.since = cx.background_executor().now();
+        self.audio_settled = false;
+        self.auto_subtitles = AutoSubtitles::default();
+        self.lacks_language = false;
+        self.heard = false;
+        self.started = false;
+        self.download = Download::new(cx.background_executor().now());
+        self.stall = Stall::default();
+        self.fading = None;
         self.tracks.reset();
         self.drag = None;
         self.activity(cx);
@@ -237,18 +478,17 @@ impl PlayerView {
 
     pub(crate) fn wait_for_source(&mut self, cx: &mut Context<Self>) {
         self.waiting_for_source = true;
-        self.since = cx.background_executor().now();
+        self.download = Download::new(cx.background_executor().now());
         self.info.state = PlaybackState::Loading;
         self.info.position_secs = None;
         self.info.duration_secs = None;
-        self.set_message(Some("Buscando la fuente…".into()), cx);
+        self.set_message(None, cx);
     }
 
     pub(crate) fn source_ready(&mut self, result: Result<(), String>, cx: &mut Context<Self>) {
         match result {
             Ok(()) => {
                 self.waiting_for_source = false;
-                self.since = cx.background_executor().now();
                 self.refresh_info(cx);
                 self.set_message(None, cx);
             }
@@ -270,6 +510,23 @@ impl PlayerView {
         }
     }
 
+    pub(crate) fn offer_episodes(&mut self, episodes: Episodes, cx: &mut Context<Self>) {
+        self.episodes = Some(episodes);
+        cx.notify();
+    }
+
+    /// Se detiene para ver otro episodio: la ventana se queda como está. Devuelve si estaba a
+    /// pantalla completa antes de reproducir, para `return_to_fullscreen` del siguiente.
+    pub(crate) fn stop_for_another(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let before = std::mem::replace(&mut self.was_fullscreen, window.is_fullscreen());
+        self.stop(window, cx);
+        before
+    }
+
+    pub(crate) fn return_to_fullscreen(&mut self, before: bool) {
+        self.was_fullscreen = before;
+    }
+
     pub(crate) fn track_progress(&mut self, progress: PlaybackProgress, cx: &mut Context<Self>) {
         self.progress = Some(progress);
         cx.on_release(|view, _| view.finish_progress()).detach();
@@ -278,6 +535,16 @@ impl PlayerView {
             std::future::ready(())
         })
         .detach();
+    }
+
+    /// Se detiene para cambiar de fuente: guarda el avance y dice dónde retomarlo.
+    pub(crate) fn resume_point(&mut self) -> Option<f64> {
+        self.finish_progress();
+        self.progress.as_ref().and_then(PlaybackProgress::position)
+    }
+
+    pub(super) fn choose_source(&mut self, cx: &mut Context<Self>) {
+        cx.emit(PlayerAction::ChooseSource);
     }
 
     pub(crate) fn finish_progress(&mut self) {
@@ -294,11 +561,13 @@ impl PlayerView {
     }
 
     /// Aviso arriba a la derecha, que se quita solo (AD-77). No mueve el foco ni pide nada.
-    pub(crate) fn notify(&mut self, text: &'static str, cx: &mut Context<Self>) {
+    pub(crate) fn notify(&mut self, text: impl Into<SharedString>, cx: &mut Context<Self>) {
+        let text = text.into();
+        let shown_text = text.clone();
         let task = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(NOTICE_TIME).await;
             this.update(cx, |view, cx| {
-                view.notices.retain(|(shown, _)| *shown != text);
+                view.notices.retain(|(shown, _)| *shown != shown_text);
                 cx.notify();
             })
             .ok();
@@ -351,6 +620,9 @@ impl PlayerView {
         }
         self.visible = false;
         self.hide = None;
+        // La banda deja de pintarse y el aviso de que el puntero salió no llegaría.
+        self.volume_hover = false;
+        self.mute_hint = false;
         cx.notify();
         None
     }
@@ -378,19 +650,27 @@ impl PlayerView {
                     self.player.seek_by(offset);
                 }
             }
-            Command::Volume(offset) => self.set_volume(self.volume() + offset),
-            Command::Mute => {
-                let muted = !self.muted();
-                self.player.set_muted(muted);
-                self.muted_target = Some(muted);
+            Command::Volume(offset) => {
+                // Subir pide oírlo; bajar en silencio no lo rompe.
+                if offset > 0. {
+                    self.unmute();
+                }
+                self.set_volume(self.volume() + offset);
+                self.flash_volume(cx);
             }
+            Command::Mute => self.set_mute(!self.muted()),
             Command::Fullscreen => window.toggle_fullscreen(),
-            Command::Tracks if self.has_tracks() => {
+            Command::Tracks if self.has_tracks() && !self.loading() => {
                 self.tracks_from_button = self.tracks_focus.is_focused(window);
                 self.tracks.open = true;
                 input::open_dialog(controls::TRACKS_DIALOG, cx);
             }
             Command::Tracks => {}
+            Command::Episode(step) => {
+                if self.episodes.is_some_and(|episodes| episodes.has(step)) {
+                    cx.emit(PlayerAction::Episode(step));
+                }
+            }
         }
         cx.notify();
     }
@@ -445,12 +725,14 @@ impl PlayerView {
     }
 
     pub(super) fn pick_audio(&mut self, id: u32, cx: &mut Context<Self>) {
+        self.audio_settled = true;
         self.player.select_audio(id);
         tracks::mark_selected(&mut self.info.audio_tracks, Some(id));
         cx.notify();
     }
 
     pub(super) fn pick_subtitle(&mut self, id: Option<u32>, cx: &mut Context<Self>) {
+        self.auto_subtitles.manual = true;
         self.player.select_subtitle(id);
         tracks::mark_selected(&mut self.info.subtitle_tracks, id);
         cx.notify();
@@ -484,6 +766,37 @@ impl PlayerView {
         self.muted_target.unwrap_or(self.info.muted)
     }
 
+    fn set_mute(&mut self, muted: bool) {
+        self.player.set_muted(muted);
+        self.muted_target = Some(muted);
+    }
+
+    fn unmute(&mut self) {
+        if self.muted() {
+            self.set_mute(false);
+        }
+    }
+
+    fn flash_volume(&mut self, cx: &mut Context<Self>) {
+        self.volume_flash = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(VOLUME_FLASH).await;
+            this.update(cx, |view, cx| {
+                view.volume_flash = None;
+                cx.notify();
+            })
+            .ok();
+        }));
+    }
+
+    pub(super) fn point_volume(&mut self, over: bool, cx: &mut Context<Self>) {
+        self.volume_hover = over;
+        cx.notify();
+    }
+
+    pub(super) fn volume_shown(&self) -> bool {
+        self.volume_hover || self.volume_flash.is_some() || self.preview(Slider::Volume).is_some()
+    }
+
     fn set_volume(&mut self, percent: f64) {
         let target = percent.clamp(0., 100.);
         self.player.set_volume(target);
@@ -510,6 +823,23 @@ impl PlayerView {
             .map(|drag| drag.value)
     }
 
+    /// Clic en el tercio central: pausa. Doble clic a un lado: salta 10 s, y cada clic seguido
+    /// salta otra vez. Uno solo a un lado no hace nada, así la pausa no espera un segundo clic.
+    fn video_click(&mut self, event: &ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let third = window.viewport_size().width / 3.;
+        let x = event.position().x;
+        let command = if x < third {
+            Command::Seek(-10.)
+        } else if x > third * 2. {
+            Command::Seek(10.)
+        } else {
+            return self.perform(Command::Pause, window, cx);
+        };
+        if event.click_count() > 1 {
+            self.perform(command, window, cx);
+        }
+    }
+
     fn pointer_move(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
         self.activity(cx);
         if let Some(drag) = &self.drag {
@@ -533,7 +863,10 @@ impl PlayerView {
                         self.player.seek_to(duration * drag.value);
                     }
                 }
-                Slider::Volume => self.set_volume(100. * drag.value),
+                Slider::Volume => {
+                    self.unmute();
+                    self.set_volume(100. * drag.value);
+                }
             }
             cx.notify();
         }
@@ -588,13 +921,24 @@ impl Render for PlayerView {
             .key_context(controls::CONTEXT)
             .on_key_down(cx.listener(|this, _: &gpui::KeyDownEvent, _, cx| this.activity(cx)))
             .on_action(cx.listener(|this, _: &Activate, w, cx| {
-                // Con el botón «Pistas» enfocado, Activar lo pulsa en lugar de pausar.
-                let command = if this.tracks_focus.is_focused(w) {
+                // Con el botón «Pistas» enfocado, Enter lo pulsa en lugar de pausar. El botón
+                // principal del mando pausa siempre.
+                let from_pad = input::help_state(cx).0.is_some();
+                // Con el aviso de tardanza, el botón principal y Enter lo pulsan.
+                let late =
+                    this.loading() && this.loading_status(cx.background_executor().now()).late;
+                if late && (from_pad || this.retry_focus.is_focused(w)) {
+                    return this.choose_source(cx);
+                }
+                let command = if this.tracks_focus.is_focused(w) && !from_pad {
                     Command::Tracks
                 } else {
                     Command::Pause
                 };
                 this.perform(command, w, cx)
+            }))
+            .on_action(cx.listener(|this, _: &controls::TogglePause, w, cx| {
+                this.perform(Command::Pause, w, cx)
             }))
             .on_action(cx.listener(|this, _: &MoveLeft, w, cx| this.key_seek(-10., w, cx)))
             .on_action(cx.listener(|this, _: &MoveRight, w, cx| this.key_seek(10., w, cx)))
@@ -611,6 +955,12 @@ impl Render for PlayerView {
             .on_action(
                 cx.listener(|this, _: &controls::Mute, w, cx| this.perform(Command::Mute, w, cx)),
             )
+            .on_action(cx.listener(|this, _: &controls::PreviousEpisode, w, cx| {
+                this.perform(Command::Episode(Step::Previous), w, cx)
+            }))
+            .on_action(cx.listener(|this, _: &controls::NextEpisode, w, cx| {
+                this.perform(Command::Episode(Step::Next), w, cx)
+            }))
             .on_action(cx.listener(|this, _: &controls::ChooseTracks, w, cx| {
                 this.perform(Command::Tracks, w, cx)
             }))
@@ -619,15 +969,61 @@ impl Render for PlayerView {
                     .size_full()
                     .object_fit(ObjectFit::Contain)
             }))
+            .child(
+                div()
+                    .id("player-video")
+                    .absolute()
+                    .inset_0()
+                    .on_click(cx.listener(Self::video_click)),
+            )
             .child(pointer);
 
-        if self.visible {
-            let message = self.status(cx.background_executor().now());
+        let now = cx.background_executor().now();
+        let status = self.loading().then(|| self.loading_status(now));
+        // El botón toma el foco solo si nadie lo tiene, y lo devuelve al irse.
+        let late = status.as_ref().is_some_and(|status| status.late);
+        if late && self.focus.is_focused(window) {
+            window.focus(&self.retry_focus, cx);
+        } else if !late && self.retry_focus.is_focused(window) {
+            window.focus(&self.focus, cx);
+        }
+        if let Some(status) = &status {
+            let retry = late.then(|| {
+                let name = "Elegir otra fuente";
+                let retry = button("player-choose", name, theme::surface_2())
+                    .role(Role::Button)
+                    .aria_label(name)
+                    .debug_selector(|| "player-choose".into())
+                    .track_focus(&self.retry_focus)
+                    .on_click(cx.listener(|view, _: &ClickEvent, _, cx| view.choose_source(cx)));
+                let shown = input::ring_visible(cx);
+                input::focus_ring(retry, shown)
+            });
             player = player
-                .child(deferred(
-                    controls::header(self.title.clone(), message.as_deref(), cx).occlude(),
-                ))
-                .child(controls::band(self, window, cx));
+                .child(loading::screen(&self.cover, status, retry, window, cx).occlude())
+                .child(controls::loading_back(cx));
+        } else {
+            if self.fading.is_some() {
+                let last = self.loading_status(now);
+                player = player.child(
+                    loading::screen(&self.cover, &last, None, window, cx).with_animation(
+                        "player-loading-out",
+                        Animation::new(loading::FADE),
+                        |screen, gone| screen.opacity(1. - gone),
+                    ),
+                );
+            }
+            if self.stall.shown {
+                player = player.child(loading::stall());
+            }
+            if self.visible {
+                let message = self.status();
+                player = player
+                    .child(deferred(
+                        controls::header(self.title.clone(), message.as_deref(), cx).occlude(),
+                    ))
+                    .child(controls::band(self, window, cx));
+            }
         }
         if !self.notices.is_empty() {
             // Bajo la cabecera, y sin tapar los clics: no hay nada que pulsar.
@@ -641,7 +1037,7 @@ impl Render for PlayerView {
                     .flex_col()
                     .gap_2()
                     .children(self.notices.iter().map(|(text, _)| {
-                        let selector = match *text {
+                        let selector = match text.as_ref() {
                             DAMAGED_SOURCE => "player-damaged-source",
                             _ => "player-notice",
                         };
@@ -652,7 +1048,7 @@ impl Render for PlayerView {
                             .border_color(theme::warning())
                             .bg(theme::glass_panel())
                             .debug_selector(move || selector.to_owned())
-                            .child(*text)
+                            .child(text.clone())
                     })),
             ));
         }
