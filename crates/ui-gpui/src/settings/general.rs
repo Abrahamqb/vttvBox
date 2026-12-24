@@ -5,7 +5,13 @@ use crate::theme;
 use crate::widgets::button::RING_ROOM;
 use crate::widgets::selectable::chip;
 use application::{DisplayMode, NavPlace};
-use gpui::{App, ClickEvent, Context, Div, FontWeight, Window, div, prelude::*, px};
+use gpui::{
+    App, ClickEvent, Context, Div, FontWeight, Window,
+    accesskit::{Role, Toggled},
+    div,
+    prelude::*,
+    px,
+};
 
 /// Maqueta de la disposición: es la misma en los dos modos, y en Televisión todo es más grande.
 fn preview(mode: DisplayMode, cx: &App) -> Div {
@@ -78,6 +84,9 @@ pub fn general<V: 'static>(
         let on = option == mode;
         let card = div()
             .id(format!("settings-mode-{key}"))
+            .role(Role::RadioButton)
+            .aria_label(label)
+            .aria_toggled(if on { Toggled::True } else { Toggled::False })
             .p_2()
             .gap_2()
             .flex()

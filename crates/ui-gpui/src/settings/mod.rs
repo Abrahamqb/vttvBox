@@ -41,7 +41,7 @@ pub enum Section {
     Profiles,
     /// De dónde sale lo que se ve: addons y torrents (AD-123).
     Sources,
-    /// Proveedor de metadatos e imágenes.
+    /// Proveedor de metadatos.
     Metadata,
     /// Carpetas de los datos y de lo descargado.
     Storage,
@@ -373,7 +373,7 @@ pub fn screen<V: 'static>(
                         },
                     ),
             )
-            .child(group("Tipografía e iconos").child(note("Inter, de The Inter Project Authors, con licencia SIL OFL 1.1. Iconos de Hugeicons, con licencia MIT.")))
+            .child(group("Tipografía, iconos y avatares").child(note("Inter, de The Inter Project Authors, con licencia SIL OFL 1.1. Iconos de Hugeicons y avatares de blobatar, © 2026 Alain, ambos con licencia MIT.")))
             .child(legal("Términos de uso"))
             .child(legal("Retiro de contenido"))
             .child(legal("Contacto")),

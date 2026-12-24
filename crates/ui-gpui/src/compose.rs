@@ -169,6 +169,8 @@ pub struct ProviderSetup {
     homes: Option<PathBuf>,
     /// Las pruebas lo apuntan a un servidor falso.
     pub(crate) tmdb_api: String,
+    /// Si `TMDB_API_KEY` trae una clave. Las pruebas lo fijan para no depender del equipo.
+    pub(crate) env_key: bool,
 }
 
 /// Casos de uso que dependen del proveedor de metadatos elegido.
@@ -191,6 +193,7 @@ impl ProviderSetup {
             images: None,
             homes: None,
             tmdb_api: infra_meta::API_BASE.into(),
+            env_key: !matches!(TmdbClient::from_env(), Err(ConfigError::MissingKey)),
         }
     }
 

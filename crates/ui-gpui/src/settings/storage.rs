@@ -3,9 +3,10 @@
 use super::{group, label, note, rows, switch};
 use crate::input::{self, Spot};
 use crate::theme;
-use crate::widgets::button::button;
-use application::{ManageStorage, StorageError};
-use gpui::{ClickEvent, Context, Div, PathPromptOptions, Window, div, prelude::*};
+use crate::widgets::button::{RING_ROOM, button};
+use crate::widgets::selectable::chip;
+use application::{IMAGE_CHOICES_MB, ImageSpace, ManageStorage, StorageError};
+use gpui::{ClickEvent, Context, Div, PathPromptOptions, Task, Window, div, prelude::*, px};
 use std::path::{Path, PathBuf};
 
 /// Panel con las carpetas de la aplicación.
@@ -15,6 +16,11 @@ pub struct StoragePanel {
     busy: bool,
     /// Por qué no se pudo hacer el último cambio y el control que lo pidió.
     error: Option<(&'static str, &'static str)>,
+    /// Imágenes guardadas; `None` si no hay dónde guardarlas.
+    images: Option<ImageSpace>,
+    /// Espacio para imágenes elegido, en MB.
+    image_mb: Option<u32>,
+    resizing: Option<Task<()>>,
 }
 
 impl StoragePanel {
@@ -24,7 +30,80 @@ impl StoragePanel {
             service,
             busy: false,
             error: None,
+            images: None,
+            image_mb: None,
+            resizing: None,
         }
+    }
+
+    /// Ofrece elegir cuánto ocupan las imágenes guardadas (HU-101).
+    pub fn with_images(mut self, images: Option<ImageSpace>) -> Self {
+        self.image_mb = images.as_ref().map(ImageSpace::mb);
+        self.images = images;
+        self
+    }
+
+    fn choose_space(&mut self, mb: u32, cx: &mut Context<Self>) {
+        let (Some(images), None) = (self.images.clone(), &self.resizing) else {
+            return;
+        };
+        self.resizing = Some(cx.spawn(async move |this, cx| {
+            // Bajar el tope borra archivos: fuera del hilo de la interfaz.
+            let result = cx
+                .background_executor()
+                .spawn(async move { images.set_mb(mb) })
+                .await;
+            this.update(cx, |this, cx| {
+                this.resizing = None;
+                match result {
+                    Ok(()) => {
+                        this.image_mb = Some(mb);
+                        this.error = None;
+                    }
+                    Err(error) => {
+                        tracing::warn!(%error, "no se pudo guardar el espacio para imágenes");
+                        this.error = Some((
+                            "storage/images",
+                            "No se pudo guardar tu elección en este dispositivo.",
+                        ));
+                    }
+                }
+                cx.notify();
+            })
+            .ok();
+        }));
+    }
+
+    fn image_space(&self, chosen: u32, cx: &mut Context<Self>) -> Div {
+        let choices = IMAGE_CHOICES_MB.map(|mb| {
+            let text = match mb {
+                1024.. => format!("{} GB", mb / 1024),
+                _ => format!("{mb} MB"),
+            };
+            input::clickable(
+                chip(format!("settings-images-{mb}"), text, mb == chosen),
+                Spot::new(format!("settings/images/{mb}")),
+                cx,
+                move |this, _, _, cx| this.choose_space(mb, cx),
+            )
+        });
+        div()
+            .self_stretch()
+            .flex()
+            .flex_col()
+            .child(label(
+                "Espacio para imágenes",
+                "Se guardan para no descargarlas cada vez. Al llegar al límite se borran primero \
+                 las que llevas más tiempo sin ver.",
+            ))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .ml(px(-RING_ROOM))
+                    .children(choices),
+            )
+            .children(failure(self.error, "storage/images"))
     }
 
     /// Hace un cambio fuera del hilo de la interfaz: toca el disco y puede borrar imágenes.
@@ -228,7 +307,8 @@ impl Render for StoragePanel {
                         ))
                     })
                     .child(Self::open("storage/open-downloads", places.downloads, cx)),
-            );
+            )
+            .children(self.image_mb.map(|mb| self.image_space(mb, cx)));
         div()
             .w_full()
             .flex()
@@ -242,7 +322,7 @@ impl Render for StoragePanel {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use application::{ImageCache, ImageSpace, ManageSettings, Places, StoragePlaces};
+    use application::{ImageCache, ManageSettings, Places, StoragePlaces};
     use gpui::TestAppContext;
     use std::sync::{Arc, Mutex};
 
@@ -328,5 +408,31 @@ mod tests {
         assert_eq!(fake.places().downloads_chosen, Some("disco".into()));
         press("storage/default", cx);
         assert_eq!(fake.places().downloads_chosen, None);
+    }
+
+    #[gpui::test]
+    fn the_image_space_is_chosen_with_the_keyboard_and_remembered(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let store = infra_store::SqliteStore::open(Path::new(":memory:")).unwrap();
+        let settings = ManageSettings::new(Arc::new(store));
+        let images = ImageSpace::new(Arc::new(NoImages), settings.clone());
+        let fake = Arc::new(Fake(Mutex::new(Places::default())));
+        let service = ManageStorage::new(fake, images.clone());
+        let saved = images.clone();
+        let (host, cx) = cx.add_window_view(|_, cx| {
+            Host(cx.new(|_| StoragePanel::new(Some(service)).with_images(Some(images))))
+        });
+        let chosen =
+            |cx: &gpui::VisualTestContext| host.read_with(cx, |h, cx| h.0.read(cx).image_mb);
+        assert_eq!(chosen(cx), Some(512));
+        cx.update(|window, cx| input::focus_for_test("settings/images/1024", window, cx));
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        assert_eq!(chosen(cx), Some(1024));
+        assert_eq!(settings.image_mb(), Ok(Some(1024)));
+        cx.update(|window, cx| assert!(input::is_focused("settings/images/1024", window, cx)));
+        // Al reabrir se lee lo elegido.
+        let reopened = StoragePanel::new(None).with_images(Some(saved));
+        assert_eq!(reopened.image_mb, Some(1024));
     }
 }

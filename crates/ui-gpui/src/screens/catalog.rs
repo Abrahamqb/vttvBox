@@ -144,7 +144,8 @@ impl CatalogView {
         } = services;
         let setup = store.as_ref().ok().and_then(|s| s.setup.clone());
         let storage = store.as_ref().ok().and_then(|store| store.storage.clone());
-        let storage = cx.new(|_| settings::storage::StoragePanel::new(storage));
+        let images = setup.as_ref().and_then(|setup| setup.images.clone());
+        let storage = cx.new(|_| settings::storage::StoragePanel::new(storage).with_images(images));
         let metadata = cx.new(|cx| settings::metadata::MetadataPanel::new(setup, cx));
         let (addons, streams, settings, progress) = match store {
             Ok(store) => (
