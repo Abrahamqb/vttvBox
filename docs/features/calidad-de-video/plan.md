@@ -1,4 +1,4 @@
-> Estado: propuesto
+> Estado: aprobado por el usuario el 2026-12-24
 > Última actualización: 2026-12-24
 > Modo: new-feature
 
@@ -11,7 +11,7 @@ La feature es grande, así que se divide en cortes. Cada uno se puede entregar s
 1. HU-110 (feature de optimización): la herramienta que mide.
 2. HU-115: prototipo desechable y decisión.
 3. HU-116 con HU-118: la vía nueva y la vuelta a la actual van juntas.
-4. HU-117: quitar el tope de tamaño.
+4. HU-117: dibujar por encima de 1080p donde haya vídeo por GPU. El tope se queda como respaldo ([AD-154](decisiones.md#ad-154-el-tope-de-1080p-queda-como-respaldo)).
 
 Vías que HU-115 debe comparar en Windows:
 
@@ -37,9 +37,7 @@ Las opciones de cada corte entran en el grupo «Vídeo» de Rendimiento (HU-114)
 
 1. ¿Se puede mantener una copia modificada de GPUI si HU-115 demuestra que hace falta? El plan de optimización lo dejaba fuera. Hay un precedente con `vendor/librqbit` (AD-78).
 2. ¿Quién puede probar en una NVIDIA RTX, una AMD, una pantalla HDR, Linux y macOS? Sin ellos, esos criterios quedan en `blocked` y sus historias no se publican (AD-133).
-
-3. ¿Se confirma quitar el tope de tamaño (HU-117)? AD-42 fijó 960×540 y AD-72 lo subió a 1920×1080, pendiente de confirmación. La vía por GPU elimina el motivo del tope, que era el gasto de CPU.
-4. ¿Se actualiza libmpv? La interpolación por movimiento necesita una copia posterior al 2026-12-16, y Linux y macOS necesitan la suya. Se decide en el corte 2, con la publicación que exista entonces.
+3. ¿Se actualiza libmpv? La interpolación por movimiento necesita una copia posterior al 2026-12-16, y Linux y macOS necesitan la suya. Se decide en el corte 2, con la publicación que exista entonces.
 
 ## Fuera de esta feature
 
@@ -49,4 +47,4 @@ Las opciones de cada corte entran en el grupo «Vídeo» de Rendimiento (HU-114)
 
 ## Autorización
 
-Nada autorizado todavía. Falta que el usuario apruebe la investigación, los requisitos, las historias y el plan.
+Aprobados por el usuario la investigación, los requisitos, las historias del corte 1 y el plan (2026-12-24). La vía que salga de HU-115 se le presenta antes de HU-116, y cada corte siguiente antes de programarlo.

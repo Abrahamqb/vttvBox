@@ -1,4 +1,4 @@
-> Estado: propuesto
+> Estado: aprobado por el usuario el 2026-12-24
 > Última actualización: 2026-12-24
 > Modo: new-feature
 
@@ -25,18 +25,9 @@ Portátil con i5-10300H y GTX 1650 Ti, monitor principal a 180 Hz, ventana de pr
 
 La carga de fondo del equipo hace variar cada medida varios puntos. No se ha medido el desplazamiento ni la carga de una pantalla. El vídeo gasta mucho más que la interfaz (entre 32 y 136 % de un núcleo) y tiene su propia feature, [calidad de vídeo](../calidad-de-video/investigacion.md).
 
-## Funcionales
+## Requisitos
 
-### RF-34: Elegir cuánto trabaja el equipo
+Están en `docs/02-requisitos.md`, donde se definen una sola vez:
 
-La persona debe poder elegir en la sección Rendimiento cuánto trabaja el equipo, con un nivel general y con cada opción por separado.
-Requisito nuevo: al aprobarlo pasa a `docs/02-requisitos.md`.
-Fuente: petición del usuario (2026-12-24): «lograr poner todo configurable». El nivel general es propuesta del asistente.
-
-## No funcionales
-
-### RNF-19: Dibujar solo lo necesario
-
-Característica ISO/IEC 25010: eficiencia de desempeño (utilización de recursos).
-La aplicación no debe dibujar cuando nada cambia, ni animar un adorno a más de 60 fotogramas por segundo. Desplazarse y responder a la entrada siguen al ritmo del monitor. Requisito nuevo: al aprobarlo pasa a `docs/02-requisitos.md`. [inferido: el límite de 60 es del asistente]
-Fuente: petición del usuario (2026-12-24).
+- RF-34: elegir cuánto trabaja el equipo.
+- RNF-19: dibujar solo lo necesario.

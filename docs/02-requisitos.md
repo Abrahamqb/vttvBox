@@ -1,5 +1,5 @@
 > Estado: aprobado
-> Última actualización: 2026-12-20
+> Última actualización: 2026-12-24
 > Modo: new-project
 
 # Requisitos
@@ -197,6 +197,16 @@ Fuente: hallazgo de la prueba del 2026-12-21.
 La aplicación debe permitir omitir la intro de películas y episodios.
 Fuente: declaración del usuario (2026-12-24).
 
+### RF-33: Ver el vídeo con la mejor calidad del equipo
+
+La aplicación debe mostrar el vídeo con la mejor calidad que permitan el sistema, la tarjeta y la pantalla, y dejar que la persona cambie cada mejora.
+Fuente: petición del usuario (2026-12-24).
+
+### RF-34: Elegir cuánto trabaja el equipo
+
+La persona debe poder elegir en la sección Rendimiento cuánto trabaja el equipo, con un nivel general y con cada opción por separado.
+Fuente: petición del usuario (2026-12-24): «lograr poner todo configurable». El nivel general es propuesta del asistente.
+
 ## No funcionales
 
 Cada requisito no funcional indica su característica de ISO/IEC 25010:2023, como exige `AGENTS.md`. La clasificación la propuso el asistente y la aprobó el usuario el 2026-12-18.
@@ -323,6 +333,30 @@ Característica ISO/IEC 25010: fiabilidad (tolerancia a fallos).
 
 Si falla el servicio que da los tiempos de las intros, la reproducción debe continuar con 0 pausas y 0 avisos en pantalla, y el fallo debe quedar en el terminal.
 Fuente: declaración del usuario (2026-12-24).
+
+### RNF-19: Dibujar solo lo necesario
+
+Característica ISO/IEC 25010: eficiencia de desempeño (utilización de recursos).
+La aplicación no debe dibujar cuando nada cambia, ni animar un adorno a más de 60 fotogramas por segundo. Desplazarse y responder a la entrada siguen al ritmo del monitor. [inferido: el límite de 60 es del asistente]
+Fuente: petición del usuario (2026-12-24).
+
+### RNF-20: Vídeo sin copias por la CPU
+
+Característica ISO/IEC 25010: eficiencia de desempeño (utilización de recursos).
+En Windows, con decodificación por hardware disponible, el fotograma no debe pasar por la memoria principal. En el equipo de desarrollo, un vídeo de 1080p a 60 fps debe costar como mucho un 40 % de un núcleo (hoy, 136 %) y uno 4K a 24 fps, como mucho un 30 % (hoy, 123 %). [inferido: los límites son del asistente]
+Fuente: petición del usuario de optimizar el reproductor (2026-12-24).
+
+### RNF-21: Una mejora nunca deja sin vídeo
+
+Característica ISO/IEC 25010: fiabilidad (tolerancia a fallos).
+Si una mejora no se puede usar o falla, el vídeo debe seguir viéndose sin ella, con los colores correctos y sin que la persona haga nada.
+Fuente: propuesta del asistente, a partir de los fallos observados en la investigación.
+
+### RNF-22: Cada plataforma ofrece lo suyo
+
+Característica ISO/IEC 25010: flexibilidad (adaptabilidad).
+La parte común (puerto del reproductor, ajustes e interfaz) no debe nombrar marcas ni sistemas concretos: cada plataforma declara qué mejoras admite y la interfaz muestra esas. Donde no haya nada propio del sistema se usan las de mpv, que sirven para cualquier tarjeta.
+Fuente: petición del usuario (2026-12-24); la forma de cumplirla es propuesta del asistente.
 
 ## Sin requisito todavía
 

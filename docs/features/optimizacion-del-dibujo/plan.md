@@ -1,4 +1,4 @@
-> Estado: propuesto
+> Estado: aprobado por el usuario el 2026-12-24
 > Última actualización: 2026-12-24
 > Modo: new-feature
 
@@ -17,4 +17,4 @@ Fuera de esta feature: quitar animaciones. Esta feature no necesita modificar GP
 
 ## Autorización
 
-Nada autorizado todavía. Falta que el usuario apruebe requisitos, historias y plan.
+Aprobados por el usuario los requisitos, las historias y el plan (2026-12-24). Reservado al usuario: el mockup de HU-114 y la decisión de HU-113 antes de programarlas.

@@ -93,7 +93,7 @@ Los fondos generales de la interfaz serán sólidos y neutros, sin degradados de
 
 **Integración de HU-18 (2026-12-21).** Una sola ventana mantiene la ficha en memoria y dedica todo el área de contenido a `PlayerView` mientras reproduce. Pantalla completa alterna el modo nativo de GPUI y Volver restaura el modo previo. La película vuelve a sus fuentes y el episodio a la temporada que lo abrió. El título y la banda se pintan con `deferred` y `occlude`. Las teclas y las acciones del mando comparten saltos de 10 s y pasos de volumen de 5 puntos porcentuales. El arrastre previsualiza la posición y ejecuta un salto al soltar. «Ver de nuevo» vuelve a abrir la misma fuente, incluidos los subtítulos externos, porque el puerto ignora los saltos en `Ended` (AD-51).
 
-**Actualización (2026-12-21).** El búfer pasa a 1920 × 1080 con decodificación por GPU (AD-72), pendiente de la confirmación del usuario. La banda sin desenfoque no cambia.
+**Actualización (2026-12-21).** El búfer pasa a 1920 × 1080 con decodificación por GPU (AD-72), confirmado como respaldo por AD-154 (2026-12-24). La banda sin desenfoque no cambia.
 
 La selección de pistas que ofrecía la vista anterior se conserva en un diálogo de la banda para medios con varias pistas de audio o con subtítulos. Las flechas recorren sus opciones mientras está abierto (AD-44, AD-50). La banda también admite M para silenciar y T para abrir o cerrar Pistas. HU-19 completará la pantalla de pistas.
 
@@ -550,7 +550,7 @@ Capturas con TMDB real y el arte pixelado: portada a 1920 (`hu15-03-inicio-porta
 - El puerto entrega `PlaybackInfo.buffering`; la vista dice «Cargando… N %» (o los segundos transcurridos al arrancar) y la banda no se oculta.
 - Del torrent solo se abre un archivo con extensión de video; la lista de archivos se mira antes de descargar o crear nada. Si trae programas, `PlaybackInfo.warning` lo avisa y la reproducción espera en pausa. Desde AD-77 ya no espera: se avisa con una notificación breve.
 - `hwdec=auto-copy-safe`: la GPU decodifica y copia el fotograma a memoria (compatible con el render por software); si no puede, mpv usa la CPU. Sustituye a `hwdec=no` de AD-24.
-- El búfer sube de 960 × 540 a 1920 × 1080. **Contradice AD-42, que el usuario aprobó; queda pendiente de su confirmación.** Se aplica porque el usuario ve la película borrosa y 1080p con GPU mantiene la entrega. Para revertirlo basta cambiar `FRAME_WIDTH` y `FRAME_HEIGHT`.
+- El búfer sube de 960 × 540 a 1920 × 1080. **Contradice AD-42, que el usuario aprobó; lo confirmó el 2026-12-24 como respaldo (AD-154).** Se aplica porque el usuario ve la película borrosa y 1080p con GPU mantiene la entrega. Para revertirlo basta cambiar `FRAME_WIDTH` y `FRAME_HEIGHT`.
 
 **Evidencia.** i5-10300H y GTX 1650 Ti, medios sintéticos servidos por HTTP, ejecuciones de unos 30 s en la ventana real. CPU en % de un núcleo, rango de una a cuatro ejecuciones por celda. La dispersión es grande (el equipo no estaba aislado), así que valen el orden de magnitud y no la cifra. Los fps cuentan fotogramas entregados a la vista, no presentados.
 

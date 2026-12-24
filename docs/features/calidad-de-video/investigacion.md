@@ -1,4 +1,4 @@
-> Estado: propuesto
+> Estado: aprobado por el usuario el 2026-12-24
 > Última actualización: 2026-12-24
 > Modo: new-feature
 
@@ -26,6 +26,23 @@ Portátil con i5-10300H, Intel UHD y GTX 1650 Ti, vídeos sintéticos de 60 s y 
 
 - A pantalla completa, el de 1080p a 24 fps cuesta un 42 % en la aplicación.
 - La segunda columna no incluye la interfaz, así que la aplicación no bajará tanto. No se comprobó cuántos fotogramas llega a mostrar la aplicación a 60 fps, ni cuál de las dos tarjetas decodificó.
+
+### Con una gráfica integrada
+
+El usuario preguntó por quien no tiene tarjeta dedicada (2026-12-24). El mismo mpv, en su ventana y dibujando con la Intel UHD de este portátil:
+
+| Vídeo | CPU | Uso de la gráfica | Fotogramas perdidos |
+| --- | --- | --- | --- |
+| H.264 1080p, 24 fps | 7 % | 38 % | 0 |
+| H.264 1080p, 60 fps | 8 % | 69 % | 0 |
+| HEVC 10 bits 4K, 24 fps | 1 % | 67 % | 0 |
+| 1080p a 24 fps, sincronizado con el monitor y con interpolación simple | 11 % | 50 % | 0 |
+| 1080p a 24 fps, con escalador de calidad y sin bandas | 6 % | 70 % | 0 |
+| 1080p a 24 fps, ampliado al doble con el modo de Intel | 11 % | 75 % | 0 |
+
+- Una integrada de 2020 puede con el vídeo por GPU, también en 4K, y es quien más gana: hoy ese trabajo lo hace la CPU.
+- Le queda poco margen para mejoras, y menos con la interfaz encima, que aquí no se cuenta. En 4K usó 1,2 GB de memoria.
+- Que el modo de Intel se acepte no demuestra que mejore la imagen. AMD integrada, Intel más antiguas y equipos sin decodificación HEVC están sin probar.
 
 ## Qué trae la copia de libmpv del proyecto
 
