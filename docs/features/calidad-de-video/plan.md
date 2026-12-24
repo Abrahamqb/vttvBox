@@ -1,0 +1,52 @@
+> Estado: propuesto
+> Última actualización: 2026-12-24
+> Modo: new-feature
+
+# Plan: calidad de vídeo
+
+La feature es grande, así que se divide en cortes. Cada uno se puede entregar solo, y todos necesitan el primero.
+
+## Corte 1: vídeo por GPU (HU-115 a HU-118)
+
+1. HU-110 (feature de optimización): la herramienta que mide.
+2. HU-115: prototipo desechable y decisión.
+3. HU-116 con HU-118: la vía nueva y la vuelta a la actual van juntas.
+4. HU-117: quitar el tope de tamaño.
+
+Vías que HU-115 debe comparar en Windows:
+
+| Vía | HDR | Riesgo |
+| --- | --- | --- |
+| mpv dibuja en una textura y GPUI la pinta | No: la ventana de GPUI es de 8 bits | Modificar GPUI |
+| mpv entrega su superficie y se compone debajo de la de GPUI en la misma ventana | Posible | Modificar GPUI, que crea la composición y no la expone |
+| mpv en una ventana propia debajo de una de GPUI transparente | Posible | Mantener dos ventanas alineadas; sin tocar GPUI |
+
+## Cortes siguientes, por detallar
+
+2. **Movimiento.** Sincronizar con el monitor, igualar su frecuencia al vídeo y volver a la anterior al salir, y fotogramas intermedios: los de mpv para cualquier tarjeta y los de AMD donde existan. Primero lo que quita tirones sin inventar imagen.
+3. **HDR y color.** HDR en pantallas que lo admitan, ajuste escena a escena en las que no, y quitar bandas.
+4. **Mejora de la imagen.** RTX Video Super Resolution y RTX Video HDR, Intel, AMD y escaladores para cualquier tarjeta, cada uno solo si el equipo lo admite.
+
+Las opciones de cada corte entran en el grupo «Vídeo» de Rendimiento (HU-114).
+
+**Linux y macOS.** Cada corte dice qué ofrece en los tres sistemas, según la [investigación](investigacion.md). La vía por GPU de cada uno se programa cuando haya un equipo donde observarla. En macOS GPUI ya admite superficies y vistas nativas; en Linux hay que resolver lo mismo que en Windows.
+
+**Valores por defecto propuestos.** Encendido lo que mejora sin inventar imagen: decodificar por hardware, sincronizar con el monitor, ajuste de HDR y quitar bandas. Apagado lo que cambia la imagen o la pantalla: fotogramas intermedios, conversión de SDR a HDR y cambio de frecuencia del monitor.
+
+## Preguntas abiertas
+
+1. ¿Se puede mantener una copia modificada de GPUI si HU-115 demuestra que hace falta? El plan de optimización lo dejaba fuera. Hay un precedente con `vendor/librqbit` (AD-78).
+2. ¿Quién puede probar en una NVIDIA RTX, una AMD, una pantalla HDR, Linux y macOS? Sin ellos, esos criterios quedan en `blocked` y sus historias no se publican (AD-133).
+
+3. ¿Se confirma quitar el tope de tamaño (HU-117)? AD-42 fijó 960×540 y AD-72 lo subió a 1920×1080, pendiente de confirmación. La vía por GPU elimina el motivo del tope, que era el gasto de CPU.
+4. ¿Se actualiza libmpv? La interpolación por movimiento necesita una copia posterior al 2026-12-16, y Linux y macOS necesitan la suya. Se decide en el corte 2, con la publicación que exista entonces.
+
+## Fuera de esta feature
+
+- Incluir SVP o RIFE: SVP es un programa con licencia propia, y RIFE exige VapourSynth instalado y una tarjeta potente. La interpolación de mpv busca lo mismo sin instalar nada; se comparará en el corte 2.
+- NVIDIA Smooth Motion: solo está documentado para juegos.
+- Audio sin decodificar por HDMI: es otra feature.
+
+## Autorización
+
+Nada autorizado todavía. Falta que el usuario apruebe la investigación, los requisitos, las historias y el plan.

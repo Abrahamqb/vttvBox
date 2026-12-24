@@ -23,7 +23,15 @@ Portátil con i5-10300H y GTX 1650 Ti, monitor principal a 180 Hz, ventana de pr
 - En el hilo principal, dos tercios se van en construir, colocar y pintar la ventana entera, y una quinta parte en Direct3D y el controlador de vídeo. Ninguna función propia destaca: construir la pantalla es un 14 %.
 - En reposo, con el avatar quieto, la aplicación gasta un 2 %. Con los ojos animados, entre 4 y 8 %.
 
-La carga de fondo del equipo hace variar cada medida varios puntos. No se ha medido el desplazamiento, la carga de una pantalla, la reproducción de vídeo ni la memoria.
+La carga de fondo del equipo hace variar cada medida varios puntos. No se ha medido el desplazamiento ni la carga de una pantalla. El vídeo gasta mucho más que la interfaz (entre 32 y 136 % de un núcleo) y tiene su propia feature, [calidad de vídeo](../calidad-de-video/investigacion.md).
+
+## Funcionales
+
+### RF-34: Elegir cuánto trabaja el equipo
+
+La persona debe poder elegir en la sección Rendimiento cuánto trabaja el equipo, con un nivel general y con cada opción por separado.
+Requisito nuevo: al aprobarlo pasa a `docs/02-requisitos.md`.
+Fuente: petición del usuario (2026-12-24): «lograr poner todo configurable». El nivel general es propuesta del asistente.
 
 ## No funcionales
 

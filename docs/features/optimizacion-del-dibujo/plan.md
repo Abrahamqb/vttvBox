@@ -4,14 +4,16 @@
 
 # Plan: optimización del dibujo
 
-1. HU-108: herramienta y medidas. Decide si el resto sigue en este orden.
-2. HU-109: límite de fotogramas en los adornos. Poco cambio y ahorro directo en monitores rápidos.
-3. HU-110: reposo.
-4. HU-111: separar la barra del contenido y reutilizar lo ya dibujado. Es la que más código toca, y en GPUI redibujar una parte también redibuja lo que la contiene, así que empieza con una prueba desechable. Necesita una decisión registrada antes de tocar el código.
+Orden conjunto con [calidad de vídeo](../calidad-de-video/plan.md), porque el vídeo es hoy el mayor gasto:
 
-Si HU-108 muestra que el mayor gasto está en el vídeo, se propone una historia aparte antes de HU-111.
+1. HU-110: herramienta y medidas. Sirve a las dos features.
+2. HU-115 a HU-118 (calidad de vídeo): el vídeo por GPU.
+3. HU-111: límite de fotogramas en los adornos. Poco cambio y ahorro directo en monitores rápidos.
+4. HU-112: reposo.
+5. HU-114: la sección Rendimiento completa, primero con lo de la interfaz. El grupo «Vídeo» crece con cada corte de calidad de vídeo.
+6. HU-113: separar la barra del contenido y reutilizar lo ya dibujado. Es la que más código toca, y en GPUI redibujar una parte también redibuja lo que la contiene, así que empieza con una prueba desechable. Necesita una decisión registrada antes de tocar el código.
 
-Fuera de esta feature: cambiar o modificar GPUI, y quitar animaciones.
+Fuera de esta feature: quitar animaciones. Esta feature no necesita modificar GPUI; la de vídeo quizá sí, y allí queda como pregunta.
 
 ## Autorización
 

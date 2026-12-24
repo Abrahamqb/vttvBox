@@ -43,7 +43,7 @@ Alcance implementado por encargo del usuario y aprobado el 2026-12-24: separar d
 
 Alcance pedido el 2026-12-24: espacio para imágenes dentro de Almacenamiento (HU-103, `docs/features/ubicacion-de-los-archivos/`), hasta 10 perfiles con eliminación a la vista y avatares animados (HU-104 y HU-105, `docs/features/perfiles-de-la-casa/`), el de la barra siempre animado y con un ajuste en la sección Rendimiento (HU-107), y un selector visual de proveedor (HU-106, `docs/features/proveedor-de-metadatos/`).
 
-Pedido el 2026-12-24 y pendiente de aprobar sus documentos: medir y reducir lo que gasta dibujar la interfaz (HU-108 a HU-111, `docs/features/optimizacion-del-dibujo/`).
+Pedido el 2026-12-24 y pendiente de aprobar sus documentos: medir y reducir lo que gasta dibujar la interfaz (HU-110 a HU-114, `docs/features/optimizacion-del-dibujo/`), y ver el vídeo con la mejor calidad que permita cada equipo y sistema (HU-115 a HU-118 y tres cortes posteriores, `docs/features/calidad-de-video/`).
 
 - Aprobado y todavía sin hacer (2026-12-24): tráiler (RF-20), ajuste de subtítulos (RF-21), búsquedas recientes y búsqueda de personas (RF-22), cambio automático de modo (RF-23), reducir movimiento (RNF-12), preferencias de subtítulos por defecto (las de audio se aprobaron el 2026-12-22, HU-58 y HU-59; salvo el idioma de audio del perfil, HU-64) (HU-29 a HU-34).
 
