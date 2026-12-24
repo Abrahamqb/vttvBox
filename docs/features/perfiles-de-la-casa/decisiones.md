@@ -8,7 +8,7 @@
 Date: 2026-12-24
 Context: no había límite. El usuario pidió 10.
 Decision: `ManageProfiles::create` rechaza el undécimo. No es una restricción de la base de datos, para que quien ya tenga más no pierda ninguno. La pantalla deja de ofrecer «Agregar perfil» al llegar al límite.
-Consequences: «Eliminar» sale del formulario y queda bajo cada perfil al editar. Amplía CA-23.4.
+Consequences: «Editar perfiles» pasa a llamarse «Administrar perfiles», porque el nombre anterior no decía que ahí se eliminan. «Eliminar» sale del formulario y queda bajo cada perfil al editar. Amplía CA-23.4. Con más de cuatro fichas el avatar baja de 144 a 112 píxeles, para que diez quepan de una vez en la ventana más pequeña. El panel de los formularios pasa a ser opaco: el cristal de AD-38 dejaba leer el texto de detrás.
 Status: active
 
 ## AD-147: Avatares de blobatar dibujados por la aplicación
@@ -19,5 +19,5 @@ Options:
 - B) Llevar a Rust el generador completo. Son varios cientos de líneas para dibujar personajes que nadie distingue de los de A.
 - C) Pedirlos a su servidor. Enviaría un dato de cada perfil por la red, contra RNF-11.
 Decision: A (elegida por el asistente).
-Consequences: sustituye los avatares de AD-114. El personaje depende del número interno del perfil y no de su nombre: renombrarlo no lo cambia. Con 24, dos perfiles pueden coincidir solo si se crearon y eliminaron muchos entre medias. Las expresiones de la biblioteca (enfado, sorpresa y otras) no se incluyen. La licencia acompaña al ejecutable.
+Consequences: sustituye los avatares de AD-114. El personaje depende del número interno del perfil y no de su nombre: renombrarlo no lo cambia. Con 24, dos perfiles pueden coincidir solo si se crearon y eliminaron muchos entre medias. Las expresiones de la biblioteca (enfado, sorpresa y otras) no se incluyen. La licencia está en `crates/ui-gpui/assets/blobatar/` y «Acerca de» la menciona, igual que la tipografía y los iconos.
 Status: active

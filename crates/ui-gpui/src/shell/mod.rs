@@ -89,7 +89,7 @@ pub fn avatar<V: 'static>(
     on_click: impl Fn(&mut V, &ClickEvent, &mut Window, &mut Context<V>) + 'static,
 ) -> Stateful<Div> {
     let circle = named(
-        ringed_avatar(profile.id.0, rems(2.5), px(RING_ROOM)).id("avatar"),
+        ringed_avatar(profile.id.0, rems(2.5), px(RING_ROOM), None).id("avatar"),
         format!("Perfil: {}", profile.name),
         Some("shell/avatar"),
     );

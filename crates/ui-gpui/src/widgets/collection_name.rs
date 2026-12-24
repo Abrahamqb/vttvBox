@@ -85,7 +85,11 @@ pub(crate) fn card() -> Div {
         .max_w(rems(28.))
         .p_5()
         .rounded_lg()
-        .bg(theme::glass_panel())
+        // Opaco: detrás hay texto, y a través del cristal se leía encima del formulario.
+        .bg(gpui::Rgba {
+            a: 1.,
+            ..theme::glass_panel()
+        })
         .text_color(theme::text())
         .border_1()
         .border_color(theme::border())

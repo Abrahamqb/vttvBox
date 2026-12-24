@@ -6,6 +6,9 @@ use domain::{
 };
 use std::sync::Arc;
 
+/// Perfiles que se pueden crear (CA-102.2). Quien ya tenga más los conserva.
+pub const MAX_PROFILES: usize = 10;
+
 /// Error de la gestión de perfiles.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ProfileError {
@@ -24,6 +27,9 @@ pub enum ProfileError {
     /// Ya hay otro perfil con ese nombre.
     #[error("ya existe un perfil con ese nombre")]
     DuplicateName,
+    /// Ya hay [`MAX_PROFILES`] perfiles o más.
+    #[error("ya hay {MAX_PROFILES} perfiles")]
+    TooMany,
     /// No hay ningún perfil con ese identificador.
     #[error("el perfil no existe")]
     NotFound,
@@ -102,9 +108,14 @@ impl ManageProfiles {
     /// # Errors
     ///
     /// [`ProfileError::EmptyName`], [`ProfileError::InvalidName`] o [`ProfileError::NameTooLong`]
-    /// si el nombre no vale, y los de [`ProfileStore::insert`].
+    /// si el nombre no vale, [`ProfileError::TooMany`] si ya hay [`MAX_PROFILES`], y los de
+    /// [`ProfileStore::list`] y [`ProfileStore::insert`].
     pub fn create(&self, name: &str) -> Result<Profile, ProfileError> {
-        self.0.insert(validate_profile_name(name)?)
+        let name = validate_profile_name(name)?;
+        if self.list()?.len() >= MAX_PROFILES {
+            return Err(ProfileError::TooMany);
+        }
+        self.0.insert(name)
     }
 
     /// Cambia el nombre de un perfil.
@@ -271,6 +282,33 @@ mod tests {
         assert_eq!(manage.delete(ana.id), Err(ProfileError::NotFound));
         manage.delete(luis.id).unwrap();
         assert!(manage.list().unwrap().is_empty());
+    }
+
+    #[test]
+    fn the_eleventh_profile_is_refused_and_older_extras_are_kept() {
+        let store = Arc::new(MemoryStore::default());
+        let manage = ManageProfiles::new(store.clone());
+        for i in 0..MAX_PROFILES {
+            manage.create(&format!("Perfil {i}")).unwrap();
+        }
+        assert_eq!(manage.create("Once"), Err(ProfileError::TooMany));
+        assert_eq!(manage.list().unwrap().len(), MAX_PROFILES);
+
+        // Dos que ya existían de antes del límite.
+        store.insert("Once").unwrap();
+        let twelfth = store.insert("Doce").unwrap();
+        assert_eq!(manage.create("Trece"), Err(ProfileError::TooMany));
+        assert_eq!(manage.list().unwrap().len(), 12);
+        assert_eq!(manage.choose(twelfth.id).unwrap(), twelfth);
+        assert_eq!(manage.rename(twelfth.id, "Zoé").unwrap().name, "Zoé");
+        let preferences = Preferences::default();
+        manage.set_preferences(twelfth.id, preferences).unwrap();
+
+        for profile in manage.list().unwrap().into_iter().take(3) {
+            manage.delete(profile.id).unwrap();
+        }
+        manage.create("Nuevo").unwrap();
+        assert_eq!(manage.list().unwrap().len(), MAX_PROFILES);
     }
 
     #[test]

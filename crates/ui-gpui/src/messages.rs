@@ -1,8 +1,8 @@
 //! Mensajes visibles para errores tipados. El detalle técnico se registra en el punto de fallo.
 
 use application::{
-    AddonError, MetadataError, PlayerError, ProfileError, Stalled, StorageError, StreamsError,
-    TorrentError,
+    AddonError, MAX_PROFILES, MetadataError, PlayerError, ProfileError, Stalled, StorageError,
+    StreamsError, TorrentError,
 };
 
 /// Sin conexión.
@@ -228,6 +228,9 @@ pub fn profile(error: &ProfileError) -> String {
             domain::NAME_MAX_CHARS
         ),
         ProfileError::DuplicateName => "Ya existe un perfil con ese nombre.".into(),
+        ProfileError::TooMany => {
+            format!("Ya hay {MAX_PROFILES} perfiles. Elimina uno para crear otro.")
+        }
         ProfileError::NotFound => "El perfil no existe.".into(),
         ProfileError::UnsupportedLanguage => "Ese idioma no se puede elegir.".into(),
         ProfileError::Storage(_) => {

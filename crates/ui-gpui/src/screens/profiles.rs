@@ -1,5 +1,5 @@
 //! Selector y gestión de perfiles locales (HU-23, AD-49, AD-51): primer perfil, «¿Quién está
-//! viendo?», «Editar perfiles» y la pregunta del idioma (HU-66). Sin lógica de negocio: las reglas del nombre y el borrado en
+//! viendo?», «Administrar perfiles» y la pregunta del idioma (HU-66). Sin lógica de negocio: las reglas del nombre y el borrado en
 //! cascada viven en `application` y en el almacén.
 
 use crate::input::{self, Spot, actions::GoBack};
@@ -11,22 +11,30 @@ use crate::widgets::collection_name::{actions, card, scrim};
 use crate::widgets::icon::{self, glyph};
 use crate::widgets::selectable::narrow_chip;
 use crate::widgets::text_field::{Submit, TextField};
-use application::ManageProfiles;
 #[cfg(test)]
 use application::ProfileError;
+use application::{MAX_PROFILES, ManageProfiles};
 use domain::{AudioPreference, Language, Preferences, Profile, ProfileId};
 use gpui::accesskit::Role;
 use gpui::{
-    ClickEvent, Context, Div, Entity, EventEmitter, FontWeight, ScrollHandle, SharedString, Window,
-    div, prelude::*, px, rems,
+    ClickEvent, Context, Div, Entity, EventEmitter, FontWeight, Pixels, ScrollHandle, SharedString,
+    Window, div, prelude::*, px, rems,
 };
 
 /// Diálogo de crear o editar, y el de confirmar el borrado que se apila encima.
 const DIALOG: &str = "profiles";
 const CONFIRM: &str = "profiles-confirm";
+/// Lado del avatar, y el que toma con más de [`ROOMY`] fichas para que diez quepan de una vez.
 const AVATAR: f32 = 144.;
-/// Entre el círculo y su anillo de foco.
+const AVATAR_SMALL: f32 = 112.;
+const ROOMY: usize = 4;
+/// Entre el avatar y su anillo de foco.
 const RING_GAP: f32 = 6.;
+/// Ancho de una ficha en rem: crece con el texto en Televisión.
+const TILE: f32 = 10.5;
+const TILE_SMALL: f32 = 9.;
+/// Perfiles por fila como máximo: diez quedan en dos filas.
+const PER_ROW: f32 = 5.;
 /// Audio y subtítulos que se pueden elegir en un perfil (CA-60.1). Los demás idiomas de audio
 /// van tras «Más idiomas» (CA-66.8).
 const AUDIO: [(&str, Option<AudioPreference>, &str); 6] = [
@@ -97,7 +105,7 @@ enum Form {
 pub struct ProfilesView {
     service: Result<ManageProfiles, String>,
     profiles: Vec<Profile>,
-    /// «Editar perfiles»: tocar un perfil lo edita en lugar de elegirlo.
+    /// «Administrar perfiles»: tocar un perfil lo edita en lugar de elegirlo.
     managing: bool,
     form: Option<Form>,
     confirm: Option<Profile>,
@@ -110,10 +118,12 @@ pub struct ProfilesView {
     asking: Option<Profile>,
     /// Error del formulario (nombre vacío, largo o repetido, o fallo al guardar).
     error: Option<String>,
-    /// Fallo de la pantalla en sí: leer la lista o elegir un perfil.
+    /// Fallo de la pantalla en sí: leer la lista, elegir o eliminar un perfil.
     notice: Option<String>,
     retrying: bool,
     scroll: ScrollHandle,
+    /// El perfil bajo el puntero, para animar su avatar.
+    hovered: Option<SharedString>,
 }
 
 use crate::messages::profile as describe;
@@ -157,6 +167,7 @@ impl ProfilesView {
             notice: None,
             retrying: false,
             scroll: ScrollHandle::new(),
+            hovered: None,
         };
         view.reload();
         view
@@ -168,6 +179,7 @@ impl ProfilesView {
         self.form = None;
         self.confirm = None;
         self.asking = None;
+        self.hovered = None;
         self.set_name("", cx);
         self.error = None;
         self.reload();
@@ -332,14 +344,20 @@ impl ProfilesView {
         cx.notify();
     }
 
+    fn ask_delete(&mut self, profile: Profile, cx: &mut Context<Self>) {
+        self.notice = None;
+        self.confirm = Some(profile);
+        input::open_dialog(CONFIRM, cx);
+        cx.notify();
+    }
+
     fn delete(&mut self, cx: &mut Context<Self>) {
         let (Ok(service), Some(profile)) = (&self.service, self.confirm.take()) else {
             return;
         };
+        let at = self.profiles.iter().position(|p| p.id == profile.id);
         match service.delete(profile.id) {
             Ok(()) => {
-                self.form = None;
-                self.set_name("", cx);
                 self.reload();
                 if self.inline() {
                     // Era el último: vuelve a pedir el primero, con el foco en su campo (CA-23.9).
@@ -347,12 +365,14 @@ impl ProfilesView {
                     input::reset(cx);
                 } else {
                     input::close_dialog(CONFIRM, cx);
-                    input::close_dialog(DIALOG, cx);
+                    // Su botón ya no está: el foco pasa al perfil que ocupa su sitio.
+                    let at = at.unwrap_or(0).min(self.profiles.len() - 1);
+                    input::refocus(tile_key(&self.profiles[at]), cx);
                 }
             }
             Err(error) => {
                 input::close_dialog(CONFIRM, cx);
-                self.error = Some(describe(&error));
+                self.notice = Some(describe(&error));
             }
         }
         cx.notify();
@@ -365,11 +385,11 @@ impl ProfilesView {
     }
 
     /// Escape cierra el diálogo de arriba; sin diálogos, sale de la pregunta del idioma (sin
-    /// guardar) o de «Editar perfiles».
+    /// guardar) o de «Administrar perfiles».
     fn back(&mut self, cx: &mut Context<Self>) {
         if let Some(profile) = self.asking.take() {
             input::reset(cx);
-            input::refocus(format!("profiles/tile/{}", profile.id.0), cx);
+            input::refocus(tile_key(&profile), cx);
             cx.notify();
             return;
         }
@@ -391,42 +411,101 @@ impl ProfilesView {
 
     fn tile(&self, index: usize, profile: &Profile, lit: Lit, cx: &mut Context<Self>) -> Div {
         let target = profile.clone();
-        let key = SharedString::from(format!("profiles/tile/{}", profile.id.0));
+        let key = tile_key(profile);
         let spot = Spot::new(key.clone()).in_list(&self.scroll, index + 1);
         // El foco de partida es el primer perfil (CA-23.8).
         let spot = if index == 0 { spot.initial() } else { spot };
-        let circle = ringed_avatar(profile.id.0, px(AVATAR), px(RING_GAP));
-        let circle = input::clickable(
-            circle_button(circle, key.clone(), profile.name.clone().into(), cx),
-            spot,
-            cx,
-            move |this, _: &ClickEvent, _, cx| {
-                if this.managing {
-                    this.open_form(Form::Edit(target.clone()), cx);
-                } else {
-                    this.choose(&target, cx);
+        // Con teclado o mando manda el anillo, aunque el puntero siga encima de otro.
+        // Bajo un diálogo no: el puntero quieto no avisa de que dejó de estar encima.
+        let pointed = self.hovered.as_ref() == Some(&key)
+            && !input::ring_visible(cx)
+            && self.form.is_none()
+            && self.confirm.is_none();
+        let live = pointed || lit.of(&key) == Some(true);
+        let circle = ringed_avatar(profile.id.0, px(self.sizes().0), px(RING_GAP), Some(live));
+        let hovered = key.clone();
+        let button = circle_button(circle, key.clone(), profile.name.clone().into(), cx).on_hover(
+            cx.listener(move |this, over: &bool, _, cx| {
+                if *over {
+                    this.hovered = Some(hovered.clone());
+                } else if this.hovered.as_ref() == Some(&hovered) {
+                    this.hovered = None;
                 }
-            },
+                cx.notify();
+            }),
         );
-        column(circle, profile.name.clone().into(), lit.of(&key))
-            // Alto fijo: el diseño no salta al entrar y salir de «Editar perfiles».
-            .child(
-                div()
-                    .h(px(20.))
-                    .text_sm()
-                    .text_color(theme::text_secondary())
-                    .children(self.managing.then_some("Editar")),
-            )
+        let circle = input::clickable(button, spot, cx, move |this, _: &ClickEvent, _, cx| {
+            if this.managing {
+                this.open_form(Form::Edit(target.clone()), cx);
+            } else {
+                this.choose(&target, cx);
+            }
+        });
+        column(
+            circle,
+            profile.name.clone().into(),
+            lit.of(&key),
+            self.sizes().1,
+        )
+        // Alto fijo: el diseño no salta al entrar y salir de «Administrar perfiles».
+        .child(
+            div()
+                .h(rems(2.))
+                .flex()
+                .justify_center()
+                .gap_1()
+                .when(self.managing, |row| {
+                    row.children(self.tile_actions(index, profile, cx))
+                }),
+        )
+    }
+
+    /// «Editar» y «Eliminar» de un perfil.
+    fn tile_actions(
+        &self,
+        index: usize,
+        profile: &Profile,
+        cx: &mut Context<Self>,
+    ) -> [gpui::Stateful<Div>; 2] {
+        let spot = |key: &str| Spot::new(key.to_owned()).in_list(&self.scroll, index + 1);
+        let id = profile.id.0;
+        let (edit, delete) = (
+            format!("profiles/edit/{id}"),
+            format!("profiles/delete/{id}"),
+        );
+        let target = profile.clone();
+        let edit = input::clickable(
+            text_button(&edit, "Editar", format!("Editar a {}", profile.name)),
+            spot(&edit),
+            cx,
+            move |this, _: &ClickEvent, _, cx| this.open_form(Form::Edit(target.clone()), cx),
+        );
+        let target = profile.clone();
+        let delete = input::clickable(
+            text_button(&delete, "Eliminar", format!("Eliminar a {}", profile.name)),
+            spot(&delete),
+            cx,
+            move |this, _: &ClickEvent, _, cx| this.ask_delete(target.clone(), cx),
+        );
+        [edit, delete]
+    }
+
+    /// Lado del avatar en píxeles y ancho de la ficha en rem, según cuántas haya.
+    fn sizes(&self) -> (f32, f32) {
+        let tiles = self.profiles.len() + usize::from(self.profiles.len() < MAX_PROFILES);
+        if tiles > ROOMY {
+            (AVATAR_SMALL, TILE_SMALL)
+        } else {
+            (AVATAR, TILE)
+        }
     }
 
     fn add_tile(&self, lit: Lit, cx: &mut Context<Self>) -> Div {
         let key = SharedString::from("profiles/add");
         let face = div()
-            .size(px(AVATAR))
+            .size(px(self.sizes().0))
             .rounded_full()
             .bg(theme::surface_color())
-            .border_1()
-            .border_color(theme::border())
             .flex()
             .items_center()
             .justify_center()
@@ -443,7 +522,12 @@ impl ProfilesView {
             cx,
             |this, _: &ClickEvent, _, cx| this.open_form(Form::Create, cx),
         );
-        column(circle, "Agregar perfil".into(), lit.of(&key))
+        column(
+            circle,
+            "Agregar perfil".into(),
+            lit.of(&key),
+            self.sizes().1,
+        )
     }
 
     /// Panel con el campo del nombre: crear el primero, crear otro o renombrar.
@@ -473,32 +557,14 @@ impl ProfilesView {
                 |this, _: &ClickEvent, _, cx| this.close_form(cx),
             )
         });
-        let delete = match &self.form {
-            Some(Form::Edit(target)) => {
-                let target = target.clone();
-                Some(input::clickable(
-                    button("delete", "Eliminar perfil", theme::surface_2())
-                        .text_color(theme::error()),
-                    self.spot("profiles/delete"),
-                    cx,
-                    move |this, _: &ClickEvent, _, cx| {
-                        this.confirm = Some(target.clone());
-                        input::open_dialog(CONFIRM, cx);
-                        cx.notify();
-                    },
-                ))
-            }
-            _ => None,
-        };
-        // Eliminar, apartado a la izquierda; las otras acaban en el borde del campo (CA-57.10).
-        let buttons = div().flex().flex_wrap().gap_2().children(delete).child(
-            div()
-                .flex()
-                .gap_2()
-                .when(!self.inline(), |end| end.ml_auto())
-                .children(cancel)
-                .child(save),
-        );
+        let buttons = div()
+            .flex()
+            .flex_wrap()
+            .gap_2()
+            // En el diálogo acaban en el borde del campo (CA-57.10).
+            .when(!self.inline(), |row| row.justify_end())
+            .children(cancel)
+            .child(save);
         card()
             .debug_selector(|| "profiles-card".into())
             // En la pantalla del primer perfil hay menos alto que en el diálogo.
@@ -660,20 +726,24 @@ impl ProfilesView {
             )
     }
 
-    fn picker(&self, lit: &Lit, cx: &mut Context<Self>) -> impl IntoElement {
+    fn picker(&self, lit: &Lit, rem: Pixels, cx: &mut Context<Self>) -> impl IntoElement {
+        let room = self.profiles.len() < MAX_PROFILES;
+        // Cinco perfiles, cuatro huecos `gap_x_10` y el `px_6`; el píxel de más es por redondeo.
+        let widest = px(1.) + rems(PER_ROW * self.sizes().1 + 4. * 2.5 + 2. * 1.5).to_pixels(rem);
         let manage = input::clickable(
             button(
                 "manage",
                 if self.managing {
                     "Listo"
                 } else {
-                    "Editar perfiles"
+                    "Administrar perfiles"
                 },
                 theme::surface_color(),
             )
             .px_5()
             .py_2(),
-            Spot::new("profiles/manage").in_list(&self.scroll, self.profiles.len() + 2),
+            Spot::new("profiles/manage")
+                .in_list(&self.scroll, self.profiles.len() + 1 + usize::from(room)),
             cx,
             |this, _: &ClickEvent, _, cx| {
                 this.managing = !this.managing;
@@ -685,13 +755,15 @@ impl ProfilesView {
             .track_scroll(&self.scroll)
             .overflow_y_scroll()
             .w_full()
+            .max_w(widest)
             .min_h_0()
             .px_6()
             .flex()
             .flex_wrap()
             .items_start()
             .justify_center()
-            .gap_10()
+            .gap_x_10()
+            .gap_y_6()
             .child(
                 div()
                     .w_full()
@@ -699,7 +771,7 @@ impl ProfilesView {
                     .text_3xl()
                     .font_weight(FontWeight::BOLD)
                     .child(if self.managing {
-                        "Editar perfiles"
+                        "Administrar perfiles"
                     } else {
                         "¿Quién está viendo?"
                     }),
@@ -710,7 +782,7 @@ impl ProfilesView {
                     .enumerate()
                     .map(|(i, profile)| self.tile(i, profile, lit.clone(), cx)),
             )
-            .child(self.add_tile(lit.clone(), cx))
+            .children(room.then(|| self.add_tile(lit.clone(), cx)))
             .child(div().w_full().flex().justify_center().child(manage))
     }
 }
@@ -724,6 +796,25 @@ impl Lit {
     fn of(&self, key: &SharedString) -> Option<bool> {
         self.0.as_ref().map(|lit| lit == key)
     }
+}
+
+fn tile_key(profile: &Profile) -> SharedString {
+    format!("profiles/tile/{}", profile.id.0).into()
+}
+
+/// Un botón pequeño de texto, sin caja hasta el puntero.
+fn text_button(key: &str, label: &'static str, name: String) -> gpui::Stateful<Div> {
+    theme::pointer(div().id(SharedString::from(key.to_owned())))
+        .role(Role::Button)
+        .aria_label(SharedString::from(name))
+        .h_full()
+        .px_2()
+        .rounded_md()
+        .flex()
+        .items_center()
+        .text_sm()
+        .text_color(theme::text_secondary())
+        .child(label)
 }
 
 /// Lo que se pulsa de un perfil.
@@ -742,14 +833,14 @@ fn circle_button(
 }
 
 /// Un perfil con su nombre, que se destaca o se apaga según dónde esté el foco.
-fn column(circle: gpui::Stateful<Div>, name: SharedString, lit: Option<bool>) -> Div {
+fn column(circle: gpui::Stateful<Div>, name: SharedString, lit: Option<bool>, width: f32) -> Div {
     let name = div().w_full().text_xl().text_center().child(name);
     div()
         .flex()
         .flex_col()
         .items_center()
-        .gap_3()
-        .w(px(AVATAR + 24.))
+        .gap_2()
+        .w(rems(width))
         .child(circle)
         .child(match lit {
             Some(true) => name.font_weight(FontWeight::BOLD),
@@ -782,7 +873,7 @@ impl Render for ProfilesView {
         let body = if let Some(profile) = self.asking.clone() {
             Some(self.question(&profile, cx).into_any_element())
         } else if !self.inline() {
-            Some(self.picker(&lit, cx).into_any_element())
+            Some(self.picker(&lit, window.rem_size(), cx).into_any_element())
         } else if self.notice.is_none() {
             Some(self.form_panel(cx).into_any_element())
         } else {
@@ -803,7 +894,7 @@ impl Render for ProfilesView {
             .justify_center()
             .gap_6()
             // El primer perfil usa todo el alto: su formulario es lo único que hay.
-            .when(!self.inline(), |page| page.pt_16().pb_6())
+            .when(!self.inline(), |page| page.py_6())
             .bg(theme::bg())
             .text_color(theme::text())
             .children(body)
@@ -856,7 +947,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     /// Almacén en memoria con la unicidad sin distinguir mayúsculas del real.
-    /// El segundo campo hace que falle guardar el idioma.
+    /// El segundo campo hace que fallen guardar el idioma y eliminar.
     #[derive(Default)]
     struct Memory(Mutex<(i64, Vec<Profile>)>, AtomicBool);
 
@@ -902,18 +993,21 @@ mod tests {
             Ok(state.1[at].clone())
         }
         fn delete(&self, id: ProfileId) -> Result<(), ProfileError> {
+            if self.1.load(Ordering::SeqCst) {
+                return Err(ProfileError::Storage("sin acceso".into()));
+            }
             self.0.lock().unwrap().1.retain(|p| p.id != id);
             Ok(())
         }
     }
 
-    /// Servicio con perfiles ya creados.
+    /// Servicio con perfiles ya guardados, también más de los que se pueden crear.
     pub(crate) fn service(names: &[&str]) -> ManageProfiles {
-        let service = ManageProfiles::new(Arc::new(Memory::default()));
+        let store = Arc::new(Memory::default());
         for name in names {
-            service.create(name).unwrap();
+            store.insert(name).unwrap();
         }
-        service
+        ManageProfiles::new(store)
     }
 
     fn names(view: &gpui::Entity<ProfilesView>, cx: &mut gpui::VisualTestContext) -> Vec<String> {
@@ -1084,16 +1178,15 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(names(&view, cx), ["zoe", "Luis"]);
 
-        click("profiles/tile/1", cx);
-        click("profiles/delete", cx);
+        click("profiles/delete/1", cx);
         // El borrado espera la confirmación, con «Cancelar» como foco de partida.
         assert_eq!(names(&view, cx), ["zoe", "Luis"]);
         assert!(focused("profiles/confirm-cancel", cx));
         cx.simulate_keystrokes("escape");
         assert_eq!(names(&view, cx), ["zoe", "Luis"]);
-        assert!(focused("profiles/delete", cx));
+        assert!(focused("profiles/delete/1", cx));
 
-        click("profiles/delete", cx);
+        click("profiles/delete/1", cx);
         click("profiles/confirm-delete", cx);
         cx.run_until_parked();
 
@@ -1107,8 +1200,7 @@ mod tests {
         let (view, cx) = open(&["Ana"], cx);
         cx.run_until_parked();
         click("profiles/manage", cx);
-        click("profiles/tile/1", cx);
-        click("profiles/delete", cx);
+        click("profiles/delete/1", cx);
         click("profiles/confirm-delete", cx);
         cx.run_until_parked();
 
@@ -1217,7 +1309,7 @@ mod tests {
         cx.simulate_resize(gpui::size(px(960.), px(600.)));
         click("profiles/manage", cx);
         click("profiles/tile/1", cx);
-        // Con «Eliminar perfil» y una línea de error, que es lo más alto.
+        // Con una línea de error, que es lo más alto.
         view.update(cx, |view, cx| {
             view.error = Some("Ya existe un perfil con ese nombre.".into());
             cx.notify();
@@ -1356,6 +1448,195 @@ mod tests {
             );
             assert!(view.read_with(cx, |v, _| v.form.is_none()));
         }
+    }
+
+    fn painted(key: &str, cx: &mut gpui::VisualTestContext) -> bool {
+        cx.update(|_, cx| input::is_painted_for_test(key, cx))
+    }
+
+    fn open_numbered(
+        count: usize,
+        cx: &mut TestAppContext,
+    ) -> (gpui::Entity<ProfilesView>, &mut gpui::VisualTestContext) {
+        let names: Vec<_> = (1..=count).map(|i| format!("Perfil {i}")).collect();
+        open(&names.iter().map(String::as_str).collect::<Vec<_>>(), cx)
+    }
+
+    /// CA-102.1.
+    #[gpui::test]
+    fn at_the_limit_adding_is_not_offered_until_one_is_deleted(cx: &mut TestAppContext) {
+        let (view, cx) = open_numbered(MAX_PROFILES, cx);
+        cx.run_until_parked();
+        assert!(!painted("profiles/add", cx));
+
+        click("profiles/manage", cx);
+        click("profiles/delete/10", cx);
+        click("profiles/confirm-delete", cx);
+        cx.run_until_parked();
+
+        assert_eq!(names(&view, cx).len(), MAX_PROFILES - 1);
+        assert!(painted("profiles/add", cx));
+    }
+
+    /// CA-102.6: cinco por fila si caben y nada cortado a los lados, en Escritorio y en
+    /// Televisión; lo de abajo se alcanza desplazando.
+    #[gpui::test]
+    fn ten_profiles_fit_or_scroll_without_being_cut(cx: &mut TestAppContext) {
+        let (view, cx) = open_numbered(MAX_PROFILES, cx);
+        cx.run_until_parked();
+        let scroll = view.read_with(cx, |view, _| view.scroll.clone());
+        click("profiles/manage", cx);
+        for (width, height) in [(1280., 720.), (1600., 900.), (700., 600.)] {
+            cx.simulate_resize(gpui::size(px(width), px(height)));
+            for rem in [16., 20.] {
+                cx.update(|window, _| {
+                    window.set_rem_size(px(rem));
+                    window.refresh();
+                });
+                scroll.set_offset(point(px(0.), px(0.)));
+                cx.run_until_parked();
+                let at: Vec<_> = (1..=MAX_PROFILES)
+                    .map(|id| {
+                        let key = format!("profiles/tile/{id}");
+                        cx.update(|_, cx| input::center_for_test(&key, cx))
+                    })
+                    .collect();
+                if width > 1000. {
+                    assert!(at[..5].iter().all(|p| p.y == at[0].y), "{rem}: {at:?}");
+                    assert!(at[5..].iter().all(|p| p.y == at[5].y), "{rem}: {at:?}");
+                    assert!(at[5].y > at[0].y, "{rem}: {at:?}");
+                }
+                let half = px(AVATAR_SMALL / 2. + RING_GAP);
+                let area = scroll.bounds();
+                assert!(
+                    at.iter()
+                        .all(|p| p.x - half >= area.left() && p.x + half <= area.right()),
+                    "{width} {rem}: {area:?} {at:?}"
+                );
+                scroll.set_offset(point(px(0.), -scroll.max_offset().y));
+                cx.update(|window, _| window.refresh());
+                cx.run_until_parked();
+                let manage = cx.update(|_, cx| input::center_for_test("profiles/manage", cx));
+                assert!(
+                    scroll.bounds().contains(&manage),
+                    "{width} {rem}: {manage:?}"
+                );
+            }
+        }
+    }
+
+    /// CA-102.4 y CA-102.5: con flechas, Enter y Escape, y el foco queda en algo pintado.
+    #[gpui::test]
+    fn a_profile_is_deleted_from_the_grid_with_the_keyboard(cx: &mut TestAppContext) {
+        let (view, cx) = open(&["Ana", "Luis", "Eva"], cx);
+        cx.run_until_parked();
+        click("profiles/manage", cx);
+        cx.update(|window, cx| input::focus_for_test("profiles/tile/2", window, cx));
+
+        cx.simulate_keystrokes("down");
+        if focused("profiles/edit/2", cx) {
+            cx.simulate_keystrokes("right");
+        }
+        assert!(focused("profiles/delete/2", cx));
+        cx.simulate_keystrokes("enter");
+        assert!(focused("profiles/confirm-cancel", cx));
+        cx.simulate_keystrokes("escape");
+        assert!(focused("profiles/delete/2", cx));
+        cx.simulate_keystrokes("enter right enter");
+        cx.run_until_parked();
+
+        assert_eq!(names(&view, cx), ["Ana", "Eva"]);
+        assert!(focused("profiles/tile/3", cx));
+    }
+
+    #[gpui::test]
+    fn a_failed_delete_is_told_on_the_screen(cx: &mut TestAppContext) {
+        let store = Arc::new(Memory::default());
+        store.insert("Ana").unwrap();
+        let (view, cx) = open_store(store.clone(), cx);
+        cx.run_until_parked();
+        click("profiles/manage", cx);
+        store.1.store(true, Ordering::SeqCst);
+        click("profiles/delete/1", cx);
+        click("profiles/confirm-delete", cx);
+        cx.run_until_parked();
+
+        assert_eq!(names(&view, cx), ["Ana"]);
+        assert!(view.read_with(cx, |v, _| v.notice.is_some()));
+        assert!(focused("profiles/delete/1", cx));
+    }
+
+    /// Entrar y salir de «Administrar perfiles» no mueve nada.
+    #[gpui::test]
+    fn managing_does_not_shift_the_layout(cx: &mut TestAppContext) {
+        let (_, cx) = open(&["Ana"], cx);
+        cx.run_until_parked();
+        let at = |cx: &mut gpui::VisualTestContext| {
+            cx.update(|_, cx| input::center_for_test("profiles/manage", cx).y)
+        };
+        let before = at(cx);
+        click("profiles/manage", cx);
+        cx.run_until_parked();
+        assert_eq!(at(cx), before);
+        assert!(painted("profiles/edit/1", cx));
+    }
+
+    fn step(cx: &mut gpui::VisualTestContext) {
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(200));
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+    }
+
+    fn amp(id: i64, cx: &mut gpui::VisualTestContext) -> Option<f32> {
+        cx.update(|_, cx| crate::widgets::avatar::amp_for_test(id, cx))
+    }
+
+    /// CA-103.3 y CA-103.4.
+    #[gpui::test]
+    fn only_the_focused_avatar_moves_and_none_with_reduced_motion(cx: &mut TestAppContext) {
+        let (_, cx) = open(&["Ana", "Luis"], cx);
+        cx.run_until_parked();
+        step(cx);
+        step(cx);
+        assert!(amp(1, cx).is_some_and(|amp| amp > 0.));
+        assert_eq!(amp(2, cx), None);
+
+        cx.simulate_keystrokes("right");
+        for _ in 0..4 {
+            step(cx);
+        }
+        assert_eq!(amp(1, cx), None);
+        assert_eq!(amp(2, cx), Some(1.));
+
+        cx.update(|_, cx| cx.set_reduce_motion(true));
+        cx.simulate_keystrokes("left");
+        step(cx);
+        assert_eq!(amp(1, cx), None);
+    }
+
+    /// CA-103.3 con el ratón.
+    #[gpui::test]
+    fn the_pointed_avatar_moves_and_the_focused_one_stops(cx: &mut TestAppContext) {
+        let (_, cx) = open(&["Ana", "Luis"], cx);
+        cx.run_until_parked();
+        let at = cx.update(|_, cx| input::center_for_test("profiles/tile/2", cx));
+        // El primer aviso solo anota dónde está el puntero.
+        cx.simulate_mouse_move(point(px(1.), px(1.)), None, Modifiers::default());
+        cx.simulate_mouse_move(at, None, Modifiers::default());
+        for _ in 0..4 {
+            step(cx);
+        }
+        assert_eq!(amp(2, cx), Some(1.));
+        assert_eq!(amp(1, cx), None);
+
+        // Con un diálogo encima deja de moverse.
+        click("profiles/manage", cx);
+        click("profiles/tile/2", cx);
+        for _ in 0..4 {
+            step(cx);
+        }
+        assert_eq!(amp(2, cx), None);
     }
 
     #[test]

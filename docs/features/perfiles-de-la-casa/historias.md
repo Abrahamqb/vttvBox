@@ -15,7 +15,7 @@ Cubre: RF-09.2 y RF-09.3.
 1. CA-102.1: Con 10 perfiles no se ofrece «Agregar perfil». Al eliminar uno vuelve a ofrecerse.
 2. CA-102.2: Crear un undécimo perfil se rechaza también fuera de la pantalla, sin guardar nada.
 3. CA-102.3: Un dispositivo que ya tuviera más de 10 los conserva todos y puede usarlos, editarlos y eliminarlos.
-4. CA-102.4: En «Editar perfiles», cada perfil muestra «Editar» y «Eliminar». «Eliminar» pregunta antes, con el foco en «Cancelar».
+4. CA-102.4: En «Administrar perfiles» (antes «Editar perfiles»), cada perfil muestra «Editar» y «Eliminar». «Eliminar» pregunta antes, con el foco en «Cancelar».
 5. CA-102.5: Eliminar y editar se alcanzan con ratón, con teclado y con mando.
 6. CA-102.6: Con 10 perfiles, la pantalla se ve entera o se desplaza sin cortar nada, en Escritorio y en Televisión.
 
