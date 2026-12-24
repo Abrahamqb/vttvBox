@@ -209,3 +209,4 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-146](features/perfiles-de-la-casa/decisiones.md#ad-146-diez-perfiles-como-máximo-comprobados-al-crear) Diez perfiles como máximo, comprobados al crear
 - [AD-147](features/perfiles-de-la-casa/decisiones.md#ad-147-avatares-de-blobatar-dibujados-por-la-aplicación) Avatares de blobatar dibujados por la aplicación
 - [AD-148](features/proveedor-de-metadatos/decisiones.md#ad-148-tarjetas-de-proveedor-y-qué-otros-proveedores-sirven) Tarjetas de proveedor y qué otros proveedores sirven
+- [AD-149](features/interfaz-adaptativa/decisiones.md#ad-149-la-acción-que-elimina-no-es-marfil) La acción que elimina no es marfil

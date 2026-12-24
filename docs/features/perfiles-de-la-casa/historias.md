@@ -19,7 +19,7 @@ Cubre: RF-09.2 y RF-09.3.
 5. CA-102.5: Eliminar y editar se alcanzan con ratón, con teclado y con mando.
 6. CA-102.6: Con 10 perfiles, la pantalla se ve entera o se desplaza sin cortar nada, en Escritorio y en Televisión.
 
-**Estado.** en curso (2026-12-24). Decisión AD-146.
+**Estado.** implementada, sin verificar (2026-12-24): falta un mando. Decisión AD-146.
 
 ## HU-103: Un avatar con vida
 
@@ -35,4 +35,4 @@ Cubre: RF-09.4 y RNF-11.1.
 4. CA-103.4: Con las animaciones desactivadas en el sistema, ningún personaje se mueve y el enfocado se sigue distinguiendo por su anillo.
 5. CA-103.5: Mostrar los avatares no hace ninguna petición de red.
 
-**Estado.** en curso (2026-12-24). Decisión AD-147.
+**Estado.** implementada, sin verificar (2026-12-24): falta verla con las animaciones de Windows apagadas. Decisión AD-147.

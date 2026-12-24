@@ -37,7 +37,7 @@ Cubre: RF-13.1, RNF-06.1. Mockups: 01 a 09, 11 y 12.
 
 **Criterios de aceptación.**
 
-1. CA-09.1: En modo escritorio y con un perfil elegido, se muestra una barra lateral con Inicio, Buscar, Películas, Series, Biblioteca y Configuración, en ese orden, cada uno con icono y nombre accesible.
+1. CA-09.1: En modo escritorio y con un perfil elegido, se muestra una barra lateral con Inicio, Buscar, Películas, Series, Biblioteca y Configuración, en ese orden, cada uno con icono y nombre accesible. Sustituido por CA-72.1 (2026-12-24).
 2. CA-09.2: El destino activo se distingue de los demás por un relleno sólido, no solo por el color del icono.
 3. CA-09.3: Al elegir un destino se muestra su pantalla y la barra sigue visible. Películas y Series abren el catálogo de HU-21.
 4. CA-09.4: El avatar del perfil activo aparece arriba a la derecha y abre el cambio de perfil de HU-23.
@@ -55,9 +55,9 @@ Cubre: RF-13.2, RF-13.3, RNF-10.1. Mockups: 11 (vista previa y barra superior).
 **Criterios de aceptación.**
 
 1. CA-10.1: En Configuración, sección General, hay un selector con las opciones Escritorio y Televisión, cada una con una vista previa, y la activa está marcada.
-2. CA-10.2: Al elegir Televisión, sin reiniciar, la barra lateral deja de mostrarse y aparece una barra superior con Inicio, Películas, Series, Biblioteca, Buscar y el avatar.
+2. CA-10.2: Al elegir Televisión, sin reiniciar, la barra lateral deja de mostrarse y aparece una barra superior con Inicio, Películas, Series, Biblioteca, Buscar y el avatar. Sustituido por CA-72.1 (2026-12-24).
 3. CA-10.3: En modo televisión, "Biblioteca" abre la Biblioteca y Buscar abre la búsqueda con teclado en pantalla (HU-22).
-4. CA-10.4: [propuesta C-4] En modo televisión, Configuración se alcanza desde el avatar.
+4. CA-10.4: [propuesta C-4] En modo televisión, Configuración se alcanza desde el avatar. Sustituido por CA-72.1 (2026-12-24).
 5. CA-10.5: Tras cerrar y volver a abrir la aplicación, el modo elegido se conserva.
 6. CA-10.6: Cada destino muestra las mismas pantallas y datos en los dos modos.
 7. CA-10.7: El destino activo de la barra superior va en marfil, y el anillo de foco se ve alrededor de él.
@@ -166,7 +166,7 @@ Cubre: RF-01.2, RF-10.1. Mockup: 02.
 4. CA-16.4: Elegir un título de "Más como esta" abre su ficha; Volver regresa a la ficha anterior.
 5. CA-16.5: [propuesta C-5] La ficha reserva las etiquetas 4K y HDR a las filas de fuentes que las declaran (CA-17.3).
 6. CA-16.6: "+" abre el panel "Agregar a" de HU-24 y HU-26.
-7. CA-16.7: La atribución discreta a TMDB se muestra en Inicio (CA-15.7); no se requiere repetirla en cada ficha.
+7. CA-16.7: La atribución discreta a TMDB se muestra en Inicio (CA-15.7); no se requiere repetirla en cada ficha. Sustituido por AD-91 (2026-12-24).
 8. CA-16.8: La foto de fondo cumple CA-14.3.
 9. CA-16.9: La sinopsis de la ficha ocupa como mucho cuatro líneas; si se corta, "Leer más" la muestra entera y "Leer menos" la recoge.
 
@@ -302,16 +302,16 @@ Cubre: RF-09.1, RNF-11.1. Mockup: 10.
 **Criterios de aceptación.**
 
 1. CA-23.1: En una instalación nueva, la aplicación pide crear el primer perfil con solo un nombre, antes de mostrar el Inicio.
-2. CA-23.2: Al abrirse con perfiles, se muestra "¿Quién está viendo?" con cada perfil, "Agregar perfil" y "Editar perfiles", sin barra de navegación.
+2. CA-23.2: Al abrirse con perfiles, se muestra "¿Quién está viendo?" con cada perfil, "Agregar perfil" (salvo con 10, HU-102) y "Administrar perfiles", sin barra de navegación.
 3. CA-23.3: Crear un perfil no pide usuario, contraseña ni ningún dato de autenticación, y el perfil aparece en la lista.
-4. CA-23.4: En "Editar perfiles" se puede renombrar y eliminar un perfil. Eliminar pide confirmación y borra sus datos locales (lista, progreso, historial, colecciones).
+4. CA-23.4: En "Administrar perfiles" se puede renombrar y eliminar un perfil. Eliminar pide confirmación y borra sus datos locales (lista, progreso, historial, colecciones).
 5. CA-23.5: Elegir un perfil abre su Inicio; desde el avatar se cambia de perfil sin reiniciar.
 6. CA-23.6: Lo agregado a la lista, el progreso y las colecciones de un perfil no aparecen en otro.
 7. CA-23.7: Un perfil nuevo tiene un avatar propio, sin inicial (cambiado por AD-114 y HU-103).
 8. CA-23.8: El perfil enfocado se marca con un borde sólido (CA-14.4).
 9. CA-23.9: Tras cerrar y volver a abrir, los perfiles siguen. Al eliminar el último, la aplicación pide crear uno.
 
-**Estado.** Cerrada (2026-12-21) tras la revisión cruzada. Pendiente de observación en la fase B. CA-23.6 depende de las listas por perfil (B7 y siguientes) y CA-23.5 lo cubre el avatar de la barra de HU-09. Decisión [AD-53](decisiones.md#ad-53-selector-de-perfiles-de-hu-23-raíz-de-la-ventana-avatares-y-flujo).
+**Estado.** verificada en Windows (2026-12-24), tras la revisión cruzada del 2026-12-21. Decisión [AD-53](decisiones.md#ad-53-selector-de-perfiles-de-hu-23-raíz-de-la-ventana-avatares-y-flujo).
 
 ## HU-24: Favoritos y pendientes
 
@@ -387,7 +387,7 @@ Cubre: RF-19.1, RNF-06.1. Mockup: 11.
 3. CA-27.3: General contiene el selector de modo de HU-10.
 4. CA-27.4: Perfiles lleva a la gestión de HU-23.
 5. CA-27.5: (C-3, aprobada el 2026-12-21; cambiada por HU-76) Fuentes contiene el control del motor de torrents de HU-07, y ninguna otra pantalla lo muestra. El aviso de consentimiento aparece en cualquier pantalla que pida encenderlo. CA-07.1 a CA-07.5 siguen vigentes con independencia de la ubicación del control.
-6. CA-27.6: La sección “Acerca de” no se implementa hasta aprobarse como propuesta. La atribución a TMDB se muestra discretamente en Inicio (CA-15.7).
+6. CA-27.6: La sección “Acerca de” no se implementa hasta aprobarse como propuesta. La atribución a TMDB se muestra discretamente en Inicio (CA-15.7). Sustituido por AD-91 (2026-12-24).
 7. CA-27.7: La sección elegida se conserva al volver desde otra pantalla dentro de la misma sesión.
 
 **Estado.** Implementada (2026-12-21), cerrada tras la revisión cruzada (2026-12-21). Decisión [AD-62](decisiones.md#ad-62-configuración-por-secciones-de-hu-27). Capturas `evidencia/hu27-0N-*.png`.
@@ -522,7 +522,7 @@ Cubre: RF-04.2, RNF-04.1. Petición del usuario del 2026-12-21.
 4. CA-45.4: Elegir una fuente o cerrar el diálogo cancela lo pendiente; al volver del reproductor a la lista se pide otra vez lo que faltaba.
 5. CA-45.5: Los addons que fallan no aparecen, y «no hay fuentes» o «los addons no respondieron» sale solo cuando han terminado todos.
 
-**Estado.** implementada (2026-12-21); pendiente de revisión cruzada y de observar en la app.
+**Estado.** implementada (2026-12-21) y observada en Windows (2026-12-24); pendiente de revisión cruzada.
 
 ## HU-50: Reconocer los controles por su icono
 
@@ -678,14 +678,14 @@ Cubre: RF-04.2, RF-19.2. Petición del usuario del 2026-12-22. Amplía el orden 
 
 **Criterios de aceptación.**
 
-1. CA-58.1: La primera vez que entra cada perfil se le pregunta su idioma preferente, con «Sin preferencia» como opción. Al elegir no se le vuelve a preguntar; volver sin elegir regresa a los perfiles.
-2. CA-58.2: Configuración, General, permite cambiarlo.
-3. CA-58.3: En «Elegir fuente», las que declaran el idioma preferente van primero, aunque tengan menos semillas; detrás, las «multi audio», que no dicen si lo traen. Dentro de cada grupo se mantiene el orden de CA-17.10. El español latino y el de España son opciones distintas; la otra variante va detrás de la elegida y antes que los demás idiomas.
-4. CA-58.4: Un control cambia entre más y menos semillas primero. Otro abre un filtro donde se eligen uno o varios idiomas.
-5. CA-58.5: El idioma, el orden y el filtro son de cada perfil. Se conservan entre títulos y tras cerrar la aplicación, y se borran con el perfil.
+1. CA-58.1: La primera vez que entra cada perfil se le pregunta su idioma preferente, con «Sin preferencia» como opción. Al elegir no se le vuelve a preguntar; volver sin elegir regresa a los perfiles. Sustituido por CA-66.7 (2026-12-24).
+2. CA-58.2: Configuración, General, permite cambiarlo. Sustituido por CA-66.7 (2026-12-24).
+3. CA-58.3: En «Elegir fuente», las que declaran el idioma preferente van primero, aunque tengan menos semillas; detrás, las «multi audio», que no dicen si lo traen. Dentro de cada grupo se mantiene el orden de CA-17.10. El español latino y el de España son opciones distintas; la otra variante va detrás de la elegida y antes que los demás idiomas. Sustituido por CA-66.3 y CA-66.4 (2026-12-24).
+4. CA-58.4: Un control cambia entre más y menos semillas primero. Otro abre un filtro donde se eligen uno o varios idiomas. Sustituido por CA-66.1 (2026-12-24).
+5. CA-58.5: El idioma, el orden y el filtro son de cada perfil. Se conservan entre títulos y tras cerrar la aplicación, y se borran con el perfil. Sustituido por CA-66.6 (2026-12-24).
 6. CA-58.6: La fila muestra los idiomas de audio que la fuente declara, y nada si no los declara.
-7. CA-58.7: Si el filtro no deja ninguna fuente, se dice y se ofrece ver todos los idiomas.
-8. CA-58.8: Cambiar el orden o el filtro no quita el foco del control. Volver desde el filtro regresa a la lista sin cerrar el panel.
+7. CA-58.7: Si el filtro no deja ninguna fuente, se dice y se ofrece ver todos los idiomas. Sustituido por CA-66.4 (2026-12-24).
+8. CA-58.8: Cambiar el orden o el filtro no quita el foco del control. Volver desde el filtro regresa a la lista sin cerrar el panel. Sustituido por CA-66.1 (2026-12-24).
 
 **Estado.** implementada (2026-12-22); pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-99](decisiones.md#ad-99-idioma-preferente-y-filtro-de-las-fuentes) y [AD-101](decisiones.md#ad-101-las-preferencias-de-fuentes-son-de-cada-perfil).
 
@@ -731,7 +731,7 @@ Cubre: RNF-06.1. Revisión de la interfaz del 2026-12-22, con sus diez puntos ac
 **Criterios de aceptación.**
 
 1. CA-70.1: Lo elegido se marca siempre con marfil: relleno en navegación, filtros y opciones cortas; texto y marca en las filas de una lista y en el menú de Configuración; borde en las tarjetas de modo. Ningún botón sin elegir lleva ese aspecto. El azul queda para el campo de texto activo, los enlaces y el avance del reproductor.
-2. CA-70.2: La acción que confirma un formulario o un diálogo es marfil; los demás botones, gris neutro. Botones y filtros tienen forma de píldora, y los filtros la misma separación en todas las pantallas.
+2. CA-70.2: La acción que confirma un formulario o un diálogo es marfil, salvo la que elimina, que es gris con el texto en rojo (AD-149); los demás botones, gris neutro. Botones y filtros tienen forma de píldora, y los filtros la misma separación en todas las pantallas.
 3. CA-70.3: Las pistas de audio o subtítulos con el mismo texto se numeran.
 4. CA-70.4: «Continuar viendo» usa la misma foto y el mismo ancho en Inicio y en Biblioteca, y su barra de avance se distingue sobre una foto clara.
 5. CA-70.5: En «Elegir fuente», el nombre de la fuente va primero y destaca; sus datos y el addon van debajo. «No dicen su idioma» se lee como título de grupo. Sustituye el orden de líneas de CA-52.2 y conserva CA-52.3.
@@ -753,7 +753,7 @@ Cubre: RNF-06.1. Aprobada por el usuario el 2026-12-22, también en lo que contr
 
 1. CA-71.1: Toda la interfaz usa Inter, incluida en la aplicación, sin depender de lo instalado.
 2. CA-71.2: Los iconos son de un solo juego, con el trazo de 1,5 de AD-86.
-3. CA-71.3: Cada perfil tiene un avatar tramado de dos tonos según su id. Sustituye la inicial de CA-23.7. Su nombre se lee al lado, en el aviso del avatar y con un lector de pantalla.
+3. CA-71.3: Cada perfil tiene un avatar tramado de dos tonos según su id. Sustituye la inicial de CA-23.7. Su nombre se lee al lado, en el aviso del avatar y con un lector de pantalla. Sustituido por CA-103.1 (2026-12-24).
 4. CA-71.4: Fondos, bordes y textos son grises neutros, y conservan 4,5:1.
 5. CA-71.5: La marca no aparece en la cabecera ni en el selector de perfiles. Está en Configuración, Acerca de, con el icono, el nombre y la versión.
 6. CA-71.6: Pulsar ese icono, con ratón, teclado o mando, cambia su cara entre las cuatro de la serie mango. Es un guiño: no cambia el icono de la ventana ni se guarda.
@@ -816,7 +816,7 @@ Cubre: RNF-06.1. Petición del usuario del 2026-12-23: entrar y salir de pantall
 1. CA-74.1: F11 entra en pantalla completa y, al repetirlo, vuelve a la ventana. Funciona al elegir perfil, en el catálogo, con un diálogo abierto, al escribir en un campo y en el reproductor.
 2. CA-74.2: Si se entró antes de reproducir, al salir del reproductor sigue a pantalla completa. Si se entró en el reproductor, con F o F11, al salir vuelve a la ventana.
 
-**Estado.** implementada (2026-12-23), pendiente de observar en la aplicación.
+**Estado.** verificada en Windows (2026-12-24).
 
 ## HU-75: Recordar la última fuente usada
 
@@ -866,7 +866,7 @@ Cubre: RNF-06.1, RF-16. Petición del usuario del 2026-12-23, probando con un ma
 2. CA-77.2: En «¿Quién está viendo?» el elegido lleva el anillo de foco, separado del círculo, y su nombre en negrita; los demás nombres se apagan. Vale también para «Agregar perfil».
 3. CA-77.3: Al mover el foco o pasar el ratón nada cambia de sitio.
 
-**Estado.** implementada (2026-12-23), pendiente de los criterios `blocked` de `docs/04-calidad.md`.
+**Estado.** verificada en Windows (2026-12-24).
 
 ## HU-78: Pasar al episodio anterior o al siguiente
 

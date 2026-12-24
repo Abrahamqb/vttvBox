@@ -21,7 +21,7 @@ Cubre: RF-24.1. Aprobada por el usuario el 2026-12-23.
 5. CA-35.5: Un catálogo que no responde muestra el error y «Reintentar» en su rejilla, y el resto de la pantalla sigue funcionando.
 6. CA-35.6: «Todo» o cualquier género vuelve al catálogo propio. Los catálogos que lo permiten cargan más al desplazarse.
 
-**Estado.** implementada (2026-12-23); pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-127](decisiones.md#ad-127-catálogos-de-los-addons-en-películas-y-series).
+**Estado.** verificada en Windows (2026-12-24). Decisión [AD-127](decisiones.md#ad-127-catálogos-de-los-addons-en-películas-y-series).
 
 ## HU-36: Pedir subtítulos a los addons
 
@@ -52,7 +52,7 @@ Cubre: RF-26.1, RNF-14.1. Aprobada por el usuario el 2026-12-21.
 3. CA-37.3: Un addon solo recibe peticiones de los tipos (película, serie) que declara.
 4. CA-37.4: Un addon que declara streams y falla no aparece en la lista ni deja un recuadro de error; el fallo queda en el registro sin direcciones (cambiado el 2026-12-21, AD-76).
 
-**Estado.** implementada (2026-12-21) para el recurso de streams (AD-76); pendiente de revisión cruzada.
+**Estado.** implementada (2026-12-21) para el recurso de streams (AD-76) y observada en Windows (2026-12-24); pendiente de revisión cruzada.
 
 ## HU-38: Identificadores que no son de IMDb
 
@@ -95,7 +95,7 @@ Cubre: RF-25.2, RF-07. Pedida por el usuario el 2026-12-21.
 1. CA-41.1: Al reproducir una fuente sin subtítulos del addon ni del propio video, aparecen en el selector de pistas subtítulos en español o inglés, si el servicio los tiene, con el origen "OpenSubtitles".
 2. CA-41.2: Si el addon o el video ya traen subtítulos, no se consulta el servicio.
 3. CA-41.3: Un fallo del servicio no retrasa ni detiene el video y no muestra ningún error.
-4. CA-41.4: Ningún subtítulo se activa solo: lo elige el usuario, como hoy.
+4. CA-41.4: Ningún subtítulo se activa solo: lo elige el usuario, como hoy. Con un idioma de subtítulos elegido en el perfil rige HU-60 (2026-12-24).
 5. CA-41.5: Configuración → Acerca de (HU-76) muestra «Se piden a tus addons que los ofrecen. Si aun así falta el idioma de tu perfil, vttvBox los busca en OpenSubtitles. Quien los sirve recibe tu dirección IP y el título o episodio.» (AD-74, AD-79).
 
 **Estado.** en progreso (2026-12-21): implementada según AD-74, con pruebas automáticas. Falta la observación en la aplicación (ver `docs/04-calidad.md`).

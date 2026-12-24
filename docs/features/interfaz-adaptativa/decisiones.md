@@ -1067,3 +1067,17 @@ Windows carga el recurso 1 del ejecutable al crear la clase de ventana de GPUI. 
 **Consecuencias.** Cambia la sección «Movimiento» de `diseno.md`. Solo fija los márgenes: animar las pantallas que ya existen necesita su propia historia. Con más movimiento gana importancia HU-34 (reducir movimiento), aprobada el 2026-12-24 y sin hacer.
 
 **Estado** Activa.
+
+## AD-149: La acción que elimina no es marfil
+
+**Fecha** 2026-12-24
+
+**Contexto.** CA-70.2 pedía marfil para toda acción que confirma un diálogo. Al observar la aplicación, «Eliminar colección» es gris con el texto en rojo, igual que «Eliminar perfil». La excepción no estaba escrita.
+
+**Decisión.** Se conserva y se registra: en un diálogo que elimina algo, el botón que confirma es gris con el texto en rojo, y el foco empieza en «Cancelar».
+
+**Alternativas.** Pasarlo a marfil, como cualquier otra confirmación: borrar se vería igual que guardar.
+
+**Consecuencias.** Completa AD-118 y cambia el texto de CA-70.2. No cambia el código.
+
+**Estado** Activa.

@@ -12,7 +12,7 @@ Como espectador quiero explorar sin configurar una clave y poder usar mi propia 
 - CA-46.4 En Configuración se puede elegir proveedor, introducir una clave v3 o token v4 enmascarado, validarlo antes de guardarlo, sustituirlo y borrarlo. Una clave rechazada conserva el estado anterior.
 - CA-46.5 El proveedor elegido persiste. Cambiarlo renueva la sesión de catálogo sin datos anteriores. TMDB muestra su atribución cuando se usa.
 - CA-46.6 Con Cinemeta no se pinta lo que no tiene datos y no se pide ninguna imagen a TMDB.
-- CA-46.7 Configuración → Catálogo solo ofrece lo que aplica: «Usar Cinemeta» con TMDB en uso y «Quitar clave guardada» con una clave en el almacén del sistema (la de TMDB_API_KEY no cuenta). El botón y la nota de la clave dicen qué pasa en cada estado.
+- CA-46.7 Configuración → Catálogo solo ofrece lo que aplica: una tarjeta por proveedor (HU-104) y «Quitar clave guardada» con una clave en el almacén del sistema (la de TMDB_API_KEY no cuenta). El botón y la nota de la clave dicen qué pasa en cada estado.
 - CA-46.8 Con Cinemeta los géneros de los filtros y de las fichas se ven en español; las peticiones siguen usando el nombre original y un género desconocido se muestra tal cual.
 - CA-46.9 Las entidades HTML básicas de los textos de Cinemeta se ven como su carácter, decodificadas una sola vez.
 - CA-46.10 «Quitar clave guardada» pregunta antes de borrar y dice qué cambia. El foco empieza en «Cancelar»; «Cancelar» y Atrás conservan la clave, y solo «Quitar clave» la borra.
@@ -62,4 +62,4 @@ Como espectador quiero ver los proveedores como opciones comparables, para elegi
 - CA-104.4 Con clave guardada se puede cambiar y quitar, y quitarla sigue preguntando antes.
 - CA-104.5 Todo se alcanza con teclado y mando, y el lector de pantalla recibe el nombre de cada proveedor y si está en uso.
 
-Estado: en curso (2026-12-24). Decisión AD-148.
+Estado: implementada, sin verificar (2026-12-24): faltan elegir TMDB, una clave rechazada, un mando y un lector de pantalla. Decisión AD-148.

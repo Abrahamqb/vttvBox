@@ -48,4 +48,4 @@ Cubre: RF-31.
 2. CA-101.2: Elegir otro espacio se conserva al reabrir, y bajarlo libera el espacio en el momento.
 3. CA-101.3: Si no se puede guardar la elección, se dice junto a las opciones y sigue marcada la anterior.
 
-**Estado.** en curso (2026-12-24). Decisión AD-145.
+**Estado.** implementada, sin verificar (2026-12-24): faltan un fallo al guardar y ver que bajar el espacio lo libera. Decisión AD-145.
