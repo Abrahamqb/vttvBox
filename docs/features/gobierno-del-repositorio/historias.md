@@ -50,5 +50,6 @@ Cubre: RNF-03.3.
 4. CA-84.4: La organización exige verificación en dos pasos.
 5. CA-84.5: GitHub rechaza la creación de ramas distintas de `develop` y `main`.
 6. CA-84.6: CodeQL termina un análisis del repositorio.
+7. CA-84.7: Ninguna captura de `docs/` ni `experiments/` muestra títulos o pósteres comerciales.
 
-**Estado.** por verificar (2026-12-24). Falta CA-84.5. Decisión AD-132.
+**Estado.** por verificar (2026-12-24). Falta CA-84.5. Decisiones AD-132 y AD-138.

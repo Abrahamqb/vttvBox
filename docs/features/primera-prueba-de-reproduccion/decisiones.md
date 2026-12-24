@@ -436,7 +436,7 @@ Alternatives considered:
 - B) Recortarlas o taparlas para que no se vean títulos comerciales. Propuesta del asistente, no elegida por el usuario.
 Decision: A (decisión del usuario, 2026-12-19).
 Consequences: el repositorio es privado y la documentación es interna. Antes de hacerlo público o de usar capturas fuera del repositorio (marketing, README), se revisan contra `AGENTS.md` §6, porque una captura con un título comercial junto a "Reproducir" puede leerse como promoción aunque el stream sea sintético.
-Status: active
+Status: superseded by AD-138
 
 ## AD-30: Compilación de desarrollo sin información de depuración completa y con el enlazador LLD
 

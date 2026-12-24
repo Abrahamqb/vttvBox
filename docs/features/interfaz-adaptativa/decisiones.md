@@ -470,7 +470,7 @@ El selector conserva la calidad, HDR, tamaño, semillas, origen e idiomas tal co
 
 **Diferencias con el mockup 01.** Título en la familia del sistema, sin logotipo de la marca ni foto de perfil, y tarjetas de «Continuar viendo» con nombre y «Quitar» debajo.
 
-Capturas con TMDB real y el arte pixelado: [portada a 1920](evidencia/hu15-03-inicio-portada-1920.png), [filas](evidencia/hu15-04-filas-1920.png) y [ventana de 1100 por 760](evidencia/hu15-05-inicio-1100.png).
+Capturas con TMDB real y el arte pixelado: portada a 1920 (`hu15-03-inicio-portada-1920.png`), filas (`hu15-04-filas-1920.png`) y ventana de 1100 por 760 (`hu15-05-inicio-1100.png`).
 
 ## AD-69: El foco por teclado y mando desplaza la página
 

@@ -80,3 +80,15 @@ Alternatives considered:
 Decision: A (decisión del usuario).
 Consequences: quien use un asistente necesita la skill instalada (`npx skills add jess-devs/groundwork -g`). Ante cambios locales o ramas divergentes, la IA se detiene y pregunta.
 Status: active
+
+## AD-138: Retirar las capturas con títulos comerciales
+
+Date: 2026-12-24
+Context: AD-26 versionó las capturas sin recortar mientras el repositorio fuera privado y pidió revisarlas antes de hacerlo público. Ya es público. Se revisaron las 155 imágenes de `docs/` y `experiments/`, y 78 mostraban títulos o pósteres comerciales, algunas junto a "Reproducir". Eran datos de ejemplo de TMDB con vídeos de prueba propios.
+Alternatives considered:
+- A) Quitar esas 78 capturas y conservar el texto de cada observación.
+- B) Pixelarlas. El título seguiría visible en el texto de la interfaz.
+- C) Reescribir también el historial. Exige un force push, que los rulesets bloquean, y rompe las copias del equipo.
+Decision: A (el usuario pidió quitarlas).
+Consequences: los resultados del registro siguen valiendo por lo que describen, sin la imagen. Las capturas siguen en el historial de Git. Las nuevas usan títulos inventados o películas de licencia libre, como las del README.
+Status: active
