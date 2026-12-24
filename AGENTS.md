@@ -19,7 +19,7 @@ Las decisiones que gobiernan este repositorio viven en `docs/`. Léelas antes de
 
 - No hay código sin una historia en `features/<slug>/historias.md`.
 - Toda decisión que alguien pueda querer revertir se registra en `docs/features/<slug>/decisiones.md`.
-- La skill `groundwork` (`jess-devs/groundwork`) es obligatoria para trabajar con un asistente de IA (AD-137). Al empezar una feature se comprueba que esté actualizada.
+- La skill `groundwork` (`jess-devs/groundwork`) es obligatoria para trabajar con un asistente de IA (AD-137). No basta con tenerla instalada: la IA la carga al empezar cada sesión, antes de leer o cambiar código, y la sigue en todo el trabajo, también en correcciones, configuración y verificación. Si no está instalada, se detiene y lo avisa. Al empezar una feature se comprueba que esté actualizada.
 - Un criterio se verifica por observación. Lo que no se pudo observar se registra como `blocked`, no como `pass`.
 
 ## Reglas de la casa

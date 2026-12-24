@@ -79,7 +79,7 @@ Alternatives considered:
 - A) Exigir la skill y comprobar el remoto antes de leer o cambiar código y antes de cada push.
 - B) Dejarlo a criterio de cada sesión.
 Decision: A (decisión del usuario).
-Consequences: quien use un asistente necesita la skill instalada (`npx skills add jess-devs/groundwork -g`). Ante cambios locales o ramas divergentes, la IA se detiene y pregunta.
+Consequences: quien use un asistente necesita la skill instalada (`npx skills add jess-devs/groundwork -g`), y la IA la carga y la sigue en cada sesión, no solo al crear features (precisado por el usuario el 2026-12-24). Ante cambios locales o ramas divergentes, la IA se detiene y pregunta.
 Status: active
 
 ## AD-138: Retirar las capturas con títulos comerciales
