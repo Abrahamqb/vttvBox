@@ -180,14 +180,13 @@ impl ProviderSetup {
     ) -> Result<ProviderServices, &'static str> {
         match source {
             MetadataSource::Cinemeta => {
-                let client = CinemetaClient::new(self.db.clone())
-                    .map_err(|e| crate::messages::metadata_config(&e))?;
+                let client =
+                    CinemetaClient::new(self.db.clone()).map_err(|e| config_message(&e))?;
                 let client = Arc::new(client);
                 let mut services = self.bundle(source, client.clone());
                 // Solo aquí: la ficha de TMDB ya trae fotos y recomendaciones, y con TMDB no se
                 // consulta a Wikimedia (AD-82, AD-83).
-                let photos =
-                    WikimediaClient::new().map_err(|e| crate::messages::metadata_config(&e))?;
+                let photos = WikimediaClient::new().map_err(|e| config_message(&e))?;
                 services.catalog = services
                     .catalog
                     .with_related(client)
@@ -201,7 +200,7 @@ impl ProviderSetup {
                 }
                 .map_err(|e| match e {
                     ConfigError::MissingKey if validate => crate::messages::NO_KEY,
-                    e => crate::messages::metadata_config(&e),
+                    e => config_message(&e),
                 })?;
                 if validate {
                     client
@@ -255,6 +254,14 @@ impl Services {
         if let Ok(store) = &mut self.store {
             store.streams = provider.map(|p| p.streams);
         }
+    }
+}
+
+/// Mensaje para un adaptador de metadatos que no se pudo crear.
+fn config_message(error: &ConfigError) -> &'static str {
+    match error {
+        ConfigError::MissingKey => crate::messages::TMDB,
+        ConfigError::Client(_) => crate::messages::TITLES,
     }
 }
 

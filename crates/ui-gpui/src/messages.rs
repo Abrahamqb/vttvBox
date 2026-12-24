@@ -3,7 +3,6 @@
 use application::{
     AddonError, MetadataError, PlayerError, ProfileError, StreamsError, TorrentError,
 };
-use infra_meta::ConfigError;
 
 pub const OFFLINE: &str = "No hay conexión. Revisa tu red e inténtalo de nuevo.";
 pub const TITLES: &str = "No se pudieron cargar los títulos. Inténtalo de nuevo en unos minutos.";
@@ -11,7 +10,7 @@ pub const PLAY: &str = "No se pudo reproducir esta fuente. Prueba con otra.";
 pub const START_TORRENTS: &str = "No se pudo activar el motor de torrents. Inténtalo de nuevo.";
 pub const STORE: &str =
     "No se pudieron abrir tus datos. Cierra otras ventanas de vttvBox e inténtalo de nuevo.";
-const TMDB: &str = "Revisa tu clave de TMDB en Configuración → Catálogo o elige Cinemeta.";
+pub const TMDB: &str = "Revisa tu clave de TMDB en Configuración → Catálogo o elige Cinemeta.";
 pub const NO_KEY: &str = "Pega tu clave de TMDB para activarlo.";
 pub const VAULT: &str =
     "No se pudo acceder al almacén de claves de tu sistema. Tu clave no se guardó en otro sitio.";
@@ -32,13 +31,6 @@ pub fn metadata(error: &MetadataError, unavailable: &'static str) -> &'static st
         MetadataError::Offline(_) => OFFLINE,
         MetadataError::Unauthorized => TMDB,
         MetadataError::Unavailable(_) | MetadataError::InvalidResponse(_) => unavailable,
-    }
-}
-
-pub fn metadata_config(error: &ConfigError) -> &'static str {
-    match error {
-        ConfigError::MissingKey => TMDB,
-        ConfigError::Client(_) => TITLES,
     }
 }
 
