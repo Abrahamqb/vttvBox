@@ -17,4 +17,4 @@ Cubre: RNF-01.1.
 3. CA-96.3: En Windows todo sigue en `%LOCALAPPDATA%\vttvBox`, y una instalación con datos los conserva.
 4. CA-96.4: En Linux y macOS, las imágenes que ya estaban guardadas pasan a la carpeta nueva.
 
-**Estado.** implementada, sin verificar (2026-12-24): falta observar Linux y macOS. Decisión AD-141.
+**Estado.** implementada, sin verificar (2026-12-24): falta observar Linux, macOS y, en Windows, el vídeo temporal y una instalación anterior. Decisión AD-141.
