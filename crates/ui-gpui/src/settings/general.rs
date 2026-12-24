@@ -178,6 +178,32 @@ pub fn languages<V: 'static>(
         }))
 }
 
+/// Interruptor del botón «Omitir intro» (HU-102).
+pub fn skip_intros<V: 'static>(
+    on: bool,
+    cx: &mut Context<V>,
+    choose: impl Fn(&mut V, bool, &mut Context<V>) + Clone + 'static,
+) -> Div {
+    let name = "Omitir intros";
+    let title = div().font_weight(FontWeight::BOLD).child(name);
+    div()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(super::switch(
+            "settings/skip-intros",
+            name,
+            title,
+            on,
+            cx,
+            choose,
+        ))
+        .child(super::note(
+            "Durante la intro sale un botón para saltarla. Los tiempos son de TheIntroDB \
+             (theintrodb.org), que recibe qué película o episodio ves.",
+        ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

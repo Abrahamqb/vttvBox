@@ -60,6 +60,18 @@ impl Languages {
     }
 }
 
+/// Si se ofrece omitir las intros (HU-102).
+pub(crate) struct SkipIntros(pub bool);
+
+impl Global for SkipIntros {}
+
+impl SkipIntros {
+    /// Encendido mientras no se apague.
+    pub(crate) fn on(cx: &App) -> bool {
+        cx.try_global::<Self>().is_none_or(|skip| skip.0)
+    }
+}
+
 impl ActiveLibrary {
     /// Perfil activo y su biblioteca, o el texto que explica por qué no hay.
     pub(crate) fn get(cx: &App) -> Result<(ProfileId, ManageLibrary), String> {

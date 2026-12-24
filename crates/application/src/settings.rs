@@ -193,6 +193,18 @@ pub trait SettingsStore: Send + Sync {
     ///
     /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn set_languages(&self, on: bool) -> Result<(), SettingsError>;
+    /// Ofrecer omitir las intros; `None` si no se ha elegido (HU-102).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    fn skip_intros(&self) -> Result<Option<bool>, SettingsError>;
+    /// Guarda si se ofrece omitir las intros.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    fn set_skip_intros(&self, on: bool) -> Result<(), SettingsError>;
     /// `None` si el perfil no ha guardado nada aquí.
     ///
     /// # Errors
@@ -344,6 +356,24 @@ impl ManageSettings {
         self.0.set_languages(on)
     }
 
+    /// Encendido mientras no se apague (CA-102.1).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    pub fn skip_intros(&self) -> Result<bool, SettingsError> {
+        Ok(self.0.skip_intros()?.unwrap_or(true))
+    }
+
+    /// Guarda si se ofrece omitir las intros.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    pub fn set_skip_intros(&self, on: bool) -> Result<(), SettingsError> {
+        self.0.set_skip_intros(on)
+    }
+
     /// Lo que el perfil eligió en «Elegir fuente»; `None` si no ha guardado nada.
     ///
     /// # Errors
@@ -472,6 +502,15 @@ pub(crate) mod tests {
 
         fn set_languages(&self, on: bool) -> Result<(), SettingsError> {
             *self.languages.lock().unwrap() = Some(on);
+            Ok(())
+        }
+
+        // Lo prueba el adaptador, en `infra-store`.
+        fn skip_intros(&self) -> Result<Option<bool>, SettingsError> {
+            Ok(None)
+        }
+
+        fn set_skip_intros(&self, _: bool) -> Result<(), SettingsError> {
             Ok(())
         }
 

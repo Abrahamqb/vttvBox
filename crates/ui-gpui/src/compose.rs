@@ -10,7 +10,7 @@ use application::{
 };
 use application::{ManageCollections, ManageLibrary, ManageProgress};
 use infra_addons::{FallbackSubtitles, StremioAddons};
-use infra_meta::{CinemetaClient, ConfigError, TmdbClient, WikimediaClient};
+use infra_meta::{CinemetaClient, ConfigError, IntroDbClient, TmdbClient, WikimediaClient};
 use infra_player::MpvPlayer;
 use infra_store::{DiskHome, DiskImages, DiskPlaces, JsonAddons, Locations, SqliteStore};
 use infra_streaming::RqbitEngine;
@@ -277,19 +277,25 @@ impl ProviderSetup {
             };
             catalog = catalog.with_home(Arc::new(DiskHome::new(dir.join(file))));
         }
+        let mut streams = ListStreams::new(
+            client.clone(),
+            self.addons.clone(),
+            Arc::new(StremioAddons),
+            monitor,
+        )
+        .with_fallback_subtitles(Arc::new(FallbackSubtitles::default()));
+        // Sin él todo lo demás sigue: solo falta el botón (AD-145).
+        match IntroDbClient::new() {
+            Ok(intros) => streams = streams.with_intros(Arc::new(intros)),
+            Err(error) => tracing::warn!(%error, "TheIntroDB no está disponible"),
+        }
         ProviderServices {
             source,
             catalog,
             discover: DiscoverCatalog::new(client.clone())
                 .with_addons(self.addons.clone(), Arc::new(StremioAddons)),
-            search: client.clone(),
-            streams: ListStreams::new(
-                client,
-                self.addons.clone(),
-                Arc::new(StremioAddons),
-                monitor,
-            )
-            .with_fallback_subtitles(Arc::new(FallbackSubtitles::default())),
+            search: client,
+            streams,
         }
     }
 }

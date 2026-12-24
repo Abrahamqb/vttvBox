@@ -1,5 +1,5 @@
 > Estado: aprobado
-> Última actualización: 2026-12-20
+> Última actualización: 2026-12-24
 > Modo: new-project
 
 # Alcance
@@ -41,6 +41,8 @@ Alcance propuesto, sin aprobar para implementar (2026-12-21, `docs/features/addo
 
 Alcance propuesto e implementado por encargo del usuario, con el corte por revisar (2026-12-24): separar datos y caché en Linux y macOS (HU-96, `docs/features/carpetas-de-cada-sistema/`), modo portable (RF-30, HU-97 y HU-98, `docs/features/modo-portable/`), y ver y elegir dónde se guardan los archivos (RF-31, HU-99 y HU-100, `docs/features/ubicacion-de-los-archivos/`).
 
+Corte `omitir-intros`, pedido por el usuario el 2026-12-24 y por revisar: un botón para saltar la intro de películas y episodios, con los tiempos de TheIntroDB (RF-32, HU-101 y HU-102, `docs/features/omitir-intros/`).
+
 ## Fuera del alcance
 
 - **Reproducción de series por episodios en la primera prueba.** La interfaz las lista, pero la prueba de reproducción es con una película. Se aborda en un corte posterior.
@@ -55,7 +57,9 @@ Alcance propuesto e implementado por encargo del usuario, con el corte por revis
 - **Activar el motor de torrents por defecto.** Viene integrado pero apagado en una instalación nueva (AD-34, 2026-12-20; antes, AD-12 lo dejaba fuera de la instalación).
 - **Propuestas de los mockups sin aprobar** (2026-12-20): tráiler (RF-20), ajuste de subtítulos (RF-21), búsquedas recientes y búsqueda de personas (RF-22), cambio automático de modo (RF-23), reducir movimiento (RNF-12), preferencias de subtítulos por defecto (las de audio se aprobaron el 2026-12-22, HU-58 y HU-59; salvo el idioma de audio del perfil, HU-64), idioma de la interfaz, filtros avanzados y órdenes del catálogo distintos de "Más populares", avatares con imagen propia o incluida, el engranaje de ajustes del reproductor y la sección “Acerca de” en Configuración.
 - **Reproducir contenido o mostrar nombres de proveedores que el usuario no instaló.** Los nombres de addons de los mockups (Cine Norte, Luz Films, Archivo Sur) son de ejemplo y no se distribuyen (RNF-02).
-- **Ideas ofrecidas y no elegidas todavía** (fuera del primer corte, 2026-12-18): sincronización con Trakt, Chromecast o DLNA, omitir intros, biblioteca local y Jellyfin o Plex como proveedores.
+- **Ideas ofrecidas y no elegidas todavía** (fuera del primer corte, 2026-12-18): sincronización con Trakt, Chromecast o DLNA, biblioteca local y Jellyfin o Plex como proveedores.
+
+- **Omitir resúmenes y créditos, saltar la intro sin pulsar nada y enviar tiempos a TheIntroDB** (2026-12-24): no se pidieron en el corte `omitir-intros`.
 
 ## Supuestos
 

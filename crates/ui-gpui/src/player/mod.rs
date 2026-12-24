@@ -1,5 +1,6 @@
 /// Barra de controles y teclas.
 pub(crate) mod controls;
+pub(crate) mod intro;
 pub(crate) mod loading;
 pub(crate) mod next;
 pub(crate) mod progress;

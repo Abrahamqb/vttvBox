@@ -41,7 +41,7 @@ const PLAY_SPOT: &str = "player/next/play";
 const GO: &str = "player-next-go";
 
 // Medidas del prototipo, en rem: crecen en modo televisión.
-const EDGE: f32 = 1.5;
+pub(super) const EDGE: f32 = 1.5;
 const PILL_W: f32 = 13.25;
 const CARD_W: f32 = 27.;
 const ACTION_H: f32 = 3.;

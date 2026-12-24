@@ -50,6 +50,7 @@ pub(super) enum Command {
     Fullscreen,
     Tracks,
     Episode(Step),
+    SkipIntro,
 }
 
 /// A qué episodio se pasa.

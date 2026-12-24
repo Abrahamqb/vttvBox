@@ -32,6 +32,8 @@ impl Pause {
 pub(super) enum RequestError {
     /// No hay conexión. Lleva el motivo.
     Offline(String),
+    /// El servicio no tiene lo que se pide (404).
+    NotFound,
     /// Cualquier otro fallo.
     Metadata(MetadataError),
 }
@@ -40,6 +42,7 @@ impl From<RequestError> for MetadataError {
     fn from(error: RequestError) -> Self {
         match error {
             RequestError::Offline(reason) => Self::Offline(reason),
+            RequestError::NotFound => Self::Unavailable("estado HTTP 404".into()),
             RequestError::Metadata(error) => error,
         }
     }
@@ -155,6 +158,9 @@ fn send(request: RequestBuilder, pause: Option<&Pause>) -> Result<Vec<u8>, (Requ
     let status = response.status();
     if status == StatusCode::UNAUTHORIZED {
         return Err((RequestError::Metadata(MetadataError::Unauthorized), false));
+    }
+    if status == StatusCode::NOT_FOUND {
+        return Err((RequestError::NotFound, false));
     }
     if !status.is_success() {
         let mut retry = status.is_server_error() || status == StatusCode::TOO_MANY_REQUESTS;

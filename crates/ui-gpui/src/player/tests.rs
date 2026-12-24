@@ -1145,3 +1145,112 @@ fn with_the_notice_the_tracks_button_and_panel_keep_their_keys(cx: &mut TestAppC
         "Esc cerró el panel, no el aviso"
     );
 }
+
+/// El reproductor con una intro de 10 a 30 s en un vídeo de 600, y la posición en `at`.
+fn with_intro(
+    at: f64,
+    cx: &mut TestAppContext,
+) -> (
+    gpui::Entity<PlayerView>,
+    Arc<FakePlayer>,
+    &mut VisualTestContext,
+) {
+    let (view, player, cx) = open(cx);
+    player.info.lock().unwrap().duration_secs = Some(600.);
+    let intro = application::Intro {
+        start_secs: 10.,
+        end_secs: 30.,
+    };
+    view.update(cx, |view, cx| view.offer_intros(vec![intro], cx));
+    move_to(&player, at, cx);
+    (view, player, cx)
+}
+
+fn move_to(player: &FakePlayer, at: f64, cx: &mut VisualTestContext) {
+    player.info.lock().unwrap().position_secs = Some(at);
+    cx.executor().advance_clock(REFRESH_INFO);
+    cx.run_until_parked();
+}
+
+/// CA-101.1: solo durante la intro, también con los controles ocultos, y el clic la salta.
+#[gpui::test]
+fn the_intro_button_shows_only_during_the_intro_and_jumps_to_its_end(cx: &mut TestAppContext) {
+    let (view, player, cx) = with_intro(5., cx);
+    cx.executor().advance_clock(HIDE_AFTER);
+    cx.run_until_parked();
+    assert!(!visible(&view, cx));
+    for (at, on) in [(5., false), (10., true), (29.9, true), (30., false)] {
+        move_to(&player, at, cx);
+        assert_eq!(shown("player-skip-intro", cx), on, "{at}");
+    }
+    move_to(&player, 12., cx);
+    assert!(!visible(&view, cx), "sale sin traer los controles");
+    let place = cx.debug_bounds("player-skip-intro").unwrap();
+    cx.simulate_click(place.center(), Modifiers::default());
+    assert_eq!(*player.calls.lock().unwrap(), [Call::Seek(30.)]);
+    assert!(visible(&view, cx));
+    assert_eq!(
+        cx.debug_bounds("player-skip-intro"),
+        Some(place),
+        "no se mueve"
+    );
+    let band = cx.debug_bounds("player-band").unwrap();
+    assert!(place.bottom() <= band.top());
+}
+
+/// CA-101.3.
+#[gpui::test]
+fn enter_skips_the_intro_space_pauses_and_escape_only_removes_the_button(cx: &mut TestAppContext) {
+    let (view, player, cx) = with_intro(12., cx);
+    let left = std::rc::Rc::new(std::cell::Cell::new(false));
+    let leaving = left.clone();
+    cx.update(|_, cx| {
+        cx.subscribe(&view, move |_, action, _| {
+            if matches!(action, PlayerAction::Back) {
+                leaving.set(true);
+            }
+        })
+        .detach();
+    });
+    cx.simulate_keystrokes("space space enter");
+    assert_eq!(
+        *player.calls.lock().unwrap(),
+        [Call::Pause(true), Call::Pause(false), Call::Seek(30.)]
+    );
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(!shown("player-skip-intro", cx) && !left.get());
+    cx.simulate_keystrokes("enter escape");
+    assert_eq!(
+        player.calls.lock().unwrap().last(),
+        Some(&Call::Pause(true))
+    );
+    assert!(left.get(), "sin el botón, Esc sale como siempre");
+}
+
+/// CA-101.3 y CA-101.6.
+#[gpui::test]
+fn the_track_panel_hides_the_intro_button_and_another_media_forgets_it(cx: &mut TestAppContext) {
+    let (view, player, cx) = with_intro(12., cx);
+    with_tracks(&player);
+    cx.executor().advance_clock(REFRESH_INFO);
+    cx.simulate_keystrokes("t");
+    cx.run_until_parked();
+    assert!(!shown("player-skip-intro", cx));
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(shown("player-skip-intro", cx));
+    view.update_in(cx, |view, window, cx| view.restart(window, cx));
+    frame(&view, &player, cx);
+    move_to(&player, 13., cx);
+    assert!(!shown("player-skip-intro", cx));
+}
+
+/// Una intro de una versión más larga llevaría al final del vídeo.
+#[gpui::test]
+fn an_intro_that_ends_after_the_video_is_not_offered(cx: &mut TestAppContext) {
+    let (_, player, cx) = with_intro(12., cx);
+    player.info.lock().unwrap().duration_secs = Some(29.);
+    move_to(&player, 13., cx);
+    assert!(!shown("player-skip-intro", cx));
+}
