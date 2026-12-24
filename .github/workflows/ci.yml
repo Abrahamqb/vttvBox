@@ -97,6 +97,24 @@ jobs:
           git merge-base "$BASE" "$HEAD" >/dev/null 2>&1 || BASE=origin/main
           "$RUNNER_TEMP/gitleaks" git . --log-opts="$BASE..$HEAD" --redact --no-banner
 
+  # Referencias, cabeceras y criterios de docs/ (HU-86).
+  docs:
+    name: documentación
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CHECKER_COMMIT: 5e0b8414cbd45c290dc7d51c6715355959f1a9a6
+      CHECKER_SHA256: 9a6a190a0b401897c4f6c0033765ffb0c6b91bb10508fe1d905232cd9bfe375e
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Descargar el comprobador de groundwork (0.11.2)
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/check_docs.py" "https://raw.githubusercontent.com/jess-devs/groundwork/${CHECKER_COMMIT}/skills/groundwork/scripts/check_docs.py"
+          echo "${CHECKER_SHA256}  ${RUNNER_TEMP}/check_docs.py" | sha256sum --check
+      - run: python3 "$RUNNER_TEMP/check_docs.py" docs/
+
   rust-fmt-clippy:
     name: fmt + clippy
     runs-on: windows-latest
@@ -165,6 +183,7 @@ jobs:
       - pr-title
       - attribution
       - secrets-scan
+      - docs
       - rust-fmt-clippy
       - rust-test
       - rust-core
