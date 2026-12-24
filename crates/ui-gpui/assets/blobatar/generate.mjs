@@ -1,4 +1,4 @@
-// Escribe src/widgets/avatar/faces.rs con los personajes de los perfiles (AD-147).
+// Escribe src/widgets/avatar/faces.rs con los personajes de los perfiles (AD-148).
 // Uso, desde esta carpeta: npm install --no-save blobatar@2.7.0 && node generate.mjs
 import { blobatar } from "blobatar";
 import { idleSeeds } from "blobatar/idle";

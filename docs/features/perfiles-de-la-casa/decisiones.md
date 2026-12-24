@@ -4,14 +4,14 @@
 
 # Decisiones: perfiles de la casa
 
-## AD-146: Diez perfiles como máximo, comprobados al crear
+## AD-147: Diez perfiles como máximo, comprobados al crear
 Date: 2026-12-24
 Context: no había límite. El usuario pidió 10.
 Decision: `ManageProfiles::create` rechaza el undécimo. No es una restricción de la base de datos, para que quien ya tenga más no pierda ninguno. La pantalla deja de ofrecer «Agregar perfil» al llegar al límite.
 Consequences: «Editar perfiles» pasa a llamarse «Administrar perfiles», porque el nombre anterior no decía que ahí se eliminan. «Eliminar» sale del formulario y queda bajo cada perfil al editar. Amplía CA-23.4. Con más de cuatro fichas el avatar baja de 144 a 112 píxeles, para que diez quepan de una vez en la ventana más pequeña. El panel de los formularios pasa a ser opaco: el cristal de AD-38 dejaba leer el texto de detrás.
 Status: active
 
-## AD-147: Avatares de blobatar dibujados por la aplicación
+## AD-148: Avatares de blobatar dibujados por la aplicación
 Date: 2026-12-24
 Context: el usuario pidió usar blobatar (https://blobatar.dev, MIT) con sus animaciones. Es una biblioteca de JavaScript y CSS, y la aplicación no lleva navegador.
 Options:

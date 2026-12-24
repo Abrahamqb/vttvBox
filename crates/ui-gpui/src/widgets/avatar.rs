@@ -1,4 +1,4 @@
-//! Avatar de un perfil (AD-147): un personaje de blobatar, el mismo para cada id. Sin fondo ni
+//! Avatar de un perfil (AD-148): un personaje de blobatar, el mismo para cada id. Sin fondo ni
 //! círculo: la figura es el avatar. Al señalarlo o enfocarlo respira, parpadea y mira alrededor,
 //! con la animación de reposo de blobatar (`idle.ts`) reescrita aquí.
 

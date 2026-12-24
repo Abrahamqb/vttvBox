@@ -873,7 +873,7 @@ Usar fuente, Agregar, Quitar, Eliminar, Biblioteca, Audio y subtítulos, video, 
 
 **Consecuencias.** Sustituye el juego de iconos de AD-86, no sus reglas, los avatares de AD-53 y los colores y la tipografía de `diseno.md`. El ejecutable crece 1,2 MB. Las licencias van en `crates/ui-gpui/assets/` y deben acompañar a cualquier distribución. Un título puede ocupar algo más, porque Inter es más ancha que Segoe UI.
 
-**Estado** Activa. Los avatares los sustituye AD-147.
+**Estado** Activa. Los avatares los sustituye AD-148.
 
 ## AD-115: Icono de la aplicación
 
@@ -1068,7 +1068,7 @@ Windows carga el recurso 1 del ejecutable al crear la clase de ventana de GPUI. 
 
 **Estado** Activa.
 
-## AD-149: La acción que elimina no es marfil
+## AD-150: La acción que elimina no es marfil
 
 **Fecha** 2026-12-24
 

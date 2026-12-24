@@ -302,12 +302,12 @@ Cubre: RF-09.1, RNF-11.1. Mockup: 10.
 **Criterios de aceptación.**
 
 1. CA-23.1: En una instalación nueva, la aplicación pide crear el primer perfil con solo un nombre, antes de mostrar el Inicio.
-2. CA-23.2: Al abrirse con perfiles, se muestra "¿Quién está viendo?" con cada perfil, "Agregar perfil" (salvo con 10, HU-102) y "Administrar perfiles", sin barra de navegación.
+2. CA-23.2: Al abrirse con perfiles, se muestra "¿Quién está viendo?" con cada perfil, "Agregar perfil" (salvo con 10, HU-104) y "Administrar perfiles", sin barra de navegación.
 3. CA-23.3: Crear un perfil no pide usuario, contraseña ni ningún dato de autenticación, y el perfil aparece en la lista.
 4. CA-23.4: En "Administrar perfiles" se puede renombrar y eliminar un perfil. Eliminar pide confirmación y borra sus datos locales (lista, progreso, historial, colecciones).
 5. CA-23.5: Elegir un perfil abre su Inicio; desde el avatar se cambia de perfil sin reiniciar.
 6. CA-23.6: Lo agregado a la lista, el progreso y las colecciones de un perfil no aparecen en otro.
-7. CA-23.7: Un perfil nuevo tiene un avatar propio, sin inicial (cambiado por AD-114 y HU-103).
+7. CA-23.7: Un perfil nuevo tiene un avatar propio, sin inicial (cambiado por AD-114 y HU-105).
 8. CA-23.8: El perfil enfocado se marca con un borde sólido (CA-14.4).
 9. CA-23.9: Tras cerrar y volver a abrir, los perfiles siguen. Al eliminar el último, la aplicación pide crear uno.
 
@@ -731,7 +731,7 @@ Cubre: RNF-06.1. Revisión de la interfaz del 2026-12-22, con sus diez puntos ac
 **Criterios de aceptación.**
 
 1. CA-70.1: Lo elegido se marca siempre con marfil: relleno en navegación, filtros y opciones cortas; texto y marca en las filas de una lista y en el menú de Configuración; borde en las tarjetas de modo. Ningún botón sin elegir lleva ese aspecto. El azul queda para el campo de texto activo, los enlaces y el avance del reproductor.
-2. CA-70.2: La acción que confirma un formulario o un diálogo es marfil, salvo la que elimina, que es gris con el texto en rojo (AD-149); los demás botones, gris neutro. Botones y filtros tienen forma de píldora, y los filtros la misma separación en todas las pantallas.
+2. CA-70.2: La acción que confirma un formulario o un diálogo es marfil, salvo la que elimina, que es gris con el texto en rojo (AD-150); los demás botones, gris neutro. Botones y filtros tienen forma de píldora, y los filtros la misma separación en todas las pantallas.
 3. CA-70.3: Las pistas de audio o subtítulos con el mismo texto se numeran.
 4. CA-70.4: «Continuar viendo» usa la misma foto y el mismo ancho en Inicio y en Biblioteca, y su barra de avance se distingue sobre una foto clara.
 5. CA-70.5: En «Elegir fuente», el nombre de la fuente va primero y destaca; sus datos y el addon van debajo. «No dicen su idioma» se lee como título de grupo. Sustituye el orden de líneas de CA-52.2 y conserva CA-52.3.
@@ -753,7 +753,7 @@ Cubre: RNF-06.1. Aprobada por el usuario el 2026-12-22, también en lo que contr
 
 1. CA-71.1: Toda la interfaz usa Inter, incluida en la aplicación, sin depender de lo instalado.
 2. CA-71.2: Los iconos son de un solo juego, con el trazo de 1,5 de AD-86.
-3. CA-71.3: Cada perfil tiene un avatar tramado de dos tonos según su id. Sustituye la inicial de CA-23.7. Su nombre se lee al lado, en el aviso del avatar y con un lector de pantalla. Sustituido por CA-103.1 (2026-12-24).
+3. CA-71.3: Cada perfil tiene un avatar tramado de dos tonos según su id. Sustituye la inicial de CA-23.7. Su nombre se lee al lado, en el aviso del avatar y con un lector de pantalla. Sustituido por CA-105.1 (2026-12-24).
 4. CA-71.4: Fondos, bordes y textos son grises neutros, y conservan 4,5:1.
 5. CA-71.5: La marca no aparece en la cabecera ni en el selector de perfiles. Está en Configuración, Acerca de, con el icono, el nombre y la versión.
 6. CA-71.6: Pulsar ese icono, con ratón, teclado o mando, cambia su cara entre las cuatro de la serie mango. Es un guiño: no cambia el icono de la ventana ni se guarda.

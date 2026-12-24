@@ -41,7 +41,7 @@ Alcance aprobado (2026-12-24; `docs/features/addons-completos/`; surgió de la p
 
 Alcance implementado por encargo del usuario y aprobado el 2026-12-24: separar datos y caché en Linux y macOS (HU-96, `docs/features/carpetas-de-cada-sistema/`), modo portable (RF-30, HU-97 y HU-98, `docs/features/modo-portable/`), y ver y elegir dónde se guardan los archivos (RF-31, HU-99 y HU-100, `docs/features/ubicacion-de-los-archivos/`).
 
-Alcance pedido el 2026-12-24: espacio para imágenes dentro de Almacenamiento (HU-101, `docs/features/ubicacion-de-los-archivos/`), hasta 10 perfiles con eliminación a la vista y avatares animados (HU-102 y HU-103, `docs/features/perfiles-de-la-casa/`), y un selector visual de proveedor (HU-104, `docs/features/proveedor-de-metadatos/`).
+Alcance pedido el 2026-12-24: espacio para imágenes dentro de Almacenamiento (HU-103, `docs/features/ubicacion-de-los-archivos/`), hasta 10 perfiles con eliminación a la vista y avatares animados (HU-104 y HU-105, `docs/features/perfiles-de-la-casa/`), y un selector visual de proveedor (HU-106, `docs/features/proveedor-de-metadatos/`).
 
 - Aprobado y todavía sin hacer (2026-12-24): tráiler (RF-20), ajuste de subtítulos (RF-21), búsquedas recientes y búsqueda de personas (RF-22), cambio automático de modo (RF-23), reducir movimiento (RNF-12), preferencias de subtítulos por defecto (las de audio se aprobaron el 2026-12-22, HU-58 y HU-59; salvo el idioma de audio del perfil, HU-64) (HU-29 a HU-34).
 

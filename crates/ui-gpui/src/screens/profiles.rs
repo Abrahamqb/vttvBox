@@ -1462,7 +1462,7 @@ mod tests {
         open(&names.iter().map(String::as_str).collect::<Vec<_>>(), cx)
     }
 
-    /// CA-102.1.
+    /// CA-104.1.
     #[gpui::test]
     fn at_the_limit_adding_is_not_offered_until_one_is_deleted(cx: &mut TestAppContext) {
         let (view, cx) = open_numbered(MAX_PROFILES, cx);
@@ -1478,7 +1478,7 @@ mod tests {
         assert!(painted("profiles/add", cx));
     }
 
-    /// CA-102.6: cinco por fila si caben y nada cortado a los lados, en Escritorio y en
+    /// CA-104.6: cinco por fila si caben y nada cortado a los lados, en Escritorio y en
     /// Televisión; lo de abajo se alcanza desplazando.
     #[gpui::test]
     fn ten_profiles_fit_or_scroll_without_being_cut(cx: &mut TestAppContext) {
@@ -1525,7 +1525,7 @@ mod tests {
         }
     }
 
-    /// CA-102.4 y CA-102.5: con flechas, Enter y Escape, y el foco queda en algo pintado.
+    /// CA-104.4 y CA-104.5: con flechas, Enter y Escape, y el foco queda en algo pintado.
     #[gpui::test]
     fn a_profile_is_deleted_from_the_grid_with_the_keyboard(cx: &mut TestAppContext) {
         let (view, cx) = open(&["Ana", "Luis", "Eva"], cx);
@@ -1592,7 +1592,7 @@ mod tests {
         cx.update(|_, cx| crate::widgets::avatar::amp_for_test(id, cx))
     }
 
-    /// CA-103.3 y CA-103.4.
+    /// CA-105.3 y CA-105.4.
     #[gpui::test]
     fn only_the_focused_avatar_moves_and_none_with_reduced_motion(cx: &mut TestAppContext) {
         let (_, cx) = open(&["Ana", "Luis"], cx);
@@ -1615,7 +1615,7 @@ mod tests {
         assert_eq!(amp(1, cx), None);
     }
 
-    /// CA-103.3 con el ratón.
+    /// CA-105.3 con el ratón.
     #[gpui::test]
     fn the_pointed_avatar_moves_and_the_focused_one_stops(cx: &mut TestAppContext) {
         let (_, cx) = open(&["Ana", "Luis"], cx);

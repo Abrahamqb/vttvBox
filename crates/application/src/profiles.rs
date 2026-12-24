@@ -6,7 +6,7 @@ use domain::{
 };
 use std::sync::Arc;
 
-/// Perfiles que se pueden crear (CA-102.2). Quien ya tenga más los conserva.
+/// Perfiles que se pueden crear (CA-104.2). Quien ya tenga más los conserva.
 pub const MAX_PROFILES: usize = 10;
 
 /// Error de la gestión de perfiles.

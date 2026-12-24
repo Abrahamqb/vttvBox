@@ -36,7 +36,7 @@ impl StoragePanel {
         }
     }
 
-    /// Ofrece elegir cuánto ocupan las imágenes guardadas (HU-101).
+    /// Ofrece elegir cuánto ocupan las imágenes guardadas (HU-103).
     pub fn with_images(mut self, images: Option<ImageSpace>) -> Self {
         self.image_mb = images.as_ref().map(ImageSpace::mb);
         self.images = images;

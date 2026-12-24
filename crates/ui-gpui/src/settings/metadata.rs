@@ -20,7 +20,7 @@ use gpui::{
 
 const DIALOG: &str = "delete-key";
 
-/// Panel del proveedor de metadatos (HU-104).
+/// Panel del proveedor de metadatos (HU-106).
 pub struct MetadataPanel {
     setup: Option<ProviderSetup>,
     field: Entity<TextField>,
@@ -537,7 +537,7 @@ mod tests {
                 "settings/tmdb-key",
                 "settings/change-key",
                 "settings/delete-key",
-                // El espacio para imágenes vive en Almacenamiento (CA-101.1).
+                // El espacio para imágenes vive en Almacenamiento (CA-103.1).
                 "settings/images/512",
             ]
             .map(|key| painted(key, cx));

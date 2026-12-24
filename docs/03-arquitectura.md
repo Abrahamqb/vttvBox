@@ -205,8 +205,8 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-142](features/modo-portable/decisiones.md#ad-142-una-carpeta-junto-al-ejecutable-activa-el-modo-portable) Una carpeta junto al ejecutable activa el modo portable
 - [AD-143](features/ubicacion-de-los-archivos/decisiones.md#ad-143-lo-descargado-va-siempre-en-una-subcarpeta-propia-y-marcada) Lo descargado va siempre en una subcarpeta propia y marcada
 - [AD-144](features/modo-portable/decisiones.md#ad-144-un-cambio-de-carpeta-se-termina-solo-en-el-equipo-donde-se-pidió) Un cambio de carpeta se termina solo en el equipo donde se pidió
-- [AD-145](features/ubicacion-de-los-archivos/decisiones.md#ad-145-el-espacio-para-imágenes-se-elige-en-almacenamiento) El espacio para imágenes se elige en Almacenamiento
-- [AD-146](features/perfiles-de-la-casa/decisiones.md#ad-146-diez-perfiles-como-máximo-comprobados-al-crear) Diez perfiles como máximo, comprobados al crear
-- [AD-147](features/perfiles-de-la-casa/decisiones.md#ad-147-avatares-de-blobatar-dibujados-por-la-aplicación) Avatares de blobatar dibujados por la aplicación
-- [AD-148](features/proveedor-de-metadatos/decisiones.md#ad-148-tarjetas-de-proveedor-y-qué-otros-proveedores-sirven) Tarjetas de proveedor y qué otros proveedores sirven
-- [AD-149](features/interfaz-adaptativa/decisiones.md#ad-149-la-acción-que-elimina-no-es-marfil) La acción que elimina no es marfil
+- [AD-146](features/ubicacion-de-los-archivos/decisiones.md#ad-146-el-espacio-para-imágenes-se-elige-en-almacenamiento) El espacio para imágenes se elige en Almacenamiento
+- [AD-147](features/perfiles-de-la-casa/decisiones.md#ad-147-diez-perfiles-como-máximo-comprobados-al-crear) Diez perfiles como máximo, comprobados al crear
+- [AD-148](features/perfiles-de-la-casa/decisiones.md#ad-148-avatares-de-blobatar-dibujados-por-la-aplicación) Avatares de blobatar dibujados por la aplicación
+- [AD-149](features/proveedor-de-metadatos/decisiones.md#ad-149-tarjetas-de-proveedor-y-qué-otros-proveedores-sirven) Tarjetas de proveedor y qué otros proveedores sirven
+- [AD-150](features/interfaz-adaptativa/decisiones.md#ad-150-la-acción-que-elimina-no-es-marfil) La acción que elimina no es marfil

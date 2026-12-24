@@ -123,7 +123,7 @@ Pedida por el usuario el 2026-12-23: las portadas guardadas tardaban como si vin
 - Las guardadas que se ven se leen a la vez y se pintan juntas. En la ficha y en los episodios van delante de las que se descargan.
 - Las listas de Películas, Series y los géneros se siguen pidiendo a la red: hasta que llegan no se sabe qué portadas buscar. Solo Inicio guarda las suyas (AD-112).
 
-# AD-148 Tarjetas de proveedor y qué otros proveedores sirven
+# AD-149 Tarjetas de proveedor y qué otros proveedores sirven
 
 Pedida por el usuario el 2026-12-24: no entendía el selector y pidió buscar más proveedores gratuitos.
 
