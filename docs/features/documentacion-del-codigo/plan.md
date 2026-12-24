@@ -1,4 +1,4 @@
-> Estado: borrador, propuesta sin aprobar
+> Estado: aprobado por el usuario el 2026-12-24, al pedir la feature completa
 > Última actualización: 2026-12-24
 > Modo: new-feature
 
@@ -7,8 +7,8 @@
 ## Orden
 
 1. HU-87: `domain` y `application` son los que usan todos los demás.
-2. HU-88: un crate por commit.
-3. HU-89.
+2. HU-88: los cinco crates juntos.
+3. HU-89, y con ella el control obligatorio para todo el proyecto (AD-140).
 
 ## Dependencias
 
@@ -21,4 +21,8 @@
 
 ## Autorización
 
-Autorizado al agente: solo redactar esta propuesta. Reservado al usuario: aprobarla y dar la orden de empezar.
+Autorizado al agente (2026-12-24): las tres historias, con commit y push a `develop`. Reservado al usuario: pedir la lectura de los comentarios y el pull request a `main`.
+
+## Pendiente
+
+- Que una persona del equipo lea los comentarios (CA-87.3, CA-88.3 y CA-89.3). Se pueden leer con `cargo doc --workspace --no-deps --document-private-items --open`.

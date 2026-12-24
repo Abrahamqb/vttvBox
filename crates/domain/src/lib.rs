@@ -17,7 +17,9 @@ pub use profiles::{
 /// Tipo de título del catálogo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TitleKind {
+    /// Película.
     Movie,
+    /// Serie, con temporadas y episodios.
     Series,
 }
 
@@ -26,10 +28,13 @@ pub enum TitleKind {
 pub struct Title {
     /// Identificador del título en el proveedor de metadatos (TMDB).
     pub id: u64,
+    /// Si es película o serie.
     pub kind: TitleKind,
+    /// Nombre con el que se muestra.
     pub name: String,
     /// Año de estreno (películas) o de primera emisión (series), si el proveedor lo conoce.
     pub year: Option<u16>,
+    /// Resumen del argumento; puede venir vacío.
     pub synopsis: String,
     /// Dirección de la imagen del póster, si el proveedor la tiene.
     pub poster: Option<String>,
@@ -40,28 +45,41 @@ pub struct Title {
 /// Metadatos de una ficha de película o serie (RF-01.2, RF-08.2).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TitleDetails {
+    /// Los datos que ya se veían en su tarjeta.
     pub title: Title,
+    /// Dirección de la imagen de fondo, si el proveedor la tiene.
     pub backdrop: Option<String>,
+    /// Nombres de los géneros.
     pub genres: Vec<String>,
+    /// Duración en minutos, si se conoce.
     pub runtime_minutes: Option<u16>,
+    /// Nombres de quienes la dirigieron.
     pub directors: Vec<String>,
+    /// Reparto, en el orden del proveedor.
     pub cast: Vec<CastMember>,
+    /// Títulos que el proveedor recomienda a partir de este.
     pub recommendations: Vec<Title>,
     /// Número de temporadas declarado por el proveedor, para una serie.
     pub season_count: Option<u16>,
+    /// Temporadas de una serie; vacío en una película.
     pub seasons: Vec<Season>,
 }
 
+/// Persona del reparto de un título.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CastMember {
+    /// Nombre de la persona.
     pub name: String,
+    /// Personaje que interpreta, si se conoce.
     pub character: Option<String>,
+    /// Dirección de su foto, si la hay.
     pub portrait: Option<String>,
 }
 
 /// Addon instalado por el usuario. Se identifica por la dirección de su manifiesto.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Addon {
+    /// Dirección del manifiesto. Puede llevar claves: no se registra.
     pub manifest_url: String,
     /// Nombre que declara el manifiesto.
     pub name: String,
@@ -69,6 +87,7 @@ pub struct Addon {
     pub version: Option<String>,
     /// Nombres de los recursos y tipos globales que declara el manifiesto.
     pub resources: Vec<String>,
+    /// Tipos de contenido que declara, como `movie` o `series`.
     pub types: Vec<String>,
 }
 
@@ -81,6 +100,8 @@ pub struct Stream {
     pub addon: String,
     /// Nombre que le da el addon (calidad, formato, etc.); puede venir vacío.
     pub name: String,
+    /// Descripción libre del addon, de la que se leen idiomas, semillas y tamaño; puede venir
+    /// vacía.
     pub description: String,
     /// Tamaño del vídeo en bytes, cuando el addon lo declara.
     pub size_bytes: Option<u64>,
@@ -137,11 +158,15 @@ pub struct Season {
 /// Episodio de una temporada (RF-08.1).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Episode {
+    /// Número de la temporada a la que pertenece.
     pub season: u16,
+    /// Número del episodio dentro de la temporada.
     pub number: u16,
     /// Nombre del episodio; puede venir vacío.
     pub name: String,
+    /// Duración en minutos, si se conoce.
     pub runtime_minutes: Option<u16>,
+    /// Dirección de su miniatura, si la hay.
     pub thumbnail: Option<String>,
     /// Ya se emitió, según la fecha del proveedor; sin fecha cuenta como no emitido.
     pub aired: bool,

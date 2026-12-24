@@ -8,17 +8,22 @@ use std::sync::Arc;
 /// de fondo, géneros y duración; lo demás vuelve vacío.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SavedHome {
+    /// Listas de populares.
     pub popular: Catalog,
+    /// Fichas de las que Inicio usa la foto de fondo y los datos.
     pub art: Vec<TitleDetails>,
 }
 
 /// Puerto del Inicio guardado. No da errores: sin él, Inicio espera a la red.
 pub trait HomeCache: Send + Sync {
+    /// Lo guardado, o `None` si no hay nada o no se puede leer.
     fn get(&self) -> Option<SavedHome>;
+    /// Sustituye lo guardado por `home`.
     fn put(&self, home: &SavedHome);
 }
 
 impl BrowseCatalog {
+    /// Guarda en `home` el último Inicio y lo ofrece al abrir.
     pub fn with_home(mut self, home: Arc<dyn HomeCache>) -> Self {
         self.home = Some(home);
         self

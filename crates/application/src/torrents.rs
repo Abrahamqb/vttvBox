@@ -15,16 +15,22 @@ pub const TORRENT_WARNING: &str = "Mientras esté activo, vttvBox se conecta a r
 /// Error del motor, sin detalles de la biblioteca concreta.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum TorrentError {
+    /// El motor está apagado y no se enciende solo.
     #[error("el motor de torrents está apagado")]
     Off,
+    /// El motor no arrancó. Lleva el motivo.
     #[error("no se pudo iniciar el motor de torrents: {0}")]
     Start(String),
+    /// No se pudo abrir o leer el torrent. Lleva el motivo.
     #[error("no se pudo abrir el torrent: {0}")]
     Open(String),
+    /// Ningún equipo dio el contenido del torrent a tiempo.
     #[error("no se encontró el torrent a tiempo")]
     NotFound,
+    /// El torrent no contiene ningún vídeo.
     #[error("el torrent no tiene video")]
     NoVideo,
+    /// El disco no tiene sitio para la caché.
     #[error("no hay espacio para la ventana de caché")]
     NoSpace,
 }
@@ -34,17 +40,22 @@ pub enum TorrentError {
 pub struct TrackInfo {
     /// Código de idioma sin traducir (por ejemplo `spa` o `es-419`).
     pub lang: Option<String>,
+    /// Título de la pista, si lo declara.
     pub title: Option<String>,
     /// El archivo la marca como forzada, para personas sordas o de comentarios.
     pub forced: bool,
+    /// El archivo la marca como para personas sordas.
     pub hearing_impaired: bool,
+    /// El archivo la marca como de comentarios.
     pub commentary: bool,
 }
 
 /// Las pistas de audio y de subtítulos de un video (HU-62).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Tracks {
+    /// Pistas de audio, en el orden del archivo.
     pub audio: Vec<TrackInfo>,
+    /// Pistas de subtítulos, en el orden del archivo.
     pub subtitles: Vec<TrackInfo>,
 }
 
@@ -54,6 +65,7 @@ const MAX_CODE: usize = 35;
 /// Lo que se guarda de un video: los códigos de su audio y de sus subtítulos completos.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SourceCodes {
+    /// Códigos de idioma del audio, sin repetir.
     pub audio: Vec<String>,
     /// `None` si no se miraron; vacío si no trae ninguno completo.
     pub subtitles: Option<Vec<String>>,
@@ -62,6 +74,7 @@ pub struct SourceCodes {
 /// Los idiomas de unos `SourceCodes`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SourceLanguages {
+    /// Idiomas del audio, sin repetir.
     pub audio: Vec<Language>,
     /// Como en `SourceCodes`; `Language::OTHER` solo si hay alguno y no se sabe en qué idioma.
     pub subtitles: Option<Vec<Language>>,
@@ -86,8 +99,16 @@ impl From<&SourceCodes> for SourceLanguages {
 /// direcciones.
 pub trait LanguageMemory: Send + Sync {
     /// En el orden de `files`; `None` si ese archivo no se ha comprobado.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn codes(&self, files: &[TorrentFile]) -> Result<Vec<Option<SourceCodes>>, SettingsError>;
     /// `codes` ya vienen validados: letras, cifras, `-` y `_`.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn remember(&self, file: &TorrentFile, codes: &SourceCodes) -> Result<(), SettingsError>;
 }
 
@@ -170,8 +191,13 @@ pub fn code_languages(codes: &[String]) -> Vec<Language> {
 
 /// Puerto del motor de torrents. Apagado al crearse (CA-07.5).
 pub trait TorrentEngine: Send + Sync {
+    /// Si está encendido.
     fn is_on(&self) -> bool;
     /// Lo enciende; no hace nada si ya lo está. Puede tardar unos segundos.
+    ///
+    /// # Errors
+    ///
+    /// [`TorrentError::Start`] si no arranca.
     fn turn_on(&self) -> Result<(), TorrentError>;
     /// Lo apaga: cierra todas las conexiones y borra los datos descargados (CA-07.3).
     fn turn_off(&self);
@@ -184,10 +210,20 @@ pub trait TorrentEngine: Send + Sync {
     }
     /// Abre un archivo del torrent para leerlo mientras se descarga. Bloquea hasta conocer
     /// el contenido del torrent.
+    ///
+    /// # Errors
+    ///
+    /// [`TorrentError`] si está apagado, no se encuentra el torrent, no tiene vídeo o no hay
+    /// espacio.
     fn open(&self, file: &TorrentFile) -> Result<Box<dyn MediaSource>, TorrentError>;
     /// Como `open`, pero adelanta el principio del archivo y no deja ninguna lectura abierta: la
     /// primera abre el flujo (HU-81). Con `stop` en `true` deja de adelantar y entrega lo abierto.
     /// Bloquea.
+    ///
+    /// # Errors
+    ///
+    /// Los de [`TorrentEngine::open`]. Un motor que no sabe preparar devuelve siempre
+    /// [`TorrentError::Open`].
     fn prepare(
         &self,
         _file: &TorrentFile,
@@ -197,6 +233,11 @@ pub trait TorrentEngine: Send + Sync {
     }
     /// Las pistas de audio y subtítulos de un archivo del torrent, leyendo solo su cabecera y
     /// sin dejarlo abierto (HU-65). Bloquea como mucho 15 s y antes si `cancelled` pasa a `true`.
+    ///
+    /// # Errors
+    ///
+    /// [`TorrentError`] si está apagado, no llega la cabecera a tiempo o no se entiende. Un motor
+    /// que no sabe leer pistas devuelve siempre [`TorrentError::Open`].
     fn tracks(&self, _file: &TorrentFile, _cancelled: &AtomicBool) -> Result<Tracks, TorrentError> {
         Err(TorrentError::Open("no se pueden leer las pistas".into()))
     }
@@ -213,6 +254,7 @@ pub struct Torrents {
 }
 
 impl Torrents {
+    /// Crea el caso de uso sobre `engine`, con 4 GB de disco y sin recordar nada.
     pub fn new(engine: Arc<dyn TorrentEngine>) -> Self {
         Self {
             engine,
@@ -229,6 +271,10 @@ impl Torrents {
     }
 
     /// Lo recordado de `files`, en su orden.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn known_languages(
         &self,
         files: &[TorrentFile],
@@ -244,6 +290,10 @@ impl Torrents {
     }
 
     /// Recuerda lo que dicen las pistas de `file`, también que no dicen nada.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn remember_languages(
         &self,
         file: &TorrentFile,
@@ -261,6 +311,11 @@ impl Torrents {
             .is_some_and(|settings| settings.check_languages().unwrap_or(false))
     }
 
+    /// Guarda si se comprueba sola al abrir las fuentes.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn set_auto_check(&self, on: bool) -> Result<(), SettingsError> {
         self.settings
             .as_ref()
@@ -269,6 +324,10 @@ impl Torrents {
 
     /// Los idiomas de `file` leyendo su cabecera, que quedan recordados. Un fallo no se guarda.
     /// Bloquea como `TorrentEngine::tracks`.
+    ///
+    /// # Errors
+    ///
+    /// Los de [`Torrents::tracks`].
     pub fn check_languages(
         &self,
         file: &TorrentFile,
@@ -291,11 +350,16 @@ impl Torrents {
         self
     }
 
+    /// Disco elegido para ver torrents, en GB.
     pub fn cache_gb(&self) -> u32 {
         self.space.load(Ordering::Relaxed)
     }
 
     /// Vale para lo que se abra después, aunque no se pueda guardar.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si no se puede guardar; el espacio cambia igual.
     pub fn set_cache_gb(&self, gb: u32) -> Result<(), SettingsError> {
         self.apply_space(gb);
         self.settings
@@ -308,6 +372,7 @@ impl Torrents {
         self.engine.set_cache_limit(u64::from(gb) << 30);
     }
 
+    /// Si el motor está encendido.
     pub fn is_on(&self) -> bool {
         self.engine.is_on()
     }
@@ -320,6 +385,11 @@ impl Torrents {
             .is_some_and(|settings| settings.torrents_always_on().unwrap_or(false))
     }
 
+    /// Guarda si el motor se enciende solo al abrir la aplicación.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn set_always_on(&self, on: bool) -> Result<(), SettingsError> {
         self.settings
             .as_ref()
@@ -328,16 +398,25 @@ impl Torrents {
 
     /// Se llama solo después de que el usuario aceptó `TORRENT_WARNING`, ahora o con
     /// `always_on`.
+    ///
+    /// # Errors
+    ///
+    /// [`TorrentError::Start`] si el motor no arranca.
     pub fn turn_on(&self) -> Result<(), TorrentError> {
         self.engine.turn_on()
     }
 
+    /// Apaga el motor, cierra sus conexiones y borra lo descargado.
     pub fn turn_off(&self) {
         self.engine.turn_off();
     }
 
     /// Abre `file` si el motor está encendido. Nunca lo enciende por su cuenta: eso exige
     /// el consentimiento del usuario (CA-08.3).
+    ///
+    /// # Errors
+    ///
+    /// [`TorrentError::Off`] con el motor apagado y los de [`TorrentEngine::open`].
     pub fn open(&self, file: &TorrentFile) -> Result<Box<dyn MediaSource>, TorrentError> {
         if !self.engine.is_on() {
             return Err(TorrentError::Off);
@@ -346,6 +425,10 @@ impl Torrents {
     }
 
     /// Como `open`: con el motor apagado no lo enciende (CA-81.2).
+    ///
+    /// # Errors
+    ///
+    /// [`TorrentError::Off`] con el motor apagado y los de [`TorrentEngine::prepare`].
     pub fn prepare(
         &self,
         file: &TorrentFile,
@@ -363,6 +446,10 @@ impl Torrents {
     }
 
     /// Como `open`: con el motor apagado no lo enciende (CA-65.1).
+    ///
+    /// # Errors
+    ///
+    /// [`TorrentError::Off`] con el motor apagado y los de [`TorrentEngine::tracks`].
     pub fn tracks(
         &self,
         file: &TorrentFile,

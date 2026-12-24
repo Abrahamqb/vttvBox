@@ -5,12 +5,16 @@ use domain::{Language, is_commentary, is_forced, is_sdh};
 /// Error del reproductor, sin detalles del backend concreto.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum PlayerError {
+    /// El reproductor no se pudo iniciar. Lleva el motivo.
     #[error("el reproductor no está disponible: {0}")]
     Unavailable(String),
+    /// Falta la biblioteca nativa del reproductor.
     #[error("no se encontró la biblioteca del reproductor")]
     MissingLibrary,
+    /// La dirección no es `http` ni `https`. Lleva el motivo, sin la dirección completa.
     #[error("dirección no admitida: {0}")]
     UnsupportedUrl(String),
+    /// El reproductor no aceptó la orden. Lleva el motivo.
     #[error("el reproductor rechazó la orden: {0}")]
     Rejected(String),
 }
@@ -18,19 +22,29 @@ pub enum PlayerError {
 /// Fotograma listo para dibujar: píxeles BGRA opacos, `width * height * 4` bytes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VideoFrame {
+    /// Ancho en píxeles.
     pub width: u32,
+    /// Alto en píxeles.
     pub height: u32,
+    /// Píxeles por filas, cuatro bytes cada uno: azul, verde, rojo y alfa.
     pub bgra: Vec<u8>,
 }
 
+/// En qué punto está la reproducción.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum PlaybackState {
+    /// No hay ningún medio.
     #[default]
     Idle,
+    /// Se está abriendo el medio.
     Loading,
+    /// Se reproduce.
     Playing,
+    /// En pausa.
     Paused,
+    /// Llegó al final.
     Ended,
+    /// No se pudo reproducir. Lleva el motivo.
     Failed(String),
 }
 
@@ -50,6 +64,7 @@ pub struct Track {
     pub id: u32,
     /// Idioma que declara el medio (por ejemplo `spa`).
     pub lang: Option<String>,
+    /// Título que declara el medio.
     pub title: Option<String>,
     /// Es la pista que suena o que se muestra ahora.
     pub selected: bool,
@@ -131,17 +146,24 @@ pub fn preferred_audio(tracks: &[Track], language: Language) -> PreferredAudio {
 pub struct ExternalSubtitle {
     /// Contenido del archivo de subtítulos (SRT, WebVTT…), en UTF-8.
     pub text: String,
+    /// Idioma, si se conoce.
     pub lang: Option<String>,
+    /// Texto con el que se distingue en la lista de pistas.
     pub title: Option<String>,
 }
 
+/// Estado del reproductor en un momento dado.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct PlaybackInfo {
+    /// En qué punto está.
     pub state: PlaybackState,
+    /// Posición actual en segundos, si se conoce.
     pub position_secs: Option<f64>,
+    /// Duración en segundos, si se conoce.
     pub duration_secs: Option<f64>,
     /// Volumen de 0 a 100, independiente del silencio. `None` hasta conocerlo.
     pub volume_percent: Option<f64>,
+    /// Está silenciado.
     pub muted: bool,
     /// `None` si el medio no tiene audio o la salida aún no se abrió.
     pub audio: Option<AudioInfo>,
@@ -161,8 +183,16 @@ pub struct PlaybackInfo {
 /// el archivo de un torrent (AD-34). Los métodos pueden bloquear mientras faltan datos.
 pub trait MediaSource: Send {
     /// Lee hasta `buf.len()` bytes desde la posición actual; `0` es el final.
+    ///
+    /// # Errors
+    ///
+    /// El error de la fuente si la lectura falla o se cancela.
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize>;
     /// Va a la posición absoluta `offset` y la devuelve.
+    ///
+    /// # Errors
+    ///
+    /// El error de la fuente si no puede ir a esa posición.
     fn seek(&mut self, offset: u64) -> std::io::Result<u64>;
     /// Tamaño total en bytes, si se conoce.
     fn size(&self) -> Option<u64>;
@@ -178,8 +208,17 @@ pub trait MediaSource: Send {
 pub trait Player: Send + Sync {
     /// Empieza a reproducir `url` (`http` o `https`), reemplazando lo que hubiera. Ningún
     /// subtítulo se muestra hasta que `select_subtitle` lo pida.
+    ///
+    /// # Errors
+    ///
+    /// [`PlayerError`] si el reproductor no está disponible, la dirección no se admite o rechaza la
+    /// orden.
     fn load(&self, url: &str) -> Result<(), PlayerError>;
     /// Como `load`, pero leyendo de `source` dentro del proceso, sin red ni puertos (AD-34).
+    ///
+    /// # Errors
+    ///
+    /// [`PlayerError`] si el reproductor no está disponible o rechaza la orden.
     fn load_source(&self, source: Box<dyn MediaSource>) -> Result<(), PlayerError>;
     /// Idioma de audio con el que empieza cada medio que se cargue después, si lo trae (CA-66.9);
     /// `None` deja la pista que marque el medio. No cambia el que ya suena.
@@ -207,6 +246,7 @@ pub trait Player: Send + Sync {
     fn set_muted(&self, muted: bool);
     /// Detiene y descarta el medio actual.
     fn stop(&self);
+    /// Estado actual: posición, volumen y pistas.
     fn info(&self) -> PlaybackInfo;
     /// Último fotograma dibujado desde la anterior llamada, si hay uno nuevo.
     fn take_frame(&self) -> Option<VideoFrame>;

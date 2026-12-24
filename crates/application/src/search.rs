@@ -1,30 +1,48 @@
+//! Búsqueda de títulos, que descarta las respuestas de consultas ya reemplazadas (HU-22).
+
 use crate::MetadataError;
 use domain::Title;
 use std::sync::Arc;
 
+/// Qué tipo de títulos se busca.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SearchFilter {
+    /// Películas y series.
     All,
+    /// Solo películas.
     Movies,
+    /// Solo series.
     Series,
 }
 
+/// Error de la búsqueda.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum SearchError {
+    /// No hay conexión con el proveedor.
     #[error("sin conexión con el proveedor de metadatos")]
     Offline,
+    /// Otro error del proveedor.
     #[error(transparent)]
     Provider(#[from] MetadataError),
 }
 
+/// Lo que da una búsqueda.
 #[derive(Debug, PartialEq, Eq)]
 pub enum SearchResult {
+    /// No había texto que buscar; no se consultó al proveedor.
     EmptyQuery,
+    /// Títulos encontrados, que pueden ser ninguno.
     Matches(Vec<Title>),
 }
 
 /// Puerto de búsqueda de títulos. Solo recibe el texto buscado y el filtro.
 pub trait SearchProvider: Send + Sync {
+    /// Títulos que coinciden con `query`.
+    ///
+    /// # Errors
+    ///
+    /// [`SearchError::Offline`] sin conexión y [`SearchError::Provider`] con cualquier otro fallo
+    /// del proveedor.
     fn search(&self, query: &str, filter: SearchFilter) -> Result<Vec<Title>, SearchError>;
 }
 
@@ -35,6 +53,7 @@ pub struct SearchTitles {
 }
 
 impl SearchTitles {
+    /// Crea la búsqueda sobre `provider`.
     pub fn new(provider: Arc<dyn SearchProvider>) -> Self {
         Self {
             provider,
@@ -60,6 +79,7 @@ impl SearchTitles {
     }
 }
 
+/// Consulta lista para ejecutarse en segundo plano.
 pub struct SearchRequest {
     provider: Arc<dyn SearchProvider>,
     token: Arc<()>,
@@ -84,6 +104,8 @@ impl SearchRequest {
     }
 }
 
+/// Respuesta de una consulta. Se entrega a [`SearchTitles::accept`], que la descarta si ya hay otra
+/// posterior.
 pub struct SearchResponse {
     token: Arc<()>,
     result: Result<SearchResult, SearchError>,

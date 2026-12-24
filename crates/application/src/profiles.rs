@@ -6,23 +6,31 @@ use domain::{
 };
 use std::sync::Arc;
 
+/// Error de la gestión de perfiles.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ProfileError {
+    /// El nombre está vacío o solo tiene espacios.
     #[error("el nombre del perfil está vacío")]
     EmptyName,
+    /// El nombre contiene caracteres de control.
     #[error("el nombre del perfil contiene caracteres de control")]
     InvalidName,
+    /// El nombre pasa de `domain::NAME_MAX_CHARS` caracteres.
     #[error(
         "el nombre del perfil admite hasta {} caracteres",
         domain::NAME_MAX_CHARS
     )]
     NameTooLong,
+    /// Ya hay otro perfil con ese nombre.
     #[error("ya existe un perfil con ese nombre")]
     DuplicateName,
+    /// No hay ningún perfil con ese identificador.
     #[error("el perfil no existe")]
     NotFound,
+    /// El idioma no está entre los que se ofrecen en un perfil.
     #[error("ese idioma no se puede elegir en un perfil")]
     UnsupportedLanguage,
+    /// Falló el almacenamiento del dispositivo. Lleva el motivo.
     #[error("no se pudo leer o guardar el perfil: {0}")]
     Storage(String),
 }
@@ -40,35 +48,81 @@ impl From<ProfileNameError> for ProfileError {
 /// Los nombres llegan validados. El almacén garantiza su unicidad sin distinguir mayúsculas.
 pub trait ProfileStore: Send + Sync {
     /// Perfiles en orden de creación.
+    ///
+    /// # Errors
+    ///
+    /// [`ProfileError::Storage`] si falla el almacenamiento.
     fn list(&self) -> Result<Vec<Profile>, ProfileError>;
+    /// Crea un perfil sin preferencias.
+    ///
+    /// # Errors
+    ///
+    /// [`ProfileError::DuplicateName`] si el nombre ya existe y [`ProfileError::Storage`] si falla
+    /// el almacenamiento.
     fn insert(&self, name: &str) -> Result<Profile, ProfileError>;
+    /// Cambia el nombre y devuelve el perfil resultante.
+    ///
+    /// # Errors
+    ///
+    /// [`ProfileError::NotFound`] si el perfil no existe, [`ProfileError::DuplicateName`] si el
+    /// nombre ya existe y [`ProfileError::Storage`] si falla el almacenamiento.
     fn rename(&self, id: ProfileId, name: &str) -> Result<Profile, ProfileError>;
+    /// Sustituye los idiomas elegidos y devuelve el perfil resultante.
+    ///
+    /// # Errors
+    ///
+    /// [`ProfileError::NotFound`] si el perfil no existe y [`ProfileError::Storage`] si falla el
+    /// almacenamiento.
     fn set_preferences(
         &self,
         id: ProfileId,
         preferences: Preferences,
     ) -> Result<Profile, ProfileError>;
     /// Elimina el perfil y sus datos asociados.
+    ///
+    /// # Errors
+    ///
+    /// [`ProfileError::NotFound`] si el perfil no existe y [`ProfileError::Storage`] si falla el
+    /// almacenamiento.
     fn delete(&self, id: ProfileId) -> Result<(), ProfileError>;
 }
 
+/// Caso de uso de los perfiles locales. Valida los nombres y los idiomas antes de guardarlos.
 #[derive(Clone)]
 pub struct ManageProfiles(Arc<dyn ProfileStore>);
 
 impl ManageProfiles {
+    /// Crea el caso de uso sobre `store`.
     pub fn new(store: Arc<dyn ProfileStore>) -> Self {
         Self(store)
     }
 
+    /// Crea un perfil, con el nombre sin espacios exteriores.
+    ///
+    /// # Errors
+    ///
+    /// [`ProfileError::EmptyName`], [`ProfileError::InvalidName`] o [`ProfileError::NameTooLong`]
+    /// si el nombre no vale, y los de [`ProfileStore::insert`].
     pub fn create(&self, name: &str) -> Result<Profile, ProfileError> {
         self.0.insert(validate_profile_name(name)?)
     }
 
+    /// Cambia el nombre de un perfil.
+    ///
+    /// # Errors
+    ///
+    /// [`ProfileError::EmptyName`], [`ProfileError::InvalidName`] o [`ProfileError::NameTooLong`]
+    /// si el nombre no vale, y los de [`ProfileStore::rename`].
     pub fn rename(&self, id: ProfileId, name: &str) -> Result<Profile, ProfileError> {
         self.0.rename(id, validate_profile_name(name)?)
     }
 
     /// Guarda audio y subtítulos a la vez. Solo admite los que puede tener un perfil.
+    ///
+    /// # Errors
+    ///
+    /// [`ProfileError::UnsupportedLanguage`] si alguno de los idiomas no se ofrece, y los de
+    /// [`ProfileStore::set_preferences`].
     pub fn set_preferences(
         &self,
         id: ProfileId,
@@ -87,11 +141,21 @@ impl ManageProfiles {
         self.0.set_preferences(id, preferences)
     }
 
+    /// Elimina el perfil con su biblioteca, sus colecciones y su progreso.
+    ///
+    /// # Errors
+    ///
+    /// Los de [`ProfileStore::delete`].
     pub fn delete(&self, id: ProfileId) -> Result<(), ProfileError> {
         self.0.delete(id)
     }
 
     /// Devuelve el perfil existente. El llamador conserva la selección en memoria.
+    ///
+    /// # Errors
+    ///
+    /// [`ProfileError::NotFound`] si el perfil no existe y [`ProfileError::Storage`] si falla el
+    /// almacenamiento.
     pub fn choose(&self, id: ProfileId) -> Result<Profile, ProfileError> {
         self.list()?
             .into_iter()
@@ -99,6 +163,11 @@ impl ManageProfiles {
             .ok_or(ProfileError::NotFound)
     }
 
+    /// Perfiles en orden de creación.
+    ///
+    /// # Errors
+    ///
+    /// [`ProfileError::Storage`] si falla el almacenamiento.
     pub fn list(&self) -> Result<Vec<Profile>, ProfileError> {
         self.0.list()
     }

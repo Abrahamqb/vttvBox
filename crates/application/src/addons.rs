@@ -15,49 +15,98 @@ pub const ADDON_WARNING: &str = "Los addons los hacen terceros y no están asoci
 /// Error de la gestión de addons, sin detalles del adaptador concreto.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum AddonError {
+    /// Se intentó instalar sin haber aceptado `ADDON_WARNING`.
     #[error("hay que aceptar el aviso antes de agregar un addon")]
     WarningNotAccepted,
+    /// La dirección responde, pero no con un manifiesto válido. Lleva el motivo.
     #[error("la dirección no corresponde a un addon: {0}")]
     NotAnAddon(String),
+    /// El addon no responde o falla la red. Lleva el motivo.
     #[error("no se pudo contactar al addon: {0}")]
     Unavailable(String),
+    /// Falló el almacenamiento del dispositivo. Lleva el motivo.
     #[error("no se pudo leer o guardar la lista de addons: {0}")]
     Storage(String),
+    /// La dirección está mal escrita o usa un esquema que no se admite. Lleva el motivo.
     #[error("dirección de addon no válida: {0}")]
     InvalidAddress(String),
+    /// La base de datos la creó una versión posterior de la aplicación. Lleva la versión de su
+    /// esquema.
     #[error("versión de base de datos más nueva: {0}")]
     NewerDatabase(i32),
+    /// El archivo importado no se entiende, está vacío o tiene demasiados addons. Lleva el motivo.
     #[error("el archivo no es una lista de addons: {0}")]
     InvalidFile(String),
 }
 
 /// Puerto del protocolo de addons: lee el manifiesto de una dirección (AD-12).
 pub trait AddonSource: Send + Sync {
+    /// Pide el manifiesto de `manifest_url` y devuelve el addon que describe, sin instalarlo.
+    ///
+    /// # Errors
+    ///
+    /// [`AddonError::InvalidAddress`] si la dirección no sirve, [`AddonError::Unavailable`] si no
+    /// responde y [`AddonError::NotAnAddon`] si lo que responde no es un manifiesto.
     fn fetch(&self, manifest_url: &str) -> Result<Addon, AddonError>;
 }
 
 /// Puerto de almacenamiento local de los addons instalados.
 pub trait AddonStore: Send + Sync {
     /// Addons instalados, en el orden en que se agregaron.
+    ///
+    /// # Errors
+    ///
+    /// [`AddonError::Storage`] si falla el almacenamiento.
     fn list(&self) -> Result<Vec<Addon>, AddonError>;
     /// Guarda el addon; si ya existe uno con la misma dirección, lo reemplaza.
+    ///
+    /// # Errors
+    ///
+    /// [`AddonError::Storage`] si falla el almacenamiento.
     fn save(&self, addon: &Addon) -> Result<(), AddonError>;
+    /// Quita el addon con esa dirección de manifiesto.
+    ///
+    /// # Errors
+    ///
+    /// [`AddonError::Storage`] si falla el almacenamiento.
     fn remove(&self, manifest_url: &str) -> Result<(), AddonError>;
     /// Si alguna vez se aceptó `ADDON_WARNING` en este dispositivo (CA-76.4).
+    ///
+    /// # Errors
+    ///
+    /// [`AddonError::Storage`] si falla el almacenamiento.
     fn warning_accepted(&self) -> Result<bool, AddonError>;
+    /// Recuerda que se aceptó `ADDON_WARNING`.
+    ///
+    /// # Errors
+    ///
+    /// [`AddonError::Storage`] si falla el almacenamiento.
     fn accept_warning(&self) -> Result<(), AddonError>;
 }
 
 /// Un addon anotado en un archivo. Es un dato externo: solo se instala si su manifiesto responde.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AddonLink {
+    /// Nombre con el que se guardó.
     pub name: String,
+    /// Dirección de su manifiesto. Puede llevar claves: no se registra.
     pub manifest_url: String,
 }
 
 /// Puerto del archivo con la lista de addons que se exporta e importa (HU-67).
 pub trait AddonFile: Send + Sync {
+    /// Lee los addons anotados en `path`.
+    ///
+    /// # Errors
+    ///
+    /// [`AddonError::Storage`] si no se puede leer el archivo y [`AddonError::InvalidFile`] si su
+    /// contenido no es una lista de addons.
     fn read(&self, path: &Path) -> Result<Vec<AddonLink>, AddonError>;
+    /// Escribe `addons` en `path`.
+    ///
+    /// # Errors
+    ///
+    /// [`AddonError::Storage`] si no se puede escribir el archivo.
     fn write(&self, path: &Path, addons: &[Addon]) -> Result<(), AddonError>;
 }
 
@@ -66,6 +115,7 @@ pub trait AddonFile: Send + Sync {
 pub struct Imported {
     /// Lista instalada resultante.
     pub addons: Vec<Addon>,
+    /// Cuántos se instalaron ahora.
     pub added: usize,
     /// Ya estaban instalados: no se tocan.
     pub kept: usize,
@@ -82,6 +132,8 @@ pub struct ManageAddons {
 }
 
 impl ManageAddons {
+    /// Crea el caso de uso, que lee manifiestos de `source` y guarda los addons en `store`. Sin
+    /// `with_file` no puede exportar ni importar.
     pub fn new(source: Arc<dyn AddonSource>, store: Arc<dyn AddonStore>) -> Self {
         Self {
             source,
@@ -90,6 +142,7 @@ impl ManageAddons {
         }
     }
 
+    /// Permite exportar e importar la lista mediante `file`.
     pub fn with_file(mut self, file: Arc<dyn AddonFile>) -> Self {
         self.file = Some(file);
         self
@@ -100,6 +153,11 @@ impl ManageAddons {
         self.file.as_deref().ok_or_else(missing)
     }
 
+    /// Addons instalados, en el orden en que se agregaron.
+    ///
+    /// # Errors
+    ///
+    /// [`AddonError::Storage`] si falla el almacenamiento.
     pub fn list(&self) -> Result<Vec<Addon>, AddonError> {
         self.store.list()
     }
@@ -124,6 +182,12 @@ impl ManageAddons {
 
     /// Agrega el addon solo si el usuario aceptó el aviso (RF-12.1) y su manifiesto es
     /// válido. Devuelve la lista resultante. Si falla, la lista guardada no cambia.
+    ///
+    /// # Errors
+    ///
+    /// [`AddonError::WarningNotAccepted`] si nunca se aceptó el aviso, los de
+    /// [`AddonSource::fetch`] si el manifiesto no vale y [`AddonError::Storage`] si no se puede
+    /// guardar.
     pub fn add(
         &self,
         manifest_url: &str,
@@ -136,12 +200,20 @@ impl ManageAddons {
     }
 
     /// Quita el addon y devuelve la lista resultante.
+    ///
+    /// # Errors
+    ///
+    /// [`AddonError::Storage`] si falla el almacenamiento.
     pub fn remove(&self, manifest_url: &str) -> Result<Vec<Addon>, AddonError> {
         self.store.remove(manifest_url)?;
         self.store.list()
     }
 
     /// Escribe los addons instalados en `path` y devuelve cuántos son.
+    ///
+    /// # Errors
+    ///
+    /// [`AddonError::Storage`] si no se puede leer la lista o escribir el archivo.
     pub fn export(&self, path: &Path) -> Result<usize, AddonError> {
         let addons = self.store.list()?;
         self.file()?.write(path, &addons)?;
@@ -150,6 +222,12 @@ impl ManageAddons {
 
     /// Instala los addons de `path` que falten, en su orden y con las mismas comprobaciones que
     /// `add`. El que falla no impide los demás.
+    ///
+    /// # Errors
+    ///
+    /// [`AddonError::WarningNotAccepted`] si nunca se aceptó el aviso, [`AddonError::InvalidFile`]
+    /// si el archivo no es una lista de addons, está vacío o trae demasiados, y
+    /// [`AddonError::Storage`] si falla el almacenamiento.
     pub fn import(&self, path: &Path, warning_accepted: bool) -> Result<Imported, AddonError> {
         self.consent(warning_accepted)?;
         let mut links = self.file()?.read(path)?;

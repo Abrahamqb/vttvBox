@@ -6,17 +6,22 @@ use std::sync::Arc;
 /// Modo de pantalla: en televisión todo es más grande (AD-116).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum DisplayMode {
+    /// Escritorio.
     #[default]
     Desktop,
+    /// Televisión.
     Television,
 }
 
 /// Dónde va la barra de navegación (HU-73). A los lados es vertical y solo de iconos.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum NavPlace {
+    /// Arriba.
     #[default]
     Top,
+    /// A la izquierda.
     Left,
+    /// A la derecha.
     Right,
 }
 
@@ -30,6 +35,7 @@ pub enum SourceTab {
 }
 
 impl SourceTab {
+    /// La pestaña de un solo idioma.
     pub fn language(language: Language) -> Self {
         Self::Languages(vec![language])
     }
@@ -92,113 +98,266 @@ impl SourcePrefs {
     }
 }
 
+/// Error de las preferencias del dispositivo.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum SettingsError {
+    /// Falló el almacenamiento del dispositivo. Lleva el motivo.
     #[error("no se pudo leer o guardar la preferencia: {0}")]
     Storage(String),
 }
 
+/// Puerto de almacenamiento de las preferencias. Devuelve lo guardado tal cual; los valores por
+/// defecto los pone [`ManageSettings`].
 pub trait SettingsStore: Send + Sync {
     /// `None` si no hay preferencia guardada o su valor no se reconoce.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn display_mode(&self) -> Result<Option<DisplayMode>, SettingsError>;
+    /// Guarda el modo de pantalla.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn set_display_mode(&self, mode: DisplayMode) -> Result<(), SettingsError>;
     /// `None` si no se ha elegido o su valor no se reconoce.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn nav_place(&self) -> Result<Option<NavPlace>, SettingsError>;
+    /// Guarda dónde va la barra de navegación.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn set_nav_place(&self, place: NavPlace) -> Result<(), SettingsError>;
     /// Disco para ver torrents, en GB; `None` si no se ha elegido (HU-43).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn cache_gb(&self) -> Result<Option<u32>, SettingsError>;
+    /// Guarda el disco para ver torrents, en GB.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn set_cache_gb(&self, gb: u32) -> Result<(), SettingsError>;
     /// Disco para las imágenes de catálogo, en MB; `None` si no se ha elegido (HU-49).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn image_mb(&self) -> Result<Option<u32>, SettingsError>;
+    /// Guarda el disco para las imágenes de catálogo, en MB.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn set_image_mb(&self, mb: u32) -> Result<(), SettingsError>;
     /// Comprobar solo el idioma de las fuentes; `None` si no se ha elegido (HU-65).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn check_languages(&self) -> Result<Option<bool>, SettingsError>;
+    /// Guarda si se comprueba solo el idioma de las fuentes.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn set_check_languages(&self, on: bool) -> Result<(), SettingsError>;
     /// Encender solo el motor de torrents al abrir; `None` si no se ha elegido (CA-07.6).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn torrents_always_on(&self) -> Result<Option<bool>, SettingsError>;
+    /// Guarda si el motor de torrents se enciende solo al abrir.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn set_torrents_always_on(&self, on: bool) -> Result<(), SettingsError>;
     /// Todo lo del idioma de audio y subtítulos; `None` si no se ha elegido (HU-61).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn languages(&self) -> Result<Option<bool>, SettingsError>;
+    /// Guarda si se usa todo lo del idioma de audio y subtítulos.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn set_languages(&self, on: bool) -> Result<(), SettingsError>;
     /// `None` si el perfil no ha guardado nada aquí.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn source_prefs(&self, profile: ProfileId) -> Result<Option<SourcePrefs>, SettingsError>;
+    /// Guarda lo que el perfil eligió en «Elegir fuente».
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn set_source_prefs(&self, profile: ProfileId, prefs: SourcePrefs)
     -> Result<(), SettingsError>;
 }
 
+/// Caso de uso de las preferencias, con sus valores por defecto.
 #[derive(Clone)]
 pub struct ManageSettings(Arc<dyn SettingsStore>);
 
 impl ManageSettings {
+    /// Crea el caso de uso sobre `store`.
     pub fn new(store: Arc<dyn SettingsStore>) -> Self {
         Self(store)
     }
 
     /// Modo guardado, o escritorio si no hay ninguno.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn display_mode(&self) -> Result<DisplayMode, SettingsError> {
         Ok(self.0.display_mode()?.unwrap_or_default())
     }
 
+    /// Guarda el modo de pantalla.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn set_display_mode(&self, mode: DisplayMode) -> Result<(), SettingsError> {
         self.0.set_display_mode(mode)
     }
 
     /// Arriba mientras no se elija otro sitio.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn nav_place(&self) -> Result<NavPlace, SettingsError> {
         Ok(self.0.nav_place()?.unwrap_or_default())
     }
 
+    /// Guarda dónde va la barra de navegación.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn set_nav_place(&self, place: NavPlace) -> Result<(), SettingsError> {
         self.0.set_nav_place(place)
     }
 
+    /// Disco para ver torrents, en GB; `None` si no se ha elegido.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn cache_gb(&self) -> Result<Option<u32>, SettingsError> {
         self.0.cache_gb()
     }
 
+    /// Guarda el disco para ver torrents, en GB.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn set_cache_gb(&self, gb: u32) -> Result<(), SettingsError> {
         self.0.set_cache_gb(gb)
     }
 
+    /// Disco para las imágenes de catálogo, en MB; `None` si no se ha elegido.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn image_mb(&self) -> Result<Option<u32>, SettingsError> {
         self.0.image_mb()
     }
 
+    /// Guarda el disco para las imágenes de catálogo, en MB.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn set_image_mb(&self, mb: u32) -> Result<(), SettingsError> {
         self.0.set_image_mb(mb)
     }
 
     /// Encendida mientras no se apague (CA-65.8).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn check_languages(&self) -> Result<bool, SettingsError> {
         Ok(self.0.check_languages()?.unwrap_or(true))
     }
 
+    /// Guarda si se comprueba solo el idioma de las fuentes.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn set_check_languages(&self, on: bool) -> Result<(), SettingsError> {
         self.0.set_check_languages(on)
     }
 
     /// Apagado mientras la persona no lo pida (CA-07.5).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn torrents_always_on(&self) -> Result<bool, SettingsError> {
         Ok(self.0.torrents_always_on()?.unwrap_or(false))
     }
 
+    /// Guarda si el motor de torrents se enciende solo al abrir.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn set_torrents_always_on(&self, on: bool) -> Result<(), SettingsError> {
         self.0.set_torrents_always_on(on)
     }
 
     /// Encendido mientras no se apague (CA-61.1).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn languages(&self) -> Result<bool, SettingsError> {
         Ok(self.0.languages()?.unwrap_or(true))
     }
 
+    /// Guarda si se usa todo lo del idioma de audio y subtítulos.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn set_languages(&self, on: bool) -> Result<(), SettingsError> {
         self.0.set_languages(on)
     }
 
+    /// Lo que el perfil eligió en «Elegir fuente»; `None` si no ha guardado nada.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn source_prefs(&self, profile: ProfileId) -> Result<Option<SourcePrefs>, SettingsError> {
         self.0.source_prefs(profile)
     }
 
+    /// Guarda lo que el perfil eligió en «Elegir fuente».
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn set_source_prefs(
         &self,
         profile: ProfileId,
@@ -210,6 +369,10 @@ impl ManageSettings {
     /// Si a `profile` hay que preguntarle su idioma (CA-66.7): no tiene audio ni subtítulos y no
     /// ha guardado nada de las fuentes. Quien conteste «Sin preferencia» queda anotado con
     /// `set_source_prefs`.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn never_chose(&self, profile: &Profile) -> Result<bool, SettingsError> {
         Ok(profile.preferences == Preferences::default()
             && self.0.source_prefs(profile.id)?.is_none())

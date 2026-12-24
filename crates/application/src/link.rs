@@ -15,7 +15,9 @@ pub const MIN_SAMPLE_BYTES: u64 = 256 * 1024;
 /// Lo descargado y lo que tardó, sin contar la espera de la primera respuesta.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SpeedSample {
+    /// Bytes leídos.
     pub bytes: u64,
+    /// Tiempo de lectura.
     pub elapsed: Duration,
 }
 
@@ -35,6 +37,10 @@ impl SpeedSample {
 /// rápida, de un recurso del proveedor de metadatos, que la aplicación ya contacta (AD-25).
 pub trait LinkProbe: Send + Sync {
     /// Mide con el póster `poster` (el de `Title::poster`).
+    ///
+    /// # Errors
+    ///
+    /// [`MetadataError`] si no se puede descargar la muestra.
     fn sample(&self, poster: &str) -> Result<SpeedSample, MetadataError>;
 }
 
@@ -51,6 +57,7 @@ pub struct ConnectionMonitor {
 }
 
 impl ConnectionMonitor {
+    /// Crea el monitor, que mide con `probe`. Hasta la primera medida la conexión es estable.
     pub fn new(probe: Arc<dyn LinkProbe>) -> Self {
         Self {
             probe,

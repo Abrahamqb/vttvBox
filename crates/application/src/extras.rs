@@ -11,6 +11,7 @@ pub const MAX_RELATED: usize = 12;
 /// Persona del reparto según la fuente de fotos.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Performer {
+    /// Nombre de la persona.
     pub name: String,
     /// Archivo de su foto, si tiene.
     pub file: Option<String>,
@@ -21,58 +22,90 @@ pub struct Performer {
 /// Lo que hay que decir junto a una foto libre.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PhotoCredit {
+    /// Quién hizo la foto.
     pub author: String,
+    /// Nombre de la licencia.
     pub license: String,
+    /// Dirección del texto de la licencia.
     pub license_url: String,
     /// Página de la foto original.
     pub source_url: String,
 }
 
+/// Foto de una persona del reparto, sin descargar.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Portrait {
+    /// Dirección de la imagen.
     pub url: String,
+    /// Lo que hay que decir junto a ella.
     pub credit: PhotoCredit,
 }
 
+/// Puerto de la fuente de fotos del reparto (HU-48).
 pub trait PortraitProvider: Send + Sync {
     /// Reparto del título con identificador de IMDb `imdb`.
+    ///
+    /// # Errors
+    ///
+    /// [`MetadataError`] si no se puede consultar la fuente o su respuesta no se entiende.
     fn performers(&self, imdb: &str) -> Result<Vec<Performer>, MetadataError>;
     /// Una respuesta por archivo, en su orden: `None` si no se puede mostrar.
+    ///
+    /// # Errors
+    ///
+    /// [`MetadataError`] si no se puede consultar la fuente o su respuesta no se entiende.
     fn portraits(&self, files: &[String]) -> Result<Vec<Option<Portrait>>, MetadataError>;
     /// Bytes de `Portrait::url`.
+    ///
+    /// # Errors
+    ///
+    /// [`MetadataError`] si no se puede consultar la fuente o su respuesta no se entiende.
     fn photo(&self, url: &str) -> Result<Vec<u8>, MetadataError>;
 }
 
 /// Una foto que se va a mostrar, ya descargada.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CastPhoto {
+    /// Nombre de la persona.
     pub name: String,
     /// La misma dirección que `CastMember::portrait`.
     pub url: String,
+    /// Contenido de la imagen.
     pub bytes: Vec<u8>,
+    /// Lo que hay que decir junto a ella.
     pub credit: PhotoCredit,
 }
 
 /// El reparto con fotos que sustituye al de la ficha.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CastPhotos {
+    /// Reparto completo, con `portrait` en quien tiene foto.
     pub cast: Vec<CastMember>,
+    /// Las fotos de ese reparto.
     pub photos: Vec<CastPhoto>,
 }
 
 /// Candidatos de más por si a alguno no se le puede mostrar la foto.
 const SPARE: usize = 6;
 
+/// Fuente de fotos y los repartos ya resueltos en esta sesión, por título. Un reparto con alguna
+/// descarga fallida no se guarda.
 pub(crate) struct Portraits {
     provider: Arc<dyn PortraitProvider>,
     known: Mutex<HashMap<(TitleKind, u64), CastPhotos>>,
 }
 
+/// Puerto que busca títulos relacionados cuando el proveedor de metadatos no los da (HU-47).
 pub trait RelatedProvider: Send + Sync {
     /// Títulos relacionados con `details`, los más cercanos primero.
+    ///
+    /// # Errors
+    ///
+    /// [`MetadataError`] si no se puede consultar la fuente o su respuesta no se entiende.
     fn related(&self, details: &TitleDetails) -> Result<Vec<Title>, MetadataError>;
 }
 
+/// Buscador de relacionados y lo que ya encontró.
 pub(crate) struct Related {
     provider: Arc<dyn RelatedProvider>,
     /// Lo ya calculado en esta sesión. Un fallo no se guarda.
@@ -98,12 +131,17 @@ impl BrowseCatalog {
         self
     }
 
+    /// Si hay una fuente de fotos aparte de la del proveedor.
     pub fn shows_portraits(&self) -> bool {
         self.portraits.is_some()
     }
 
     /// El reparto de `details`, primero y en su orden, completado hasta `max` con quien tenga
     /// foto. `None` si no hay fuente de fotos o no conoce el título.
+    ///
+    /// # Errors
+    ///
+    /// [`MetadataError`] si no se puede identificar el título o consultar la fuente de fotos.
     pub fn cast_photos(
         &self,
         details: &TitleDetails,
@@ -132,11 +170,16 @@ impl BrowseCatalog {
         Ok(Some(found))
     }
 
+    /// Si los relacionados los busca la aplicación en vez del proveedor.
     pub fn suggests_related(&self) -> bool {
         self.related.is_some()
     }
 
     /// Relacionados con tarjeta completa, sin el propio título ni repetidos.
+    ///
+    /// # Errors
+    ///
+    /// [`MetadataError`] si no se puede consultar la fuente o su respuesta no se entiende.
     pub fn related(&self, details: &TitleDetails) -> Result<Vec<Title>, MetadataError> {
         let Some(related) = &self.related else {
             return Ok(Vec::new());

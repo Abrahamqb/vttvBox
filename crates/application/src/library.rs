@@ -3,18 +3,25 @@
 use domain::{ProfileId, Title, TitleKind};
 use std::sync::Arc;
 
+/// Listas fijas que tiene cada perfil.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LibraryList {
+    /// Favoritos.
     Favorites,
+    /// Pendientes de ver.
     Watchlist,
 }
 
 /// Datos de una tarjeta guardada. El tipo y el id de TMDB identifican su ficha.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SavedTitle {
+    /// Si es película o serie.
     pub kind: TitleKind,
+    /// Identificador del título en el catálogo.
     pub id: u64,
+    /// Nombre que tenía al guardarse.
     pub name: String,
+    /// Dirección de su póster, si tenía.
     pub poster: Option<String>,
 }
 
@@ -29,14 +36,21 @@ impl From<&Title> for SavedTitle {
     }
 }
 
+/// Error de la biblioteca de un perfil.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum LibraryError {
+    /// Falló el almacenamiento del dispositivo. Lleva el motivo.
     #[error("no se pudo leer o guardar la biblioteca: {0}")]
     Storage(String),
 }
 
+/// Puerto de almacenamiento de favoritos y pendientes.
 pub trait LibraryStore: Send + Sync {
     /// Añadir un título presente conserva su posición y los datos guardados.
+    ///
+    /// # Errors
+    ///
+    /// [`LibraryError::Storage`] si falla el almacenamiento.
     fn add(
         &self,
         profile: ProfileId,
@@ -45,6 +59,10 @@ pub trait LibraryStore: Send + Sync {
     ) -> Result<(), LibraryError>;
 
     /// Quitar un título ausente deja la lista como está.
+    ///
+    /// # Errors
+    ///
+    /// [`LibraryError::Storage`] si falla el almacenamiento.
     fn remove(
         &self,
         profile: ProfileId,
@@ -53,6 +71,11 @@ pub trait LibraryStore: Send + Sync {
         id: u64,
     ) -> Result<(), LibraryError>;
 
+    /// Si el título está en la lista del perfil.
+    ///
+    /// # Errors
+    ///
+    /// [`LibraryError::Storage`] si falla el almacenamiento.
     fn contains(
         &self,
         profile: ProfileId,
@@ -62,17 +85,28 @@ pub trait LibraryStore: Send + Sync {
     ) -> Result<bool, LibraryError>;
 
     /// Títulos del perfil y de la lista, del primero al último añadido.
+    ///
+    /// # Errors
+    ///
+    /// [`LibraryError::Storage`] si falla el almacenamiento.
     fn list(&self, profile: ProfileId, list: LibraryList) -> Result<Vec<SavedTitle>, LibraryError>;
 }
 
+/// Caso de uso de favoritos y pendientes (HU-24).
 #[derive(Clone)]
 pub struct ManageLibrary(Arc<dyn LibraryStore>);
 
 impl ManageLibrary {
+    /// Crea el caso de uso sobre `store`.
     pub fn new(store: Arc<dyn LibraryStore>) -> Self {
         Self(store)
     }
 
+    /// Añade `title` a la lista. Si ya estaba, conserva su posición.
+    ///
+    /// # Errors
+    ///
+    /// [`LibraryError::Storage`] si falla el almacenamiento.
     pub fn add(
         &self,
         profile: ProfileId,
@@ -82,6 +116,11 @@ impl ManageLibrary {
         self.0.add(profile, list, &SavedTitle::from(title))
     }
 
+    /// Quita el título de la lista. Si no estaba, no cambia nada.
+    ///
+    /// # Errors
+    ///
+    /// [`LibraryError::Storage`] si falla el almacenamiento.
     pub fn remove(
         &self,
         profile: ProfileId,
@@ -92,6 +131,11 @@ impl ManageLibrary {
         self.0.remove(profile, list, kind, id)
     }
 
+    /// Si el título está en la lista.
+    ///
+    /// # Errors
+    ///
+    /// [`LibraryError::Storage`] si falla el almacenamiento.
     pub fn contains(
         &self,
         profile: ProfileId,
@@ -102,6 +146,11 @@ impl ManageLibrary {
         self.0.contains(profile, list, kind, id)
     }
 
+    /// Títulos de la lista, del primero al último añadido.
+    ///
+    /// # Errors
+    ///
+    /// [`LibraryError::Storage`] si falla el almacenamiento.
     pub fn list(
         &self,
         profile: ProfileId,
