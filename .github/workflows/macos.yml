@@ -1,0 +1,29 @@
+name: macOS
+
+# Informativo: va aparte de ci.yml para que CI gate no lo espere ni dependa de su
+# resultado (AD-136). Las máquinas de macOS pueden tardar mucho en asignarse.
+on:
+  push:
+    branches: [develop]
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust-core:
+    name: núcleo (macOS, informativo)
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - run: cargo test --locked --package domain --package application

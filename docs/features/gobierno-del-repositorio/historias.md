@@ -33,6 +33,7 @@ Cubre: RNF-03.2.
 3. CA-83.3: Un commit con un coautor de IA hace fallar el control de autoría.
 4. CA-83.4: Todas las acciones del workflow están fijadas por SHA completo, y Rust, Gitleaks y las herramientas de Cargo por versión.
 5. CA-83.5: Las pruebas de `domain` y `application` pasan en Linux.
+6. CA-83.6: Un push a `develop` prueba el núcleo en macOS, y `CI gate` termina sin esperar ese resultado.
 
 **Estado.** por verificar (2026-12-24). Decisiones AD-135 y AD-136.
 

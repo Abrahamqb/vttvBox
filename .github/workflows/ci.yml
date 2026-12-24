@@ -111,7 +111,7 @@ jobs:
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
   rust-test:
-    name: test + coverage
+    name: pruebas (Windows)
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -119,18 +119,12 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
-      - run: rustup component add llvm-tools
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
-        with:
-          tool: cargo-llvm-cov@0.9.4
       - run: cargo test --locked --workspace
-      - name: Coverage domain + application (>= 80%)
-        run: cargo llvm-cov --locked --package domain --package application --fail-under-lines 80
 
-  # RNF-01: el núcleo, sin interfaz, en Linux. macOS está pospuesto (AD-136).
+  # RNF-01: el núcleo, sin interfaz, en Linux. macOS va en macos.yml y no bloquea (AD-136).
   rust-core:
-    name: núcleo (Linux)
+    name: núcleo + cobertura (Linux)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -138,7 +132,12 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
-      - run: cargo test --locked --package domain --package application
+      - run: rustup component add llvm-tools
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        with:
+          tool: cargo-llvm-cov@0.9.4
+      # Ejecuta las pruebas del núcleo y exige la cobertura mínima.
+      - run: cargo llvm-cov --locked --package domain --package application --fail-under-lines 80
 
   rust-supply-chain:
     name: cargo audit + deny

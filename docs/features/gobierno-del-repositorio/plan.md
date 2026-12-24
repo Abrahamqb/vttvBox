@@ -12,7 +12,7 @@
 
 ## Pospuesto
 
-- Probar el núcleo en macOS en la CI (2026-12-24, decisión del usuario). RNF-01 lo sigue pidiendo.
+- Exigir macOS para fusionar (2026-12-24, decisión del usuario). Mientras tanto se prueba en `macos.yml`, sin bloquear.
 
 ## Features siguientes
 

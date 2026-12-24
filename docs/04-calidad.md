@@ -641,11 +641,12 @@ Observado con una copia de los datos y vídeo sintético, a 1598 × 892 píxeles
 | HU-82 | CA-82.3: Estados de una historia, sin límite en curso. | pass | 2026-12-24 | Leída la sección Metodología de `docs/00-contexto.md`. |
 | HU-82 | CA-82.4: Enlaces relativos existentes. | pass | 2026-12-24 | Un script recorrió los `.md` propios: 0 archivos o anclas inexistentes. |
 | HU-82 | CA-82.5: Capas en `ui-gpui`. | pass | 2026-12-24 | Un script recorrió `crates/ui-gpui/src`: ningún uso de `infra_*` en producción fuera de `compose.rs` y `main.rs`. Se movió el mensaje de `ConfigError` de `messages.rs` a `compose.rs`; las 716 pruebas pasan. |
-| HU-83 | CA-83.1: CI en un push a `develop`. | blocked | 2026-12-24 | Falta el primer push con el workflow nuevo. |
+| HU-83 | CA-83.1: CI en un push a `develop`. | pass | 2026-12-24 | El push de `c7bf77a` ejecutó la CI y `CI gate` terminó en verde ([ejecución 51549660216](https://github.com/vttvteam/vttvBox/actions/runs/51549660216)). |
 | HU-83 | CA-83.2: Control de título. | blocked | 2026-12-24 | En local, `check-pr-title.sh` rechaza y acepta los dos ejemplos. Falta observarlo en un pull request. |
 | HU-83 | CA-83.3: Control de autoría. | blocked | 2026-12-24 | En local, `check-authorship.sh` falla con un coautor de IA en un repositorio temporal. Falta observarlo en GitHub. |
 | HU-83 | CA-83.4: Versiones fijadas. | pass | 2026-12-24 | Revisado `ci.yml`: las 11 acciones usan SHA completo, y Rust, Gitleaks y las herramientas de Cargo llevan versión. |
 | HU-83 | CA-83.5: Núcleo en Linux. | pass | 2026-12-24 | El job `núcleo (ubuntu-latest)` pasó en la [ejecución 51547275109](https://github.com/vttvteam/vttvBox/actions/runs/51547275109). |
+| HU-83 | CA-83.6: macOS sin bloquear. | blocked | 2026-12-24 | Falta la primera ejecución de `macos.yml`. |
 | HU-84 | CA-84.1: Funciones de seguridad activas. | pass | 2026-12-24 | Activadas en el navegador y confirmadas por la API de GitHub. |
 | HU-84 | CA-84.2: Aprobación de workflows externos. | pass | 2026-12-24 | La API devuelve `all_external_contributors`. |
 | HU-84 | CA-84.3: Visibilidad, borrado y traslado solo para propietarios. | pass | 2026-12-24 | GitHub confirmó los dos cambios en la página de permisos de miembros. |
