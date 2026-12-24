@@ -363,6 +363,12 @@ fn parse_streams(body: &[u8], addon: &str) -> Result<Vec<Stream>, StreamError> {
             addon: addon.to_owned(),
             name: raw.name.unwrap_or_default().trim().to_owned(),
             description: raw.description.unwrap_or_default().trim().to_owned(),
+            binge_group: raw
+                .behavior_hints
+                .as_ref()
+                .and_then(|hints| hints.get("bingeGroup")?.as_str())
+                .filter(|group| !group.is_empty())
+                .map(str::to_owned),
             size_bytes: raw
                 .behavior_hints
                 .and_then(|hints| serde_json::from_value::<RawVideoHints>(hints).ok())
@@ -624,7 +630,7 @@ mod tests {
     fn only_http_streams_with_a_url_are_kept() {
         let body = serde_json::json!({"streams": [
             {"url": "http://127.0.0.1:1/a.m3u8", "name": " HLS ", "title": "Calidad alta", "behaviorHints": {"videoSize": 123456}},
-            {"url": "https://127.0.0.1:1/b.mp4", "description": "otra", "behaviorHints": {"videoSize": "mal declarado"}},
+            {"url": "https://127.0.0.1:1/b.mp4", "description": "otra", "behaviorHints": {"videoSize": "mal declarado", "bingeGroup": "x|1080p"}},
             {"url": "file:///C:/secreto.mkv"},
             {"url": "edl://x"},
             {"ytId": "xyz"},
@@ -641,6 +647,8 @@ mod tests {
         assert_eq!(streams[0].description, "Calidad alta");
         assert_eq!(streams[0].size_bytes, Some(123456));
         assert_eq!(streams[1].size_bytes, None);
+        assert_eq!(streams[0].binge_group, None);
+        assert_eq!(streams[1].binge_group.as_deref(), Some("x|1080p"));
         assert_eq!(streams[1].addon, "Prueba");
     }
 

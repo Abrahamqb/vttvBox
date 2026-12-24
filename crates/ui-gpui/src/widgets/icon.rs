@@ -1,5 +1,5 @@
-//! Iconos de línea (Hugeicons, MIT, AD-114; licencia en `assets/`). El de borrar en el teclado y el de
-//! comprobar el idioma no existen en ese juego y son propios. GPUI los pinta como máscara con el color del texto.
+//! Iconos de línea (Hugeicons, MIT, AD-114; licencia en `assets/`). El de borrar en el teclado, el de
+//! comprobar el idioma y los de cambiar de episodio son propios. GPUI los pinta como máscara con el color del texto.
 
 macro_rules! line_icon {
     ($body:literal) => {
@@ -24,6 +24,12 @@ pub(crate) const PAUSE: &[u8] = line_icon!(
 );
 pub(crate) const PLAY: &[u8] = line_icon!(
     r#"<path d="M18.8906 12.846C18.5371 14.189 16.8667 15.138 13.5257 17.0361C10.296 18.8709 8.6812 19.7884 7.37983 19.4196C6.8418 19.2671 6.35159 18.9776 5.95624 18.5787C5 17.6139 5 15.7426 5 12C5 8.2574 5 6.3861 5.95624 5.42132C6.35159 5.02245 6.8418 4.73288 7.37983 4.58042C8.6812 4.21165 10.296 5.12907 13.5257 6.96393C16.8667 8.86197 18.5371 9.811 18.8906 11.154C19.0365 11.7084 19.0365 12.2916 18.8906 12.846Z"/>"#
+);
+pub(crate) const PREVIOUS: &[u8] = line_icon!(
+    r#"<path d="M19 6.5V17.5C19 18.7 17.7 19.4 16.7 18.7L8.7 13.2C7.8 12.6 7.8 11.4 8.7 10.8L16.7 5.3C17.7 4.6 19 5.3 19 6.5Z"/><path d="M5 5V19"/>"#
+);
+pub(crate) const NEXT: &[u8] = line_icon!(
+    r#"<path d="M5 6.5V17.5C5 18.7 6.3 19.4 7.3 18.7L15.3 13.2C16.2 12.6 16.2 11.4 15.3 10.8L7.3 5.3C6.3 4.6 5 5.3 5 6.5Z"/><path d="M19 5V19"/>"#
 );
 pub(crate) const ROTATE_CCW: &[u8] = line_icon!(
     r#"<path d="M3 12C3 16.9706 7.02944 21 12 21C16.9706 21 21 16.9706 21 12C21 7.02944 16.9706 3 12 3C8.79275 3 5.97733 4.67765 4.38341 7.20327M3.29339 3.00076L3.46556 5.05452C3.58958 6.53384 3.65159 7.27349 4.13359 7.68914C4.61559 8.10479 5.32673 8.03185 6.74899 7.88595L8.79339 7.67625"/>"#

@@ -185,3 +185,4 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-125](features/interfaz-adaptativa/decisiones.md#ad-125-un-anillo-de-foco-de-25-px-para-todo) Un anillo de foco de 2,5 px para todo
 - [AD-126](features/addons-completos/decisiones.md#ad-126-subtítulos-de-los-addons-instalados) Subtítulos de los addons instalados
 - [AD-127](features/addons-completos/decisiones.md#ad-127-catálogos-de-los-addons-en-películas-y-series) Catálogos de los addons en Películas y Series
+- [AD-128](features/interfaz-adaptativa/decisiones.md#ad-128-seguir-con-la-misma-fuente-al-cambiar-de-episodio) Seguir con la misma fuente al cambiar de episodio

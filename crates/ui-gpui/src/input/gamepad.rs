@@ -16,7 +16,8 @@ use windows_sys::Win32::Media::Multimedia::{
 use windows_sys::Win32::UI::Input::XboxController::{
     XINPUT_GAMEPAD, XINPUT_GAMEPAD_A, XINPUT_GAMEPAD_B, XINPUT_GAMEPAD_DPAD_DOWN,
     XINPUT_GAMEPAD_DPAD_LEFT, XINPUT_GAMEPAD_DPAD_RIGHT, XINPUT_GAMEPAD_DPAD_UP,
-    XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE, XINPUT_GAMEPAD_START, XINPUT_GAMEPAD_X, XINPUT_GAMEPAD_Y,
+    XINPUT_GAMEPAD_LEFT_SHOULDER, XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE,
+    XINPUT_GAMEPAD_RIGHT_SHOULDER, XINPUT_GAMEPAD_START, XINPUT_GAMEPAD_X, XINPUT_GAMEPAD_Y,
     XINPUT_STATE, XInputGetState, XUSER_MAX_COUNT,
 };
 
@@ -24,14 +25,14 @@ const POLL: Duration = Duration::from_millis(8);
 const SEARCH: Duration = Duration::from_millis(250);
 const REPEAT_DELAY: Duration = Duration::from_millis(320);
 const REPEAT_INTERVAL: Duration = Duration::from_millis(120);
-/// A, B, X, Y y Menú en WinMM. Aceptar y volver están verificados con un mando (AD-41); Y y
-/// Menú suponen el orden más común (A, B, X, Y, LB, RB, Atrás, Menú), sin verificar.
-const WINMM_BUTTONS: [u32; 5] = [1, 2, 4, 8, 128];
+/// A, B, X, Y, Menú, LB y RB en WinMM. Aceptar y volver están verificados con un mando (AD-41); Y,
+/// Menú, LB y RB suponen el orden más común (A, B, X, Y, LB, RB, Atrás, Menú), sin verificar.
+const WINMM_BUTTONS: [u32; 7] = [1, 2, 4, 8, 128, 16, 32];
 /// Fabricante de Sony en `JOYCAPSW::wMid`.
 const SONY: u16 = 0x054C;
-/// Los mismos cinco en un DualShock o DualSense: cruz, círculo, cuadrado, triángulo y Options.
+/// Los mismos en un DualShock o DualSense: cruz, círculo, cuadrado, triángulo, Options, L1 y R1.
 /// Sale del orden conocido de sus botones, sin verificar con un mando (AD-94).
-const SONY_BUTTONS: [u32; 5] = [2, 4, 1, 8, 512];
+const SONY_BUTTONS: [u32; 7] = [2, 4, 1, 8, 512, 16, 32];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Command {
@@ -46,6 +47,9 @@ pub(crate) enum Command {
     /// Silenciar y pantalla completa del reproductor (CA-50.6); fuera de él no hacen nada.
     Mute,
     Fullscreen,
+    /// Episodio anterior y siguiente (CA-78.5); fuera del reproductor no hacen nada.
+    Previous,
+    Next,
 }
 
 impl Command {
@@ -60,11 +64,13 @@ impl Command {
             Self::Tracks => Box::new(crate::player::controls::ChooseTracks),
             Self::Mute => Box::new(crate::player::controls::Mute),
             Self::Fullscreen => Box::new(crate::player::controls::Fullscreen),
+            Self::Previous => Box::new(crate::player::controls::PreviousEpisode),
+            Self::Next => Box::new(crate::player::controls::NextEpisode),
         }
     }
 }
 
-type Commands = [Option<Command>; 6];
+type Commands = [Option<Command>; 8];
 /// Una muestra viaja con la familia del mando que la dio.
 type Sample = (Family, Commands);
 
@@ -126,7 +132,7 @@ pub(crate) fn connect_for_test(
         listen(window, cx, receiver);
     });
     move |command, cx| {
-        let mut sample = [None; 6];
+        let mut sample = [None; 8];
         sample[0] = Some(command);
         sender.try_send((Family::Xbox, sample)).unwrap();
         cx.run_until_parked();
@@ -136,7 +142,7 @@ pub(crate) fn connect_for_test(
 fn poll(mut sender: mpsc::Sender<Sample>) {
     let mut input = Input::default();
     let mut winmm = WinMm::default();
-    let mut pending = [None; 6];
+    let mut pending = [None; 8];
     while !sender.is_closed() {
         let commands = input.sample(Instant::now(), winmm_slots, |slot| match slot {
             Slot::XInput(id) => xinput(id),
@@ -164,7 +170,7 @@ fn send_sample(
     {
         return error.into_inner().1;
     }
-    [None; 6]
+    [None; 8]
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -244,6 +250,8 @@ impl Input {
             (pressed & XINPUT_GAMEPAD_X != 0).then_some(Command::Tracks),
             (pressed & XINPUT_GAMEPAD_Y != 0).then_some(Command::Mute),
             (pressed & XINPUT_GAMEPAD_START != 0).then_some(Command::Fullscreen),
+            (pressed & XINPUT_GAMEPAD_LEFT_SHOULDER != 0).then_some(Command::Previous),
+            (pressed & XINPUT_GAMEPAD_RIGHT_SHOULDER != 0).then_some(Command::Next),
         ]
     }
 }
@@ -334,7 +342,7 @@ fn winmm_pad(caps: &JOYCAPSW, state: JOYINFOEX) -> XINPUT_GAMEPAD {
         Family::PlayStation => SONY_BUTTONS,
         _ => WINMM_BUTTONS,
     };
-    let [activate, back, tracks, mute, fullscreen] = map;
+    let [activate, back, tracks, mute, fullscreen, previous, next] = map;
     let mut buttons = 0;
     if state.dwButtons & activate != 0 {
         buttons |= XINPUT_GAMEPAD_A;
@@ -350,6 +358,12 @@ fn winmm_pad(caps: &JOYCAPSW, state: JOYINFOEX) -> XINPUT_GAMEPAD {
     }
     if state.dwButtons & fullscreen != 0 {
         buttons |= XINPUT_GAMEPAD_START;
+    }
+    if state.dwButtons & previous != 0 {
+        buttons |= XINPUT_GAMEPAD_LEFT_SHOULDER;
+    }
+    if state.dwButtons & next != 0 {
+        buttons |= XINPUT_GAMEPAD_RIGHT_SHOULDER;
     }
     if caps.wCaps & JOYCAPS_HASPOV != 0 {
         // El empate exacto de los dos ejes favorece la horizontal, igual que en XInput.
@@ -402,7 +416,7 @@ mod tests {
         pad.wButtons = XINPUT_GAMEPAD_DPAD_UP;
         assert_eq!(
             Input::default().commands(pad, Instant::now()),
-            [Some(Command::Up), None, None, None, None, None]
+            [Some(Command::Up), None, None, None, None, None, None, None]
         );
     }
 
@@ -463,7 +477,16 @@ mod tests {
         };
         assert_eq!(
             Input::default().commands(pad, Instant::now()),
-            [None, None, None, Some(Command::Tracks), None, None]
+            [
+                None,
+                None,
+                None,
+                Some(Command::Tracks),
+                None,
+                None,
+                None,
+                None
+            ]
         );
         let state = JOYINFOEX {
             dwButtons: WINMM_BUTTONS[2],
@@ -474,9 +497,12 @@ mod tests {
     }
 
     #[test]
-    fn y_and_menu_mute_and_toggle_fullscreen_once_per_press_in_both_apis() {
+    fn the_player_buttons_act_once_per_press_in_both_apis() {
         let pad = XINPUT_GAMEPAD {
-            wButtons: XINPUT_GAMEPAD_Y | XINPUT_GAMEPAD_START,
+            wButtons: XINPUT_GAMEPAD_Y
+                | XINPUT_GAMEPAD_START
+                | XINPUT_GAMEPAD_LEFT_SHOULDER
+                | XINPUT_GAMEPAD_RIGHT_SHOULDER,
             ..Default::default()
         };
         let mut input = Input::default();
@@ -488,11 +514,13 @@ mod tests {
             None,
             Some(Command::Mute),
             Some(Command::Fullscreen),
+            Some(Command::Previous),
+            Some(Command::Next),
         ];
         assert_eq!(input.commands(pad, now), both);
-        assert_eq!(input.commands(pad, now + REPEAT_DELAY * 2), [None; 6]);
+        assert_eq!(input.commands(pad, now + REPEAT_DELAY * 2), [None; 8]);
         let state = JOYINFOEX {
-            dwButtons: WINMM_BUTTONS[3] | WINMM_BUTTONS[4],
+            dwButtons: WINMM_BUTTONS[3..].iter().sum(),
             ..Default::default()
         };
         let caps = JOYCAPSW::default();
@@ -523,8 +551,26 @@ mod tests {
     #[test]
     fn a_full_channel_preserves_activate_and_merges_the_next_sample() {
         let (mut sender, mut receiver) = mpsc::channel(0);
-        let right = [Some(Command::Right), None, None, None, None, None];
-        let activate = [None, Some(Command::Activate), None, None, None, None];
+        let right = [
+            Some(Command::Right),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+        ];
+        let activate = [
+            None,
+            Some(Command::Activate),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+        ];
         let left_and_back = [
             Some(Command::Left),
             None,
@@ -532,15 +578,17 @@ mod tests {
             None,
             None,
             None,
+            None,
+            None,
         ];
         let pad = Family::Xbox;
-        assert_eq!(send_sample(&mut sender, pad, right, [None; 6]), [None; 6]);
-        let pending = send_sample(&mut sender, pad, activate, [None; 6]);
+        assert_eq!(send_sample(&mut sender, pad, right, [None; 8]), [None; 8]);
+        let pending = send_sample(&mut sender, pad, activate, [None; 8]);
         assert_eq!(pending, activate);
         assert_eq!(receiver.try_recv(), Ok((pad, right)));
         assert_eq!(
             send_sample(&mut sender, pad, left_and_back, pending),
-            [None; 6]
+            [None; 8]
         );
         assert_eq!(
             receiver.try_recv(),
@@ -550,6 +598,8 @@ mod tests {
                     Some(Command::Left),
                     Some(Command::Activate),
                     Some(Command::Back),
+                    None,
+                    None,
                     None,
                     None,
                     None
@@ -566,7 +616,16 @@ mod tests {
             wButtons: XINPUT_GAMEPAD_DPAD_RIGHT | XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_B,
             ..Default::default()
         };
-        let right = [Some(Command::Right), None, None, None, None, None];
+        let right = [
+            Some(Command::Right),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+        ];
         assert_eq!(
             input.commands(pad, start),
             [
@@ -575,18 +634,20 @@ mod tests {
                 Some(Command::Back),
                 None,
                 None,
+                None,
+                None,
                 None
             ]
         );
-        assert_eq!(input.commands(pad, start + REPEAT_DELAY - POLL), [None; 6]);
+        assert_eq!(input.commands(pad, start + REPEAT_DELAY - POLL), [None; 8]);
         assert_eq!(input.commands(pad, start + REPEAT_DELAY), right);
         assert_eq!(
             input.commands(pad, start + REPEAT_DELAY + REPEAT_INTERVAL - POLL),
-            [None; 6]
+            [None; 8]
         );
         let late = start + REPEAT_DELAY + REPEAT_INTERVAL * 4;
         assert_eq!(input.commands(pad, late), right);
-        assert_eq!(input.commands(pad, late + POLL), [None; 6]);
+        assert_eq!(input.commands(pad, late + POLL), [None; 8]);
         assert_eq!(input.commands(pad, late + REPEAT_INTERVAL), right);
     }
 
@@ -603,8 +664,8 @@ mod tests {
             reads.push(slot);
             Some(pad)
         };
-        assert_eq!(input.sample(start, || 1, &mut read), [None; 6]);
-        assert_eq!(input.sample(start + POLL, || 1, read), [None; 6]);
+        assert_eq!(input.sample(start, || 1, &mut read), [None; 8]);
+        assert_eq!(input.sample(start + POLL, || 1, read), [None; 8]);
         assert_eq!(reads, [Slot::XInput(0), Slot::XInput(0)]);
     }
 
@@ -625,19 +686,28 @@ mod tests {
             let mut input = Input::default();
             let start = Instant::now();
             let mut read = |slot| (slot == Slot::WinMm(0)).then_some(pad);
-            let actions = [Some(Command::Down), None, None, None, None, None];
+            let actions = [
+                Some(Command::Down),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+            ];
             assert_eq!(input.sample(start, || 1, &mut read), actions);
             assert_eq!(input.slot, Some(Slot::WinMm(0)));
             assert_eq!(
                 input.sample(start + POLL, || 1, |_| read_if_ok(status, pad)),
-                [None; 6]
+                [None; 8]
             );
             assert_eq!(input.slot, None);
-            assert_eq!(input.sample(start + SEARCH, || 1, |_| None), [None; 6]);
+            assert_eq!(input.sample(start + SEARCH, || 1, |_| None), [None; 8]);
             assert_eq!(input.sample(start + SEARCH * 2, || 1, read), actions);
             assert_eq!(
                 input.sample(start + SEARCH * 2 + POLL, || 1, read),
-                [None; 6]
+                [None; 8]
             );
         }
     }
@@ -653,7 +723,7 @@ mod tests {
         };
         input.sample(now, || 0, |_| Some(released));
         input.sample(now + POLL, || 0, |_| None);
-        assert_eq!(input.sample(now + SEARCH, || 0, |_| Some(held)), [None; 6]);
+        assert_eq!(input.sample(now + SEARCH, || 0, |_| Some(held)), [None; 8]);
         input.sample(now + SEARCH + POLL, || 0, |_| Some(released));
         assert_eq!(
             input.sample(now + SEARCH + POLL * 2, || 0, |_| Some(held)),
@@ -661,6 +731,8 @@ mod tests {
                 None,
                 Some(Command::Activate),
                 Some(Command::Back),
+                None,
+                None,
                 None,
                 None,
                 None
@@ -723,7 +795,16 @@ mod tests {
             assert!(input::is_focused("first", window, cx));
         });
         cx.deactivate_window();
-        let right = [Some(Command::Right), None, None, None, None, None];
+        let right = [
+            Some(Command::Right),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+        ];
         sender.try_send((Family::Xbox, right)).unwrap();
         cx.run_until_parked();
         cx.update(|window, cx| {
@@ -759,6 +840,8 @@ mod tests {
             (1, 4, XINPUT_GAMEPAD_X),
             (8, 8, XINPUT_GAMEPAD_Y),
             (512, 128, XINPUT_GAMEPAD_START),
+            (16, 16, XINPUT_GAMEPAD_LEFT_SHOULDER),
+            (32, 32, XINPUT_GAMEPAD_RIGHT_SHOULDER),
         ] {
             assert_eq!(press(&sony, sony_bit), expected, "Sony {sony_bit}");
             assert_eq!(press(&generic, generic_bit), expected, "{generic_bit}");
@@ -777,7 +860,16 @@ mod tests {
             listen(window, cx, receiver);
         });
         let mut pad = |family, cx: &mut gpui::VisualTestContext| {
-            let right = [Some(Command::Right), None, None, None, None, None];
+            let right = [
+                Some(Command::Right),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+            ];
             sender.try_send((family, right)).unwrap();
             cx.run_until_parked();
             cx.update(|_, cx| input::help_state(cx))

@@ -490,6 +490,7 @@ mod tests {
             name: name.into(),
             description: description.into(),
             size_bytes: None,
+            binge_group: None,
             source: StreamSource::Url(String::new()),
             subtitles: vec![],
         }

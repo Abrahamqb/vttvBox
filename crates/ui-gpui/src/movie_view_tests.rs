@@ -174,6 +174,7 @@ fn stream(source: StreamSource) -> Stream {
         name: "Fuente de prueba".into(),
         description: String::new(),
         size_bytes: None,
+        binge_group: None,
         source,
         subtitles: vec![],
     }

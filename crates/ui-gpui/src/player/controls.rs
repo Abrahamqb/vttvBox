@@ -14,7 +14,17 @@ use std::{cell::Cell, rc::Rc, time::Duration};
 pub(super) const CONTEXT: &str = "Player";
 pub(super) const TRACKS_DIALOG: &str = "player/tracks";
 
-actions!(playback, [Fullscreen, Mute, ChooseTracks, TogglePause]);
+actions!(
+    playback,
+    [
+        Fullscreen,
+        Mute,
+        ChooseTracks,
+        TogglePause,
+        PreviousEpisode,
+        NextEpisode
+    ]
+);
 
 pub(crate) fn bindings() -> Vec<KeyBinding> {
     vec![
@@ -24,6 +34,8 @@ pub(crate) fn bindings() -> Vec<KeyBinding> {
         KeyBinding::new("f", Fullscreen, Some(CONTEXT)),
         KeyBinding::new("m", Mute, Some(CONTEXT)),
         KeyBinding::new("t", ChooseTracks, Some(CONTEXT)),
+        KeyBinding::new("p", PreviousEpisode, Some(CONTEXT)),
+        KeyBinding::new("n", NextEpisode, Some(CONTEXT)),
     ]
 }
 
@@ -36,6 +48,14 @@ pub(super) enum Command {
     Mute,
     Fullscreen,
     Tracks,
+    Episode(Step),
+}
+
+/// A qué episodio se pasa.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Step {
+    Previous,
+    Next,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -182,6 +202,15 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
             face
         }
     };
+    // Solo en una serie; apagados si no hay a dónde ir.
+    let step = |id, data, name, step, cx: &mut Context<PlayerView>| {
+        let there = view.episodes.map(|episodes| episodes.has(step))?;
+        Some(if there {
+            icon_control(id, data, name, Command::Episode(step), cx)
+        } else {
+            disabled(id, data, name).debug_selector(|| id.to_owned())
+        })
+    };
     let (fullscreen_icon, fullscreen) = if window.is_fullscreen() {
         (icon::MINIMIZE, "Salir de pantalla completa")
     } else {
@@ -278,6 +307,13 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
                         .flex()
                         .items_center()
                         .gap_2()
+                        .children(step(
+                            "player-previous",
+                            icon::PREVIOUS,
+                            "Episodio anterior",
+                            Step::Previous,
+                            cx,
+                        ))
                         .child(jump(
                             "player-back-10",
                             icon::ROTATE_CCW,
@@ -291,6 +327,13 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
                             icon::ROTATE_CW,
                             "Avanzar 10 s",
                             10.,
+                            cx,
+                        ))
+                        .children(step(
+                            "player-next",
+                            icon::NEXT,
+                            "Episodio siguiente",
+                            Step::Next,
                             cx,
                         )),
                 )

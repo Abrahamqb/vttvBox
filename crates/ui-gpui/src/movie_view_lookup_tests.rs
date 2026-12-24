@@ -21,6 +21,8 @@ struct Fakes {
     original: Option<Language>,
     /// Fichas pedidas.
     sheets: Mutex<usize>,
+    /// El addon declara su fuente equivalente en todos los episodios.
+    grouped: Mutex<bool>,
 }
 
 impl MetadataProvider for Fakes {
@@ -55,8 +57,8 @@ impl MetadataProvider for Fakes {
             seasons: vec![],
         })
     }
-    fn episodes(&self, _: u64, _: u16) -> Result<Vec<Episode>, MetadataError> {
-        Ok(vec![])
+    fn episodes(&self, _: u64, season: u16) -> Result<Vec<Episode>, MetadataError> {
+        Ok((1..=3).map(|number| episode(season, number)).collect())
     }
 }
 
@@ -106,6 +108,7 @@ impl StreamProvider for Fakes {
         let count = self.addons[addon.name.parse::<usize>().unwrap()];
         let count = count.ok_or(StreamError::TimedOut)?;
         let mut stream = http();
+        stream.binge_group = self.grouped.lock().unwrap().then(|| "g".into());
         stream.subtitles.push(Subtitle {
             url: "http://127.0.0.1/prueba.srt".into(),
             lang: "spa".into(),
@@ -123,6 +126,17 @@ impl StreamProvider for Fakes {
         _: Duration,
     ) -> Result<Vec<FoundSubtitle>, StreamError> {
         Ok(vec![spanish()])
+    }
+}
+
+fn episode(season: u16, number: u16) -> Episode {
+    Episode {
+        season,
+        number,
+        name: String::new(),
+        runtime_minutes: None,
+        thumbnail: None,
+        aired: true,
     }
 }
 
@@ -196,6 +210,7 @@ fn open_as<'a>(
         fallback: Mutex::default(),
         original,
         sheets: Mutex::default(),
+        grouped: Mutex::default(),
     });
     let service = ListStreams::new(
         fakes.clone(),
@@ -469,4 +484,106 @@ fn without_an_original_language_there_is_no_preference(cx: &mut TestAppContext) 
     assert!(it.painted("source-0-0"));
     assert!(!it.painted("sources-no-language"));
     assert_eq!(preferred_on_play(&mut it), None);
+}
+
+/// Reproduce el segundo de tres episodios con un addon que tarda un segundo.
+fn play_the_second_episode(cx: &mut TestAppContext, grouped: bool) -> Lookup<'_> {
+    let mut it = open(cx, &[(1, Some(2))]);
+    it.cx.simulate_keystrokes("escape");
+    *it.fakes.grouped.lock().unwrap() = grouped;
+    let movie = it.page.read_with(it.cx, |page, _| page.movie.clone());
+    let catalog = BrowseCatalog::new(it.fakes.clone());
+    movie.update(it.cx, |movie, cx| {
+        movie.watch = Watch::Episode(movie.watch.title().clone(), episode(1, 2));
+        movie.load_details(catalog, cx);
+        movie.open_sources(cx);
+    });
+    it.advance(1);
+    it.cx.simulate_keystrokes("enter");
+    it.advance(1);
+    assert_eq!(it.loads(), 1);
+    it
+}
+
+/// Llega el primer fotograma: se va la pantalla de carga y se ve la banda.
+fn show_band(it: &mut Lookup) {
+    it.player.info.lock().unwrap().state = PlaybackState::Playing;
+    let view = it.page.read_with(it.cx, |page, cx| {
+        page.movie.read(cx).playback().unwrap().clone()
+    });
+    frame(&view, &it.player, it.cx);
+    it.advance(1);
+    assert!(it.painted("player-pause"));
+}
+
+fn watching(it: &mut Lookup) -> (u16, bool) {
+    it.page.read_with(it.cx, |page, cx| {
+        let movie = page.movie.read(cx);
+        let Watch::Episode(_, episode) = &movie.watch else {
+            panic!("no es un episodio");
+        };
+        (episode.number, movie.playback().is_some())
+    })
+}
+
+#[gpui::test]
+fn the_next_episode_plays_with_the_same_source_and_keeps_the_window(cx: &mut TestAppContext) {
+    let mut it = play_the_second_episode(cx, true);
+    show_band(&mut it);
+    it.cx.simulate_keystrokes("f");
+    let next = it.row("player-next").unwrap().center();
+    it.cx.simulate_click(next, Modifiers::default());
+    it.cx.run_until_parked();
+    assert_eq!(watching(&mut it), (3, false), "busca sus fuentes");
+    it.advance(1);
+    assert_eq!(watching(&mut it), (3, true));
+    assert_eq!(it.loads(), 2);
+    assert!(it.cx.update(|window, _| window.is_fullscreen()));
+
+    // Es el último: el botón y su tecla no hacen nada. El anterior sí.
+    it.advance(1);
+    it.cx.simulate_keystrokes("n");
+    assert_eq!(watching(&mut it), (3, true));
+    it.cx.simulate_keystrokes("p");
+    it.advance(1);
+    assert_eq!(watching(&mut it), (2, true));
+
+    // Al salir, la ventana vuelve a como estaba antes del primero.
+    it.cx.simulate_keystrokes("escape");
+    assert!(!it.cx.update(|window, _| window.is_fullscreen()));
+    it.page.read_with(it.cx, |page, _| assert!(page.went_back));
+}
+
+#[gpui::test]
+fn without_the_same_source_the_list_stays_open(cx: &mut TestAppContext) {
+    let mut it = play_the_second_episode(cx, false);
+    it.cx.simulate_keystrokes("f n");
+    it.advance(1);
+    assert_eq!(watching(&mut it), (3, false));
+    assert!(it.painted("source-0-0"));
+    let movie = it.page.read_with(it.cx, |page, _| page.movie.clone());
+    movie.read_with(it.cx, |movie, _| assert!(movie.message.is_some()));
+    it.cx.simulate_keystrokes("escape");
+    assert!(!it.cx.update(|window, _| window.is_fullscreen()));
+}
+
+#[gpui::test]
+fn who_moves_through_the_list_chooses_the_source(cx: &mut TestAppContext) {
+    let mut it = play_the_second_episode(cx, true);
+    it.cx.simulate_keystrokes("n");
+    it.cx.simulate_keystrokes("down");
+    it.advance(1);
+    assert_eq!(watching(&mut it), (3, false));
+    assert_eq!(it.loads(), 1);
+}
+
+#[gpui::test]
+fn a_movie_has_no_episode_buttons(cx: &mut TestAppContext) {
+    let mut it = open(cx, &[(1, Some(1))]);
+    it.advance(1);
+    it.cx.simulate_keystrokes("enter");
+    it.advance(1);
+    assert_eq!(it.loads(), 1);
+    show_band(&mut it);
+    assert!(!it.painted("player-next") && !it.painted("player-previous"));
 }

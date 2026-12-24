@@ -979,3 +979,20 @@ Windows carga el recurso 1 del ejecutable al crear la clase de ventana de GPUI. 
 **Consecuencias.** Cambia CA-50.8. Sigue saliendo solo con teclado o mando. Es un único valor, `RING` en `input/mod.rs`.
 
 **Estado** Activa.
+
+## AD-128: Seguir con la misma fuente al cambiar de episodio
+
+**Fecha** 2026-12-23
+
+**Contexto.** El usuario pidió botones de episodio anterior y siguiente en el reproductor (HU-78). AD-122 decidió que la fuente recordada no se reproduce sola y dejó por estudiar `behaviorHints.bingeGroup`.
+
+**Decisión.**
+- Al pasar de episodio desde el reproductor, la fuente con la que seguir sí se reproduce sola: la persona acaba de pedir verlo. Al abrir un episodio desde la ficha todo sigue como en AD-122.
+- Primero se busca otro archivo del mismo torrent, con la regla de CA-75.8. Si no, la fuente del mismo addon con el mismo `bingeGroup`, que es como el protocolo dice que dos fuentes son equivalentes, y con los mismos idiomas declarados, porque el grupo no los garantiza.
+- El `bingeGroup` se usa mientras se reproduce y no se guarda.
+- Un addon que no lo declara no permite seguir solo con sus fuentes directas: se abre la lista. No se adivina por el texto.
+- Los episodios de al lado se piden al proveedor de metadatos al empezar a reproducir, también desde el Historial.
+
+**Consecuencias.** Matiza AD-122. Entre un episodio y otro se ve «Elegir fuente» hasta que responde el addon. Que haya otro episodio no asegura que la fuente lo tenga: eso solo se sabe al pulsar.
+
+**Estado** Activa.

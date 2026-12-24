@@ -328,6 +328,41 @@ fn behind_in_tab(language: Language, found: &[Language]) -> Option<u8> {
 }
 
 impl StreamsReport {
+    /// Con qué seguir en otro episodio tras ver `played` (AD-128): otro archivo de su torrent o,
+    /// si no, la fuente que su addon declara equivalente, con los mismos idiomas. `None` si no hay
+    /// o si el paquete ofrece dos archivos distintos. Sin contar los torrents sin semillas.
+    pub fn continuation(&self, played: &Stream) -> Option<Stream> {
+        let hash = |stream: &Stream| match &stream.source {
+            StreamSource::Torrent(file) => Some(file.info_hash.clone()),
+            StreamSource::Url(_) => None,
+        };
+        let torrent = hash(played);
+        let same_torrent = |stream: &Stream| torrent.is_some() && hash(stream) == torrent;
+        let same_group = |stream: &Stream| {
+            stream.binge_group.is_some()
+                && stream.binge_group == played.binge_group
+                && stream.addon == played.addon
+                && !same_torrent(stream)
+        };
+        // Leer el texto es lo caro: solo el de las candidatas.
+        let candidates: Vec<_> = (self.addons.iter())
+            .flat_map(|addon| addon.result.iter().flatten())
+            .filter(|stream| same_torrent(stream) || same_group(stream))
+            .map(|stream| ReadSource::new((0, 0), stream))
+            .filter(|source| source.seeders != Some(0))
+            .collect();
+        let played = ReadSource::new((0, 0), played);
+        let print = played.fingerprint().unwrap_or_default();
+        let mut pack = candidates.iter().filter(|source| source.same_pack(&print));
+        if let Some(first) = pack.next() {
+            let only = pack.all(|other| other.fingerprint() == first.fingerprint());
+            return only.then(|| first.stream.clone());
+        }
+        (candidates.iter())
+            .find(|source| same_group(&source.stream) && source.audio == played.audio)
+            .map(|source| source.stream.clone())
+    }
+
     /// Todos los streams, mezclados (AD-76): primero los directos, que empiezan al momento y
     /// conservan su orden; después los torrents de más a menos semillas y, a igualdad, por
     /// resolución; los que no declaran semillas detrás, y los de 0 al final.
@@ -904,6 +939,7 @@ mod tests {
             name: "HLS".into(),
             description: String::new(),
             size_bytes: None,
+            binge_group: None,
             source: domain::StreamSource::Url(url.into()),
             subtitles: vec![],
         }
@@ -1484,6 +1520,57 @@ mod tests {
         assert!(!same_pack(&torrent(Some(1)), &torrent(None)));
         assert!(!same_pack(&torrent(Some(1)), &today));
         assert!(!same_pack(&today, &torrent(Some(0))));
+    }
+
+    #[test]
+    fn another_episode_continues_with_the_same_torrent_or_the_same_group() {
+        let file = |hash: &str, index, text: &str| Stream {
+            source: StreamSource::Torrent(domain::TorrentFile {
+                info_hash: hash.repeat(40),
+                file_index: index,
+                trackers: vec![],
+            }),
+            ..torrent(text)
+        };
+        let group = |mut stream: Stream, group: &str| {
+            stream.binge_group = Some(group.into());
+            stream
+        };
+        let next = |played: &Stream, found: &[&Stream]| {
+            one_addon(found.iter().copied().cloned().collect()).continuation(played)
+        };
+        let played = group(file("a", Some(1), "Latino"), "g");
+        let pack = file("a", Some(2), "👤 5");
+        let other = group(file("b", Some(0), "👤 9 Latino"), "g");
+        assert_eq!(next(&played, &[&other, &pack]), Some(pack.clone()));
+        assert_eq!(next(&played, &[&pack, &pack]), Some(pack.clone()));
+        assert_eq!(next(&played, &[&pack, &file("a", Some(3), "")]), None);
+        assert_eq!(next(&played, &[&other]), Some(other.clone()));
+
+        // Ni sin semillas, ni en otro idioma, ni el mismo torrent sin saber qué archivo es.
+        let dead = group(file("b", Some(0), "👤 0 Latino"), "g");
+        let english = group(file("b", Some(0), "👤 9 English"), "g");
+        let unclear = group(file("a", None, "Latino"), "g");
+        assert_eq!(next(&played, &[&dead, &english, &unclear]), None);
+
+        let direct = |url: &str| stream("x", url);
+        let grouped = group(direct("https://h/2"), "g");
+        assert_eq!(
+            next(&group(direct("https://h/1"), "g"), &[&grouped]),
+            Some(grouped.clone())
+        );
+        let elsewhere = Stream {
+            addon: "y".into(),
+            ..grouped
+        };
+        assert_eq!(
+            next(&group(direct("https://h/1"), "g"), &[&elsewhere]),
+            None
+        );
+        assert_eq!(
+            next(&direct("https://h/1"), &[&direct("https://h/2")]),
+            None
+        );
     }
 
     #[test]

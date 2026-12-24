@@ -307,6 +307,7 @@ mod tests {
             name: name.into(),
             description: description.into(),
             size_bytes: None,
+            binge_group: None,
             source: crate::StreamSource::Url(String::new()),
             subtitles: vec![],
         }

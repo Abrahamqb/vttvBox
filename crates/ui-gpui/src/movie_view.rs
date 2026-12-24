@@ -4,9 +4,10 @@ pub(crate) mod checks;
 pub(crate) mod labels;
 
 use crate::input::{self, Spot};
+use crate::player::controls::Step;
 use crate::player::loading::Cover;
 use crate::player::progress::PlaybackProgress;
-use crate::player::view::{PlayerAction, PlayerView};
+use crate::player::view::{Episodes, PlayerAction, PlayerView};
 use crate::screens::library::{ActiveLibrary, Languages};
 use crate::screens::movie::{Controls, Detail, Show, back_link};
 use crate::screens::sources::{self, StreamsState};
@@ -23,8 +24,8 @@ use domain::{
 };
 use futures::{StreamExt, channel::mpsc};
 use gpui::{
-    AsyncApp, ClickEvent, Context, Entity, EventEmitter, Pixels, ScrollHandle, Task, WeakEntity,
-    Window, div, prelude::*,
+    AnyWindowHandle, AsyncApp, ClickEvent, Context, Entity, EventEmitter, Pixels, ScrollHandle,
+    Task, WeakEntity, Window, div, prelude::*,
 };
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -283,6 +284,17 @@ impl EventEmitter<OpenTitle> for MovieView {}
 
 impl EventEmitter<PlaybackChanged> for MovieView {}
 
+/// Se pasó a otro episodio y aún no se reproduce nada (HU-78).
+struct Switch {
+    /// Con qué se veía el otro; `None` si ya no se busca con qué seguir.
+    from: Option<Stream>,
+    /// Movimientos del foco al empezar: si cambian, la persona está eligiendo.
+    moves: u64,
+    window: AnyWindowHandle,
+    /// Si la ventana estaba a pantalla completa antes de reproducir.
+    was_fullscreen: bool,
+}
+
 pub struct MovieView {
     watch: Watch,
     service: Result<ListStreams, String>,
@@ -330,6 +342,11 @@ pub struct MovieView {
     last_source: Option<sources::Remembered>,
     /// Huella de la fuente del episodio anterior.
     before: Option<String>,
+    catalog: Option<BrowseCatalog>,
+    /// Los episodios anterior y siguiente, si los hay, y la tarea que los pide.
+    around: (Option<Episode>, Option<Episode>),
+    asking_around: Option<Task<()>>,
+    switch: Option<Switch>,
     /// Se abrió desde Mi biblioteca: cerrar las fuentes o el reproductor vuelve a ella.
     from_library: bool,
     message: Option<String>,
@@ -386,6 +403,10 @@ impl MovieView {
             resume_total: None,
             last_source: None,
             before: None,
+            catalog: None,
+            around: (None, None),
+            asking_around: None,
+            switch: None,
             from_library: false,
             message: None,
             play_id: 0,
@@ -437,8 +458,10 @@ impl MovieView {
         self.open_sources(cx);
     }
 
-    /// Pide a TMDB la ficha completa de la película (HU-16). Un episodio no tiene ficha propia.
+    /// Pide a TMDB la ficha completa de la película (HU-16). Un episodio no tiene ficha propia:
+    /// el catálogo le sirve para pasar a otro.
     pub(crate) fn load_details(&mut self, catalog: BrowseCatalog, cx: &mut Context<Self>) {
+        self.catalog = Some(catalog.clone());
         if let Watch::Movie(title) = &self.watch {
             let key = (title.kind, title.id);
             self.detail
@@ -687,6 +710,7 @@ impl MovieView {
             service.record(report);
         }
         self.auto_check(cx);
+        self.keep_source(cx);
         cx.notify();
     }
 
@@ -700,6 +724,17 @@ impl MovieView {
         input::close_dialog(sources::DIALOG, cx);
         self.sources_open = false;
         self.choosing = false;
+        // Se dejó sin reproducir el otro episodio: la ventana vuelve a como estaba.
+        if let Some(switch) = self.switch.take() {
+            cx.defer(move |cx| {
+                let restore = |_, window: &mut Window, _: &mut gpui::App| {
+                    if window.is_fullscreen() != switch.was_fullscreen {
+                        window.toggle_fullscreen();
+                    }
+                };
+                switch.window.update(cx, restore).ok();
+            });
+        }
         // Reproducir o cerrar el panel (CA-65.7).
         self.cancel_checks();
         self.lookup.clear();
@@ -831,12 +866,16 @@ impl MovieView {
             view.update(cx, |view, cx| view.restart(window, cx));
             return view.clone();
         }
+        let switch = self.switch.take();
         self.close_sources(cx);
         input::open_screen(window, cx);
         let cover = self.cover();
         let view = cx.new(|cx| {
             let mut view = PlayerView::new(self.watch.heading(), player.clone(), window, cx);
             view.describe(cover);
+            if let Some(switch) = switch {
+                view.return_to_fullscreen(switch.was_fullscreen);
+            }
             view.prefer_language(self.language);
             view.prefer_subtitles(self.subtitles);
             if let Some(progress) = self.progress.clone() {
@@ -868,6 +907,7 @@ impl MovieView {
                 PlayerAction::Back => movie.leave_player(window, cx),
                 PlayerAction::ChooseSource => movie.choose_another(window, cx),
                 PlayerAction::Heard => movie.remember_tracks(&stream, view, cx),
+                PlayerAction::Episode(step) => movie.go_to(*step, &stream, window, cx),
                 PlayerAction::Replay => {
                     view.update(cx, |view, _| view.finish_progress());
                     movie.play(&stream, window, cx);
@@ -876,8 +916,115 @@ impl MovieView {
         )
         .detach();
         self.playing = Some(view.clone());
+        self.look_around(cx);
         cx.emit(PlaybackChanged);
         view
+    }
+
+    /// Enciende los botones de episodio con lo que se sabe y pide lo que falte (HU-78).
+    fn look_around(&mut self, cx: &mut Context<Self>) {
+        let (Watch::Episode(series, episode), Some(catalog)) = (&self.watch, &self.catalog) else {
+            return;
+        };
+        if self.asking_around.is_none() {
+            let (catalog, series) = (catalog.clone(), series.clone());
+            let (season, number) = (episode.season, episode.number);
+            self.asking_around = Some(cx.spawn(async move |this, cx| {
+                let found = cx
+                    .background_executor()
+                    .spawn(async move { catalog.around(&series, season, number) })
+                    .await;
+                this.update(cx, |view, cx| match found {
+                    Ok(around) => {
+                        view.around = around;
+                        view.offer_episodes(cx);
+                    }
+                    Err(error) => {
+                        tracing::warn!(%error, "no se pudo saber qué episodios hay al lado");
+                        // Al reproducir otra vez se vuelve a pedir.
+                        view.asking_around = None;
+                    }
+                })
+                .ok();
+            }));
+        }
+        self.offer_episodes(cx);
+    }
+
+    fn offer_episodes(&self, cx: &mut Context<Self>) {
+        let episodes = Episodes {
+            previous: self.around.0.is_some(),
+            next: self.around.1.is_some(),
+        };
+        if let Some(view) = &self.playing {
+            view.update(cx, |view, cx| view.offer_episodes(episodes, cx));
+        }
+    }
+
+    /// Pasa al episodio de al lado: abre sus fuentes y sigue con la de `played` si la hay.
+    fn go_to(&mut self, step: Step, played: &Stream, window: &mut Window, cx: &mut Context<Self>) {
+        let (previous, next) = &mut self.around;
+        let wanted = match step {
+            Step::Previous => previous.take(),
+            Step::Next => next.take(),
+        };
+        let (Some(episode), Some(view)) = (wanted, self.playing.take()) else {
+            return;
+        };
+        let was_fullscreen = view.update(cx, |view, cx| view.stop_for_another(window, cx));
+        input::close_screen(cx);
+        self.watch = Watch::Episode(self.watch.title().clone(), episode);
+        self.around = (None, None);
+        self.asking_around = None;
+        self.message = None;
+        self.reload_resume();
+        self.before = ReadSource::new((0, 0), played).fingerprint();
+        self.switch = Some(Switch {
+            from: Some(played.clone()),
+            moves: input::moves(cx),
+            window: window.window_handle(),
+            was_fullscreen,
+        });
+        self.open_sources(cx);
+        cx.emit(PlaybackChanged);
+    }
+
+    /// Tras pasar de episodio, reproduce la fuente con la que seguir en cuanto llega (AD-128). Si
+    /// la persona ya se mueve por la lista, elige ella.
+    fn keep_source(&mut self, cx: &mut Context<Self>) {
+        let (Some(switch), StreamsState::Ready(found)) = (&mut self.switch, &self.streams) else {
+            return;
+        };
+        let Some(played) = &switch.from else {
+            return;
+        };
+        if input::moves(cx) != switch.moves {
+            switch.from = None;
+            return;
+        }
+        if let Some(stream) = found.report.continuation(played) {
+            switch.from = None;
+            let (window, view) = (switch.window, cx.entity());
+            cx.defer(move |cx| {
+                let play = |_, window: &mut Window, cx: &mut gpui::App| {
+                    view.update(cx, |view, cx| {
+                        if view.sources_open && view.switch.is_some() {
+                            view.play(&stream, window, cx);
+                        }
+                    });
+                };
+                window.update(cx, play).ok();
+            });
+        } else if self.unanswered.is_empty() {
+            switch.from = None;
+            let some = |addon: &application::AddonStreams| {
+                addon.result.as_ref().is_ok_and(|found| !found.is_empty())
+            };
+            if found.report.addons.iter().any(some) {
+                self.message =
+                    Some("La fuente que veías no tiene este episodio. Elige otra.".into());
+            }
+        }
     }
 
     /// La foto que ya tiene la ficha y el nombre, para la pantalla de apertura (HU-63).

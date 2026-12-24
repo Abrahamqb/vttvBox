@@ -84,6 +84,8 @@ pub struct Stream {
     pub description: String,
     /// Tamaño del vídeo en bytes, cuando el addon lo declara.
     pub size_bytes: Option<u64>,
+    /// `behaviorHints.bingeGroup`: el addon lo repite en la fuente equivalente de otro episodio.
+    pub binge_group: Option<String>,
     /// De dónde se lee el medio.
     pub source: StreamSource,
     /// Subtítulos externos que el addon ofrece junto con este stream (RF-07.1).

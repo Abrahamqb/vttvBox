@@ -59,6 +59,7 @@ impl StreamProvider for Sources {
             description: String::new(),
             source: StreamSource::Url("https://example.invalid/fixture.mp4".into()),
             size_bytes: None,
+            binge_group: None,
             subtitles: Vec::new(),
         };
         let subtitled = Stream {

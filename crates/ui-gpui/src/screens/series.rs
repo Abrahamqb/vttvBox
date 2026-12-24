@@ -393,6 +393,7 @@ impl SeriesView {
             let mut view = MovieView::new(watch, streams, player, torrents, window, cx);
             view.track_progress(self.progress.clone());
             view.came_from(before);
+            view.load_details(self.catalog.clone(), cx);
             view
         });
         cx.subscribe(&view, |this, _, _: &Back, cx| {

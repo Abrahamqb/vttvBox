@@ -1397,6 +1397,7 @@ mod tests {
             name: "Prueba\n4k".into(),
             description: "Versión.larga.mkv\n👤 45 💾 2.1 GB".into(),
             size_bytes: None,
+            binge_group: None,
             source: StreamSource::Torrent(domain::TorrentFile {
                 info_hash: "a".repeat(40),
                 file_index: None,

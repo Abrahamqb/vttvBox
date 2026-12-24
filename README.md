@@ -72,6 +72,7 @@ Rust de principio a fin: interfaz nativa con GPUI, video con libmpv y el protoco
 | F | Pantalla completa, en el reproductor |
 | M | Silenciar |
 | T | Elegir audio y subtítulos |
+| P y N | Episodio anterior y siguiente |
 
 </details>
 

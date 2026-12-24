@@ -1,4 +1,4 @@
-use super::controls::{self, Command, Slider};
+use super::controls::{self, Command, Slider, Step};
 use super::loading::{self, Cover, Download, Stall, Status};
 use super::progress::PlaybackProgress;
 use super::tracks::{self, Tracks};
@@ -45,6 +45,24 @@ pub(crate) enum PlayerAction {
     ChooseSource,
     /// Ya se conocen las pistas de audio del medio (CA-65.6).
     Heard,
+    /// Pasar a otro episodio (HU-78).
+    Episode(Step),
+}
+
+/// Si hay episodio antes y después del que se ve.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Episodes {
+    pub previous: bool,
+    pub next: bool,
+}
+
+impl Episodes {
+    pub(super) const fn has(self, step: Step) -> bool {
+        match step {
+            Step::Previous => self.previous,
+            Step::Next => self.next,
+        }
+    }
 }
 
 impl EventEmitter<PlayerAction> for PlayerView {}
@@ -117,6 +135,8 @@ pub(crate) struct PlayerView {
     /// El panel de pistas se abrió desde el botón y no con el atajo o el mando.
     tracks_from_button: bool,
     was_fullscreen: bool,
+    /// `None` si no es un episodio de una serie.
+    pub(super) episodes: Option<Episodes>,
     visible: bool,
     last_input: Instant,
     last_seek: Option<Instant>,
@@ -195,6 +215,7 @@ impl PlayerView {
             tracks_focus: cx.focus_handle(),
             tracks_from_button: false,
             was_fullscreen: window.is_fullscreen(),
+            episodes: None,
             visible: true,
             last_input: cx.background_executor().now(),
             last_seek: None,
@@ -488,6 +509,23 @@ impl PlayerView {
         }
     }
 
+    pub(crate) fn offer_episodes(&mut self, episodes: Episodes, cx: &mut Context<Self>) {
+        self.episodes = Some(episodes);
+        cx.notify();
+    }
+
+    /// Se detiene para ver otro episodio: la ventana se queda como está. Devuelve si estaba a
+    /// pantalla completa antes de reproducir, para `return_to_fullscreen` del siguiente.
+    pub(crate) fn stop_for_another(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let before = std::mem::replace(&mut self.was_fullscreen, window.is_fullscreen());
+        self.stop(window, cx);
+        before
+    }
+
+    pub(crate) fn return_to_fullscreen(&mut self, before: bool) {
+        self.was_fullscreen = before;
+    }
+
     pub(crate) fn track_progress(&mut self, progress: PlaybackProgress, cx: &mut Context<Self>) {
         self.progress = Some(progress);
         cx.on_release(|view, _| view.finish_progress()).detach();
@@ -627,6 +665,11 @@ impl PlayerView {
                 input::open_dialog(controls::TRACKS_DIALOG, cx);
             }
             Command::Tracks => {}
+            Command::Episode(step) => {
+                if self.episodes.is_some_and(|episodes| episodes.has(step)) {
+                    cx.emit(PlayerAction::Episode(step));
+                }
+            }
         }
         cx.notify();
     }
@@ -911,6 +954,12 @@ impl Render for PlayerView {
             .on_action(
                 cx.listener(|this, _: &controls::Mute, w, cx| this.perform(Command::Mute, w, cx)),
             )
+            .on_action(cx.listener(|this, _: &controls::PreviousEpisode, w, cx| {
+                this.perform(Command::Episode(Step::Previous), w, cx)
+            }))
+            .on_action(cx.listener(|this, _: &controls::NextEpisode, w, cx| {
+                this.perform(Command::Episode(Step::Next), w, cx)
+            }))
             .on_action(cx.listener(|this, _: &controls::ChooseTracks, w, cx| {
                 this.perform(Command::Tracks, w, cx)
             }))
