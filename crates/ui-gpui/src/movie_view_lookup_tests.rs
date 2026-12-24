@@ -534,8 +534,13 @@ fn the_next_episode_plays_with_the_same_source_and_keeps_the_window(cx: &mut Tes
     let next = it.row("player-next").unwrap().center();
     it.cx.simulate_click(next, Modifiers::default());
     it.cx.run_until_parked();
-    assert_eq!(watching(&mut it), (3, false), "busca sus fuentes");
+    // Mientras busca se ve la pantalla de apertura del otro, nunca la lista.
+    assert_eq!(watching(&mut it), (3, true));
+    assert!(it.painted("player-loading"));
+    assert_eq!(it.loads(), 1);
+    assert!(it.cx.update(|window, _| window.is_fullscreen()));
     it.advance(1);
+    assert!(it.painted("player-loading"));
     assert_eq!(watching(&mut it), (3, true));
     assert_eq!(it.loads(), 2);
     assert!(it.cx.update(|window, _| window.is_fullscreen()));
@@ -558,23 +563,43 @@ fn the_next_episode_plays_with_the_same_source_and_keeps_the_window(cx: &mut Tes
 fn without_the_same_source_the_list_stays_open(cx: &mut TestAppContext) {
     let mut it = play_the_second_episode(cx, false);
     it.cx.simulate_keystrokes("f n");
+    assert_eq!(watching(&mut it), (3, true));
     it.advance(1);
     assert_eq!(watching(&mut it), (3, false));
     assert!(it.painted("source-0-0"));
     let movie = it.page.read_with(it.cx, |page, _| page.movie.clone());
     movie.read_with(it.cx, |movie, _| assert!(movie.message.is_some()));
+    focus_is("sources/row/0-0", it.cx);
+    assert!(it.cx.update(|window, _| window.is_fullscreen()));
     it.cx.simulate_keystrokes("escape");
     assert!(!it.cx.update(|window, _| window.is_fullscreen()));
 }
 
 #[gpui::test]
-fn who_moves_through_the_list_chooses_the_source(cx: &mut TestAppContext) {
+fn a_slow_search_offers_the_list_and_can_be_left(cx: &mut TestAppContext) {
     let mut it = play_the_second_episode(cx, true);
+    let movie = it.page.read_with(it.cx, |page, _| page.movie.clone());
+    movie.update(it.cx, |movie, _| {
+        movie.delays = vec![Duration::from_secs(30)]
+    });
     it.cx.simulate_keystrokes("n");
-    it.cx.simulate_keystrokes("down");
-    it.advance(1);
+    it.advance(21);
+    let choose = it.row("player-choose").unwrap().center();
+    it.cx.simulate_click(choose, Modifiers::default());
     assert_eq!(watching(&mut it), (3, false));
-    assert_eq!(it.loads(), 1);
+    assert!(it.painted("sources-loading"));
+    // Lo que faltaba sigue llegando, y ya no se reproduce solo.
+    it.advance(10);
+    assert!(it.painted("source-0-0"));
+    assert_eq!((watching(&mut it), it.loads()), ((3, false), 1));
+    it.cx.simulate_keystrokes("enter");
+    assert_eq!((watching(&mut it), it.loads()), ((3, true), 2));
+
+    it.advance(1);
+    it.cx.simulate_keystrokes("p escape");
+    it.page.read_with(it.cx, |page, _| assert!(page.went_back));
+    it.advance(31);
+    assert_eq!((watching(&mut it), it.loads()), ((2, false), 2));
 }
 
 #[gpui::test]

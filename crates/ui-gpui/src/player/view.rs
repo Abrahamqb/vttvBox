@@ -455,6 +455,7 @@ impl PlayerView {
 
     pub(crate) fn restart(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.drop_frame(window);
+        self.waiting_for_source = false;
         self.info = self.player.info();
         if let Some(progress) = &mut self.progress {
             progress.restart(cx.background_executor().now());

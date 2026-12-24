@@ -993,6 +993,6 @@ Windows carga el recurso 1 del ejecutable al crear la clase de ventana de GPUI. 
 - Un addon que no lo declara no permite seguir solo con sus fuentes directas: se abre la lista. No se adivina por el texto.
 - Los episodios de al lado se piden al proveedor de metadatos al empezar a reproducir, también desde el Historial.
 
-**Consecuencias.** Matiza AD-122. Entre un episodio y otro se ve «Elegir fuente» hasta que responde el addon. Que haya otro episodio no asegura que la fuente lo tenga: eso solo se sabe al pulsar.
+**Consecuencias.** Matiza AD-122. Mientras responde el addon se ve la pantalla de apertura (cambiado el 2026-12-23 a petición del usuario: antes se veía un momento «Elegir fuente»). Que haya otro episodio no asegura que la fuente lo tenga: eso solo se sabe al pulsar.
 
 **Estado** Activa.

@@ -860,8 +860,8 @@ Cubre: RF-17.1. Petición del usuario del 2026-12-23: botones a los lados de los
 
 1. CA-78.1: Al ver un episodio hay un botón «Episodio anterior» antes de «Retroceder 10 s» y otro «Episodio siguiente» después de «Avanzar 10 s». En una película no salen. Sin episodio a ese lado, o si no se ha emitido, el botón está apagado.
 2. CA-78.2: Se pasa de una temporada regular a la contigua. Los especiales no salen de su temporada.
-3. CA-78.3: Al pulsarlo se guarda el avance, se abren las fuentes del otro episodio y se reproduce sola la que sigue a la que se veía: otro archivo del mismo torrent o la que el addon declara equivalente, con los mismos idiomas. Un torrent sin semillas no cuenta.
-4. CA-78.4: Si no hay ninguna, o el paquete ofrece dos archivos distintos, la lista queda abierta y lo dice. Si mientras tanto se mueve el foco por la lista, no se reproduce nada solo.
+3. CA-78.3: Al pulsarlo se guarda el avance y se ve enseguida la pantalla de apertura del otro episodio, sin pasar por «Elegir fuente». Se reproduce sola la que sigue a la que se veía: otro archivo del mismo torrent o la que el addon declara equivalente, con los mismos idiomas. Un torrent sin semillas no cuenta.
+4. CA-78.4: Si no hay ninguna, o el paquete ofrece dos archivos distintos, se abre la lista y lo dice. Si la búsqueda pasa de 20 segundos, la pantalla de apertura ofrece «Elegir otra fuente».
 5. CA-78.5: También con P y N, y con LB y RB (L1 y R1) en el mando.
 6. CA-78.6: La pantalla completa se conserva al cambiar. Al salir, la ventana vuelve a como estaba antes del primer episodio.
 

@@ -284,12 +284,11 @@ impl EventEmitter<OpenTitle> for MovieView {}
 
 impl EventEmitter<PlaybackChanged> for MovieView {}
 
-/// Se pasó a otro episodio y aún no se reproduce nada (HU-78).
+/// Se pasó a otro episodio y aún no se reproduce (HU-78).
 struct Switch {
-    /// Con qué se veía el otro; `None` si ya no se busca con qué seguir.
+    /// Con qué se veía el otro, mientras se busca con qué seguir tras la pantalla de apertura;
+    /// `None` si ya elige la persona.
     from: Option<Stream>,
-    /// Movimientos del foco al empezar: si cambian, la persona está eligiendo.
-    moves: u64,
     window: AnyWindowHandle,
     /// Si la ventana estaba a pantalla completa antes de reproducir.
     was_fullscreen: bool,
@@ -347,6 +346,8 @@ pub struct MovieView {
     around: (Option<Episode>, Option<Episode>),
     asking_around: Option<Task<()>>,
     switch: Option<Switch>,
+    /// La última fuente reproducida.
+    current: Option<Stream>,
     /// Se abrió desde Mi biblioteca: cerrar las fuentes o el reproductor vuelve a ella.
     from_library: bool,
     message: Option<String>,
@@ -407,6 +408,7 @@ impl MovieView {
             around: (None, None),
             asking_around: None,
             switch: None,
+            current: None,
             from_library: false,
             message: None,
             play_id: 0,
@@ -499,6 +501,11 @@ impl MovieView {
     pub(crate) fn open_sources(&mut self, cx: &mut Context<Self>) {
         input::open_dialog(sources::DIALOG, cx);
         self.sources_open = true;
+        self.load_sources(cx);
+    }
+
+    /// Pide las fuentes de lo que se va a ver.
+    fn load_sources(&mut self, cx: &mut Context<Self>) {
         let preferences = ActiveLibrary::preferences(cx);
         self.subtitles = preferences.subtitles;
         let audio = preferences.audio;
@@ -654,6 +661,7 @@ impl MovieView {
                 };
             }
         }
+        self.keep_source(cx);
         cx.notify();
     }
 
@@ -862,17 +870,21 @@ impl MovieView {
         cx: &mut Context<Self>,
     ) -> Entity<PlayerView> {
         self.play_id += 1;
-        if let Some(view) = &self.playing {
-            view.update(cx, |view, cx| view.restart(window, cx));
-            return view.clone();
-        }
+        self.current = Some(stream.clone());
         let switch = self.switch.take();
+        let open = self.playing.clone();
+        if let Some(view) = &open {
+            view.update(cx, |view, cx| view.restart(window, cx));
+            if switch.is_none() {
+                return view.clone();
+            }
+        }
         self.close_sources(cx);
-        input::open_screen(window, cx);
-        let cover = self.cover();
-        let view = cx.new(|cx| {
-            let mut view = PlayerView::new(self.watch.heading(), player.clone(), window, cx);
-            view.describe(cover);
+        let view = open.unwrap_or_else(|| {
+            input::open_screen(window, cx);
+            self.open_player(player, window, cx)
+        });
+        view.update(cx, |view, cx| {
             if let Some(switch) = switch {
                 view.return_to_fullscreen(switch.was_fullscreen);
             }
@@ -897,27 +909,43 @@ impl MovieView {
                     cx,
                 );
             }
+        });
+        cx.emit(PlaybackChanged);
+        view
+    }
+
+    /// El reproductor de lo que se va a ver, con su pantalla de apertura.
+    fn open_player(
+        &mut self,
+        player: &Arc<dyn Player>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<PlayerView> {
+        let cover = self.cover();
+        let view = cx.new(|cx| {
+            let mut view = PlayerView::new(self.watch.heading(), player.clone(), window, cx);
+            view.describe(cover);
             view
         });
-        let stream = stream.clone();
-        cx.subscribe_in(
-            &view,
-            window,
-            move |movie, view, action, window, cx| match action {
-                PlayerAction::Back => movie.leave_player(window, cx),
-                PlayerAction::ChooseSource => movie.choose_another(window, cx),
-                PlayerAction::Heard => movie.remember_tracks(&stream, view, cx),
-                PlayerAction::Episode(step) => movie.go_to(*step, &stream, window, cx),
-                PlayerAction::Replay => {
+        cx.subscribe_in(&view, window, |movie, view, action, window, cx| {
+            let stream = movie.current.clone();
+            match (action, stream) {
+                (PlayerAction::Back, _) => movie.leave_player(window, cx),
+                (PlayerAction::ChooseSource, _) => movie.choose_another(window, cx),
+                (PlayerAction::Heard, Some(stream)) => movie.remember_tracks(&stream, view, cx),
+                (PlayerAction::Episode(step), Some(stream)) => {
+                    movie.go_to(*step, &stream, window, cx);
+                }
+                (PlayerAction::Replay, Some(stream)) => {
                     view.update(cx, |view, _| view.finish_progress());
                     movie.play(&stream, window, cx);
                 }
-            },
-        )
+                (_, None) => {}
+            }
+        })
         .detach();
         self.playing = Some(view.clone());
         self.look_around(cx);
-        cx.emit(PlaybackChanged);
         view
     }
 
@@ -961,8 +989,12 @@ impl MovieView {
         }
     }
 
-    /// Pasa al episodio de al lado: abre sus fuentes y sigue con la de `played` si la hay.
+    /// Pasa al episodio de al lado: se ve su pantalla de apertura mientras se busca con qué seguir
+    /// tras `played`.
     fn go_to(&mut self, step: Step, played: &Stream, window: &mut Window, cx: &mut Context<Self>) {
+        let Ok(player) = self.player.clone() else {
+            return;
+        };
         let (previous, next) = &mut self.around;
         let wanted = match step {
             Step::Previous => previous.take(),
@@ -972,7 +1004,8 @@ impl MovieView {
             return;
         };
         let was_fullscreen = view.update(cx, |view, cx| view.stop_for_another(window, cx));
-        input::close_screen(cx);
+        // Lo que aún llegue de la fuente anterior ya no sirve.
+        self.play_id += 1;
         self.watch = Watch::Episode(self.watch.title().clone(), episode);
         self.around = (None, None);
         self.asking_around = None;
@@ -981,50 +1014,83 @@ impl MovieView {
         self.before = ReadSource::new((0, 0), played).fingerprint();
         self.switch = Some(Switch {
             from: Some(played.clone()),
-            moves: input::moves(cx),
             window: window.window_handle(),
             was_fullscreen,
         });
-        self.open_sources(cx);
+        self.open_player(&player, window, cx)
+            .update(cx, |view, cx| {
+                view.return_to_fullscreen(was_fullscreen);
+                view.wait_for_source(cx);
+            });
+        self.load_sources(cx);
+        self.keep_source(cx);
         cx.emit(PlaybackChanged);
     }
 
     /// Tras pasar de episodio, reproduce la fuente con la que seguir en cuanto llega (AD-128). Si
-    /// la persona ya se mueve por la lista, elige ella.
+    /// ya no puede llegar, abre la lista.
     fn keep_source(&mut self, cx: &mut Context<Self>) {
-        let (Some(switch), StreamsState::Ready(found)) = (&mut self.switch, &self.streams) else {
+        let Some(switch) = &mut self.switch else {
             return;
         };
         let Some(played) = &switch.from else {
             return;
         };
-        if input::moves(cx) != switch.moves {
-            switch.from = None;
-            return;
-        }
-        if let Some(stream) = found.report.continuation(played) {
-            switch.from = None;
-            let (window, view) = (switch.window, cx.entity());
-            cx.defer(move |cx| {
-                let play = |_, window: &mut Window, cx: &mut gpui::App| {
-                    view.update(cx, |view, cx| {
-                        if view.sources_open && view.switch.is_some() {
-                            view.play(&stream, window, cx);
-                        }
-                    });
-                };
-                window.update(cx, play).ok();
-            });
-        } else if self.unanswered.is_empty() {
-            switch.from = None;
-            let some = |addon: &application::AddonStreams| {
-                addon.result.as_ref().is_ok_and(|found| !found.is_empty())
-            };
-            if found.report.addons.iter().any(some) {
-                self.message =
-                    Some("La fuente que veías no tiene este episodio. Elige otra.".into());
+        let (found, message) = match &self.streams {
+            StreamsState::Loading => return,
+            StreamsState::Failed { .. } => (None, None),
+            StreamsState::Ready(found) => {
+                let next = found.report.continuation(played);
+                if next.is_none() && !self.unanswered.is_empty() {
+                    return;
+                }
+                let some = found.report.streams().next().is_some();
+                let missing = "La fuente que veías no tiene este episodio. Elige otra.";
+                (next, some.then(|| missing.to_owned()))
             }
+        };
+        switch.from = None;
+        // Con el motor apagado, activarlo pide un permiso que la pantalla de apertura taparía.
+        let engine_on = *self.torrents.read(cx).engine() == Engine::On;
+        let found =
+            found.filter(|stream| engine_on || matches!(stream.source, StreamSource::Url(_)));
+        let (window, view) = (switch.window, cx.entity());
+        cx.defer(move |cx| {
+            let go_on = |_, window: &mut Window, cx: &mut gpui::App| {
+                view.update(cx, |view, cx| {
+                    if view.switch.is_none() || view.playing.is_none() {
+                        return;
+                    }
+                    match found {
+                        Some(stream) => view.play(&stream, window, cx),
+                        None => view.choose_for_another(message, window, cx),
+                    }
+                });
+            };
+            window.update(cx, go_on).ok();
+        });
+    }
+
+    /// Cambia la pantalla de apertura del otro episodio por su lista de fuentes, que puede seguir
+    /// llegando.
+    fn choose_for_another(
+        &mut self,
+        message: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(switch) = &mut self.switch {
+            switch.from = None;
         }
+        if let Some(view) = self.playing.take() {
+            view.update(cx, |view, cx| view.stop_for_another(window, cx));
+            input::close_screen(cx);
+        }
+        input::open_dialog(sources::DIALOG, cx);
+        self.sources_open = true;
+        self.message = message;
+        self.auto_check(cx);
+        cx.notify();
     }
 
     /// La foto que ya tiene la ficha y el nombre, para la pantalla de apertura (HU-63).
@@ -1263,6 +1329,9 @@ impl MovieView {
     /// Cierra el reproductor y vuelve a «Elegir fuente» del mismo título (CA-64.7), que retoma
     /// donde iba.
     fn choose_another(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.switch.is_some() {
+            return self.choose_for_another(None, window, cx);
+        }
         let playing = self.playing.clone();
         let point = playing.and_then(|view| view.update(cx, |view, _| view.resume_point()));
         self.stop(window, cx);
@@ -1284,6 +1353,7 @@ impl MovieView {
 
     fn stop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(view) = self.playing.take() {
+            self.switch = None;
             view.update(cx, |view, cx| view.stop(window, cx));
             self.reload_resume();
             input::close_screen(cx);
