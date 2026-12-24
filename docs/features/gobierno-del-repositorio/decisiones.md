@@ -66,7 +66,7 @@ Decision: A (aceptada por el usuario).
 Consequences:
 - Subir de versión de Rust o de una herramienta es un cambio explícito. `rust-toolchain.toml` también fija la versión local.
 - `cargo audit` y `cargo deny` se ejecutan directamente.
-- `domain` y `application` se prueban además en Linux y macOS, que es la parte de escritorio de RNF-01. La interfaz en Linux sigue sin verificarse.
+- `domain` y `application` se prueban además en Linux. macOS se pospuso el 2026-12-24 por decisión del usuario: su trabajo pasó más de 11 minutos en cola y retenía `CI gate`. RNF-01 sigue sin cubrirse en macOS y móvil, y la aplicación completa solo se ha comprobado en Windows.
 - `clippy::undocumented_unsafe_blocks` pasa a ser un error.
 Status: active
 

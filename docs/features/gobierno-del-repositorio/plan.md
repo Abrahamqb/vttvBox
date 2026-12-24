@@ -10,6 +10,10 @@
 2. HU-82 y HU-83, juntas en `develop`.
 3. Después del primer pull request con la CI nueva en `main`: exigir en GitHub acciones fijadas por SHA. Activarlo antes rompería la CI que hay en `main`.
 
+## Pospuesto
+
+- Probar el núcleo en macOS en la CI (2026-12-24, decisión del usuario). RNF-01 lo sigue pidiendo.
+
 ## Features siguientes
 
 Redactadas el 2026-12-24 como propuesta. Ninguna está aprobada ni empezada.

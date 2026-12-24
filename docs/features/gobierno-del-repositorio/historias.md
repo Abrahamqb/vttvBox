@@ -32,7 +32,7 @@ Cubre: RNF-03.2.
 2. CA-83.2: Un pull request titulado `feat: Develop` falla en el control de título, y uno titulado `Añade el salto al siguiente episodio` lo pasa.
 3. CA-83.3: Un commit con un coautor de IA hace fallar el control de autoría.
 4. CA-83.4: Todas las acciones del workflow están fijadas por SHA completo, y Rust, Gitleaks y las herramientas de Cargo por versión.
-5. CA-83.5: Las pruebas de `domain` y `application` pasan en Linux y macOS.
+5. CA-83.5: Las pruebas de `domain` y `application` pasan en Linux.
 
 **Estado.** por verificar (2026-12-24). Decisiones AD-135 y AD-136.
 

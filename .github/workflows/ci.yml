@@ -128,14 +128,10 @@ jobs:
       - name: Coverage domain + application (>= 80%)
         run: cargo llvm-cov --locked --package domain --package application --fail-under-lines 80
 
-  # Parte de escritorio de RNF-01: el núcleo, sin interfaz, en los otros sistemas.
+  # RNF-01: el núcleo, sin interfaz, en Linux. macOS está pospuesto (AD-136).
   rust-core:
-    name: núcleo (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    name: núcleo (Linux)
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
