@@ -125,6 +125,8 @@ Los datos de la aplicación se guardan en una base SQLite:
 | Linux | `$XDG_DATA_HOME/vttvBox/vttvbox.db` o `~/.local/share/vttvBox/vttvbox.db` |
 | macOS | `~/Library/Application Support/vttvBox/vttvbox.db` |
 
+Las imágenes y el vídeo temporal van a la misma carpeta en Windows, a `$XDG_CACHE_HOME/vttvBox` o `~/.cache/vttvBox` en Linux y a `~/Library/Caches/vttvBox` en macOS. En **Configuración → Almacenamiento** se puede elegir otra carpeta para ellos, o activar el modo portable, que guarda todo en `vttvBox-datos`, junto a la aplicación.
+
 </details>
 
 <details>

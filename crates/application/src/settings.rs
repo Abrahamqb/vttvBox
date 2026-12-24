@@ -380,12 +380,12 @@ impl ManageSettings {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::sync::Mutex;
 
     #[derive(Default)]
-    struct MemoryStore {
+    pub(crate) struct MemoryStore {
         mode: Mutex<Option<DisplayMode>>,
         cache_gb: Mutex<Option<u32>>,
         image_mb: Mutex<Option<u32>>,

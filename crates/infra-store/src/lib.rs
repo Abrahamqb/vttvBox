@@ -6,6 +6,7 @@ mod home;
 mod images;
 mod languages;
 mod library;
+mod locations;
 mod metadata;
 mod migrations;
 mod profiles;
@@ -15,36 +16,13 @@ mod settings;
 pub use backup::JsonAddons;
 pub use home::DiskHome;
 pub use images::DiskImages;
+pub use locations::{DiskPlaces, Locations, Session};
 
 use application::{AddonError, AddonStore};
 use domain::Addon;
 use rusqlite::Connection;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
-
-/// Carpeta de la aplicación dentro de la de datos del sistema.
-const APP_DIR: &str = "vttvBox";
-/// Archivo de la base de datos.
-const DB_FILE: &str = "vttvbox.db";
-
-/// Ruta por defecto de la base de datos: `%LOCALAPPDATA%\vttvBox` en Windows,
-/// `~/Library/Application Support/vttvBox` en macOS y `$XDG_DATA_HOME/vttvBox`
-/// (o `~/.local/share/vttvBox`) en el resto. `None` si el sistema no da ninguna.
-pub fn default_database_path() -> Option<PathBuf> {
-    let env = |name| {
-        std::env::var_os(name)
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-    };
-    let base = if cfg!(windows) {
-        env("LOCALAPPDATA")
-    } else if cfg!(target_os = "macos") {
-        env("HOME").map(|h| h.join("Library/Application Support"))
-    } else {
-        env("XDG_DATA_HOME").or_else(|| env("HOME").map(|h| h.join(".local/share")))
-    }?;
-    Some(base.join(APP_DIR).join(DB_FILE))
-}
 
 /// Almacén SQLite. La conexión va tras un `Mutex` porque `Connection` no es `Sync`.
 pub struct SqliteStore {
@@ -159,9 +137,10 @@ impl AddonStore for SqliteStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::locations::DB_FILE;
     use application::{ManageProfiles, ProfileError};
     use rusqlite::{Error, ffi::SQLITE_CONSTRAINT_UNIQUE};
-    use std::sync::Arc;
+    use std::{path::PathBuf, sync::Arc};
 
     pub(super) fn addon(url: &str, name: &str) -> Addon {
         Addon {
@@ -234,13 +213,6 @@ mod tests {
         );
         drop(store);
         std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap()).unwrap();
-    }
-
-    #[test]
-    fn default_path_ends_in_the_app_directory() {
-        if let Some(path) = default_database_path() {
-            assert!(path.ends_with(Path::new(APP_DIR).join(DB_FILE)));
-        }
     }
 
     #[test]

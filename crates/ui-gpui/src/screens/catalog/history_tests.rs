@@ -146,6 +146,7 @@ fn services() -> (
             progress: progress.clone(),
             languages: store.clone(),
             settings,
+            storage: None,
             streams: Ok(streams),
         }),
         player: Ok(player.clone()),

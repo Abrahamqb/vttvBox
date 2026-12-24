@@ -1,7 +1,7 @@
 //! Mensajes visibles para errores tipados. El detalle técnico se registra en el punto de fallo.
 
 use application::{
-    AddonError, MetadataError, PlayerError, ProfileError, StreamsError, TorrentError,
+    AddonError, MetadataError, PlayerError, ProfileError, StorageError, StreamsError, TorrentError,
 };
 
 /// Sin conexión.
@@ -74,6 +74,30 @@ pub fn torrent(error: &TorrentError) -> &'static str {
         }
         TorrentError::Start(_) => START_TORRENTS,
         TorrentError::Off | TorrentError::Open(_) => PLAY,
+    }
+}
+
+/// Fallo al abrir el selector de carpetas o al guardar la elección.
+pub const FOLDER: &str = "No se pudo cambiar la carpeta. Inténtalo de nuevo.";
+
+/// Texto para un fallo al cambiar el modo portable.
+pub fn portable(error: &StorageError) -> &'static str {
+    match error {
+        StorageError::NotWritable | StorageError::Taken => {
+            "No se puede escribir junto a la app. Muévela a una carpeta tuya, como Documentos o un USB."
+        }
+        StorageError::Storage(_) => FOLDER,
+    }
+}
+
+/// Texto para un fallo al elegir dónde va lo descargado.
+pub fn downloads_folder(error: &StorageError) -> &'static str {
+    match error {
+        StorageError::NotWritable => "No se puede escribir en esa carpeta. Elige otra.",
+        StorageError::Taken => {
+            "Esa carpeta ya tiene una «vttvBox-descargas» con otros archivos. Elige otra."
+        }
+        StorageError::Storage(_) => FOLDER,
     }
 }
 

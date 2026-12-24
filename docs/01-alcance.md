@@ -39,6 +39,8 @@ Corte `interfaz-adaptativa` (el usuario aprobó la dirección de diseño el 2026
 
 Alcance propuesto, sin aprobar para implementar (2026-12-21, `docs/features/addons-completos/`; surgió de la prueba con addons externos del usuario): catálogos de los addons instalados (RF-24, HU-35), subtítulos pedidos a los addons (RF-25, HU-36, posible revisión de AD-28), pedir a cada addon solo lo que declara (RF-26, HU-37), identificadores que no son de IMDb (RF-27, HU-38) y aviso de streams descartados (RF-28, HU-39). No se planifican hasta que el usuario las apruebe.
 
+Alcance propuesto e implementado por encargo del usuario, con el corte por revisar (2026-12-24): separar datos y caché en Linux y macOS (HU-96, `docs/features/carpetas-de-cada-sistema/`), modo portable (RF-30, HU-97 y HU-98, `docs/features/modo-portable/`), y ver y elegir dónde se guardan los archivos (RF-31, HU-99 y HU-100, `docs/features/ubicacion-de-los-archivos/`).
+
 ## Fuera del alcance
 
 - **Reproducción de series por episodios en la primera prueba.** La interfaz las lista, pero la prueba de reproducción es con una película. Se aborda en un corte posterior.

@@ -6,16 +6,16 @@ use application::{
 };
 use application::{
     BrowseCatalog, ConnectionMonitor, DiscoverCatalog, ListStreams, ManageAddons, ManageProfiles,
-    ManageSettings, Player, SearchProvider, Torrents,
+    ManageSettings, ManageStorage, Player, SearchProvider, Torrents,
 };
 use application::{ManageCollections, ManageLibrary, ManageProgress};
 use infra_addons::{FallbackSubtitles, StremioAddons};
 use infra_meta::{CinemetaClient, ConfigError, TmdbClient, WikimediaClient};
 use infra_player::MpvPlayer;
-use infra_store::{DiskHome, DiskImages, JsonAddons, SqliteStore};
+use infra_store::{DiskHome, DiskImages, DiskPlaces, JsonAddons, Locations, SqliteStore};
 use infra_streaming::RqbitEngine;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// Servicios que arma la raíz de composición y que la interfaz reparte a sus vistas.
 #[derive(Clone)]
@@ -36,19 +36,29 @@ pub struct Services {
 
 /// Raíz de composición: elige los adaptadores concretos de cada puerto.
 pub fn compose() -> (Services, Result<ManageLibrary, String>, OpenStore) {
+    let locations = Locations::detect();
+    // Antes de abrir nada: aquí se termina un cambio de carpeta pedido la vez anterior (AD-142).
+    let session = locations.prepare();
+    // La que elige la persona se lee de sus datos; sin ellos vale la predeterminada.
+    let torrents_dir = Arc::new(Mutex::new(
+        session.as_ref().map(infra_store::Session::default_torrents),
+    ));
+    let chosen_dir = torrents_dir.clone();
     let open_store: OpenStore = Arc::new(move || {
-        let path = infra_store::default_database_path()
+        let session = session
+            .clone()
             .ok_or_else(|| crate::messages::STORE.to_owned())?;
-        let store = SqliteStore::open(&path).map(Arc::new).map_err(|error| {
-            tracing::error!(%error, "no se pudo abrir el almacén local");
-            crate::messages::store(&error).to_owned()
-        })?;
+        let store = SqliteStore::open(&session.database())
+            .map(Arc::new)
+            .map_err(|error| {
+                tracing::error!(%error, "no se pudo abrir el almacén local");
+                crate::messages::store(&error).to_owned()
+            })?;
         let library = ManageLibrary::new(store.clone());
         let settings = ManageSettings::new(store.clone());
-        let images = ImageSpace::new(
-            Arc::new(DiskImages::new(path.with_file_name("images"))),
-            settings.clone(),
-        );
+        let places = DiskPlaces::new(locations.clone(), session.clone(), store.clone());
+        *chosen_dir.lock().unwrap_or_else(PoisonError::into_inner) = Some(places.torrents());
+        let images = ImageSpace::new(Arc::new(DiskImages::new(places.images())), settings.clone());
         let services = StoreServices {
             addons: ManageAddons::new(Arc::new(StremioAddons), store.clone())
                 .with_file(Arc::new(JsonAddons)),
@@ -57,10 +67,11 @@ pub fn compose() -> (Services, Result<ManageLibrary, String>, OpenStore) {
             collections: ManageCollections::new(store.clone()),
             settings,
             languages: store.clone(),
+            storage: Some(ManageStorage::new(Arc::new(places), images.clone())),
             setup: Some(
                 ProviderSetup::new(store.clone(), store)
                     .with_images(images)
-                    .with_homes(path.clone()),
+                    .with_homes(session.homes()),
             ),
             streams: Err(crate::messages::TITLES.into()),
         };
@@ -73,15 +84,17 @@ pub fn compose() -> (Services, Result<ManageLibrary, String>, OpenStore) {
             tracing::warn!(%error, "el reproductor no está disponible");
             crate::messages::player_start(&error).into()
         });
-    // Carpeta solo del motor, que se borra al arrancar y al apagarlo (AD-34).
-    let torrents = infra_store::default_database_path()
-        .and_then(|db| db.parent().map(|dir| dir.join("torrents")))
-        .map(|dir| Torrents::new(Arc::new(RqbitEngine::new(dir))))
-        .ok_or_else(|| "El motor de torrents no está disponible.".to_owned());
     let (store, library) = match open_store() {
         Ok((store, library)) => (Ok(store), Ok(library)),
         Err(error) => (Err(error.clone()), Err(error)),
     };
+    // Carpeta solo del motor, que se borra al arrancar y al apagarlo (AD-34).
+    let torrents = torrents_dir
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .take()
+        .map(|dir| Torrents::new(Arc::new(RqbitEngine::new(dir))))
+        .ok_or_else(|| "El motor de torrents no está disponible.".to_owned());
     // El espacio para ver torrents se recuerda en el almacén, si abrió (HU-43).
     let torrents = torrents.map(|torrents| match &store {
         Ok(store) => torrents
@@ -115,6 +128,8 @@ pub struct StoreServices {
     pub collections: ManageCollections,
     /// Preferencias del dispositivo.
     pub settings: ManageSettings,
+    /// Carpetas de la aplicación; `None` en las pruebas que no las usan.
+    pub storage: Option<ManageStorage>,
     /// Idiomas ya comprobados de cada fuente.
     pub languages: Arc<dyn LanguageMemory>,
     /// Fuentes de un título.
@@ -179,9 +194,9 @@ impl ProviderSetup {
         self
     }
 
-    /// Guarda el último Inicio de cada proveedor junto a la base de datos `database`.
-    pub fn with_homes(mut self, database: PathBuf) -> Self {
-        self.homes = Some(database);
+    /// Guarda el último Inicio de cada proveedor en la carpeta `dir`.
+    pub fn with_homes(mut self, dir: PathBuf) -> Self {
+        self.homes = Some(dir);
         self
     }
 
@@ -249,12 +264,12 @@ impl ProviderSetup {
         if let Some(images) = &self.images {
             catalog = catalog.with_images(images.cache());
         }
-        if let Some(database) = &self.homes {
+        if let Some(dir) = &self.homes {
             let file = match source {
                 MetadataSource::Cinemeta => "home-cinemeta.json",
                 MetadataSource::Tmdb => "home-tmdb.json",
             };
-            catalog = catalog.with_home(Arc::new(DiskHome::new(database.with_file_name(file))));
+            catalog = catalog.with_home(Arc::new(DiskHome::new(dir.join(file))));
         }
         ProviderServices {
             source,
@@ -314,7 +329,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("vttvbox-homes-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let store = Arc::new(SqliteStore::open(std::path::Path::new(":memory:")).unwrap());
-        let setup = ProviderSetup::new(store.clone(), store).with_homes(dir.join("vttvbox.db"));
+        let setup = ProviderSetup::new(store.clone(), store).with_homes(dir.clone());
         let build = |source, key| setup.build(source, key, false).unwrap().catalog;
         let sources = [
             (MetadataSource::Cinemeta, None, "Cinemeta"),

@@ -6,6 +6,7 @@ mod about;
 pub mod addons;
 pub mod general;
 pub mod metadata;
+pub mod storage;
 
 use crate::input::{self, Spot};
 use crate::theme;
@@ -42,16 +43,19 @@ pub enum Section {
     Sources,
     /// Proveedor de metadatos e imágenes.
     Metadata,
+    /// Carpetas de los datos y de lo descargado.
+    Storage,
     /// Versión y avisos.
     About,
 }
 
 impl Section {
     /// En el orden del menú: lo que se toca para ver algo va arriba (AD-92).
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::General,
         Self::Metadata,
         Self::Sources,
+        Self::Storage,
         Self::Profiles,
         Self::About,
     ];
@@ -62,6 +66,7 @@ impl Section {
             Self::Profiles => icon::USERS,
             Self::Sources => icon::PUZZLE,
             Self::Metadata => icon::LAYOUT_GRID,
+            Self::Storage => icon::HARD_DRIVE,
             Self::About => icon::INFO,
         }
     }
@@ -72,6 +77,7 @@ impl Section {
             Self::Profiles => "Perfiles",
             Self::Sources => "Fuentes",
             Self::Metadata => "Catálogo",
+            Self::Storage => "Almacenamiento",
             Self::About => "Acerca de",
         }
     }
@@ -83,6 +89,7 @@ impl Section {
             Self::Profiles => "profiles",
             Self::Sources => "sources",
             Self::Metadata => "metadata",
+            Self::Storage => "storage",
             Self::About => "about",
         }
     }
@@ -289,7 +296,7 @@ pub fn screen<V: 'static>(
     section: Section,
     general: Div,
     (addons, metadata): (&Entity<AddonsPanel>, &Entity<metadata::MetadataPanel>),
-    torrents: &Entity<TorrentPanel>,
+    (torrents, storage): (&Entity<TorrentPanel>, &Entity<storage::StoragePanel>),
     cx: &mut Context<V>,
     select: impl Fn(&mut V, Section, &mut Window, &mut Context<V>) + Clone + 'static,
     switch_profile: impl Fn(&mut V, &mut Context<V>) + 'static,
@@ -327,6 +334,7 @@ pub fn screen<V: 'static>(
             .child(addons.clone())
             .child(torrents.update(cx, |panel, cx| panel.control(cx))),
         Section::Metadata => div().w_full().child(metadata.clone()),
+        Section::Storage => div().w_full().child(storage.clone()),
         Section::About => div()
             .flex()
             .flex_col()
@@ -438,6 +446,7 @@ mod tests {
         addons: Entity<AddonsPanel>,
         metadata: Entity<metadata::MetadataPanel>,
         torrents: Entity<TorrentPanel>,
+        storage: Entity<storage::StoragePanel>,
     }
 
     impl Render for Host {
@@ -451,7 +460,7 @@ mod tests {
                 self.section,
                 general,
                 (&self.addons, &self.metadata),
-                &self.torrents,
+                (&self.torrents, &self.storage),
                 cx,
                 |this, section, _, cx| {
                     this.section = section;
@@ -473,6 +482,7 @@ mod tests {
             addons: cx.new(|cx| AddonsPanel::new(Err("sin almacén".into()), cx)),
             metadata: cx.new(|cx| metadata::MetadataPanel::new(None, cx)),
             torrents: cx.new(|_| TorrentPanel::new(Err("sin motor".into()))),
+            storage: cx.new(|_| storage::StoragePanel::new(None)),
         });
         let focused = |key: &str, cx: &mut gpui::VisualTestContext| {
             cx.update(|window, cx| assert!(input::is_focused(key, window, cx), "{key}"));
@@ -498,6 +508,7 @@ mod tests {
             addons: cx.new(|cx| AddonsPanel::new(Err("sin almacén".into()), cx)),
             metadata: cx.new(|cx| metadata::MetadataPanel::new(None, cx)),
             torrents: cx.new(|_| TorrentPanel::new(Err("sin motor".into()))),
+            storage: cx.new(|_| storage::StoragePanel::new(None)),
         });
         cx.update(|window, cx| input::focus_for_test("settings/about-icon", window, cx));
         for face in [
@@ -519,6 +530,7 @@ mod tests {
             addons: cx.new(|cx| AddonsPanel::new(Err("sin almacén".into()), cx)),
             metadata: cx.new(|cx| metadata::MetadataPanel::new(None, cx)),
             torrents: cx.new(|_| TorrentPanel::new(Err("sin motor".into()))),
+            storage: cx.new(|_| storage::StoragePanel::new(None)),
         });
         cx.simulate_resize(gpui::size(gpui::px(700.), gpui::px(300.)));
         cx.run_until_parked();

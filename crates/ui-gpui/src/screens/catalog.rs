@@ -89,6 +89,7 @@ pub struct CatalogView {
     addons: Entity<AddonsPanel>,
     /// Panel del proveedor de metadatos, en Configuración.
     pub(crate) metadata: Entity<settings::metadata::MetadataPanel>,
+    storage: Entity<settings::storage::StoragePanel>,
     home_scroll: ScrollHandle,
     /// Fichas de los títulos de Inicio; se piden después de medir la conexión (`art_ready`).
     art: home::Art,
@@ -142,6 +143,8 @@ impl CatalogView {
             torrents,
         } = services;
         let setup = store.as_ref().ok().and_then(|s| s.setup.clone());
+        let storage = store.as_ref().ok().and_then(|store| store.storage.clone());
+        let storage = cx.new(|_| settings::storage::StoragePanel::new(storage));
         let metadata = cx.new(|cx| settings::metadata::MetadataPanel::new(setup, cx));
         let (addons, streams, settings, progress) = match store {
             Ok(store) => (
@@ -207,6 +210,7 @@ impl CatalogView {
             discover,
             addons,
             metadata,
+            storage,
             home_scroll: ScrollHandle::new(),
             art: home::Art::new(),
             art_ready: false,
@@ -661,7 +665,7 @@ impl Render for CatalogView {
                             Self::set_languages,
                         )),
                     (&self.addons, &self.metadata),
-                    &self.torrents,
+                    (&self.torrents, &self.storage),
                     cx,
                     |this, section, _, cx| {
                         this.section = section;
@@ -1094,6 +1098,7 @@ mod tests {
                 collections: application::ManageCollections::new(database.clone()),
                 progress: application::ManageProgress::new(database.clone()),
                 settings,
+                storage: None,
                 languages: database.clone(),
                 streams: Ok(ListStreams::new(
                     fake::Fake::new(0),
@@ -1354,14 +1359,17 @@ mod tests {
         // Flechas y Enter recorren el menú igual que el mando.
         cx.update(|window, cx| input::focus_for_test("settings/sources", window, cx));
         cx.simulate_keystrokes("down enter");
+        focused("settings/storage", cx);
+        assert_eq!(section(&catalog, cx), Section::Storage);
+        cx.simulate_keystrokes("down enter");
         focused("settings/profiles", cx);
         assert_eq!(section(&catalog, cx), Section::Profiles);
         cx.simulate_keystrokes("down enter");
         assert_eq!(section(&catalog, cx), Section::About);
-        cx.simulate_keystrokes("up up up enter");
+        cx.simulate_keystrokes("up up up up enter");
         assert_eq!(section(&catalog, cx), Section::Metadata);
         cx.update(|_, cx| assert!(input::is_painted_for_test("settings/tmdb", cx)));
-        cx.simulate_keystrokes("down down down enter");
+        cx.simulate_keystrokes("down down down down enter");
         assert_eq!(section(&catalog, cx), Section::About);
     }
 

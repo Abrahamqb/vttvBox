@@ -32,13 +32,23 @@ impl ImageSpace {
     /// Aplica a `cache` el espacio recordado en `settings`. Toca el disco.
     pub fn new(cache: Arc<dyn ImageCache>, settings: ManageSettings) -> Self {
         let space = Self { cache, settings };
-        space.cache.set_limit(bytes(space.mb()));
+        space.apply();
         space
     }
 
     /// Las imágenes guardadas, para pasárselas a quien las usa.
     pub fn cache(&self) -> Arc<dyn ImageCache> {
         self.cache.clone()
+    }
+
+    /// Borra las guardadas y no guarda más hasta [`ImageSpace::apply`].
+    pub(crate) fn clear(&self) {
+        self.cache.set_limit(0);
+    }
+
+    /// Aplica el espacio elegido.
+    pub(crate) fn apply(&self) {
+        self.cache.set_limit(bytes(self.mb()));
     }
 
     /// El espacio guardado, o el inicial si no hay ninguno que se ofrezca.

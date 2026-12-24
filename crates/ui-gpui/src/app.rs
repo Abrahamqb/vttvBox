@@ -547,6 +547,7 @@ mod tests {
             collections: application::ManageCollections::new(database.clone()),
             languages: database.clone(),
             settings: ManageSettings::new(database),
+            storage: None,
             streams: Err("sin fuentes".into()),
         }
     }
