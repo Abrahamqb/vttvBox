@@ -979,6 +979,27 @@ pub fn is_focused(key: &str, window: &Window, cx: &mut App) -> bool {
         .is_some_and(|handle| handle.is_focused(window))
 }
 
+/// Árbol de accesibilidad del último fotograma: rol, nombre y estado de cada nodo, y el que
+/// tiene el foco. Antes hay que llamar a `simulate_accessibility_activation`.
+#[cfg(test)]
+pub(crate) fn accessible_for_test(window: &Window) -> (Vec<String>, Option<String>) {
+    let json = window.debug_a11y_tree_json().unwrap_or_default();
+    let tree: serde_json::Value = serde_json::from_str(&json).unwrap_or_default();
+    let describe = |node: &serde_json::Value| {
+        let aria = &node["aria"];
+        let text = |key: &str| aria[key].as_str().unwrap_or_default().to_owned();
+        let state = match (&aria["selected"], &aria["toggled"]) {
+            (serde_json::Value::Bool(true), _) => " (elegido)",
+            _ => "",
+        };
+        format!("{} {}{state}", text("role"), text("label"))
+    };
+    let nodes = &tree["nodes"];
+    let focused = (tree["gpui_focus"].as_str()).map(|id| describe(&nodes[id]));
+    let all = nodes.as_object().into_iter().flatten();
+    (all.map(|(_, node)| describe(node)).collect(), focused)
+}
+
 #[cfg(test)]
 pub(crate) fn focus_for_test(key: &str, window: &mut Window, cx: &mut App) {
     let handle = cx.default_global::<Nav>().handles[key].clone();

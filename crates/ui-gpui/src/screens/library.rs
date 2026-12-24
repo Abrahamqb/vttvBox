@@ -531,6 +531,8 @@ impl Library {
         let chosen = openable(title);
         let card = input::clickable(
             theme::pointer(div().id(("saved-title", index)))
+                .role(Role::Button)
+                .aria_label(title.name.clone())
                 .flex()
                 .items_center()
                 .flex_1()

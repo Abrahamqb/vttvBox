@@ -18,6 +18,9 @@ pub enum MetadataError {
     /// La respuesta no tiene la forma esperada. Lleva el motivo.
     #[error("respuesta inválida del proveedor de metadatos: {0}")]
     InvalidResponse(String),
+    /// Lo pedido no existe (404 o 410): repetirlo no sirve. Solo lo dan las imágenes.
+    #[error("el proveedor de metadatos ya no tiene lo pedido")]
+    NotFound,
 }
 
 /// Puerto de metadatos de películas y series (AD-07).

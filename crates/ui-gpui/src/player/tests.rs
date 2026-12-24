@@ -305,6 +305,7 @@ fn with_tracks(player: &FakePlayer) {
         external: false,
         forced: false,
         hearing_impaired: false,
+        visual_impaired: false,
     };
     player.info.lock().unwrap().audio_tracks = vec![track(1), track(2)];
 }
@@ -469,6 +470,7 @@ fn track_panel_lists_marks_switches_and_closes_without_pausing(cx: &mut TestAppC
         external: false,
         forced: false,
         hearing_impaired: false,
+        visual_impaired: false,
     };
     player.info.lock().unwrap().subtitle_tracks = vec![sub(10, false), sub(11, true)];
     cx.executor().advance_clock(REFRESH_INFO);
@@ -529,6 +531,7 @@ fn one_audio_track(player: &FakePlayer) {
         external: false,
         forced: false,
         hearing_impaired: false,
+        visual_impaired: false,
     };
     player.info.lock().unwrap().audio_tracks = vec![track];
 }
@@ -743,6 +746,39 @@ fn a_late_source_offers_another_one_until_data_arrives(cx: &mut TestAppContext) 
     assert!(!shown("player-choose", cx));
     cx.run_until_parked();
     assert!(view.update_in(cx, |view, window, _| view.focus.is_focused(window)));
+    assert!(player.calls.lock().unwrap().is_empty());
+}
+
+/// CA-44.1: un fallo ofrece elegir otra fuente, con el foco puesto.
+#[gpui::test]
+fn a_failed_source_offers_to_choose_another(cx: &mut TestAppContext) {
+    let (view, player, cx) = open(cx);
+    let chosen = std::rc::Rc::new(std::cell::Cell::new(0));
+    let count = chosen.clone();
+    cx.update(|_, cx| {
+        cx.subscribe(&view, move |_, action, _| {
+            if matches!(action, PlayerAction::ChooseSource) {
+                count.set(count.get() + 1);
+            }
+        })
+        .detach();
+    });
+    cx.simulate_accessibility_activation();
+    assert!(!shown("player-failed-choose", cx));
+    player.info.lock().unwrap().state = PlaybackState::Failed("sin red".into());
+    cx.executor().advance_clock(REFRESH_INFO);
+    assert!(shown("player-failed-choose", cx));
+    let (_, focused) = cx.update(|window, _| input::accessible_for_test(window));
+    assert_eq!(focused.as_deref(), Some("Button Elegir otra fuente"));
+
+    cx.simulate_keystrokes("enter");
+    assert_eq!(chosen.get(), 1);
+    // El botón principal del mando.
+    cx.dispatch_action(Activate);
+    assert_eq!(chosen.get(), 2);
+    let at = cx.debug_bounds("player-failed-choose").unwrap().center();
+    cx.simulate_click(at, gpui::Modifiers::default());
+    assert_eq!(chosen.get(), 3);
     assert!(player.calls.lock().unwrap().is_empty());
 }
 
@@ -977,6 +1013,7 @@ fn subtitle(id: u32, lang: &str, forced: bool, external: bool) -> Track {
         external,
         forced,
         hearing_impaired: false,
+        visual_impaired: false,
     }
 }
 

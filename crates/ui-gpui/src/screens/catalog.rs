@@ -975,7 +975,7 @@ mod tests {
         });
         cx.run_until_parked();
 
-        click("movie/more/1", cx);
+        click("movie/more/11", cx);
 
         let Some(Opened::Movie(second)) = catalog.read_with(cx, |view, _| view.opened.clone())
         else {
@@ -990,7 +990,7 @@ mod tests {
             panic!("no volvió a la ficha anterior");
         };
         assert_eq!(back.entity_id(), first.entity_id());
-        focused("movie/more/1", cx);
+        focused("movie/more/11", cx);
 
         cx.simulate_keystrokes("escape");
 

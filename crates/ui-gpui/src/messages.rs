@@ -40,7 +40,9 @@ pub fn metadata(error: &MetadataError, unavailable: &'static str) -> &'static st
     match error {
         MetadataError::Offline(_) => OFFLINE,
         MetadataError::Unauthorized => TMDB,
-        MetadataError::Unavailable(_) | MetadataError::InvalidResponse(_) => unavailable,
+        MetadataError::Unavailable(_)
+        | MetadataError::InvalidResponse(_)
+        | MetadataError::NotFound => unavailable,
     }
 }
 
@@ -150,6 +152,12 @@ pub fn addon_file(error: &AddonError, importing: bool) -> &'static str {
     match error {
         AddonError::WarningNotAccepted => "Marca «Entiendo los riesgos» para importar.",
         AddonError::InvalidFile(_) => "Ese archivo no es una lista de addons de vttvBox.",
+        AddonError::FileTooBig => {
+            "Ese archivo pesa más de 1 MB. Elige la lista de addons que exportaste."
+        }
+        AddonError::TooManyAddons => {
+            "Ese archivo trae más de 100 addons. Repártelos en varios e impórtalos uno a uno."
+        }
         _ if importing => "No se pudo importar el archivo. Inténtalo de nuevo.",
         _ => "No se pudo guardar el archivo. Prueba en otra carpeta.",
     }
@@ -288,6 +296,14 @@ mod tests {
                 "No se pudo instalar el addon. Inténtalo de nuevo.",
             ),
             (store(&AddonError::Storage(detail)), STORE),
+            (
+                addon_file(&AddonError::FileTooBig, true),
+                "Ese archivo pesa más de 1 MB. Elige la lista de addons que exportaste.",
+            ),
+            (
+                addon_file(&AddonError::TooManyAddons, true),
+                "Ese archivo trae más de 100 addons. Repártelos en varios e impórtalos uno a uno.",
+            ),
             (
                 store(&AddonError::NewerDatabase(9)),
                 "Estos datos son de una versión más nueva de vttvBox. Actualiza la app para abrirlos.",

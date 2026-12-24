@@ -141,6 +141,8 @@ pub(crate) fn icon_text_button(
 /// Botón que abre una lista y dice qué hay elegido.
 pub(crate) fn dropdown(id: impl Into<ElementId>, label: String) -> Stateful<Div> {
     theme::pointer(div().id(id))
+        .role(Role::Button)
+        .aria_label(label.clone())
         .max_w_full()
         .px_4()
         .py_1()

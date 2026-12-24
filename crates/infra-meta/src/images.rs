@@ -85,7 +85,7 @@ impl TmdbClient {
     pub(super) fn poster_bytes(&self, poster: &str) -> Result<Vec<u8>, MetadataError> {
         // Una portada guardada con Cinemeta sigue viéndose al pasar a TMDB (AD-81).
         if is_metahub_image(poster) {
-            return crate::http::get_with_retries(|| self.http.get(poster)).map_err(Into::into);
+            return crate::http::get_image(|| self.http.get(poster));
         }
         // Solo se descargan imágenes del servidor de TMDB, y sin enviarle la clave.
         // Los pósters usan `image_base`; las imágenes de la ficha, sus tamaños (AD-70).
@@ -99,7 +99,7 @@ impl TmdbClient {
                 MetadataError::InvalidResponse("dirección de póster no reconocida".into())
             })?;
         let url = format!("{}{path}", &poster[..poster.len() - path.len()]);
-        crate::http::get_with_retries(|| self.http.get(&url)).map_err(Into::into)
+        crate::http::get_image(|| self.http.get(&url))
     }
 }
 

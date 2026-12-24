@@ -389,6 +389,7 @@ fn subtitles_come_from_the_addons_before_the_fallback(cx: &mut TestAppContext) {
         external: false,
         forced: false,
         hearing_impaired: false,
+        visual_impaired: false,
     };
     let from = |it: &Lookup<'_>, origin: &str| {
         let added = Call::AddSubtitle(Some("es".into()), Some(origin.into()));
@@ -645,6 +646,23 @@ fn a_movie_has_no_episode_buttons(cx: &mut TestAppContext) {
     it.advance(1);
     assert_eq!(it.loads(), 1);
     show_band(&mut it);
+    assert!(!it.painted("player-next") && !it.painted("player-previous"));
+}
+
+/// CA-78.1: tampoco salen, ni apagados, al volver a verla.
+#[gpui::test]
+fn a_movie_seen_again_has_no_episode_buttons(cx: &mut TestAppContext) {
+    let mut it = open(cx, &[(1, Some(1))]);
+    it.advance(1);
+    it.press("enter");
+    it.advance(1);
+    show_band(&mut it);
+    it.end();
+    it.press("space");
+    it.advance(1);
+    assert_eq!(it.loads(), 2);
+    show_band(&mut it);
+    assert!(it.painted("player-pause"));
     assert!(!it.painted("player-next") && !it.painted("player-previous"));
 }
 
@@ -1268,6 +1286,34 @@ fn a_video_cut_short_or_failed_does_not_jump(cx: &mut TestAppContext) {
     assert!(it.painted("player-end"));
 }
 
+/// CA-44.1: con la fuente caída, el foco está en «Elegir otra fuente» y lleva a la lista.
+#[gpui::test]
+fn a_failed_source_leads_to_the_sources_of_the_same_episode(cx: &mut TestAppContext) {
+    let mut it = play_the_second_episode(cx, true);
+    it.on_screen();
+    it.cx.simulate_accessibility_activation();
+    let focused = |it: &mut Lookup| {
+        it.cx
+            .update(|window, _| crate::input::accessible_for_test(window).1)
+    };
+    // Dos veces: el segundo fallo, tras reintentar, también se lleva el foco.
+    for _ in 0..2 {
+        it.stop_at(PlaybackState::Failed("corte".into()));
+        assert_eq!(
+            focused(&mut it).as_deref(),
+            Some("Button Elegir otra fuente")
+        );
+        let view = it.view();
+        it.player.info.lock().unwrap().state = PlaybackState::Loading;
+        view.update_in(it.cx, |view, window, cx| view.restart(window, cx));
+        it.advance(1);
+    }
+    it.stop_at(PlaybackState::Failed("corte".into()));
+    it.press("enter");
+    assert!(it.painted("sources-list"));
+    assert_eq!(watching(&mut it).0, 2);
+}
+
 /// CA-80.1: un clip corto en lugar del episodio no encadena saltos.
 #[gpui::test]
 fn a_short_clip_does_not_jump(cx: &mut TestAppContext) {
@@ -1293,6 +1339,7 @@ fn the_end_closes_the_tracks_panel(cx: &mut TestAppContext) {
         external: false,
         forced: false,
         hearing_impaired: false,
+        visual_impaired: false,
     }];
     it.advance(1);
     it.press("t");

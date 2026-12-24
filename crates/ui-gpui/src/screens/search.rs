@@ -426,7 +426,17 @@ impl CatalogView {
                 .child(keyboard)
                 .child(chips)
                 .child(body);
-            let page = screen.id("search-page").overflow_y_scroll();
+            // El desplazamiento recorta en su borde: se le da el sitio del anillo de foco sin
+            // mover lo que se alinea en él (CA-57.8).
+            let page = screen
+                .id("search-page")
+                .debug_selector(|| "search-page".into())
+                // Sin ancho fijo, para que los márgenes lo ensanchen y no lo corran.
+                .w_auto()
+                .flex_1()
+                .mx(px(-RING_ROOM))
+                .px(px(RING_ROOM))
+                .overflow_y_scroll();
             input::page(page, &search.scroll, |page| page.child(column)).into_any_element()
         };
         self.in_view = wanted.iter().cloned().collect();
@@ -741,6 +751,29 @@ mod tests {
             matches!(&view.search.state, State::Done(titles) if titles.is_empty())
                 && view.search.query == "nada"
         }));
+    }
+
+    /// El anillo de «Todo» se pinta en el borde de su caja: el desplazamiento no puede cortarla.
+    #[gpui::test]
+    fn the_first_filter_keeps_room_for_its_ring_without_moving(cx: &mut TestAppContext) {
+        let fake = Arc::new(Fake::default());
+        let (_, cx) = open(&fake, cx);
+        cx.run_until_parked();
+        let page = cx.debug_bounds("search-page").unwrap();
+        let face = cx.debug_bounds("chip-on").unwrap();
+        assert!(
+            face.left() - px(RING_ROOM) >= page.left(),
+            "{face:?} {page:?}"
+        );
+        // Por la derecha tampoco se estrecha: las columnas se calculan con ese ancho.
+        let edge = cx.update(|window, cx| {
+            window.viewport_size().width - window.rem_size() * theme::right(cx)
+        });
+        assert_eq!(page.right() - px(RING_ROOM), edge);
+        // La pestaña de Biblioteca marca dónde empieza el contenido.
+        click("shell/library", cx);
+        cx.run_until_parked();
+        assert_eq!(cx.debug_bounds("chip-on").unwrap().left(), face.left());
     }
 
     #[gpui::test]

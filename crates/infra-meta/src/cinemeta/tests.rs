@@ -175,6 +175,62 @@ async fn search_learns_the_tmdb_identity_from_the_sheet_or_derives_one_from_imdb
     assert_eq!(sheets, 2, "cada ficha se consulta una sola vez");
 }
 
+/// Cinemeta responde `{}` por algún título que sí lista: esa tarjeta no puede tirar la búsqueda.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_card_without_a_sheet_or_an_unreadable_type_keeps_the_other_results() {
+    let server = server().await;
+    let mut series = card("tt28265972", "Buried with Love", None);
+    series["type"] = json!("series");
+    Mock::given(path_regex("^/catalog/movie/top/search="))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"metas": [
+            card("tt0068646", "El padrino", Some(238)),
+        ]})))
+        .mount(&server)
+        .await;
+    Mock::given(path_regex("^/catalog/series/top/search="))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"metas": [series]})))
+        .mount(&server)
+        .await;
+    serve(&server, "/meta/series/tt28265972.json", json!({})).await;
+    let (both, only_series) = call(&server, Arc::new(Index::default()), |c| {
+        (
+            c.search("amor", SearchFilter::All),
+            c.search("amor", SearchFilter::Series),
+        )
+    })
+    .await;
+    assert_eq!(both.unwrap().len(), 1);
+    assert_eq!(only_series.unwrap(), []);
+
+    // Una ficha que de verdad no se entiende sigue siendo error si no hay nada más que mostrar.
+    let server = self::server().await;
+    let mut series = card("tt28265972", "Buried with Love", None);
+    series["type"] = json!("series");
+    Mock::given(path_regex("^/catalog/movie/top/search="))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"metas": [
+            card("tt0068646", "El padrino", Some(238)),
+        ]})))
+        .mount(&server)
+        .await;
+    Mock::given(path_regex("^/catalog/series/top/search="))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"metas": [series]})))
+        .mount(&server)
+        .await;
+    serve(&server, "/meta/series/tt28265972.json", json!({"meta": 7})).await;
+    let (both, only_series) = call(&server, Arc::new(Index::default()), |c| {
+        (
+            c.search("amor", SearchFilter::All),
+            c.search("amor", SearchFilter::Series),
+        )
+    })
+    .await;
+    assert_eq!(both.unwrap().len(), 1);
+    assert!(matches!(
+        only_series,
+        Err(SearchError::Provider(Error::InvalidResponse(_)))
+    ));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_title_saved_with_tmdb_is_recognised_by_its_name_and_identity() {
     let server = server().await;

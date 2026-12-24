@@ -3,20 +3,20 @@ use super::loading::{self, Cover, Download, Stall, Status};
 use super::next::{NextUp, UpNext};
 use super::progress::PlaybackProgress;
 use super::tracks::{self, Tracks};
-use crate::input::{self, actions::*};
+use crate::input::{self, Spot, actions::*};
 use crate::screens::sources;
 use crate::theme;
-use crate::widgets::button::button;
+use crate::widgets::button::{button, ivory_button};
 use application::{
     PlaybackInfo, PlaybackState, Player, PreferredAudio, preferred_audio, preferred_subtitle,
 };
 use domain::Language;
 use futures::{StreamExt, channel::mpsc};
 use gpui::{
-    Animation, AnimationExt, Bounds, ClickEvent, Context, DispatchPhase, EventEmitter, FocusHandle,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, Pixels, RenderImage,
-    ScrollEvent, SharedString, Task, Window, accesskit::Role, canvas, deferred, div, img,
-    prelude::*, px,
+    Animation, AnimationExt, Bounds, ClickEvent, Context, DispatchPhase, Div, EventEmitter,
+    FocusHandle, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, Pixels,
+    RenderImage, ScrollEvent, SharedString, Task, Window, accesskit::Role, canvas, deferred, div,
+    img, prelude::*, px,
 };
 use image::{Frame, RgbaImage};
 use smallvec::smallvec;
@@ -139,6 +139,8 @@ pub(crate) struct PlayerView {
     fading: Option<Task<()>>,
     /// «Elegir otra fuente», cuando la apertura tarda.
     retry_focus: FocusHandle,
+    /// Ya se le dio el foco a «Elegir otra fuente» de este fallo (CA-44.1).
+    failure_offered: bool,
     pub(super) message: Option<String>,
     /// Avisos arriba a la derecha que no piden decidir nada; cada uno se quita solo.
     notices: Vec<(SharedString, Task<()>)>,
@@ -228,6 +230,7 @@ impl PlayerView {
             stall: Stall::default(),
             fading: None,
             retry_focus: cx.focus_handle(),
+            failure_offered: false,
             player,
             frame: None,
             message: None,
@@ -620,6 +623,37 @@ impl PlayerView {
         cx.emit(PlayerAction::ChooseSource);
     }
 
+    fn failed(&self) -> bool {
+        matches!(self.info.state, PlaybackState::Failed(_))
+    }
+
+    /// Si la fuente falló, qué se puede hacer: elegir otra del mismo título (CA-44.1).
+    fn failure_action(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<Div> {
+        const KEY: &str = "player/failed/other";
+        if !self.failed() {
+            return None;
+        }
+        if !std::mem::replace(&mut self.failure_offered, true) {
+            // El panel de pistas de una fuente caída no sirve, y se quedaría con las teclas.
+            self.tracks_from_button = false;
+            self.close_tracks(window, cx);
+            input::refocus(KEY, cx);
+        }
+        let name = "Elegir otra fuente";
+        let other = input::clickable(
+            ivory_button("player-failed-choose", name)
+                .role(Role::Button)
+                .aria_label(name)
+                .debug_selector(|| "player-failed-choose".into()),
+            Spot::new(KEY).initial(),
+            cx,
+            |view, _, _, cx| view.choose_source(cx),
+        );
+        // Sin `occlude`: solo el botón recibe el puntero.
+        let centred = div().absolute().inset_0().flex().items_center();
+        Some(centred.justify_center().child(other))
+    }
+
     /// Guarda la última posición.
     pub(crate) fn finish_progress(&mut self) {
         if let Some(progress) = &mut self.progress {
@@ -1006,8 +1040,8 @@ impl Render for PlayerView {
                 // Con el botón «Pistas» enfocado, Enter lo pulsa en lugar de pausar. El botón
                 // principal del mando pausa siempre.
                 let from_pad = input::help_state(cx).0.is_some();
-                // En la pantalla del final pulsa el botón enfocado.
-                if this.ending() {
+                // En la pantalla del final y en la de fallo pulsa el botón enfocado.
+                if this.ending() || this.failed() {
                     return cx.propagate();
                 }
                 // Con el aviso de tardanza, el botón principal y Enter lo pulsan.
@@ -1026,32 +1060,32 @@ impl Render for PlayerView {
                 this.perform(command, w, cx)
             }))
             .on_action(cx.listener(|this, _: &controls::TogglePause, w, cx| {
-                if this.ending() {
+                if this.ending() || this.failed() {
                     return cx.propagate();
                 }
                 this.perform(Command::Pause, w, cx)
             }))
-            // En la pantalla del final las flechas recorren sus botones.
+            // En la pantalla del final y en la de fallo las flechas recorren los botones.
             .on_action(cx.listener(|this, _: &MoveLeft, w, cx| {
-                if this.ending() {
+                if this.ending() || this.failed() {
                     return cx.propagate();
                 }
                 this.key_seek(-10., w, cx)
             }))
             .on_action(cx.listener(|this, _: &MoveRight, w, cx| {
-                if this.ending() {
+                if this.ending() || this.failed() {
                     return cx.propagate();
                 }
                 this.key_seek(10., w, cx)
             }))
             .on_action(cx.listener(|this, _: &MoveUp, w, cx| {
-                if this.ending() {
+                if this.ending() || this.failed() {
                     return cx.propagate();
                 }
                 this.perform(Command::Volume(5.), w, cx)
             }))
             .on_action(cx.listener(|this, _: &MoveDown, w, cx| {
-                if this.ending() {
+                if this.ending() || this.failed() {
                     return cx.propagate();
                 }
                 this.perform(Command::Volume(-5.), w, cx)
@@ -1092,6 +1126,10 @@ impl Render for PlayerView {
             )
             .child(pointer);
 
+        // Aquí y no al pintar el botón: al reintentar manda la pantalla de apertura.
+        if !self.failed() {
+            self.failure_offered = false;
+        }
         let now = cx.background_executor().now();
         let status = self.loading().then(|| self.loading_status(now));
         // El botón toma el foco solo si nadie lo tiene, y lo devuelve al irse.
@@ -1151,6 +1189,9 @@ impl Render for PlayerView {
                             controls::header(self.title.clone(), message.as_deref(), cx).occlude(),
                         ))
                         .child(controls::band(self, window, cx));
+                }
+                if let Some(other) = self.failure_action(window, cx) {
+                    player = player.child(other);
                 }
                 if self.noticing() {
                     let notice = self.notice(window, cx);

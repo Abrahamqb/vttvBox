@@ -607,6 +607,9 @@ impl SeriesView {
             .map(|(ix, (tab, label, _))| {
                 let on = self.tab == tab;
                 let el = theme::pointer(div().id(("tab", ix)))
+                    .role(gpui::accesskit::Role::Tab)
+                    .aria_label(label)
+                    .aria_selected(on)
                     .px_2()
                     .py_1()
                     .rounded_md()
@@ -761,7 +764,16 @@ impl SeriesView {
                     .text_sm()
                     .child(SharedString::from(runtime(minutes)))
             }));
+        let mut name = episode_label(episode);
+        if let Some(minutes) = episode.runtime_minutes {
+            name = format!("{name}, {}", runtime(minutes));
+        }
+        if saved.is_some_and(|entry| entry.watched) {
+            name = format!("{name}, visto");
+        }
         let card = theme::pointer(div().id(("episode", i)))
+            .role(gpui::accesskit::Role::Button)
+            .aria_label(name)
             .w(rems(20.5))
             .flex_none()
             .p_1()
@@ -817,7 +829,11 @@ impl Render for SeriesView {
             )
             .into_any_element()
         });
-        let tab = self.tab;
+        // Sin portadas, «También te puede gustar» puede quedarse vacía y perder su pestaña.
+        let tab = match self.tab {
+            Tab::More if !self.detail.has_more() => Tab::Episodes,
+            tab => tab,
+        };
         let on_episodes = tab == Tab::Episodes;
         let bar = div()
             .w_full()
@@ -1500,6 +1516,70 @@ mod tests {
             assert!(view.episode.is_none());
             assert_eq!(view.season, Some(2));
         });
+    }
+
+    #[gpui::test]
+    fn closing_the_sources_returns_to_the_episode_that_opened_them(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let (page, cx) = cx.add_window_view(series_page(Ok(vec![season(1), season(2)])));
+        cx.run_until_parked();
+        let series = page.read_with(cx, |page, _| page.series.clone());
+        for chosen in [1, 2] {
+            series.update(cx, |view, cx| view.pick_season(chosen, cx));
+            cx.run_until_parked();
+            cx.update(|window, cx| input::focus_for_test("series/episode/3", window, cx));
+            cx.simulate_keystrokes("enter");
+            cx.run_until_parked();
+            assert!(has_focus("sources/close", cx));
+            cx.simulate_keystrokes("enter");
+            cx.run_until_parked();
+            assert!(series.read_with(cx, |view, _| view.episode.is_none()));
+            assert!(has_focus("series/episode/3", cx), "temporada {chosen}");
+        }
+    }
+
+    /// CA-70.10: lo que se pulsa en la ficha tiene nodo, rol y nombre; y al cerrar las fuentes
+    /// el lector de pantalla vuelve a oír el episodio.
+    #[gpui::test]
+    fn the_sheet_controls_are_announced(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let (page, cx) = cx.add_window_view(series_page(Ok(vec![season(1)])));
+        cx.run_until_parked();
+        cx.simulate_accessibility_activation();
+        let series = page.read_with(cx, |page, _| page.series.clone());
+        series.update(cx, |view, cx| {
+            let mut details = view.detail.details().unwrap().clone();
+            details.cast = vec![domain::CastMember {
+                name: "Intérprete".into(),
+                character: None,
+                portrait: None,
+            }];
+            view.detail.set_for_test(details);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| input::focus_for_test("series/episode/0", window, cx));
+        cx.run_until_parked();
+        let (nodes, focused) = cx.update(|window, _| input::accessible_for_test(window));
+        for expected in [
+            "Button 1. Episodio 1",
+            "Button Temporada 1",
+            "Tab Episodios (elegido)",
+            "Tab Reparto",
+        ] {
+            assert!(
+                nodes.iter().any(|node| node == expected),
+                "{expected}: {nodes:?}"
+            );
+        }
+        assert_eq!(focused.as_deref(), Some("Button 1. Episodio 1"));
+
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        let (_, focused) = cx.update(|window, _| input::accessible_for_test(window));
+        assert_eq!(focused.as_deref(), Some("Button 1. Episodio 1"));
     }
 
     #[gpui::test]

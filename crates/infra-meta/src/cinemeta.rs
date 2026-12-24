@@ -2,7 +2,7 @@
 use super::{
     ConfigError, TIMEOUT,
     details::{is_imdb_id, is_tmdb_id, synthetic_id, synthetic_imdb},
-    http::get_with_retries,
+    http::{get_image, get_with_retries},
     images::{closed_redirects, fastest_sample, is_metahub_image},
 };
 use application::{
@@ -87,7 +87,8 @@ struct Card {
 
 #[derive(Deserialize)]
 struct Response {
-    meta: Detail,
+    /// Ausente en `{}`, que es como responde Cinemeta por un título sin ficha.
+    meta: Option<Detail>,
 }
 
 #[derive(Deserialize)]
@@ -310,7 +311,7 @@ impl CinemetaClient {
         };
         let cards: Vec<Card> = valid_cards(result, kind).collect();
         // La búsqueda no trae `moviedb_id`: esas fichas se consultan a la vez.
-        let ids: Vec<Result<u64, Error>> = std::thread::scope(|scope| {
+        let ids: Vec<Result<Option<u64>, Error>> = std::thread::scope(|scope| {
             let lookups: Vec<_> = cards
                 .iter()
                 .map(|card| {
@@ -332,7 +333,9 @@ impl CinemetaClient {
         let mut failure = None;
         for (card, id) in cards.into_iter().zip(ids) {
             let id = match id {
-                Ok(id) => id,
+                Ok(Some(id)) => id,
+                // Sin ficha no se podría abrir: se deja fuera, sin contar como fallo.
+                Ok(None) => continue,
                 Err(error) => {
                     failure = Some(error);
                     continue;
@@ -357,15 +360,19 @@ impl CinemetaClient {
 
     /// Identidad estable de un título: la que ya tenía; si no, la de TMDB que declara
     /// Cinemeta; si no declara ninguna, la derivada de IMDb. Nunca se consulta TMDB.
-    fn identify(&self, kind: TitleKind, card: &Card) -> Result<u64, Error> {
+    /// `None` si hay que mirar su ficha y no la tiene.
+    fn identify(&self, kind: TitleKind, card: &Card) -> Result<Option<u64>, Error> {
         if let Some(id) = self.ids.id_for(kind, &card.id).map_err(storage)? {
-            return Ok(id);
+            return Ok(Some(id));
         }
         let tmdb = match card.moviedb_id {
             Some(id) => Some(id),
-            None => self.meta(kind, &card.id)?.card.moviedb_id,
+            None => match self.sheet(kind, &card.id)? {
+                Some(sheet) => sheet.card.moviedb_id,
+                None => return Ok(None),
+            },
         };
-        self.identity(kind, &card.id, tmdb)
+        self.identity(kind, &card.id, tmdb).map(Some)
     }
 
     /// Como `identify`, cuando ya se sabe qué identificador de TMDB declara Cinemeta.
@@ -384,8 +391,15 @@ impl CinemetaClient {
     }
 
     fn meta(&self, kind: TitleKind, imdb: &str) -> Result<Detail, Error> {
+        self.sheet(kind, imdb)?.ok_or_else(invalid)
+    }
+
+    fn sheet(&self, kind: TitleKind, imdb: &str) -> Result<Option<Detail>, Error> {
         let Response { meta } = self.get(&format!("meta/{}/{imdb}", kind_name(kind)))?;
-        if !meta.card.valid_for(kind) || meta.card.id != imdb {
+        if meta
+            .as_ref()
+            .is_some_and(|meta| !meta.card.valid_for(kind) || meta.card.id != imdb)
+        {
             return Err(invalid());
         }
         Ok(meta)
@@ -473,18 +487,25 @@ impl CatalogProvider for CinemetaClient {
 impl SearchProvider for CinemetaClient {
     fn search(&self, query: &str, filter: SearchFilter) -> Result<Vec<Title>, SearchError> {
         let mut results = Vec::new();
+        let mut unreadable = None;
         for (kind, excluded) in [
             (TitleKind::Movie, SearchFilter::Series),
             (TitleKind::Series, SearchFilter::Movies),
         ] {
             if filter != excluded {
-                results.extend(self.titles(kind, Some(query)).map_err(|e| match e {
-                    Error::Offline(_) => SearchError::Offline,
-                    other => SearchError::Provider(other),
-                })?);
+                match self.titles(kind, Some(query)) {
+                    Ok(titles) => results.extend(titles),
+                    // Un tipo que no se entiende no esconde lo que sí trajo el otro.
+                    Err(error @ Error::InvalidResponse(_)) => unreadable = Some(error),
+                    Err(Error::Offline(_)) => return Err(SearchError::Offline),
+                    Err(other) => return Err(SearchError::Provider(other)),
+                }
             }
         }
-        Ok(results)
+        match unreadable {
+            Some(error) if results.is_empty() => Err(SearchError::Provider(error)),
+            _ => Ok(results),
+        }
     }
 }
 
@@ -542,7 +563,7 @@ impl MetadataProvider for CinemetaClient {
             let imdb = self.imdb_id(kind, id)?.ok_or_else(invalid)?;
             format!("https://images.metahub.space/poster/small/{imdb}/img")
         };
-        get_with_retries(|| self.http.get(&url)).map_err(Into::into)
+        get_image(|| self.http.get(&url))
     }
     fn imdb_id(&self, kind: TitleKind, id: u64) -> Result<Option<String>, Error> {
         if let Some(imdb) = synthetic_imdb(id) {

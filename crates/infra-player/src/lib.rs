@@ -722,6 +722,7 @@ fn read_tracks(get: impl Fn(&str) -> Option<String>) -> (Vec<Track>, Vec<Track>)
             external: field("external").as_deref() == Some("yes"),
             forced: field("forced").as_deref() == Some("yes"),
             hearing_impaired: field("hearing-impaired").as_deref() == Some("yes"),
+            visual_impaired: field("visual-impaired").as_deref() == Some("yes"),
         };
         // Cada lista tiene su tope: muchos audios no dejan al medio sin sus subtítulos.
         let list = match field("type").as_deref() {
@@ -783,7 +784,9 @@ mod tests {
             "track-list/4/id" => "2",
             "track-list/4/title" => "  ",
             "track-list/4/external" => "yes",
-            "track-list/3/forced" | "track-list/4/hearing-impaired" => "yes",
+            "track-list/1/visual-impaired"
+            | "track-list/3/forced"
+            | "track-list/4/hearing-impaired" => "yes",
             "track-list/5/type" => "sub",
             "track-list/5/id" => "no-es-un-numero",
             _ => return None,
@@ -806,6 +809,7 @@ mod tests {
             external,
             forced: false,
             hearing_impaired: false,
+            visual_impaired: false,
         }
     }
 
@@ -815,7 +819,10 @@ mod tests {
         assert_eq!(
             audio,
             [
-                track(1, Some("spa"), Some("Español"), false, false),
+                Track {
+                    visual_impaired: true,
+                    ..track(1, Some("spa"), Some("Español"), false, false)
+                },
                 track(2, Some("eng"), None, true, false),
             ]
         );

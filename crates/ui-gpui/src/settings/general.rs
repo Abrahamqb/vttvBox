@@ -29,6 +29,10 @@ fn preview(mode: DisplayMode, cx: &App) -> Div {
     };
     let place = theme::nav(cx);
     let pill = |w, h| block(w, h).rounded_full().bg(theme::border());
+    let name = match mode {
+        DisplayMode::Desktop => "desktop",
+        DisplayMode::Television => "television",
+    };
     let bar = match place {
         NavPlace::Top => div()
             .flex()
@@ -45,14 +49,22 @@ fn preview(mode: DisplayMode, cx: &App) -> Div {
             })
             .flex()
             .items_center()
-            .child(pill(8., 48.)),
+            .child(pill(8., 48.).debug_selector(move || format!("preview-{name}-bar"))),
     };
     let margin = px(8. + 13. * size);
+    // Solo las tarjetas que caben enteras: las demás pasarían por encima de la barra lateral.
+    let room = match place {
+        NavPlace::Top => px(190. - 16.),
+        NavPlace::Left | NavPlace::Right => px(190. - 8.) - margin,
+    };
+    let (card, gap) = (px(24. * size), px(5. * size));
+    let cards = (0..6u8).take_while(|&n| (card + gap) * f32::from(n) + card <= room);
     div()
         .relative()
         .w(px(190.))
         .h(px(100.))
-        .p_2()
+        // En píxeles, como el resto de la maqueta.
+        .p(px(8.))
         .when(place == NavPlace::Left, |page| page.pl(margin))
         .when(place == NavPlace::Right, |page| page.pr(margin))
         .flex()
@@ -62,12 +74,9 @@ fn preview(mode: DisplayMode, cx: &App) -> Div {
         .bg(theme::bg())
         .child(bar)
         .child(block(50., 7.))
-        .child(
-            div()
-                .flex()
-                .gap(px(5. * size))
-                .children((0..6).map(|_| block(24., 34.))),
-        )
+        .child(div().flex().gap(gap).children(
+            cards.map(|n| block(24., 34.).debug_selector(move || format!("preview-{name}-{n}"))),
+        ))
 }
 
 /// `choose` recibe el modo elegido, por clic, Enter o mando.
@@ -206,6 +215,56 @@ mod tests {
                     })),
                 cx,
             )
+        }
+    }
+
+    /// HU-73: con la barra a un lado, las tarjetas de muestra le dejan sitio.
+    #[gpui::test]
+    fn the_preview_cards_leave_room_for_a_side_bar(cx: &mut TestAppContext) {
+        for place in [NavPlace::Left, NavPlace::Right] {
+            cx.update(|cx| cx.set_global(theme::Nav(place)));
+            let (_, cx) = cx.add_window_view(|_, _| Host(DisplayMode::Desktop));
+            for (bar, cards) in [
+                (
+                    "preview-desktop-bar",
+                    [
+                        "preview-desktop-0",
+                        "preview-desktop-1",
+                        "preview-desktop-2",
+                        "preview-desktop-3",
+                        "preview-desktop-4",
+                        "preview-desktop-5",
+                    ],
+                ),
+                (
+                    "preview-television-bar",
+                    [
+                        "preview-television-0",
+                        "preview-television-1",
+                        "preview-television-2",
+                        "preview-television-3",
+                        "preview-television-4",
+                        "preview-television-5",
+                    ],
+                ),
+            ] {
+                let bar = cx.debug_bounds(bar).expect("la barra");
+                let cards: Vec<_> = cards
+                    .into_iter()
+                    .filter_map(|c| cx.debug_bounds(c))
+                    .collect();
+                assert!(!cards.is_empty());
+                for card in cards {
+                    // La maqueta mide 190 px; fuera de ella la tarjeta también saldría cortada.
+                    let clear = match place {
+                        NavPlace::Left => {
+                            card.left() >= bar.right() && card.right() <= bar.left() + px(174.)
+                        }
+                        _ => card.right() <= bar.left(),
+                    };
+                    assert!(clear, "{place:?}: {card:?} sobre {bar:?}");
+                }
+            }
         }
     }
 

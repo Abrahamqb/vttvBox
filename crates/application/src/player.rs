@@ -74,6 +74,8 @@ pub struct Track {
     pub forced: bool,
     /// El medio marca el subtítulo como para personas sordas.
     pub hearing_impaired: bool,
+    /// El medio marca la pista como para personas ciegas: en audio, una audiodescripción.
+    pub visual_impaired: bool,
 }
 
 /// Título con que se añaden los subtítulos del servicio de respaldo, que dice su origen (AD-74).
@@ -124,7 +126,9 @@ pub fn preferred_audio(tracks: &[Track], language: Language) -> PreferredAudio {
     let found = |track: &Track| Language::of_track(track.lang.as_deref(), track.title.as_deref());
     let distance = |track: &Track| language.distance(found(track).as_slice());
     // Unos comentarios no son la película, aunque estén en el idioma: solo valen si no hay más.
-    let commentary = |track: &Track| track.title.as_deref().is_some_and(is_commentary);
+    // La audiodescripción puede venir solo en la bandera del archivo, sin decirlo el nombre.
+    let commentary =
+        |track: &Track| track.visual_impaired || track.title.as_deref().is_some_and(is_commentary);
     let best = tracks
         .iter()
         .min_by_key(|&track| (commentary(track), distance(track), !track.selected));
@@ -274,6 +278,7 @@ mod tests {
                 external: false,
                 forced: false,
                 hearing_impaired: false,
+                visual_impaired: false,
             })
             .collect()
     }
@@ -288,6 +293,7 @@ mod tests {
             external,
             forced: false,
             hearing_impaired: false,
+            visual_impaired: false,
         }
     }
 
@@ -367,6 +373,14 @@ mod tests {
                 "{list:?} {language:?}"
             );
         }
+    }
+
+    /// CA-59.2: la audiodescripción marcada solo por la bandera tampoco cuenta.
+    #[test]
+    fn an_audio_description_flagged_by_the_file_is_not_chosen() {
+        let mut list = tracks(&[("eng", ""), ("spa", "Español Latino"), ("spa", "Español")]);
+        list[1].visual_impaired = true;
+        assert_eq!(preferred_audio(&list, SpanishLatam), Switch(3));
     }
 
     #[test]

@@ -236,6 +236,7 @@ fn fallback_subtitles_are_added_only_when_the_media_has_none(cx: &mut TestAppCon
         external: false,
         forced: false,
         hearing_impaired: false,
+        visual_impaired: false,
     }];
     wait(cx);
     player.info.lock().unwrap().subtitle_tracks.clear();
@@ -656,6 +657,7 @@ fn the_fallback_is_asked_when_no_subtitle_is_in_the_wanted_language(cx: &mut Tes
         external: false,
         forced: false,
         hearing_impaired: false,
+        visual_impaired: false,
     };
     let play = |row: &str, cx: &mut VisualTestContext| {
         click(row, cx);

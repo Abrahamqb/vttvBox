@@ -622,7 +622,12 @@ impl Panel<'_> {
         };
         let body = match self.state {
             StreamsState::Loading => loading(),
-            StreamsState::Ready(_) if !rows && self.searching => loading(),
+            // Con la conexión lenta, es durante esta espera cuando hace falta decirlo.
+            StreamsState::Ready(found) if !rows && self.searching => div()
+                .flex_1()
+                .children(connection_line(&found.report, true).map(|line| secondary().child(line)))
+                .child(loading())
+                .into_any_element(),
             StreamsState::Failed { message, retryable } => div()
                 .flex_1()
                 .flex()
@@ -861,7 +866,7 @@ impl Panel<'_> {
         let room = self.touched.then(|| self.scroll.bounds().size.height);
         let notice = self.table.none_in(&self.tab, self.searching);
         let painted = self.painted_rows();
-        let slots = self.table.slots(lead(report), notice);
+        let slots = self.table.slots(lead(report, self.searching), notice);
         let mut shown: Vec<_> = (self.table.rows.iter().zip(slots).enumerate())
             .map(|(i, (source, slot))| {
                 // Lejos de la vista, un hueco igual de alto: una lista larga cuesta lo mismo que
@@ -897,7 +902,7 @@ impl Panel<'_> {
             .flex()
             .flex_col()
             .gap(rems(ROW_GAP))
-            .children(connection_line(report).map(|line| secondary().child(line)))
+            .children(connection_line(report, self.searching).map(|line| secondary().child(line)))
             .children(shown)
             .children(
                 (notice || !unknown.is_empty())
@@ -1102,8 +1107,8 @@ fn between(none_in: Option<&SourceTab>, unknown: bool) -> Div {
 }
 
 /// Hijos de la lista antes de la primera fila.
-pub(crate) fn lead(report: &StreamsReport) -> usize {
-    usize::from(report.connection == Connection::Slow)
+pub(crate) fn lead(report: &StreamsReport, searching: bool) -> usize {
+    usize::from(connection_line(report, searching).is_some())
 }
 
 /// Envuelve un elemento para ver su `LayoutId` y actuar antes de que se prepare su pintado.
@@ -1413,8 +1418,9 @@ fn error_box(message: &str) -> Div {
         .child(message.to_owned())
 }
 
-fn connection_line(report: &StreamsReport) -> Option<String> {
-    (report.connection == Connection::Slow).then(|| {
+/// Solo mientras se busca: al terminar ya no queda nada que esperar.
+fn connection_line(report: &StreamsReport, searching: bool) -> Option<String> {
+    (searching && report.connection == Connection::Slow).then(|| {
         format!(
             "Tu conexión va lenta. La lista puede tardar hasta {} segundos.",
             report.connection.addon_wait().as_secs()
@@ -1425,6 +1431,19 @@ fn connection_line(report: &StreamsReport) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_slow_connection_line_goes_away_when_the_search_ends() {
+        let report = StreamsReport {
+            addons: vec![],
+            installed: 1,
+            connection: Connection::Slow,
+            mbps: None,
+        };
+        assert!(connection_line(&report, true).is_some());
+        assert_eq!(connection_line(&report, false), None);
+        assert_eq!((lead(&report, true), lead(&report, false)), (1, 0));
+    }
 
     #[test]
     fn the_accessible_name_says_resolution_size_seeds_and_addon() {

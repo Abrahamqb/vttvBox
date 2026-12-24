@@ -50,6 +50,8 @@ pub(crate) fn history<V: 'static>(
             };
             let title = input::clickable(
                 theme::pointer(div().id(("history-entry", index)))
+                    .role(gpui::accesskit::Role::Button)
+                    .aria_label(format!("{action}: {}, {date}", continue_row::title(entry)))
                     .flex_1()
                     .min_w_0()
                     .rounded_md()

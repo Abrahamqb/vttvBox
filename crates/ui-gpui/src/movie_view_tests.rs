@@ -693,8 +693,11 @@ impl application::MetadataProvider for Sheet {
     fn list(&self, _: domain::TitleKind) -> Result<Vec<Title>, application::MetadataError> {
         Ok(vec![])
     }
-    fn poster(&self, _: &str) -> Result<Vec<u8>, application::MetadataError> {
-        Err(application::MetadataError::Unavailable("prueba".into()))
+    fn poster(&self, url: &str) -> Result<Vec<u8>, application::MetadataError> {
+        Err(match url {
+            "no-existe" => application::MetadataError::NotFound,
+            _ => application::MetadataError::Unavailable("prueba".into()),
+        })
     }
     fn imdb_id(
         &self,
@@ -726,6 +729,57 @@ impl application::RelatedProvider for TwoRelated {
         }
         Ok(titles)
     }
+}
+
+/// Como `TwoRelated`, pero la portada del primero no existe.
+struct OneWithoutCover;
+
+impl application::RelatedProvider for OneWithoutCover {
+    fn related(&self, _: &domain::TitleDetails) -> Result<Vec<Title>, application::MetadataError> {
+        let mut titles = sample_details(0, 2).recommendations;
+        titles[0].poster = Some("no-existe".into());
+        titles[1].poster = Some("portada".into());
+        Ok(titles)
+    }
+}
+
+/// CA-47.2: la que no existe sale de la fila; con un fallo pasajero el título se queda.
+#[gpui::test]
+fn a_related_title_whose_cover_does_not_exist_leaves_the_row(cx: &mut TestAppContext) {
+    let (page, cx, _) = movie_page(cx);
+    let movie = page.read_with(cx, |page, _| page.movie.clone());
+    let catalog = BrowseCatalog::new(Arc::new(Sheet(0))).with_related(Arc::new(OneWithoutCover));
+    movie.update(cx, |movie, cx| movie.load_details(catalog, cx));
+    cx.run_until_parked();
+    let shown = movie.read_with(cx, |movie, _| {
+        let details = movie.detail.details().unwrap();
+        details
+            .recommendations
+            .iter()
+            .map(|t| t.id)
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(shown, [11]);
+
+    // Con el foco en otro de la fila, se queda en él.
+    movie.update(cx, |movie, cx| {
+        let mut details = sample_details(0, 3);
+        for title in &mut details.recommendations {
+            title.poster = Some(title.id.to_string());
+        }
+        movie.set_details_for_test(details);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| input::focus_for_test("movie/more/11", window, cx));
+    movie.update(cx, |movie, cx| {
+        let gone = application::MetadataError::NotFound;
+        movie.detail.picture_failed("10".into(), &gone);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(!cx.update(|_, cx| input::is_painted_for_test("movie/more/10", cx)));
+    focus_is("movie/more/11", cx);
 }
 
 fn suggesting(cast: usize) -> BrowseCatalog {
@@ -1311,6 +1365,7 @@ fn audio_track(id: u32, lang: &str, selected: bool) -> application::Track {
         external: false,
         forced: false,
         hearing_impaired: false,
+        visual_impaired: false,
     }
 }
 

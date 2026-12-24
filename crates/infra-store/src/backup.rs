@@ -36,7 +36,7 @@ impl AddonFile for JsonAddons {
             .and_then(|file| file.take(MAX_BYTES + 1).read_to_end(&mut bytes))
             .map_err(storage)?;
         if bytes.len() as u64 > MAX_BYTES {
-            return Err(invalid("es demasiado grande"));
+            return Err(AddonError::FileTooBig);
         }
         // El error de serde puede citar el contenido, que lleva direcciones con claves.
         let document: Document =
@@ -86,19 +86,15 @@ mod tests {
         assert_eq!(JsonAddons.read(&path).unwrap(), [link("")]);
 
         let huge = " ".repeat(MAX_BYTES as usize + 1);
-        for bad in [
-            "",
-            "[]",
-            r#"{"addons":[{"name":"A"}]}"#,
-            "\u{0}\u{1}",
-            &huge,
-        ] {
+        for bad in ["", "[]", r#"{"addons":[{"name":"A"}]}"#, "\u{0}\u{1}"] {
             fs::write(&path, bad).unwrap();
             assert!(matches!(
                 JsonAddons.read(&path),
                 Err(AddonError::InvalidFile(_))
             ));
         }
+        fs::write(&path, huge).unwrap();
+        assert_eq!(JsonAddons.read(&path), Err(AddonError::FileTooBig));
         fs::remove_file(&path).unwrap();
         assert!(matches!(
             JsonAddons.read(&path),

@@ -252,6 +252,7 @@ mod tests {
             external,
             forced: false,
             hearing_impaired: false,
+            visual_impaired: false,
         }
     }
 

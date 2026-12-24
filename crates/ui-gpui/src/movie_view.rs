@@ -1080,6 +1080,10 @@ impl MovieView {
     }
 
     fn offer_episodes(&self, cx: &mut Context<Self>) {
+        // En una película no hay botones de episodio, ni apagados (CA-78.1).
+        if !matches!(self.watch, Watch::Episode(..)) {
+            return;
+        }
         let episodes = Episodes {
             previous: self.around.0.is_some(),
             next: self.around.1.is_some(),
@@ -1663,7 +1667,7 @@ impl Render for MovieView {
         let (table, lead) = match &mut self.streams {
             StreamsState::Ready(found) if self.sources_open => (
                 found.table(key, &self.checks.states),
-                sources::lead(&found.report),
+                sources::lead(&found.report, searching),
             ),
             _ => Default::default(),
         };

@@ -13,7 +13,7 @@ use crate::widgets::poster_card::{Card, Picture, poster_card};
 use crate::widgets::row::scroll_row;
 use crate::widgets::side_panel::{SidePanel, fading_list};
 use crate::widgets::skeleton;
-use application::{BrowseCatalog, CastPhotos, PhotoCredit};
+use application::{BrowseCatalog, CastPhotos, MetadataError, PhotoCredit};
 use domain::{Title, TitleDetails, TitleKind};
 use gpui::accesskit::Role;
 use gpui::{
@@ -255,6 +255,19 @@ impl Detail {
         !self.overdue && (self.loading || photo_due)
     }
 
+    /// Una portada que no existe saca su título de los recomendados (CA-47.2); con un fallo de
+    /// red pasajero se queda, con su nombre.
+    pub(crate) fn picture_failed(&mut self, url: String, error: &MetadataError) {
+        if *error == MetadataError::NotFound
+            && let Some(details) = &mut self.details
+        {
+            // Cortados antes: no debe asomar uno cuya portada no se pidió.
+            details.recommendations.truncate(MAX_MORE);
+            (details.recommendations).retain(|title| title.poster.as_ref() != Some(&url));
+        }
+        self.failed.insert(url);
+    }
+
     fn picture_of(&self, url: Option<&String>) -> Picture {
         let Some(url) = url else {
             return Picture::Missing;
@@ -382,19 +395,22 @@ impl Detail {
                             .map(|bytes| (is_backdrop.then(|| theme::photo_tint(&bytes)), bytes))
                     })
                     .await;
-                let Ok((tint, bytes)) = result else {
-                    tracing::warn!("no se pudo cargar una imagen de la ficha");
-                    this.update(cx, |view, cx| {
-                        let detail = me(view);
-                        if is_backdrop {
-                            detail.photo_failed = true;
-                        } else {
-                            detail.failed.insert(url);
-                        }
-                        cx.notify();
-                    })
-                    .ok();
-                    continue;
+                let (tint, bytes) = match result {
+                    Ok(found) => found,
+                    Err(error) => {
+                        tracing::warn!("no se pudo cargar una imagen de la ficha");
+                        this.update(cx, |view, cx| {
+                            let detail = me(view);
+                            if is_backdrop {
+                                detail.photo_failed = true;
+                            } else {
+                                detail.picture_failed(url, &error);
+                            }
+                            cx.notify();
+                        })
+                        .ok();
+                        continue;
+                    }
                 };
                 let image = Arc::new(crate::widgets::picture(bytes));
                 this.update(cx, |view, cx| {
@@ -542,6 +558,8 @@ impl Detail {
             let flag = self.expanded.clone();
             input::clickable(
                 theme::pointer(div().id("synopsis-more"))
+                    .role(gpui::accesskit::Role::Button)
+                    .aria_label(if expanded { "Leer menos" } else { "Leer más" })
                     .px_2()
                     .py_1()
                     .ml(rems(-0.5))
@@ -633,6 +651,8 @@ impl Detail {
         let credits = (!self.photo_credits.is_empty()).then(|| {
             input::clickable(
                 theme::pointer(div().id("photo-credits"))
+                    .role(gpui::accesskit::Role::Button)
+                    .aria_label("Créditos de las fotos")
                     .px_2()
                     .py_1()
                     .ml(rems(-0.5))
@@ -789,10 +809,11 @@ impl Detail {
             .take(MAX_MORE)
             .enumerate()
             .map(|(i, title)| {
-                let key = format!("movie/more/{i}");
+                // Por título y no por posición: si se va uno, el foco sigue en el suyo.
+                let key = format!("movie/more/{}", title.id);
                 let chosen = title.clone();
                 poster_card(
-                    ("more", i),
+                    ("more", title.id),
                     Card {
                         title,
                         genre: None,
@@ -827,20 +848,23 @@ async fn load_images<V: 'static>(
 ) {
     for url in urls {
         let (service, wanted) = (catalog.clone(), url.clone());
-        let Ok(bytes) = cx
+        let fetched = cx
             .background_executor()
             .spawn(async move { service.poster(&wanted) })
-            .await
-        else {
-            tracing::warn!("no se pudo cargar una imagen de la ficha");
-            let marked = this.update(cx, |view, cx| {
-                me(view).failed.insert(url);
-                cx.notify();
-            });
-            if marked.is_err() {
-                return;
+            .await;
+        let bytes = match fetched {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                tracing::warn!("no se pudo cargar una imagen de la ficha");
+                let marked = this.update(cx, |view, cx| {
+                    me(view).picture_failed(url, &error);
+                    cx.notify();
+                });
+                if marked.is_err() {
+                    return;
+                }
+                continue;
             }
-            continue;
         };
         let image = Arc::new(crate::widgets::picture(bytes));
         let shown = this.update(cx, |view, cx| {

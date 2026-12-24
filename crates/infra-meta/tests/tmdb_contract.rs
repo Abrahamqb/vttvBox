@@ -413,6 +413,29 @@ async fn sheet_images_are_downloaded_in_their_own_sizes() {
     }
 }
 
+/// CA-47.2: solo un 404 o 410 dice que la portada no existe; un 500 puede pasar.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_poster_that_does_not_exist_is_told_apart_from_a_failure() {
+    for (status, gone) in [(404, true), (410, true), (500, false)] {
+        let server = MockServer::start().await;
+        Mock::given(path("/t/p/w342/p1.jpg"))
+            .respond_with(ResponseTemplate::new(status))
+            .mount(&server)
+            .await;
+        let url = format!("{}/p1.jpg", image_base(&server));
+        let error = blocking(server.uri(), image_base(&server), V3_KEY, move |c| {
+            c.poster(&url)
+        })
+        .await
+        .unwrap_err();
+        assert_eq!(
+            error == MetadataError::NotFound,
+            gone,
+            "{status}: {error:?}"
+        );
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn poster_from_another_host_is_refused() {
     let server = MockServer::start().await;

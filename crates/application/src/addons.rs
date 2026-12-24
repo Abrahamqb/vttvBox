@@ -34,9 +34,15 @@ pub enum AddonError {
     /// esquema.
     #[error("versión de base de datos más nueva: {0}")]
     NewerDatabase(i32),
-    /// El archivo importado no se entiende, está vacío o tiene demasiados addons. Lleva el motivo.
+    /// El archivo importado no se entiende o está vacío. Lleva el motivo.
     #[error("el archivo no es una lista de addons: {0}")]
     InvalidFile(String),
+    /// El archivo importado supera el tope de lectura.
+    #[error("el archivo de addons es demasiado grande")]
+    FileTooBig,
+    /// El archivo importado trae más addons de los que se importan de una vez.
+    #[error("el archivo trae demasiados addons")]
+    TooManyAddons,
 }
 
 /// Puerto del protocolo de addons: lee el manifiesto de una dirección (AD-12).
@@ -226,8 +232,9 @@ impl ManageAddons {
     /// # Errors
     ///
     /// [`AddonError::WarningNotAccepted`] si nunca se aceptó el aviso, [`AddonError::InvalidFile`]
-    /// si el archivo no es una lista de addons, está vacío o trae demasiados, y
-    /// [`AddonError::Storage`] si falla el almacenamiento.
+    /// si el archivo no es una lista de addons o está vacío, [`AddonError::FileTooBig`] si pesa
+    /// demasiado, [`AddonError::TooManyAddons`] si trae más de 100 y [`AddonError::Storage`] si
+    /// falla el almacenamiento.
     pub fn import(&self, path: &Path, warning_accepted: bool) -> Result<Imported, AddonError> {
         self.consent(warning_accepted)?;
         let mut links = self.file()?.read(path)?;
@@ -235,7 +242,7 @@ impl ManageAddons {
             return Err(AddonError::InvalidFile("no tiene ningún addon".into()));
         }
         if links.len() > MAX_IMPORT {
-            return Err(AddonError::InvalidFile("tiene demasiados addons".into()));
+            return Err(AddonError::TooManyAddons);
         }
         let mut known: HashSet<String> = (self.store.list()?.into_iter())
             .map(|addon| addon.manifest_url)
@@ -472,12 +479,16 @@ mod tests {
     #[test]
     fn an_empty_or_huge_list_is_rejected_without_asking_anyone() {
         for len in [0, MAX_IMPORT + 1] {
+            let expected = |error: &AddonError| match len {
+                0 => matches!(error, AddonError::InvalidFile(_)),
+                _ => *error == AddonError::TooManyAddons,
+            };
             let links = (0..len).map(|n| link("A", &format!("a{n}"))).collect();
             let file = MemoryFile(Mutex::new(links));
             let manage = ManageAddons::new(Arc::new(Partial), Arc::new(MemoryStore::default()))
                 .with_file(Arc::new(file));
             let result = manage.import(Path::new("x"), true);
-            assert!(matches!(result, Err(AddonError::InvalidFile(_))));
+            assert!(matches!(&result, Err(error) if expected(error)), "{len}");
             assert!(manage.list().unwrap().is_empty());
         }
     }

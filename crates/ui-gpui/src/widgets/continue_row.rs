@@ -102,6 +102,8 @@ pub(crate) fn row<V: 'static>(
                 );
             let card = input::clickable(
                 theme::pointer(div().id(("resume", index)))
+                    .role(gpui::accesskit::Role::Button)
+                    .aria_label(title(entry))
                     .w_full()
                     .p_1()
                     .rounded_lg()
