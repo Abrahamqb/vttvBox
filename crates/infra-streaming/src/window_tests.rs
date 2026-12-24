@@ -579,10 +579,21 @@ fn a_prepared_file_holds_the_torrent_without_a_reading_and_reads_well_later() {
     let mut current = local.engine.open(&file(0)).unwrap();
     let size = current.size().unwrap();
     check(&mut *current, &mut original(size), 0, MIB);
+    // Con el primero entero en la caché, lo que se sume es del que se prepara.
+    let users = playback_users(&local.engine);
+    let whole = usize::try_from(24 * MIB / (256 * 1024)).unwrap();
+    let start = Instant::now();
+    while cached_pieces(&users) < whole {
+        assert!(start.elapsed() < Duration::from_secs(20), "no llegó entero");
+        std::thread::sleep(Duration::from_millis(20));
+    }
     let mut next = local
         .engine
         .prepare(&file(1), &AtomicBool::new(false))
         .unwrap();
+    // 16 MiB del principio y 1 del final.
+    assert!(cached_pieces(&users) >= whole + 68, "no se adelantó nada");
+    drop(users);
     assert_eq!(readers(), 1);
     assert_ne!(next.size(), current.size());
 
@@ -596,7 +607,7 @@ fn a_prepared_file_holds_the_torrent_without_a_reading_and_reads_well_later() {
     drop(next);
     gone(&local.work.join("data"));
 
-    // Pidiendo que pare no adelanta nada y lo entregado vale igual.
+    // Pidiendo que pare, lo entregado vale igual.
     let mut stopped = local
         .engine
         .prepare(&file(1), &AtomicBool::new(true))

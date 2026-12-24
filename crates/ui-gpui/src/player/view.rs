@@ -1,5 +1,6 @@
 use super::controls::{self, Command, Slider, Step};
 use super::loading::{self, Cover, Download, Stall, Status};
+use super::next::{NextUp, UpNext};
 use super::progress::PlaybackProgress;
 use super::tracks::{self, Tracks};
 use crate::input::{self, actions::*};
@@ -33,7 +34,7 @@ const UPGRADE_WINDOW: Duration = Duration::from_secs(5);
 const TRACKS_SETTLE: Duration = Duration::from_secs(1);
 /// Cuánto se enseña la barra de volumen tras cambiarlo sin el ratón.
 const VOLUME_FLASH: Duration = Duration::from_millis(1500);
-const REFRESH_INFO: Duration = Duration::from_millis(200);
+pub(super) const REFRESH_INFO: Duration = Duration::from_millis(200);
 /// Cuánto antes del final se prepara el episodio siguiente (CA-81.1).
 const PREPARE_AHEAD_SECS: f64 = 180.;
 /// Mantener izquierda o derecha repite la acción cada 120 ms: con saltos de 10 s serían 80 s por
@@ -49,6 +50,12 @@ pub(crate) enum PlayerAction {
     Heard,
     /// Pasar a otro episodio (HU-78).
     Episode(Step),
+    /// Terminó el vídeo; `announced` si el aviso del siguiente salió y nadie lo quitó (HU-80).
+    Finished {
+        announced: bool,
+    },
+    /// La persona quitó el aviso del siguiente.
+    Stayed,
     /// En cada lectura del estado: faltan los últimos minutos o está sin datos (HU-81).
     Watching {
         ending: bool,
@@ -57,7 +64,7 @@ pub(crate) enum PlayerAction {
 }
 
 /// Si hay episodio antes y después del que se ve.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq)]
 pub(crate) struct Episodes {
     pub previous: bool,
     pub next: bool,
@@ -109,20 +116,20 @@ struct AutoSubtitles {
 pub(crate) struct PlayerView {
     title: SharedString,
     player: Arc<dyn Player>,
-    frame: Option<Arc<RenderImage>>,
+    pub(super) frame: Option<Arc<RenderImage>>,
     pub(crate) info: PlaybackInfo,
     progress: Option<PlaybackProgress>,
     waiting_for_source: bool,
     /// Ya llegó el primer fotograma del medio en curso.
-    started: bool,
-    cover: Cover,
+    pub(super) started: bool,
+    pub(super) cover: Cover,
     download: Download,
     stall: Stall,
     /// La pantalla de apertura se está fundiendo con el vídeo.
     fading: Option<Task<()>>,
     /// «Elegir otra fuente», cuando la apertura tarda.
     retry_focus: FocusHandle,
-    message: Option<String>,
+    pub(super) message: Option<String>,
     /// Avisos arriba a la derecha que no piden decidir nada; cada uno se quita solo.
     notices: Vec<(SharedString, Task<()>)>,
     /// Idioma del audio del perfil (HU-64).
@@ -136,15 +143,17 @@ pub(crate) struct PlayerView {
     pub(super) lacks_language: bool,
     /// Ya se avisó de las pistas de este medio.
     heard: bool,
-    focus: FocusHandle,
+    pub(super) focus: FocusHandle,
     /// Botón «Pistas»: recibe el foco al cerrar el panel que abrió.
     pub(super) tracks_focus: FocusHandle,
     /// El panel de pistas se abrió desde el botón y no con el atajo o el mando.
-    tracks_from_button: bool,
+    pub(super) tracks_from_button: bool,
     was_fullscreen: bool,
     /// `None` si no es un episodio de una serie.
     pub(super) episodes: Option<Episodes>,
-    visible: bool,
+    /// El aviso del siguiente episodio (HU-80).
+    pub(super) upnext: UpNext,
+    pub(super) visible: bool,
     last_input: Instant,
     last_seek: Option<Instant>,
     hide: Option<Task<()>>,
@@ -223,6 +232,7 @@ impl PlayerView {
             tracks_from_button: false,
             was_fullscreen: window.is_fullscreen(),
             episodes: None,
+            upnext: UpNext::default(),
             visible: true,
             last_input: cx.background_executor().now(),
             last_seek: None,
@@ -261,18 +271,26 @@ impl PlayerView {
             let covered = self.loading();
             self.started = true;
             if covered {
-                self.fading = Some(cx.spawn(async move |this, cx| {
-                    cx.background_executor().timer(loading::FADE).await;
-                    this.update(cx, |view, cx| {
-                        view.fading = None;
-                        cx.notify();
-                    })
-                    .ok();
-                }));
+                // Si la foto aún crece, se funde al acabar: no se corta a medias (CA-80.5).
+                if !self.arriving() {
+                    self.upnext.bare_fade = false;
+                    self.fade(cx);
+                }
                 self.activity(cx);
             }
         }
         cx.notify();
+    }
+
+    pub(super) fn fade(&mut self, cx: &mut Context<Self>) {
+        self.fading = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(loading::FADE).await;
+            this.update(cx, |view, cx| {
+                view.fading = None;
+                cx.notify();
+            })
+            .ok();
+        }));
     }
 
     fn drop_frame(&mut self, window: &mut Window) {
@@ -350,6 +368,8 @@ impl PlayerView {
         {
             self.activity(cx);
         }
+        // Después de guardar el avance: al pasar, este episodio ya consta como visto.
+        let finished = info.state == PlaybackState::Ended && self.info.state != info.state;
         if self.info != info {
             self.info = info;
             if self.visible {
@@ -358,6 +378,11 @@ impl PlayerView {
         }
         self.settle_audio(cx);
         self.settle_subtitles(cx);
+        self.read_notice(cx);
+        if finished {
+            let announced = self.announced();
+            cx.emit(PlayerAction::Finished { announced });
+        }
         let playing = matches!(
             self.info.state,
             PlaybackState::Playing | PlaybackState::Paused
@@ -368,7 +393,9 @@ impl PlayerView {
         }
         let ending = (self.info.duration_secs.zip(self.info.position_secs))
             .is_some_and(|(of, at)| of > 0. && of - at <= PREPARE_AHEAD_SECS);
-        let starved = self.info.buffering.is_some();
+        let ending = ending && self.info.buffering.is_none();
+        // Un salto también dice que espera datos durante un instante: eso no es quedarse sin ellos.
+        let starved = self.stall.shown;
         if playing && (ending || starved) {
             cx.emit(PlayerAction::Watching { ending, starved });
         }
@@ -483,6 +510,10 @@ impl PlayerView {
         self.download = Download::new(cx.background_executor().now());
         self.stall = Stall::default();
         self.fading = None;
+        if self.upnext.restart() {
+            // Los botones del final se van: el foco vuelve al reproductor.
+            window.focus(&self.focus, cx);
+        }
         self.tracks.reset();
         self.drag = None;
         self.activity(cx);
@@ -517,15 +548,24 @@ impl PlayerView {
         self.progress = None;
         self.player.stop();
         self.drop_frame(window);
+        self.drop_arrival(window);
         self.close_tracks(window, cx);
         if window.is_fullscreen() != self.was_fullscreen {
             window.toggle_fullscreen();
         }
     }
 
-    pub(crate) fn offer_episodes(&mut self, episodes: Episodes, cx: &mut Context<Self>) {
-        self.episodes = Some(episodes);
-        cx.notify();
+    pub(crate) fn offer_episodes(
+        &mut self,
+        episodes: Episodes,
+        next: Option<NextUp>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.episodes != Some(episodes) || self.upnext.episode != next {
+            self.episodes = Some(episodes);
+            self.upnext.episode = next;
+            cx.notify();
+        }
     }
 
     /// Se detiene para ver otro episodio: la ventana se queda como está. Devuelve si estaba a
@@ -599,6 +639,7 @@ impl PlayerView {
         self.last_input = cx.background_executor().now();
         if !self.visible {
             self.visible = true;
+            self.guard_notice(cx);
             cx.notify();
         }
         if self.hide.is_none() {
@@ -673,7 +714,7 @@ impl PlayerView {
             }
             Command::Mute => self.set_mute(!self.muted()),
             Command::Fullscreen => window.toggle_fullscreen(),
-            Command::Tracks if self.has_tracks() && !self.loading() => {
+            Command::Tracks if self.has_tracks() && !self.loading() && !self.ending() => {
                 self.tracks_from_button = self.tracks_focus.is_focused(window);
                 self.tracks.open = true;
                 input::open_dialog(controls::TRACKS_DIALOG, cx);
@@ -720,7 +761,7 @@ impl PlayerView {
         }
     }
 
-    fn close_tracks(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn close_tracks(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.tracks.open {
             self.tracks.open = false;
             input::close_dialog(controls::TRACKS_DIALOG, cx);
@@ -889,8 +930,14 @@ impl PlayerView {
 impl Render for PlayerView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let pointer_move = cx.listener(Self::pointer_move);
-        let pointer_up = cx.listener(Self::pointer_up);
-        let pointer_down = cx.listener(|this, _: &MouseDownEvent, _, cx| this.activity(cx));
+        let pointer_up = cx.listener(|this, event: &MouseUpEvent, window, cx| {
+            this.pointer_up(event, window, cx);
+            this.release_notice(event, window, cx);
+        });
+        let pointer_down = cx.listener(|this, event: &MouseDownEvent, window, cx| {
+            this.activity(cx);
+            this.press_notice(event, window, cx);
+        });
         let wheel = cx.listener(|this, _: &ScrollEvent, _, cx| this.activity(cx));
         let pointer = canvas(
             |_, _, _| (),
@@ -937,6 +984,10 @@ impl Render for PlayerView {
                 // Con el botón «Pistas» enfocado, Enter lo pulsa en lugar de pausar. El botón
                 // principal del mando pausa siempre.
                 let from_pad = input::help_state(cx).0.is_some();
+                // En la pantalla del final pulsa el botón enfocado.
+                if this.ending() {
+                    return cx.propagate();
+                }
                 // Con el aviso de tardanza, el botón principal y Enter lo pulsan.
                 let late =
                     this.loading() && this.loading_status(cx.background_executor().now()).late;
@@ -945,23 +996,51 @@ impl Render for PlayerView {
                 }
                 let command = if this.tracks_focus.is_focused(w) && !from_pad {
                     Command::Tracks
+                } else if this.noticing() {
+                    Command::Episode(Step::Next)
                 } else {
                     Command::Pause
                 };
                 this.perform(command, w, cx)
             }))
             .on_action(cx.listener(|this, _: &controls::TogglePause, w, cx| {
+                if this.ending() {
+                    return cx.propagate();
+                }
                 this.perform(Command::Pause, w, cx)
             }))
-            .on_action(cx.listener(|this, _: &MoveLeft, w, cx| this.key_seek(-10., w, cx)))
-            .on_action(cx.listener(|this, _: &MoveRight, w, cx| this.key_seek(10., w, cx)))
-            .on_action(
-                cx.listener(|this, _: &MoveUp, w, cx| this.perform(Command::Volume(5.), w, cx)),
-            )
-            .on_action(
-                cx.listener(|this, _: &MoveDown, w, cx| this.perform(Command::Volume(-5.), w, cx)),
-            )
-            .on_action(cx.listener(|this, _: &GoBack, w, cx| this.perform(Command::Back, w, cx)))
+            // En la pantalla del final las flechas recorren sus botones.
+            .on_action(cx.listener(|this, _: &MoveLeft, w, cx| {
+                if this.ending() {
+                    return cx.propagate();
+                }
+                this.key_seek(-10., w, cx)
+            }))
+            .on_action(cx.listener(|this, _: &MoveRight, w, cx| {
+                if this.ending() {
+                    return cx.propagate();
+                }
+                this.key_seek(10., w, cx)
+            }))
+            .on_action(cx.listener(|this, _: &MoveUp, w, cx| {
+                if this.ending() {
+                    return cx.propagate();
+                }
+                this.perform(Command::Volume(5.), w, cx)
+            }))
+            .on_action(cx.listener(|this, _: &MoveDown, w, cx| {
+                if this.ending() {
+                    return cx.propagate();
+                }
+                this.perform(Command::Volume(-5.), w, cx)
+            }))
+            .on_action(cx.listener(|this, _: &GoBack, w, cx| {
+                // Con el aviso a la vista lo quita, sin salir.
+                if this.noticing() {
+                    return this.stay(cx);
+                }
+                this.perform(Command::Back, w, cx)
+            }))
             .on_action(cx.listener(|this, _: &controls::Fullscreen, w, cx| {
                 this.perform(Command::Fullscreen, w, cx)
             }))
@@ -1000,7 +1079,13 @@ impl Render for PlayerView {
         } else if !late && self.retry_focus.is_focused(window) {
             window.focus(&self.focus, cx);
         }
-        if let Some(status) = &status {
+        let growing = self.growing(window);
+        if !self.ending() {
+            self.upnext.end_shown = false;
+        }
+        if let Some(layers) = growing {
+            player = player.children(layers).child(controls::loading_back(cx));
+        } else if let Some(status) = &status {
             let retry = late.then(|| {
                 let name = "Elegir otra fuente";
                 let retry = button("player-choose", name, theme::surface_2())
@@ -1012,11 +1097,14 @@ impl Render for PlayerView {
                 let shown = input::ring_visible(cx);
                 input::focus_ring(retry, shown)
             });
+            let screen = loading::screen(&self.cover, status, retry, window, cx).occlude();
             player = player
-                .child(loading::screen(&self.cover, status, retry, window, cx).occlude())
+                .children(self.entering(screen))
                 .child(controls::loading_back(cx));
         } else {
-            if self.fading.is_some() {
+            if self.fading.is_some() && self.upnext.bare_fade {
+                player = player.child(self.leaving_photo());
+            } else if self.fading.is_some() {
                 let last = self.loading_status(now);
                 player = player.child(
                     loading::screen(&self.cover, &last, None, window, cx).with_animation(
@@ -1029,13 +1117,23 @@ impl Render for PlayerView {
             if self.stall.shown {
                 player = player.child(loading::stall());
             }
-            if self.visible {
-                let message = self.status();
+            if self.ending() {
                 player = player
-                    .child(deferred(
-                        controls::header(self.title.clone(), message.as_deref(), cx).occlude(),
-                    ))
-                    .child(controls::band(self, window, cx));
+                    .child(self.end_screen(window, cx))
+                    .child(controls::loading_back(cx));
+            } else {
+                if self.visible {
+                    let message = self.status();
+                    player = player
+                        .child(deferred(
+                            controls::header(self.title.clone(), message.as_deref(), cx).occlude(),
+                        ))
+                        .child(controls::band(self, window, cx));
+                }
+                if self.noticing() {
+                    let notice = self.notice(window, cx);
+                    player = player.child(notice).children(self.notice_guard());
+                }
             }
         }
         if !self.notices.is_empty() {

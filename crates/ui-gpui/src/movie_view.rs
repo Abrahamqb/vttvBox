@@ -7,6 +7,7 @@ mod upcoming;
 use crate::input::{self, Spot};
 use crate::player::controls::Step;
 use crate::player::loading::Cover;
+use crate::player::next::{Departure, NextUp};
 use crate::player::progress::PlaybackProgress;
 use crate::player::view::{Episodes, PlayerAction, PlayerView};
 use crate::screens::library::{ActiveLibrary, Languages};
@@ -361,6 +362,10 @@ pub struct MovieView {
     switch: Option<Switch>,
     /// Lo preparado para el episodio siguiente (HU-81).
     upcoming: Option<Upcoming>,
+    /// La foto del episodio siguiente: su dirección y lo que llegó.
+    next_art: Option<(String, Option<Arc<Image>>)>,
+    /// La persona quitó el aviso de este episodio (CA-80.4).
+    stayed: bool,
     /// La última fuente reproducida.
     current: Option<Stream>,
     /// La foto de donde se abrió, mientras la ficha no tenga la suya.
@@ -426,6 +431,8 @@ impl MovieView {
             asking_around: None,
             switch: None,
             upcoming: None,
+            next_art: None,
+            stayed: false,
             current: None,
             art: None,
             from_library: false,
@@ -1002,7 +1009,16 @@ impl MovieView {
                 (PlayerAction::Episode(step), Some(stream)) => {
                     movie.go_to(*step, &stream, window, cx);
                 }
+                (&PlayerAction::Finished { announced }, Some(stream)) => {
+                    movie.finished(announced, &stream, window, cx);
+                }
+                (PlayerAction::Stayed, _) => {
+                    movie.stayed = true;
+                    movie.offer_episodes(cx);
+                }
                 (PlayerAction::Replay, Some(stream)) => {
+                    movie.stayed = false;
+                    movie.offer_episodes(cx);
                     view.update(cx, |view, _| view.finish_progress());
                     movie.play(&stream, window, cx);
                 }
@@ -1050,8 +1066,91 @@ impl MovieView {
             previous: self.around.0.is_some(),
             next: self.around.1.is_some(),
         };
+        let next = self.next_up(cx);
         if let Some(view) = &self.playing {
-            view.update(cx, |view, cx| view.offer_episodes(episodes, cx));
+            view.update(cx, |view, cx| view.offer_episodes(episodes, next, cx));
+        }
+    }
+
+    /// Lo que el reproductor enseña del episodio que sigue (HU-80).
+    fn next_up(&self, cx: &gpui::App) -> Option<NextUp> {
+        let (Watch::Episode(series, _), Some(episode)) = (&self.watch, &self.around.1) else {
+            return None;
+        };
+        let name = match episode.name.trim() {
+            "" => format!("Episodio {}", episode.number),
+            name => format!("{}. {name}", episode.number),
+        };
+        // Sin foto del episodio, la de la serie.
+        let own = (self.next_art.as_ref())
+            .filter(|(url, _)| episode.thumbnail.as_ref() == Some(url))
+            .and_then(|(_, image)| image.clone());
+        Some(NextUp {
+            series: series.name.clone().into(),
+            name: name.into(),
+            art: own.or_else(|| self.cover().art),
+            ready: self.next_ready(cx),
+            stayed: self.stayed,
+        })
+    }
+
+    /// Hay con qué seguir sin preguntar ni pedir permiso (CA-80.3).
+    fn next_ready(&self, cx: &gpui::App) -> bool {
+        let now = cx.background_executor().now();
+        let ready = (self.around.1.as_ref().zip(self.upcoming.as_ref()))
+            .and_then(|(next, upcoming)| upcoming.ready(next, now));
+        ready.is_some_and(|stream| {
+            !matches!(stream.source, StreamSource::Torrent(_))
+                || *self.torrents.read(cx).engine() == Engine::On
+        })
+    }
+
+    /// Pide la foto del siguiente antes de que haga falta, por la caché de imágenes.
+    fn load_next_art(&mut self, cx: &mut Context<Self>) {
+        let url = (self.around.1.as_ref()).and_then(|episode| episode.thumbnail.clone());
+        let (Some(catalog), Some(url)) = (self.catalog.clone(), url) else {
+            return;
+        };
+        if self.next_art.as_ref().is_some_and(|(held, _)| *held == url) {
+            return;
+        }
+        self.next_art = Some((url.clone(), None));
+        cx.spawn(async move |this, cx| {
+            let wanted = url.clone();
+            let bytes = cx
+                .background_executor()
+                .spawn(async move { catalog.poster(&wanted) })
+                .await;
+            let Ok(bytes) = bytes else {
+                return;
+            };
+            let image = Arc::new(crate::widgets::picture(bytes));
+            this.update(cx, |view, cx| {
+                if let Some((held, slot)) = &mut view.next_art
+                    && *held == url
+                {
+                    *slot = Some(image);
+                    view.offer_episodes(cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Terminó el vídeo. Se pasa solo si se avisó y ya hay con qué; si no, el reproductor enseña
+    /// la pantalla del final.
+    fn finished(
+        &mut self,
+        announced: bool,
+        played: &Stream,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if announced && self.next_ready(cx) {
+            self.go_to(Step::Next, played, window, cx);
+        } else {
+            self.load_next_art(cx);
         }
     }
 
@@ -1069,12 +1168,16 @@ impl MovieView {
         let (Some(episode), Some(view)) = (wanted, self.playing.take()) else {
             return;
         };
+        let departure: Option<Departure> = (step == Step::Next)
+            .then(|| view.update(cx, |view, _| view.depart(window)))
+            .flatten();
         let was_fullscreen = view.update(cx, |view, cx| view.stop_for_another(window, cx));
         // Lo que aún llegue de la fuente anterior ya no sirve.
         self.play_id += 1;
         self.watch = Watch::Episode(self.watch.title().clone(), episode.clone());
         self.around = (None, None);
         self.asking_around = None;
+        self.stayed = false;
         self.message = None;
         self.reload_resume();
         self.before = ReadSource::new((0, 0), played).fingerprint();
@@ -1085,6 +1188,9 @@ impl MovieView {
             .filter(|upcoming| upcoming.ready(&episode, now).is_some())
             .and_then(Upcoming::into_parts);
         self.play_wanted(wanted, prepared, was_fullscreen, &player, window, cx);
+        if let (Some(departure), Some(view)) = (departure, &self.playing) {
+            view.update(cx, |view, cx| view.arrive(departure, window, cx));
+        }
     }
 
     /// Retoma con la fuente de esa huella sin pasar por la lista (HU-79). `art` es la foto de la

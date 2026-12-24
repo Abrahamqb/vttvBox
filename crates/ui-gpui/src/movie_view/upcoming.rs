@@ -32,15 +32,23 @@ pub(super) struct Found {
     at: Instant,
 }
 
+impl Found {
+    /// La dirección directa ya no vale.
+    fn stale(&self, now: Instant) -> bool {
+        matches!(self.stream.source, StreamSource::Url(_))
+            && now.saturating_duration_since(self.at) > URL_LIFE
+    }
+}
+
 /// El archivo que se está dejando abierto, o ya abierto.
 pub(super) struct Ahead {
     pub(super) file: TorrentFile,
-    stop: Stop,
+    pub(super) stop: Stop,
     source: Task<Result<Held, TorrentError>>,
 }
 
 /// Al soltarlo, la apertura deja de adelantar y entrega lo que tenga.
-struct Stop(Arc<AtomicBool>);
+pub(super) struct Stop(pub(super) Arc<AtomicBool>);
 
 impl Drop for Stop {
     fn drop(&mut self) {
@@ -74,9 +82,7 @@ impl Upcoming {
     /// mano o solo (HU-80).
     pub(super) fn ready(&self, episode: &Episode, now: Instant) -> Option<&Stream> {
         let found = self.found.as_ref().filter(|_| self.episode == *episode)?;
-        let stale = matches!(found.stream.source, StreamSource::Url(_))
-            && now.saturating_duration_since(found.at) > URL_LIFE;
-        (!stale).then_some(&found.stream)
+        (!found.stale(now)).then_some(&found.stream)
     }
 
     pub(super) fn into_parts(self) -> Option<(Found, Option<Ahead>)> {
@@ -97,11 +103,18 @@ impl MovieView {
         let Some(next) = self.around.1.clone().filter(|_| ending) else {
             return;
         };
-        if self.upcoming.as_ref().is_some_and(|u| u.episode == next) {
+        self.load_next_art(cx);
+        let now = cx.background_executor().now();
+        // Una dirección que caducó en una pausa se busca otra vez; una búsqueda que falló, no.
+        let held = (self.upcoming.as_ref()).is_some_and(|u| {
+            u.episode == next && u.found.as_ref().is_none_or(|found| !found.stale(now))
+        });
+        if held {
             self.open_ahead(cx);
         } else {
             self.search_next(next, cx);
         }
+        self.offer_episodes(cx);
     }
 
     fn search_next(&mut self, episode: Episode, cx: &mut Context<Self>) {

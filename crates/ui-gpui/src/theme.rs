@@ -367,6 +367,10 @@ pub fn ivory() -> Rgba {
 pub fn ivory_hover() -> Rgba {
     rgb(0xE8DFC6)
 }
+/// La parte aún sin llenar de un botón marfil que cuenta hacia atrás (HU-80).
+pub fn ivory_rest() -> Rgba {
+    rgb(0xAAA596)
+}
 /// Texto e icono sobre el marfil.
 pub fn on_ivory() -> Rgba {
     rgb(0x121212)

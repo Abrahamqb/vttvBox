@@ -1105,3 +1105,43 @@ fn the_lack_of_subtitles_is_said_once_after_looking_everywhere(cx: &mut TestAppC
     assert!(cx.debug_bounds("player-notice").is_none(), "una sola vez");
     assert!(selected(&player).is_empty());
 }
+
+/// CA-80.4: con el aviso a la vista, el botón de pistas y su panel conservan sus teclas.
+#[gpui::test]
+fn with_the_notice_the_tracks_button_and_panel_keep_their_keys(cx: &mut TestAppContext) {
+    let (view, player, cx) = open(cx);
+    with_tracks(&player);
+    player.info.lock().unwrap().position_secs = Some(50.);
+    let next = super::super::next::NextUp {
+        series: "Serie".into(),
+        name: "3. Tercero".into(),
+        art: None,
+        ready: true,
+        stayed: false,
+    };
+    view.update(cx, |view, cx| {
+        let episodes = Episodes {
+            previous: false,
+            next: true,
+        };
+        view.offer_episodes(episodes, Some(next), cx);
+    });
+    cx.executor().advance_clock(REFRESH_INFO);
+    cx.run_until_parked();
+    assert!(shown("player-next-go", cx));
+
+    view.update_in(cx, |view, window, cx| {
+        window.focus(&view.tracks_focus, cx);
+    });
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert!(view.read_with(cx, |view, _| view.tracks.open));
+    assert!(!shown("player-next-go", cx));
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(!view.read_with(cx, |view, _| view.tracks.open));
+    assert!(
+        shown("player-next-go", cx),
+        "Esc cerró el panel, no el aviso"
+    );
+}

@@ -40,6 +40,24 @@ pub(crate) fn primary_button(
     )
 }
 
+/// Acción principal sin icono: píldora marfil (HU-80).
+pub(crate) fn ivory_button(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+) -> Stateful<Div> {
+    let label = label.into();
+    ringed(
+        id,
+        label.clone(),
+        face()
+            .px_8()
+            .bg(theme::ivory())
+            .text_color(theme::on_ivory())
+            .group_hover(GROUP, |style| style.bg(theme::ivory_hover()))
+            .child(label),
+    )
+}
+
 /// Acción secundaria de cristal: píldora con texto.
 pub(crate) fn glass_button(
     id: impl Into<ElementId>,
