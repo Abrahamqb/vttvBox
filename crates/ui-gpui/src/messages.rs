@@ -4,14 +4,22 @@ use application::{
     AddonError, MetadataError, PlayerError, ProfileError, StreamsError, TorrentError,
 };
 
+/// Sin conexión.
 pub const OFFLINE: &str = "No hay conexión. Revisa tu red e inténtalo de nuevo.";
+/// Fallo al cargar el catálogo.
 pub const TITLES: &str = "No se pudieron cargar los títulos. Inténtalo de nuevo en unos minutos.";
+/// Fallo de una fuente al reproducirse.
 pub const PLAY: &str = "No se pudo reproducir esta fuente. Prueba con otra.";
+/// Fallo al encender el motor de torrents.
 pub const START_TORRENTS: &str = "No se pudo activar el motor de torrents. Inténtalo de nuevo.";
+/// Fallo al abrir la base de datos.
 pub const STORE: &str =
     "No se pudieron abrir tus datos. Cierra otras ventanas de vttvBox e inténtalo de nuevo.";
+/// TMDB rechazó la clave.
 pub const TMDB: &str = "Revisa tu clave de TMDB en Configuración → Catálogo o elige Cinemeta.";
+/// Se eligió TMDB sin clave.
 pub const NO_KEY: &str = "Pega tu clave de TMDB para activarlo.";
+/// Fallo del almacén de credenciales del sistema.
 pub const VAULT: &str =
     "No se pudo acceder al almacén de claves de tu sistema. Tu clave no se guardó en otro sitio.";
 
@@ -26,6 +34,7 @@ pub fn key_check(error: &MetadataError) -> &'static str {
     }
 }
 
+/// Texto para un fallo del proveedor; `unavailable` cubre los que no tienen uno propio.
 pub fn metadata(error: &MetadataError, unavailable: &'static str) -> &'static str {
     match error {
         MetadataError::Offline(_) => OFFLINE,
@@ -34,11 +43,13 @@ pub fn metadata(error: &MetadataError, unavailable: &'static str) -> &'static st
     }
 }
 
+/// Texto para un fallo durante la reproducción. Registra solo su tipo.
 pub fn player(error: &PlayerError) -> &'static str {
     tracing::warn!(kind = ?std::mem::discriminant(error), "fallo del reproductor");
     PLAY
 }
 
+/// Texto para un reproductor que no arranca, con lo que hay que hacer si falta la biblioteca.
 pub fn player_start(error: &PlayerError) -> &'static str {
     match error {
         PlayerError::MissingLibrary if cfg!(target_os = "linux") => {
@@ -51,6 +62,7 @@ pub fn player_start(error: &PlayerError) -> &'static str {
     }
 }
 
+/// Texto para un fallo del motor de torrents.
 pub fn torrent(error: &TorrentError) -> &'static str {
     match error {
         TorrentError::NotFound => {
@@ -65,6 +77,7 @@ pub fn torrent(error: &TorrentError) -> &'static str {
     }
 }
 
+/// Texto para un fallo al buscar fuentes.
 pub fn streams(error: &StreamsError) -> &'static str {
     match error {
         StreamsError::Metadata(error) => metadata(error, SOURCES),
@@ -75,9 +88,12 @@ pub fn streams(error: &StreamsError) -> &'static str {
 
 const SOURCES: &str = "No se pudieron cargar las fuentes. Inténtalo de nuevo en unos minutos.";
 
+/// Fallo al leer los addons instalados.
 pub const ADDONS: &str = "No se pudieron leer tus addons. Cierra y vuelve a abrir vttvBox.";
+/// Fallo al quitar un addon.
 pub const REMOVE_ADDON: &str = "No se pudo quitar el addon. Inténtalo de nuevo.";
 
+/// Texto para un fallo al instalar un addon.
 pub fn addon(error: &AddonError) -> &'static str {
     match error {
         AddonError::InvalidAddress(_) => {
@@ -124,6 +140,7 @@ pub fn imported(result: &application::Imported) -> (String, Option<String>) {
     (done, failed)
 }
 
+/// Texto para un fallo al abrir la base de datos.
 pub fn store(error: &AddonError) -> &'static str {
     match error {
         AddonError::NewerDatabase(_) => {
@@ -133,16 +150,19 @@ pub fn store(error: &AddonError) -> &'static str {
     }
 }
 
+/// Texto para un fallo de la biblioteca, que queda registrado.
 pub fn library(error: application::LibraryError) -> String {
     tracing::warn!(%error, "fallo al leer o guardar la biblioteca");
     "No se pudo leer o guardar la biblioteca. Inténtalo de nuevo.".into()
 }
 
+/// Texto para un fallo del progreso, que queda registrado.
 pub fn progress(error: application::ProgressError) -> String {
     tracing::warn!(%error, "fallo en el historial de reproducción");
     "No se pudo actualizar el historial. Inténtalo de nuevo.".into()
 }
 
+/// Texto para un fallo de las colecciones.
 pub fn collection(error: application::CollectionError) -> String {
     use application::CollectionError;
     match error {
@@ -161,6 +181,7 @@ pub fn collection(error: application::CollectionError) -> String {
     }
 }
 
+/// Texto para un fallo de los perfiles.
 pub fn profile(error: &ProfileError) -> String {
     match error {
         ProfileError::EmptyName => "El nombre del perfil está vacío.".into(),

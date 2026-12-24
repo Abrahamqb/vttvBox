@@ -656,10 +656,22 @@ Observado con una copia de los datos y vídeo sintético, a 1598 × 892 píxeles
 | HU-84 | CA-84.7: Capturas sin títulos comerciales. | pass | 2026-12-24 | Se miraron las 155 imágenes de `docs/` y `experiments/` y se retiraron 78. |
 | HU-85 | CA-85.1: Comprobador sin errores. | pass | 2026-12-24 | `check_docs.py docs/` termina con 0 errores; antes daba 54. |
 | HU-85 | CA-85.2: HU-29 a HU-34 con criterios. | pass | 2026-12-24 | Las seis tienen criterios provisionales, marcados como no aprobados. |
-| HU-85 | CA-85.3: Decisiones 27 a 29 definidas. | pass | 2026-12-24 | Registradas en `primera-prueba-de-reproduccion/decisiones.md`: AD-28 y AD-29 reconstruidas del código, AD-27 sin contenido. |
+| HU-85 | CA-85.3: Decisiones 27 a 29 definidas. | pass | 2026-12-24 | Registradas en `docs/features/primera-prueba-de-reproduccion/decisiones.md`: AD-28 y AD-29 reconstruidas del código, AD-27 sin contenido. |
 | HU-85 | CA-85.4: Solo resultados válidos. | pass | 2026-12-24 | `--status` ya no señala ningún resultado no válido. |
 | HU-85 | CA-85.5: Ningún resultado cambia. | pass | 2026-12-24 | Antes y después de la limpieza: 324 `blocked` y 164 `pass`, con la misma lista de criterios `blocked`. |
-| HU-86 | CA-86.1: Un error de documentación detiene la CI. | blocked | 2026-12-24 | En local, el comprobador termina con error ante un criterio inexistente. No se subió un error a `develop` para verlo en GitHub. |
+| HU-86 | CA-86.1: Un error de documentación detiene la CI. | blocked | 2026-12-24 | En local, el comprobador termina con error ante un criterio inexistente. En GitHub, el push `b0c32cf` llevaba por descuido una ruta inexistente: el control `documentación` falló y `CI gate` también. Falta verlo en GitHub con un criterio inexistente. |
 | HU-86 | CA-86.2: La documentación correcta pasa. | blocked | 2026-12-24 | Pasa en local. Falta la primera ejecución en GitHub. |
 | HU-86 | CA-86.3: Comprobador fijado. | pass | 2026-12-24 | `ci.yml` fija el commit y el SHA-256. |
+| HU-87 | CA-87.1: Documentación obligatoria. | pass | 2026-12-24 | Los tres lints son errores en todo el proyecto, incluidos `domain` y `application`, y Clippy termina sin avisos en Windows. |
+| HU-87 | CA-87.2: `cargo doc` sin avisos. | pass | 2026-12-24 | `cargo doc --locked --workspace --no-deps --document-private-items` termina bien, con los avisos tratados como errores. |
+| HU-87 | CA-87.3: Lectura de una persona. | blocked | 2026-12-24 | Los comentarios los escribió un asistente. Falta que los lea una persona del equipo. |
+| HU-87 | CA-87.4: Sin cambios de comportamiento. | pass | 2026-12-24 | En el diff de `crates/` solo cambian comentarios, y el formato de una variante para poder documentar sus campos. Las pruebas pasan todas. |
+| HU-88 | CA-88.1: Documentación obligatoria. | pass | 2026-12-24 | Los tres lints son errores en todo el proyecto, incluidos los cinco `infra-*`, y Clippy termina sin avisos en Windows. |
+| HU-88 | CA-88.2: `cargo doc` sin avisos. | pass | 2026-12-24 | `cargo doc --locked --workspace --no-deps --document-private-items` termina bien, con los avisos tratados como errores. |
+| HU-88 | CA-88.3: Lectura de una persona. | blocked | 2026-12-24 | Los comentarios los escribió un asistente. Falta que los lea una persona del equipo. |
+| HU-88 | CA-88.4: Sin cambios de comportamiento. | pass | 2026-12-24 | En el diff de `crates/` solo cambian comentarios, y el formato de una variante para poder documentar sus campos. Las pruebas pasan todas. |
+| HU-89 | CA-89.1: Documentación obligatoria. | pass | 2026-12-24 | Los tres lints son errores en todo el proyecto, incluidos `ui-gpui`, y Clippy termina sin avisos en Windows. |
+| HU-89 | CA-89.2: `cargo doc` sin avisos. | pass | 2026-12-24 | `cargo doc --locked --workspace --no-deps --document-private-items` termina bien, con los avisos tratados como errores. |
+| HU-89 | CA-89.3: Lectura de una persona. | blocked | 2026-12-24 | Los comentarios los escribió un asistente. Falta que los lea una persona del equipo. |
+| HU-89 | CA-89.4: Sin cambios de comportamiento. | pass | 2026-12-24 | En el diff de `crates/` solo cambian comentarios, y el formato de una variante para poder documentar sus campos. Las pruebas pasan todas. |
 | HU-10 | CA-10.8: Controles enteros en tres resoluciones. | blocked | 2026-12-24 | Criterio nuevo. Falta observar todas las pantallas a 1280×720, 1920×1080 y 3840×2160. |

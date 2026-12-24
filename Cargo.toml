@@ -57,7 +57,17 @@ proptest = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 wiremock = "0.6"
 
+# Documentación obligatoria (HU-87 a HU-89, AD-140). El alcance está en clippy.toml.
+[workspace.lints.rust]
+missing_docs = "deny"
+
+[workspace.lints.rustdoc]
+all = { level = "deny", priority = -1 }
+
 [workspace.lints.clippy]
+missing_docs_in_private_items = "deny"
+missing_errors_doc = "deny"
+missing_panics_doc = "deny"
 unwrap_used = "deny"
 expect_used = "deny"
 panic = "deny"

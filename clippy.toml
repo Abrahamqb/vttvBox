@@ -1,3 +1,5 @@
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true
 allow-panic-in-tests = true
+# Exige comentarios en todo lo que se usa fuera de su módulo, no en los detalles internos (AD-140).
+missing-docs-in-crate-items = true

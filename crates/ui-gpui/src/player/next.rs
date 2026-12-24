@@ -57,9 +57,11 @@ const PHOTO_MIN: f32 = 4.;
 /// Lo que se sabe del episodio que sigue.
 #[derive(Clone)]
 pub(crate) struct NextUp {
+    /// Nombre de la serie.
     pub series: SharedString,
     /// «3. Llamigos».
     pub name: SharedString,
+    /// Miniatura, cuando ya se descargó.
     pub art: Option<Arc<Image>>,
     /// Ya hay con qué seguir (CA-81.1).
     pub ready: bool,
@@ -399,6 +401,8 @@ impl PlayerView {
         })
     }
 
+    /// Termina el paso al episodio siguiente en el reproductor nuevo, desde donde lo dejó el
+    /// anterior.
     pub(crate) fn arrive(
         &mut self,
         departure: Departure,

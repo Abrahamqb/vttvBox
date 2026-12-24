@@ -205,6 +205,7 @@ impl Render for Hint {
     }
 }
 
+/// Aviso con el nombre de un botón, bajo el puntero.
 pub(crate) fn hint(name: SharedString) -> Div {
     // El aviso del ratón se pinta fuera de la raíz, que es quien pone la fuente.
     theme::typeface(div())
@@ -313,6 +314,7 @@ fn ringed(id: impl Into<ElementId>, name: SharedString, face: Div) -> Stateful<D
         .child(face)
 }
 
+/// Botón con texto, con el cursor de enlace.
 pub(crate) fn button(
     id: impl Into<gpui::ElementId>,
     label: impl Into<gpui::SharedString>,

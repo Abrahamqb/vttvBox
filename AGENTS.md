@@ -81,6 +81,7 @@ Ningún pull request a `main` se fusiona si falla alguna de estas comprobaciones
 ```
 cargo fmt --all -- --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo doc --locked --workspace --no-deps --document-private-items
 cargo test --locked --workspace
 cargo deny check advisories bans sources
 cargo audit

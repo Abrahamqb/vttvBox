@@ -174,6 +174,7 @@ Comprobaciones que ejecuta la integración continua:
 ```sh
 cargo fmt --all -- --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo doc --locked --workspace --no-deps --document-private-items
 cargo test --locked --workspace
 cargo deny check advisories bans sources
 cargo audit

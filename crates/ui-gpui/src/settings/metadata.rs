@@ -16,6 +16,7 @@ use gpui::{
 
 const DIALOG: &str = "delete-key";
 
+/// Panel del proveedor de metadatos y de las imágenes guardadas.
 pub struct MetadataPanel {
     setup: Option<ProviderSetup>,
     field: Entity<TextField>,
@@ -25,6 +26,7 @@ pub struct MetadataPanel {
     saved: bool,
     /// Se está preguntando si quitar la clave guardada.
     deleting: bool,
+    /// Proveedor en uso.
     pub source: MetadataSource,
     /// Espacio para imágenes elegido, en MB. `None` si no hay dónde guardarlas.
     image_mb: Option<u32>,
@@ -41,6 +43,7 @@ enum Action {
 }
 
 impl MetadataPanel {
+    /// Crea el panel; sin `setup` no se puede cambiar de proveedor.
     pub fn new(setup: Option<ProviderSetup>, cx: &mut Context<Self>) -> Self {
         let field = cx.new(|cx| TextField::secret("settings/tmdb-key", "Tu clave de TMDB", cx));
         cx.subscribe(&field, |this, _, _: &Submit, cx| {

@@ -26,6 +26,7 @@ actions!(
     ]
 );
 
+/// Teclas del reproductor.
 pub(crate) fn bindings() -> Vec<KeyBinding> {
     vec![
         // El último manda: Espacio pausa y, si el panel de pistas lo deja pasar, elige la fila.
@@ -54,7 +55,9 @@ pub(super) enum Command {
 /// A qué episodio se pasa.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Step {
+    /// Al episodio anterior.
     Previous,
+    /// Al episodio siguiente.
     Next,
 }
 

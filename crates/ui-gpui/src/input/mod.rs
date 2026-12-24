@@ -23,8 +23,11 @@ use std::rc::Rc;
 /// Familia del mando: decide qué botones muestran las ayudas (AD-94).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Family {
+    /// Mando de Xbox: A, B, X e Y.
     Xbox,
+    /// Mando de PlayStation, con sus símbolos.
     PlayStation,
+    /// Cualquier otro.
     Generic,
 }
 
@@ -453,6 +456,7 @@ impl Spot {
         self
     }
 
+    /// Lo marca como opción de un menú; `current` es la elegida ahora.
     pub fn in_menu(mut self, current: bool) -> Self {
         self.menu = Some(current);
         self

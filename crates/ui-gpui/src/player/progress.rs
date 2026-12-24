@@ -20,6 +20,7 @@ impl PendingSeek {
     }
 }
 
+/// Guarda el progreso de lo que se reproduce y lo retoma donde se dejó.
 pub(crate) struct PlaybackProgress {
     service: ManageProgress,
     profile: ProfileId,
@@ -32,6 +33,8 @@ pub(crate) struct PlaybackProgress {
 }
 
 impl PlaybackProgress {
+    /// Empieza a seguir un título, o su episodio `(temporada, número)`. `resume` es la posición
+    /// desde la que seguir y `source`, la huella de la fuente.
     pub fn new(
         (service, profile): (ManageProgress, ProfileId),
         title: SavedTitle,
@@ -60,6 +63,7 @@ impl PlaybackProgress {
         }
     }
 
+    /// Retoma la posición pendiente y guarda el progreso cada cierto tiempo.
     pub fn update(&mut self, player: &dyn Player, info: &PlaybackInfo, now: Instant) {
         if matches!(info.state, PlaybackState::Playing | PlaybackState::Paused)
             && let Some(position) = self.resume.take()
@@ -86,6 +90,7 @@ impl PlaybackProgress {
         }
     }
 
+    /// Guarda la última posición al terminar.
     pub fn finish(&mut self, info: Option<&PlaybackInfo>) {
         if let Some(info) = info
             && self
@@ -105,6 +110,7 @@ impl PlaybackProgress {
             .or_else(|| Some(self.entry.position_secs).filter(|position| *position > 0.))
     }
 
+    /// Empieza de nuevo desde el principio.
     pub fn restart(&mut self, now: Instant) {
         self.resume = None;
         self.pending_seek = None;

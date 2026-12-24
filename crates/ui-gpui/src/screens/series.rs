@@ -50,6 +50,7 @@ enum Tab {
     More,
 }
 
+/// Ficha de una serie, con sus temporadas y el episodio abierto.
 pub struct SeriesView {
     series: Title,
     catalog: BrowseCatalog,
@@ -83,10 +84,12 @@ pub struct SeriesView {
 }
 
 impl SeriesView {
+    /// Si hay un episodio abierto.
     pub(crate) fn has_episode(&self) -> bool {
         self.episode.is_some()
     }
 
+    /// Crea la ficha de `series` y empieza a cargarla.
     pub fn new(
         series: Title,
         catalog: BrowseCatalog,
@@ -129,11 +132,13 @@ impl SeriesView {
         }
     }
 
+    /// Guarda el progreso en ese perfil. `None` no guarda nada.
     pub(crate) fn track_progress(&mut self, progress: Option<(ManageProgress, ProfileId)>) {
         self.progress = progress;
         self.reload_progress();
     }
 
+    /// Abre después el episodio de esa entrada del progreso.
     pub(crate) fn ask_for(&mut self, entry: &ProgressEntry) {
         self.asked = entry.season.zip(entry.episode);
     }
@@ -419,6 +424,7 @@ impl SeriesView {
         cx.notify();
     }
 
+    /// Desplazamiento vertical de lo que se ve: la serie o el episodio.
     pub(crate) fn scroll_y(&self, cx: &App) -> Pixels {
         match &self.episode {
             Some(episode) => episode.read(cx).scroll_y(),
@@ -426,6 +432,7 @@ impl SeriesView {
         }
     }
 
+    /// Reproductor abierto, si hay uno.
     pub(crate) fn playback<'a>(&'a self, cx: &'a App) -> Option<&'a Entity<PlayerView>> {
         self.episode.as_ref()?.read(cx).playback()
     }
@@ -888,7 +895,7 @@ fn episode_blocks() -> impl IntoElement {
         }))
 }
 
-/// Nombre de la temporada según el proveedor, o "Temporada <n>" si no tiene.
+/// Nombre de la temporada según el proveedor, o «Temporada 3» si no tiene.
 fn season_label(season: &Season) -> String {
     if season.name.is_empty() {
         format!("Temporada {}", season.number)

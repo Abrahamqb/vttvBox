@@ -10,6 +10,7 @@ use application::{ManageLibrary, SourcePrefs};
 use domain::{Profile, ProfileId};
 use gpui::{Context, Entity, Window, div, prelude::*};
 
+/// Raíz de la ventana: elige entre la pantalla de perfiles y la aplicación de un perfil.
 pub struct AppRoot {
     services: Services,
     library: Result<ManageLibrary, String>,
@@ -19,6 +20,7 @@ pub struct AppRoot {
 }
 
 impl AppRoot {
+    /// Muestra los perfiles. `open_store` vuelve a abrir los datos si fallaron al arrancar.
     pub fn new(
         services: Services,
         library: Result<ManageLibrary, String>,

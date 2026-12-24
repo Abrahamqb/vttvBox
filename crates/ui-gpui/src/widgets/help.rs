@@ -6,10 +6,14 @@ use crate::theme;
 use crate::widgets::icon::{self, glyph, line_icon};
 use gpui::{App, Div, Stateful, accesskit::Role, div, prelude::*, rems};
 
+/// Botón del mando que se explica al pie.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Button {
+    /// Mover el foco.
     Navigate,
+    /// Elegir.
     Choose,
+    /// Volver.
     Back,
 }
 

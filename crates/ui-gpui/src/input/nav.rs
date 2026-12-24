@@ -1,19 +1,29 @@
 //! Navegación espacial pura: dado un conjunto de rectángulos y una dirección, elige el
 //! vecino. Sin GPUI, para poder probarla (HU-11).
 
+/// Dirección en que se mueve el foco.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Dir {
+    /// Arriba.
     Up,
+    /// Abajo.
     Down,
+    /// Izquierda.
     Left,
+    /// Derecha.
     Right,
 }
 
+/// Rectángulo de un elemento en la ventana, en píxeles.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rect {
+    /// Borde izquierdo.
     pub x: f32,
+    /// Borde superior.
     pub y: f32,
+    /// Ancho.
     pub w: f32,
+    /// Alto.
     pub h: f32,
 }
 
@@ -95,13 +105,17 @@ pub fn active_dialog<K>(
 /// Diálogo abierto con el elemento que lo abrió. El origen se fija una sola vez, con el foco
 /// real del primer fotograma tras abrirlo, y los clics posteriores no lo cambian.
 pub struct Dialog<K> {
+    /// Nombre con que se abre y se cierra.
     pub name: &'static str,
+    /// Elemento al que vuelve el foco al cerrar.
     pub origin: Option<K>,
+    /// Lo que tenía el foco antes de abrir, por si el origen ya no está.
     pub previous: Vec<K>,
     claimed: bool,
 }
 
 impl<K> Dialog<K> {
+    /// Diálogo recién abierto, sin origen.
     pub fn new(name: &'static str, previous: Vec<K>) -> Self {
         Self {
             name,
@@ -111,6 +125,7 @@ impl<K> Dialog<K> {
         }
     }
 
+    /// Indica a qué elemento vuelve el foco al cerrar.
     pub fn set_origin(&mut self, origin: Option<K>) {
         self.origin = origin;
         self.claimed = true;
@@ -133,11 +148,16 @@ pub fn claim<K: Clone>(stack: &mut [Dialog<K>], live: impl FnOnce() -> Option<K>
 /// primer elemento pintado, una sola vez, y a partir de ahí esperar.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Start {
+    /// En el elemento preferido, por su posición.
     Preferred(usize),
+    /// En el primero.
     First,
+    /// Todavía en ninguno.
     Wait,
 }
 
+/// Decide dónde empieza el foco: en el preferido si está; si no, en el primero, salvo que ya
+/// hubiera foco o no haya elementos.
 pub fn start(preferred: Option<usize>, pool_len: usize, landed: bool) -> Start {
     match preferred {
         Some(p) => Start::Preferred(p),

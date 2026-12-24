@@ -10,11 +10,15 @@ use gpui::{
     div, linear_color_stop, linear_gradient, point, prelude::*, px, rems,
 };
 
+/// Panel lateral con título, botón de cerrar y contenido.
 pub(crate) struct SidePanel {
+    /// Nombre del diálogo.
     pub dialog: &'static str,
     /// Título de la obra, en pequeño sobre el del panel; vacío si no va de ninguna.
     pub subject: String,
+    /// Título del panel.
     pub title: &'static str,
+    /// Clave de foco del botón de cerrar.
     pub close_key: &'static str,
     /// Aviso detrás del nombre de la obra, en su línea: no mueve nada.
     pub note: Option<&'static str>,

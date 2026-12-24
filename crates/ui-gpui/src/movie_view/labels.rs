@@ -6,7 +6,9 @@ use domain::Language;
 /// Un dato de la fila: como se ve, abreviado, y como lo oye un lector de pantalla.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Label {
+    /// Texto que se ve.
     pub(crate) text: String,
+    /// Texto que lee un lector de pantalla.
     pub(crate) spoken: String,
     /// Es un doblaje: lleva el micrófono.
     pub(crate) dubbed: bool,

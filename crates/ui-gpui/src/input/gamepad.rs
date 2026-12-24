@@ -34,21 +34,30 @@ const SONY: u16 = 0x054C;
 /// Sale del orden conocido de sus botones, sin verificar con un mando (AD-94).
 const SONY_BUTTONS: [u32; 7] = [2, 4, 1, 8, 512, 16, 32];
 
+/// Lo que pide un botón o una palanca del mando.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Command {
+    /// Mover el foco arriba.
     Up,
+    /// Mover el foco abajo.
     Down,
+    /// Mover el foco a la izquierda.
     Left,
+    /// Mover el foco a la derecha.
     Right,
+    /// Activar lo que tiene el foco.
     Activate,
+    /// Volver.
     Back,
     /// Abre el panel de pistas del reproductor (HU-19); fuera de él no hace nada.
     Tracks,
     /// Silenciar y pantalla completa del reproductor (CA-50.6); fuera de él no hacen nada.
     Mute,
+    /// Entrar o salir de pantalla completa.
     Fullscreen,
     /// Episodio anterior y siguiente (CA-78.5); fuera del reproductor no hacen nada.
     Previous,
+    /// Ir al episodio siguiente.
     Next,
 }
 
@@ -82,6 +91,7 @@ fn winmm_family(caps: &JOYCAPSW) -> Family {
     }
 }
 
+/// Empieza a leer los mandos en un hilo aparte y lleva sus órdenes a la ventana.
 pub(crate) fn start(window: &Window, cx: &App) {
     // Un único emisor tiene una ranura reservada. Cada muestra viaja como un lote.
     let (sender, receiver) = mpsc::channel(0);

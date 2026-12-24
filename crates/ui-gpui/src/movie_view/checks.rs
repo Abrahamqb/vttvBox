@@ -25,10 +25,14 @@ const AUTOMATIC: usize = 5;
 /// Un archivo de un torrent: lo que se comprueba y se recuerda.
 pub(crate) type FileKey = (String, Option<u32>);
 
+/// Comprobación del idioma de una fuente.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Check {
+    /// En curso.
     Checking,
+    /// Terminada, con los idiomas encontrados.
     Known(SourceLanguages),
+    /// No se pudo leer el archivo.
     Failed,
 }
 
@@ -44,8 +48,10 @@ impl Drop for Job {
     }
 }
 
+/// Comprobaciones de las fuentes de la ficha.
 #[derive(Default)]
 pub(crate) struct Checks {
+    /// Estado de cada archivo.
     pub(crate) states: HashMap<FileKey, Check>,
     queue: VecDeque<TorrentFile>,
     running: HashMap<FileKey, Job>,
@@ -75,6 +81,7 @@ fn key_of(file: &TorrentFile) -> FileKey {
     (file.info_hash.clone(), file.file_index)
 }
 
+/// Clave del archivo de una fuente de torrent; `None` si es directa.
 pub(crate) fn file_key(stream: &Stream) -> Option<FileKey> {
     match &stream.source {
         StreamSource::Torrent(file) => Some(key_of(file)),
@@ -82,6 +89,7 @@ pub(crate) fn file_key(stream: &Stream) -> Option<FileKey> {
     }
 }
 
+/// Comprobación de una fuente, si se hizo o está en curso.
 pub(crate) fn state<'a>(states: &'a HashMap<FileKey, Check>, stream: &Stream) -> Option<&'a Check> {
     states.get(&file_key(stream)?)
 }
@@ -173,6 +181,8 @@ impl MovieView {
         }
     }
 
+    /// Comprueba el idioma de un archivo. No hace nada con el motor apagado o si ya se está
+    /// comprobando.
     pub(crate) fn check(&mut self, file: TorrentFile, cx: &mut Context<Self>) {
         if self.torrents_on(cx).is_none() {
             return;

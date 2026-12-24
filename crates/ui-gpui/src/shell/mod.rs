@@ -15,13 +15,20 @@ use application::NavPlace;
 use domain::Profile;
 use gpui::{ClickEvent, Context, Div, Stateful, Window, prelude::*, px, rems};
 
+/// Pantallas a las que lleva la barra de navegación.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Destination {
+    /// Inicio.
     Home,
+    /// Búsqueda.
     Search,
+    /// Películas.
     Movies,
+    /// Series.
     Series,
+    /// Biblioteca del perfil.
     Library,
+    /// Configuración.
     Settings,
 }
 
@@ -36,6 +43,7 @@ impl Destination {
         Self::Settings,
     ];
 
+    /// Nombre que se muestra.
     pub fn label(self) -> &'static str {
         match self {
             Self::Home => "Inicio",
@@ -47,6 +55,7 @@ impl Destination {
         }
     }
 
+    /// Identificador para el foco y los elementos.
     pub(crate) fn key(self) -> &'static str {
         match self {
             Self::Home => "home",

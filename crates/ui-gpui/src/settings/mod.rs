@@ -30,14 +30,19 @@ pub(crate) const TMDB_NOTICE: &str =
 /// cualquier distribución pública.
 const LEGAL_PENDING: &str = "Este texto todavía no está disponible.";
 
+/// Secciones de Configuración.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Section {
+    /// Pantalla, navegación e idiomas.
     #[default]
     General,
+    /// Perfiles.
     Profiles,
     /// De dónde sale lo que se ve: addons y torrents (AD-123).
     Sources,
+    /// Proveedor de metadatos e imágenes.
     Metadata,
+    /// Versión y avisos.
     About,
 }
 
@@ -71,6 +76,7 @@ impl Section {
         }
     }
 
+    /// Identificador para el foco y los elementos.
     pub(crate) fn key(self) -> &'static str {
         match self {
             Self::General => "general",

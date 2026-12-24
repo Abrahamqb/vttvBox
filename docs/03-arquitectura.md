@@ -200,3 +200,4 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-137](features/gobierno-del-repositorio/decisiones.md#ad-137-skill-groundwork-obligatoria-y-repositorio-al-día-antes-de-trabajar) Skill `groundwork` obligatoria y repositorio al día antes de trabajar
 - [AD-138](features/gobierno-del-repositorio/decisiones.md#ad-138-retirar-las-capturas-con-títulos-comerciales) Retirar las capturas con títulos comerciales
 - [AD-139](features/orden-en-la-documentacion/decisiones.md#ad-139-la-ci-descarga-el-comprobador-de-groundwork-en-un-commit-fijo) La CI descarga el comprobador de groundwork en un commit fijo
+- [AD-140](features/documentacion-del-codigo/decisiones.md#ad-140-documentación-obligatoria-en-lo-que-se-usa-fuera-de-su-módulo) Documentación obligatoria en lo que se usa fuera de su módulo

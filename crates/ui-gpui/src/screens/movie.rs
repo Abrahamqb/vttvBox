@@ -47,28 +47,38 @@ pub(crate) type OpenTitle<V> = fn(&mut V, Title, &mut Window, &mut Context<V>);
 
 /// Controles que pone la vista dueña: Volver, Reproducir y «+» (que ella conoce).
 pub(crate) struct Controls {
+    /// Botón Volver.
     pub back: AnyElement,
+    /// Botón Reproducir.
     pub play: AnyElement,
+    /// Botón de favoritos, pendientes y colecciones.
     pub add: Option<AnyElement>,
     /// Avance de lo que se dejó a medias: la barra bajo el botón y lo que queda en los datos.
     pub resume: Option<Resume>,
     /// Contenido propio de la vista (en una serie, temporadas y episodios), tras la cabecera.
     pub body: Option<AnyElement>,
+    /// Qué secciones se muestran.
     pub show: Show,
 }
 
 /// Secciones de TMDB que se pintan bajo la cabecera.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Show {
+    /// Reparto y recomendados.
     All,
+    /// Solo el reparto.
     Cast,
+    /// Solo los recomendados.
     More,
+    /// Ninguna.
     Nothing,
 }
 
 /// Aviso a la vista dueña al terminar la carga de la ficha: `Err` con el motivo si falló.
 pub(crate) type Loaded<V> = fn(&mut V, Result<(), String>, &mut Context<V>);
 
+/// Ficha de un título: metadatos, fondo, reparto y recomendados. La usan las películas y las
+/// series.
 pub(crate) struct Detail {
     details: Option<TitleDetails>,
     backdrop: Option<Arc<Image>>,
@@ -100,6 +110,7 @@ pub(crate) struct Detail {
 }
 
 impl Detail {
+    /// Ficha vacía, sin cargar.
     pub fn new() -> Self {
         Self {
             details: None,
@@ -122,10 +133,12 @@ impl Detail {
         }
     }
 
+    /// Si los recomendados los buscó la aplicación y no el proveedor.
     pub(crate) fn suggested(&self) -> bool {
         self.suggested
     }
 
+    /// Título de la sección de recomendados.
     pub(crate) fn more_heading(&self) -> &'static str {
         if self.suggested {
             "También te puede gustar"
@@ -212,14 +225,17 @@ impl Detail {
         })
         .detach();
     }
+    /// Metadatos, cuando ya se cargaron.
     pub(crate) fn details(&self) -> Option<&TitleDetails> {
         self.details.as_ref()
     }
 
+    /// Si hay reparto que mostrar.
     pub(crate) fn has_cast(&self) -> bool {
         self.details.as_ref().is_some_and(|d| !d.cast.is_empty())
     }
 
+    /// Si hay recomendados que mostrar.
     pub(crate) fn has_more(&self) -> bool {
         self.details
             .as_ref()
@@ -397,6 +413,8 @@ impl Detail {
         .detach();
     }
 
+    /// Dibuja la ficha de `title`. `me` da esta ficha dentro de la vista que la contiene y `open`
+    /// abre un recomendado.
     pub fn render<V: 'static>(
         &self,
         title: &Title,
@@ -995,6 +1013,7 @@ fn seasons_label(count: u16) -> String {
     }
 }
 
+/// Duración para mostrar, por ejemplo «1 h 45 min».
 pub(crate) fn runtime(minutes: u16) -> String {
     match (minutes / 60, minutes % 60) {
         (0, m) => format!("{m} min"),

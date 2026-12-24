@@ -8,12 +8,15 @@ use crate::widgets::{
 };
 use gpui::{AnyElement, Context, Div, Entity, FontWeight, accesskit::Role, div, prelude::*, rems};
 
+/// Formulario del nombre de una colección.
 pub(crate) struct CollectionName {
     field: Entity<TextField>,
+    /// Por qué no se aceptó el nombre.
     pub error: Option<String>,
 }
 
 impl CollectionName {
+    /// Crea el formulario con `name` escrito. `submit` se llama al pulsar Intro.
     pub fn new<V: 'static>(
         dialog: &'static str,
         name: &str,
@@ -32,10 +35,12 @@ impl CollectionName {
         Self { field, error: None }
     }
 
+    /// Texto escrito.
     pub fn name<'a>(&self, cx: &'a gpui::App) -> &'a str {
         self.field.read(cx).text()
     }
 
+    /// Dibuja el formulario con sus botones de guardar y cancelar.
     pub fn render<V: 'static>(
         &self,
         dialog: &'static str,
@@ -73,6 +78,7 @@ pub(crate) fn scrim() -> Div {
         .bg(theme::scrim())
 }
 
+/// Tarjeta de un diálogo pequeño.
 pub(crate) fn card() -> Div {
     div()
         .w_full()
@@ -98,6 +104,7 @@ pub(crate) fn actions() -> Div {
         .gap_2()
 }
 
+/// Diálogo con un botón de confirmar y otro de cancelar. `deletes` marca los que borran.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn modal<V: 'static>(
     dialog: &'static str,

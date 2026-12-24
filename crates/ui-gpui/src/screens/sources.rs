@@ -23,10 +23,13 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+/// Nombre del diálogo de fuentes.
 pub(crate) const DIALOG: &str = "sources";
+/// Botón que lo abre, al que vuelve el foco.
 pub(crate) const TRIGGER: &str = "movie/play";
 /// Idiomas de la lista (CA-66.1) y el botón que los abre.
 const TABS: &str = "sources/tab/";
+/// Botón que abre el menú de idiomas.
 pub(crate) const OPEN_TABS: &str = "sources/tab/open";
 /// Alto de una fila y separación entre ellas, en rem.
 const ROW: f32 = 3.5;
@@ -41,6 +44,7 @@ pub(crate) const CLICK_GRACE: Duration = Duration::from_millis(500);
 /// Posición del addon y del stream dentro de su respuesta: identifica una fila aunque se mueva.
 pub(crate) type RowId = (usize, usize);
 
+/// Clave de foco de una fila.
 pub(crate) fn row_key((addon, stream): RowId) -> String {
     format!("sources/row/{addon}-{stream}")
 }
@@ -207,10 +211,12 @@ impl Listing {
         anchor
     }
 
+    /// Si la persona ya tocó la lista: entonces la fila que mira no se mueve al llegar más.
     pub(crate) fn touched(&self) -> bool {
         self.touched
     }
 
+    /// Fila bajo el puntero.
     pub(crate) fn pointed(&self) -> Option<RowId> {
         self.pointed
     }
@@ -234,9 +240,18 @@ impl Listing {
     }
 }
 
+/// En qué punto está la búsqueda de fuentes.
 pub(crate) enum StreamsState {
+    /// Buscando, sin ninguna respuesta todavía.
     Loading,
-    Failed { message: String, retryable: bool },
+    /// No se pudo buscar.
+    Failed {
+        /// Texto que se muestra.
+        message: String,
+        /// Si sirve de algo reintentar.
+        retryable: bool,
+    },
+    /// Con respuestas, aunque falten addons.
     Ready(Found),
 }
 
@@ -252,6 +267,7 @@ impl StreamsState {
 /// Lo que respondieron los addons y sus filas. Leer el texto de cada fuente es lo caro de la
 /// lista: se lee una vez por informe. Las filas se rehacen además con cada comprobación.
 pub(crate) struct Found {
+    /// Respuestas de los addons hasta ahora.
     pub(crate) report: StreamsReport,
     read: Option<ReadSources>,
     table: Option<(TableKey, Rc<Table>)>,
@@ -270,6 +286,7 @@ impl From<StreamsReport> for Found {
 /// De qué depende la tabla además del informe y de lo comprobado.
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct TableKey {
+    /// Idiomas elegidos.
     pub tab: SourceTab,
     /// Idioma de audio del perfil.
     pub profile: Option<Language>,
@@ -352,12 +369,14 @@ impl Table {
 }
 
 impl Found {
+    /// Da el informe para añadir respuestas y olvida lo calculado con el anterior.
     pub(crate) fn edit(&mut self) -> &mut StreamsReport {
         self.table = None;
         self.read = None;
         &mut self.report
     }
 
+    /// Filas que hay que mostrar para `key`, que se calculan solo si cambió algo.
     pub(crate) fn table(&mut self, key: TableKey, checks: &HashMap<FileKey, Check>) -> Rc<Table> {
         if let Some((of, table)) = &self.table
             && *of == key
@@ -457,7 +476,9 @@ pub(crate) fn tabs(
 
 /// Una fuente con los textos de su fila ya leídos.
 pub(crate) struct Source {
+    /// Con qué se identifica su fila.
     pub id: RowId,
+    /// El stream del addon.
     pub stream: Stream,
     resolution: Option<String>,
     size: Option<String>,
@@ -528,9 +549,13 @@ impl Source {
     }
 }
 
+/// Lo que hace falta para dibujar el diálogo de fuentes.
 pub(crate) struct Panel<'a> {
+    /// Título del diálogo.
     pub title: String,
+    /// Qué se va a ver, para el lector de pantalla.
     pub subject: &'static str,
+    /// En qué punto está la búsqueda.
     pub state: &'a StreamsState,
     /// Las filas de `state`; vacía mientras no hay informe.
     pub table: Rc<Table>,
@@ -540,23 +565,34 @@ pub(crate) struct Panel<'a> {
     pub choosing: bool,
     /// Tamaño de letra y alto de la ventana, en píxeles, para saber qué filas caben.
     pub rem: f32,
+    /// Alto de la ventana, en píxeles.
     pub window_height: f32,
+    /// Idiomas elegidos.
     pub tab: SourceTab,
+    /// Desplazamiento de las pestañas.
     pub tabs_scroll: &'a ScrollHandle,
+    /// Desplazamiento de la lista.
     pub scroll: &'a ScrollHandle,
     /// Falta algún addon por responder.
     pub searching: bool,
+    /// Fila que no debe moverse al llegar más fuentes.
     pub anchor: Option<Anchor>,
     /// La lista ya se tocó: necesita sitio de sobra para mantener una fila donde estaba.
     pub touched: bool,
+    /// Estado del motor de torrents.
     pub engine: Engine,
+    /// Fila con el foco.
     pub focused: Option<RowId>,
+    /// Fila bajo el puntero.
     pub pointed: Option<RowId>,
+    /// Se está abriendo una fuente.
     pub waiting: bool,
+    /// Fallo de la última fuente elegida.
     pub error: Option<&'a str>,
 }
 
 impl Panel<'_> {
+    /// Dibuja el diálogo, o el menú de idiomas si está abierto.
     pub fn render(self, cx: &mut Context<MovieView>) -> gpui::AnyElement {
         if self.choosing {
             let menu = self.language_menu(cx);

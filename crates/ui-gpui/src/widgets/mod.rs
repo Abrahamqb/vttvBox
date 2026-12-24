@@ -9,7 +9,9 @@ pub(crate) mod help;
 pub(crate) mod icon;
 pub mod osk;
 pub mod poster_card;
+/// Filas de tarjetas que se desplazan a los lados.
 pub mod row;
+/// Opciones que se marcan al elegirlas.
 pub mod selectable;
 pub(crate) mod side_panel;
 pub mod skeleton;

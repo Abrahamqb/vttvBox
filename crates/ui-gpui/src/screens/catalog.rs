@@ -52,6 +52,7 @@ pub struct SwitchProfile;
 
 impl EventEmitter<SwitchProfile> for CatalogView {}
 
+/// Aplicación de un perfil: la navegación y la pantalla que se está viendo.
 pub struct CatalogView {
     profile: Profile,
     service: Option<BrowseCatalog>,
@@ -86,6 +87,7 @@ pub struct CatalogView {
     series: Browse,
     discover: Result<DiscoverCatalog, String>,
     addons: Entity<AddonsPanel>,
+    /// Panel del proveedor de metadatos, en Configuración.
     pub(crate) metadata: Entity<settings::metadata::MetadataPanel>,
     home_scroll: ScrollHandle,
     /// Fichas de los títulos de Inicio; se piden después de medir la conexión (`art_ready`).
@@ -129,6 +131,7 @@ enum Opened {
 }
 
 impl CatalogView {
+    /// Crea la vista del perfil y empieza a cargar Inicio.
     pub fn new(services: Services, profile: Profile, cx: &mut Context<Self>) -> Self {
         let Services {
             catalog: service,
@@ -321,10 +324,12 @@ impl CatalogView {
             .collect()
     }
 
+    /// Pantalla y sección de Configuración en que se está.
     pub(crate) fn place(&self) -> (Destination, Section) {
         (self.destination, self.section)
     }
 
+    /// Vuelve a una pantalla y sección, tras recrear la vista.
     pub(crate) fn restore(
         &mut self,
         (to, section): (Destination, Section),

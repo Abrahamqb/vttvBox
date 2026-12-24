@@ -41,8 +41,11 @@ const PREPARE_AHEAD_SECS: f64 = 180.;
 /// segundo. Entre dos saltos de teclado o mando hace falta esta pausa; los botones no la usan.
 const SEEK_COOLDOWN: Duration = Duration::from_millis(500);
 
+/// Lo que el reproductor pide a la vista que lo abrió.
 pub(crate) enum PlayerAction {
+    /// Volver a la ficha.
     Back,
+    /// Reproducir otra vez desde el principio.
     Replay,
     /// Volver a «Elegir fuente» porque esta no trae el idioma (CA-64.7).
     ChooseSource,
@@ -52,13 +55,16 @@ pub(crate) enum PlayerAction {
     Episode(Step),
     /// Terminó el vídeo; `announced` si el aviso del siguiente salió y nadie lo quitó (HU-80).
     Finished {
+        /// Ya se había mostrado el aviso del episodio siguiente.
         announced: bool,
     },
     /// La persona quitó el aviso del siguiente.
     Stayed,
     /// En cada lectura del estado: faltan los últimos minutos o está sin datos (HU-81).
     Watching {
+        /// Está cerca del final.
         ending: bool,
+        /// Se quedó sin datos y está esperando.
         starved: bool,
     },
 }
@@ -66,7 +72,9 @@ pub(crate) enum PlayerAction {
 /// Si hay episodio antes y después del que se ve.
 #[derive(Clone, Copy, Default, PartialEq)]
 pub(crate) struct Episodes {
+    /// Hay un episodio anterior.
     pub previous: bool,
+    /// Hay un episodio siguiente.
     pub next: bool,
 }
 
@@ -113,10 +121,12 @@ struct AutoSubtitles {
     warned: bool,
 }
 
+/// Reproductor a pantalla completa de la ventana, con sus controles.
 pub(crate) struct PlayerView {
     title: SharedString,
     player: Arc<dyn Player>,
     pub(super) frame: Option<Arc<RenderImage>>,
+    /// Último estado que dio el reproductor.
     pub(crate) info: PlaybackInfo,
     progress: Option<PlaybackProgress>,
     waiting_for_source: bool,
@@ -171,6 +181,7 @@ pub(crate) struct PlayerView {
 }
 
 impl PlayerView {
+    /// Abre el reproductor sobre `player`, que ya puede estar cargando un medio.
     pub(crate) fn new(
         title: String,
         player: Arc<dyn Player>,
@@ -405,10 +416,12 @@ impl PlayerView {
         }
     }
 
+    /// Idioma de audio que se elige solo.
     pub(crate) fn prefer_language(&mut self, language: Option<Language>) {
         self.language = language;
     }
 
+    /// Idioma de subtítulos que se activa solo.
     pub(crate) fn prefer_subtitles(&mut self, language: Option<Language>) {
         self.subtitles = language;
     }
@@ -493,6 +506,7 @@ impl PlayerView {
         }
     }
 
+    /// Vuelve a empezar con el medio que se acaba de cargar.
     pub(crate) fn restart(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.drop_frame(window);
         self.waiting_for_source = false;
@@ -520,6 +534,7 @@ impl PlayerView {
         cx.notify();
     }
 
+    /// Muestra la carga mientras se abre un torrent, antes de que el reproductor tenga el medio.
     pub(crate) fn wait_for_source(&mut self, cx: &mut Context<Self>) {
         self.waiting_for_source = true;
         self.download = Download::new(cx.background_executor().now());
@@ -529,6 +544,7 @@ impl PlayerView {
         self.set_message(None, cx);
     }
 
+    /// Termina esa espera: el medio se abrió o falló, con el texto que se muestra.
     pub(crate) fn source_ready(&mut self, result: Result<(), String>, cx: &mut Context<Self>) {
         match result {
             Ok(()) => {
@@ -543,6 +559,7 @@ impl PlayerView {
         }
     }
 
+    /// Guarda el progreso, detiene el vídeo y devuelve la ventana a como estaba.
     pub(crate) fn stop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.finish_progress();
         self.progress = None;
@@ -555,6 +572,7 @@ impl PlayerView {
         }
     }
 
+    /// Indica qué episodios hay a los lados y qué se sabe del siguiente.
     pub(crate) fn offer_episodes(
         &mut self,
         episodes: Episodes,
@@ -576,10 +594,12 @@ impl PlayerView {
         before
     }
 
+    /// Al cerrar, la pantalla completa queda como estaba antes de abrir el primer episodio.
     pub(crate) fn return_to_fullscreen(&mut self, before: bool) {
         self.was_fullscreen = before;
     }
 
+    /// Guarda el progreso con `progress`, también al cerrar la aplicación.
     pub(crate) fn track_progress(&mut self, progress: PlaybackProgress, cx: &mut Context<Self>) {
         self.progress = Some(progress);
         cx.on_release(|view, _| view.finish_progress()).detach();
@@ -600,6 +620,7 @@ impl PlayerView {
         cx.emit(PlayerAction::ChooseSource);
     }
 
+    /// Guarda la última posición.
     pub(crate) fn finish_progress(&mut self) {
         if let Some(progress) = &mut self.progress {
             let info = (!self.waiting_for_source).then(|| self.player.info());
@@ -607,6 +628,7 @@ impl PlayerView {
         }
     }
 
+    /// Muestra un aviso sobre el vídeo, o lo quita con `None`.
     pub(crate) fn set_message(&mut self, message: Option<String>, cx: &mut Context<Self>) {
         self.message = message;
         self.activity(cx);

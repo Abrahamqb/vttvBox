@@ -45,11 +45,14 @@ pub struct Back;
 /// Lo que se va a ver: una película, o un episodio de una serie (AD-33).
 #[derive(Clone)]
 pub enum Watch {
+    /// Una película.
     Movie(Title),
+    /// Un episodio, con su serie.
     Episode(Title, Episode),
 }
 
 impl Watch {
+    /// Lo que hay que reproducir para seguir una entrada del progreso.
     pub(crate) fn from_progress(entry: &ProgressEntry) -> Option<Self> {
         let title = Title {
             id: entry.title.id,
@@ -275,9 +278,11 @@ impl SubtitleSearch {
 
 impl EventEmitter<Back> for MovieView {}
 
+/// Pide abrir los addons en Configuración.
 pub(crate) struct OpenAddons;
 impl EventEmitter<OpenAddons> for MovieView {}
 
+/// Avisa de que empezó o terminó una reproducción.
 pub(crate) struct PlaybackChanged;
 
 /// Se eligió un título de «Más como esta»: la pantalla que aloja la ficha abre la suya.
@@ -308,6 +313,7 @@ struct Switch {
     unasked: bool,
 }
 
+/// Ficha de una película o de un episodio, con sus fuentes y su reproductor.
 pub struct MovieView {
     watch: Watch,
     service: Result<ListStreams, String>,
@@ -317,7 +323,9 @@ pub struct MovieView {
     query: Option<Arc<StreamsQuery>>,
     /// Addons de `query` que aún no han respondido.
     unanswered: Vec<usize>,
+    /// Lo que se ve en la lista de fuentes: pestaña, filas y selección.
     pub(crate) listing: sources::Listing,
+    /// Idiomas comprobados de las fuentes de torrent.
     pub(crate) checks: checks::Checks,
     /// En las pruebas, cuánto tarda cada addon según el reloj simulado.
     #[cfg(test)]
@@ -383,6 +391,7 @@ pub struct MovieView {
 }
 
 impl MovieView {
+    /// Crea la ficha de `watch`. Los servicios que fallaron llegan con el texto que se muestra.
     pub fn new(
         watch: Watch,
         service: Result<ListStreams, String>,
@@ -443,6 +452,7 @@ impl MovieView {
         }
     }
 
+    /// Guarda el progreso en ese perfil y busca desde dónde seguir. `None` no guarda nada.
     pub(crate) fn track_progress(&mut self, progress: Option<(ManageProgress, ProfileId)>) {
         self.progress = progress;
         self.reload_resume();
@@ -481,6 +491,7 @@ impl MovieView {
         }
     }
 
+    /// Abre las fuentes desde «Continuar viendo» o la biblioteca: al cerrar se vuelve allí.
     pub(crate) fn open_from_library(&mut self, cx: &mut Context<Self>) {
         self.from_library = true;
         self.open_sources(cx);
@@ -497,10 +508,12 @@ impl MovieView {
         }
     }
 
+    /// Desplazamiento vertical de la ficha.
     pub(crate) fn scroll_y(&self) -> Pixels {
         self.detail.scroll_y()
     }
 
+    /// Usa la imagen de fondo y el idioma original de la ficha de la serie, ya cargados.
     pub(crate) fn borrow_backdrop(&mut self, series: &Detail) {
         self.detail.borrow_backdrop(series);
         self.series_original = series.details().map(|d| d.title.original_language);
@@ -524,6 +537,7 @@ impl MovieView {
         self.detail.set_for_test(details);
     }
 
+    /// Abre el diálogo de fuentes y las busca.
     pub(crate) fn open_sources(&mut self, cx: &mut Context<Self>) {
         input::open_dialog(sources::DIALOG, cx);
         self.sources_open = true;
@@ -802,6 +816,7 @@ impl MovieView {
         cx.notify();
     }
 
+    /// Cierra las fuentes y lleva a los addons.
     pub(crate) fn go_to_addons(&mut self, cx: &mut Context<Self>) {
         self.upcoming = None;
         self.close_sources(cx);
@@ -813,6 +828,8 @@ impl MovieView {
         self.torrents.update(cx, |panel, cx| panel.ask(cx));
     }
 
+    /// Cierra lo último que se abrió del diálogo de fuentes: el menú de idiomas o el diálogo
+    /// entero.
     pub(crate) fn dismiss_sources(&mut self, cx: &mut Context<Self>) {
         if self.choosing {
             self.choosing = false;
@@ -867,6 +884,7 @@ impl MovieView {
         cx.notify();
     }
 
+    /// Reproduce una fuente o, si es un torrent con el motor apagado, pide encenderlo.
     pub(crate) fn play(&mut self, stream: &Stream, window: &mut Window, cx: &mut Context<Self>) {
         self.waiting = None;
         let player = match &self.player {
@@ -1351,6 +1369,7 @@ impl MovieView {
         }
     }
 
+    /// Reproductor abierto, si hay uno.
     pub(crate) fn playback(&self) -> Option<&Entity<PlayerView>> {
         self.playing.as_ref()
     }
@@ -1608,6 +1627,7 @@ impl MovieView {
         }
     }
 
+    /// Vuelve un paso: cierra las fuentes, detiene el vídeo o sale de la ficha.
     pub(crate) fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.sources_open {
             self.dismiss_sources(cx);

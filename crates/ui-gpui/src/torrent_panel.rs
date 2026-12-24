@@ -11,20 +11,27 @@ use crate::widgets::selectable::chip;
 use application::{CACHE_CHOICES_GB, TORRENT_WARNING, TorrentError, Torrents};
 use gpui::{ClickEvent, Context, Div, FontWeight, Window, div, prelude::*, px, rems};
 
+/// Estado del motor de torrents en la interfaz.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Engine {
+    /// Apagado.
     Off,
     /// Se muestra el aviso y se espera la respuesta del usuario (CA-07.1).
     Asking,
+    /// Encendiéndose.
     Starting,
+    /// Encendido.
     On,
+    /// Apagándose.
     Stopping,
+    /// No arrancó, con el texto que se muestra.
     Failed(String),
 }
 
 /// Nombre del diálogo del aviso, para contener el foco en él.
 pub(crate) const DIALOG: &str = "torrents";
 
+/// Panel que pide el consentimiento y enciende o apaga el motor de torrents.
 pub struct TorrentPanel {
     service: Result<Torrents, String>,
     engine: Engine,
@@ -33,6 +40,7 @@ pub struct TorrentPanel {
 }
 
 impl TorrentPanel {
+    /// Crea el panel con el estado real del motor. Con un error en `service` muestra su texto.
     pub fn new(service: Result<Torrents, String>) -> Self {
         // Cambiar de proveedor crea otra vista sin apagar el motor.
         let on = service.as_ref().is_ok_and(Torrents::is_on);
@@ -50,10 +58,12 @@ impl TorrentPanel {
         }
     }
 
+    /// Estado del motor.
     pub const fn engine(&self) -> &Engine {
         &self.engine
     }
 
+    /// Caso de uso de torrents, si está disponible.
     pub fn torrents(&self) -> Option<Torrents> {
         self.service.clone().ok()
     }
@@ -68,12 +78,14 @@ impl TorrentPanel {
         }
     }
 
+    /// Rechaza el aviso: el motor sigue apagado.
     pub(crate) fn reject(&mut self, cx: &mut Context<Self>) {
         input::close_dialog(DIALOG, cx);
         self.engine = Engine::Off;
         cx.notify();
     }
 
+    /// Acepta el aviso y enciende el motor. Recuerda si se pidió que se encienda siempre.
     pub(crate) fn accept(&mut self, cx: &mut Context<Self>) {
         if self.service.is_err() {
             return;
@@ -120,6 +132,7 @@ impl TorrentPanel {
         .detach();
     }
 
+    /// Apaga el motor y llama a `done` al terminar.
     pub(crate) fn turn_off(
         &mut self,
         done: impl FnOnce(&mut Context<Self>) + 'static,

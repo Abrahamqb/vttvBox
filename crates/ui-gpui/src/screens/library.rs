@@ -29,12 +29,17 @@ use std::{collections::HashMap, sync::Arc};
 /// Servicio y perfil de la ventana activa, compartidos por la biblioteca y las fichas.
 pub(crate) struct ActiveLibrary(pub Option<LibrarySession>);
 
+/// Lo que las pantallas necesitan del perfil activo.
 pub(crate) struct LibrarySession {
+    /// Perfil activo.
     pub profile: ProfileId,
     /// Audio y subtítulos del perfil (HU-64, HU-60).
     pub preferences: Preferences,
+    /// Favoritos y pendientes.
     pub service: Result<ManageLibrary, String>,
+    /// Colecciones.
     pub collections: Result<ManageCollections, String>,
+    /// Catálogo, para las imágenes de las tarjetas.
     pub catalog: Option<BrowseCatalog>,
     /// Donde se guarda lo que el perfil eligió en «Elegir fuente» (HU-66).
     pub settings: Option<ManageSettings>,
@@ -49,24 +54,28 @@ pub(crate) struct Languages(pub bool);
 impl Global for Languages {}
 
 impl Languages {
+    /// Si se usa todo lo del idioma de audio y subtítulos (HU-61).
     pub(crate) fn on(cx: &App) -> bool {
         cx.try_global::<Self>().is_none_or(|languages| languages.0)
     }
 }
 
 impl ActiveLibrary {
+    /// Perfil activo y su biblioteca, o el texto que explica por qué no hay.
     pub(crate) fn get(cx: &App) -> Result<(ProfileId, ManageLibrary), String> {
         let session =
             Self::session(cx).ok_or_else(|| "Elige un perfil para guardar títulos.".to_owned())?;
         Ok((session.profile, session.service.clone()?))
     }
 
+    /// Perfil activo y sus colecciones, o el texto que explica por qué no hay.
     pub(crate) fn collections(cx: &App) -> Result<(ProfileId, ManageCollections), String> {
         let session =
             Self::session(cx).ok_or_else(|| "Elige un perfil para guardar títulos.".to_owned())?;
         Ok((session.profile, session.collections.clone()?))
     }
 
+    /// Idiomas del perfil activo; sin preferencia si esa función está apagada.
     pub(crate) fn preferences(cx: &App) -> Preferences {
         Self::session(cx)
             .filter(|_| Languages::on(cx))
@@ -100,15 +109,20 @@ impl ActiveLibrary {
     }
 }
 
+/// Listas fijas de la biblioteca.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SavedList {
+    /// Favoritos.
     Favorites,
+    /// Pendientes.
     Watchlist,
 }
 
 impl SavedList {
+    /// Todas, en el orden en que se muestran.
     pub(crate) const ALL: [Self; 2] = [Self::Favorites, Self::Watchlist];
 
+    /// La lista correspondiente de los casos de uso.
     pub(crate) fn kind(self) -> LibraryList {
         match self {
             Self::Favorites => LibraryList::Favorites,
@@ -116,6 +130,7 @@ impl SavedList {
         }
     }
 
+    /// Identificador para el foco y los elementos.
     pub(crate) fn key(self) -> &'static str {
         match self {
             Self::Favorites => "favorites",
@@ -123,6 +138,7 @@ impl SavedList {
         }
     }
 
+    /// Nombre que se muestra.
     pub(crate) fn label(self) -> &'static str {
         match self {
             Self::Favorites => "Favoritos",

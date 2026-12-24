@@ -20,13 +20,17 @@ use std::sync::Arc;
 /// Servicios que arma la raíz de composición y que la interfaz reparte a sus vistas.
 #[derive(Clone)]
 pub struct Services {
+    /// Listas, fichas e imágenes.
     pub catalog: Result<BrowseCatalog, String>,
     /// Géneros y páginas de Películas y Series (HU-21).
     pub discover: Result<DiscoverCatalog, String>,
     /// Búsqueda de títulos (HU-22).
     pub search: Result<Arc<dyn SearchProvider>, String>,
+    /// Todo lo que se guarda en el dispositivo.
     pub store: Result<StoreServices, String>,
+    /// Reproductor.
     pub player: Result<Arc<dyn Player>, String>,
+    /// Motor de torrents.
     pub torrents: Result<Torrents, String>,
 }
 
@@ -96,21 +100,32 @@ pub fn compose() -> (Services, Result<ManageLibrary, String>, OpenStore) {
     (services, library, open_store)
 }
 
+/// Casos de uso que dependen de la base de datos.
 #[derive(Clone)]
 pub struct StoreServices {
+    /// Cómo construir el proveedor de metadatos; `None` si no se puede cambiar.
     pub setup: Option<ProviderSetup>,
+    /// Addons instalados.
     pub addons: ManageAddons,
+    /// Perfiles.
     pub profiles: ManageProfiles,
+    /// Progreso e historial.
     pub progress: ManageProgress,
+    /// Colecciones.
     pub collections: ManageCollections,
+    /// Preferencias del dispositivo.
     pub settings: ManageSettings,
+    /// Idiomas ya comprobados de cada fuente.
     pub languages: Arc<dyn LanguageMemory>,
+    /// Fuentes de un título.
     pub streams: Result<ListStreams, String>,
 }
 
+/// Abre la base de datos. Se guarda para poder reintentarlo.
 pub type OpenStore = Arc<dyn Fn() -> Result<(StoreServices, ManageLibrary), String> + Send + Sync>;
 
 impl Services {
+    /// Los perfiles, o por qué no se pudieron abrir los datos.
     pub fn profiles(&self) -> Result<ManageProfiles, String> {
         self.store
             .as_ref()
@@ -119,12 +134,15 @@ impl Services {
     }
 }
 
+/// Nombre con que se guarda la clave de TMDB en el almacén de credenciales del sistema.
 pub const CREDENTIAL: &str = "vttvBox/metadata/tmdb";
 
+/// Lo necesario para construir los servicios de un proveedor de metadatos.
 #[derive(Clone)]
 pub struct ProviderSetup {
     db: Arc<dyn MetadataStore>,
     addons: Arc<dyn AddonStore>,
+    /// Imágenes guardadas; `None` si no se guardan.
     pub images: Option<ImageSpace>,
     /// Base de datos, junto a la que se guarda el último Inicio de cada proveedor.
     homes: Option<PathBuf>,
@@ -132,8 +150,10 @@ pub struct ProviderSetup {
     pub(crate) tmdb_api: String,
 }
 
+/// Casos de uso que dependen del proveedor de metadatos elegido.
 #[derive(Clone)]
 pub struct ProviderServices {
+    /// Proveedor con el que se construyeron.
     pub source: MetadataSource,
     catalog: BrowseCatalog,
     discover: DiscoverCatalog,
@@ -142,6 +162,7 @@ pub struct ProviderServices {
 }
 
 impl ProviderSetup {
+    /// Sin guardar imágenes ni el último Inicio.
     pub fn new(db: Arc<dyn MetadataStore>, addons: Arc<dyn AddonStore>) -> Self {
         Self {
             db,
@@ -152,26 +173,32 @@ impl ProviderSetup {
         }
     }
 
+    /// Guarda y reutiliza las imágenes.
     pub fn with_images(mut self, images: ImageSpace) -> Self {
         self.images = Some(images);
         self
     }
 
+    /// Guarda el último Inicio de cada proveedor junto a la base de datos `database`.
     pub fn with_homes(mut self, database: PathBuf) -> Self {
         self.homes = Some(database);
         self
     }
 
+    /// Proveedor elegido, o el inicial si no se puede leer.
     pub fn source(&self) -> MetadataSource {
         self.db.source().unwrap_or_default()
     }
 
+    /// Guarda el proveedor elegido. El error es el texto para la persona.
     pub fn save(&self, source: MetadataSource) -> Result<(), &'static str> {
         self.db
             .select(source)
             .map_err(|_| "No se pudo guardar tu elección en este dispositivo.")
     }
 
+    /// Construye los servicios de `source`. Con `validate` comprueba antes la clave. El error es el
+    /// texto para la persona.
     pub fn build(
         &self,
         source: MetadataSource,
@@ -212,6 +239,7 @@ impl ProviderSetup {
         }
     }
 
+    /// Reúne los casos de uso sobre un mismo cliente.
     pub(crate) fn bundle<T>(&self, source: MetadataSource, client: Arc<T>) -> ProviderServices
     where
         T: MetadataProvider + CatalogProvider + SearchProvider + LinkProbe + 'static,
@@ -246,6 +274,7 @@ impl ProviderSetup {
 }
 
 impl Services {
+    /// Sustituye los servicios que dependen del proveedor.
     pub fn install(&mut self, provider: Result<ProviderServices, &'static str>) {
         let provider = provider.map_err(str::to_owned);
         self.catalog = provider.clone().map(|p| p.catalog);

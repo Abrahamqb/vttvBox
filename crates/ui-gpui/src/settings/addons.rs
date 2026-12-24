@@ -42,6 +42,7 @@ enum Job {
     Remove,
 }
 
+/// Panel de addons: ver, agregar, quitar, exportar e importar.
 pub struct AddonsPanel {
     service: Result<ManageAddons, String>,
     addons: Vec<Addon>,
@@ -63,6 +64,7 @@ pub struct AddonsPanel {
 const FILE: &str = "addons-vttvbox.json";
 
 impl AddonsPanel {
+    /// Crea el panel. Con un error en `service` muestra su texto.
     pub fn new(service: Result<ManageAddons, String>, cx: &mut Context<Self>) -> Self {
         let url = cx.new(|cx| {
             let mut url = TextField::new("addons/field", EXAMPLE, cx);
@@ -297,6 +299,7 @@ impl AddonsPanel {
         cx.notify();
     }
 
+    /// Pregunta antes de quitar un addon.
     pub(crate) fn ask_remove(&mut self, addon: Addon, cx: &mut Context<Self>) {
         self.ask(Ask::Remove(addon), cx);
     }

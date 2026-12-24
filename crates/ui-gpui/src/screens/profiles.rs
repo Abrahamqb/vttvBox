@@ -81,6 +81,7 @@ const SUBTITLES: [(&str, Option<Language>, &str); 4] = [
 pub struct Chosen(pub Profile);
 /// La persona vio audio y subtítulos de este perfil y los guardó: no se le pregunta (CA-66.7).
 pub struct LanguagesChosen(pub ProfileId);
+/// Pide volver a abrir los datos del dispositivo.
 pub struct RetryStore;
 
 impl EventEmitter<Chosen> for ProfilesView {}
@@ -92,6 +93,7 @@ enum Form {
     Edit(Profile),
 }
 
+/// Pantalla para elegir, crear, editar y eliminar perfiles.
 pub struct ProfilesView {
     service: Result<ManageProfiles, String>,
     profiles: Vec<Profile>,
@@ -116,6 +118,7 @@ pub struct ProfilesView {
 
 use crate::messages::profile as describe;
 
+/// Inicial del nombre en mayúscula, para el avatar.
 pub(crate) fn initial(name: &str) -> String {
     name.chars()
         .next()
@@ -124,6 +127,7 @@ pub(crate) fn initial(name: &str) -> String {
 }
 
 impl ProfilesView {
+    /// Crea la pantalla. Con un error en `service` muestra su texto y ofrece reintentar.
     pub fn new(service: Result<ManageProfiles, String>, cx: &mut Context<Self>) -> Self {
         let name = cx.new(|cx| {
             let mut field = TextField::new("profiles/field", "Nombre", cx);
@@ -197,6 +201,7 @@ impl ProfilesView {
         cx.notify();
     }
 
+    /// Cambia el servicio tras reintentar y vuelve a leer los perfiles.
     pub fn set_service(&mut self, service: Result<ManageProfiles, String>, cx: &mut Context<Self>) {
         self.service = service;
         self.retrying = false;

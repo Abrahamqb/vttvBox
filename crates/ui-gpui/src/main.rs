@@ -6,6 +6,7 @@ mod compose;
 mod input;
 mod messages;
 mod movie_view;
+/// Reproductor en pantalla: controles, pistas, carga y paso al episodio siguiente.
 mod player;
 mod screens;
 mod settings;
