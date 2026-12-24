@@ -57,7 +57,7 @@ pub use search::{
 pub use settings::{
     DisplayMode, ManageSettings, NavPlace, SettingsError, SettingsStore, SourcePrefs, SourceTab,
 };
-pub use storage::{ManageStorage, Places, StorageError, StoragePlaces};
+pub use storage::{ManageStorage, Places, Stalled, StorageError, StoragePlaces};
 pub use streams::{
     AddonStreams, AddonSubtitles, Connection, FoundSubtitle, ListStreams, ReadSource, ReadSources,
     StreamError, StreamProvider, StreamTarget, StreamsError, StreamsQuery, StreamsReport,

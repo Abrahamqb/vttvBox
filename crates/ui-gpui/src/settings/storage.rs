@@ -143,7 +143,9 @@ impl Render for StoragePanel {
         let Some(places) = self.service.as_ref().map(ManageStorage::places) else {
             return div().child(note("No se pudieron abrir tus datos."));
         };
-        let portable = if places.portable_next == places.portable {
+        let portable = if let Some(stalled) = places.stalled {
+            crate::messages::stalled(stalled)
+        } else if places.portable_next == places.portable {
             "Guarda todo en una carpeta junto a la app. La clave de TMDB se queda en este equipo."
         } else if places.portable_next {
             "Al volver a abrir vttvBox, tus datos se copian junto a la app."

@@ -1,7 +1,7 @@
-//! Dónde guarda la aplicación cada cosa: la única fuente de sus rutas (AD-141 a AD-143).
+//! Dónde guarda la aplicación cada cosa: la única fuente de sus rutas (AD-141 a AD-144).
 
 use crate::{SqliteStore, profiles};
-use application::{Places, StorageError, StoragePlaces};
+use application::{Places, Stalled, StorageError, StoragePlaces};
 use rusqlite::{Connection, OpenFlags};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -15,7 +15,8 @@ pub(crate) const DB_FILE: &str = "vttvbox.db";
 const PORTABLE_DIR: &str = "vttvBox-datos";
 /// Dentro de la carpeta portable: no usarla, aunque exista.
 const OFF: &str = "no-portable";
-/// Dentro de la carpeta portable: el próximo arranque trae los datos del otro sitio.
+/// El próximo arranque trae los datos del otro sitio. Está en la carpeta portable y en la de datos
+/// del equipo, con el mismo texto: si no coinciden, se pidió en otro equipo (AD-144).
 const BRING: &str = "traer-datos";
 /// Subcarpeta que se crea en la carpeta elegida para lo descargado.
 const DOWNLOADS_DIR: &str = "vttvBox-descargas";
@@ -27,6 +28,8 @@ const IMAGES: &str = "images";
 const TORRENTS: &str = "torrents";
 /// Carpeta elegida para lo descargado, en la tabla de preferencias.
 const DOWNLOADS_KEY: &str = "downloads_dir";
+/// Última carpeta de torrents usada, en la tabla de preferencias.
+const TORRENTS_KEY: &str = "torrents_dir";
 
 /// Las carpetas que ofrece el equipo. No crea ni lee nada hasta [`Locations::prepare`].
 #[derive(Clone)]
@@ -45,6 +48,17 @@ pub struct Session {
     /// Carpeta por defecto de lo que se puede volver a descargar.
     cache: PathBuf,
     portable: bool,
+    /// No se pudieron traer los datos y se usan los de antes.
+    copy_failed: bool,
+}
+
+/// Cambio de modo pedido y sin terminar.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Pending {
+    No,
+    Here,
+    /// Se pidió en otro equipo, y espera a que se abra allí.
+    Elsewhere,
 }
 
 impl Session {
@@ -91,6 +105,7 @@ impl Locations {
             data: self.data.clone()?,
             cache: self.cache.clone()?,
             portable: false,
+            copy_failed: false,
         })
     }
 
@@ -100,14 +115,42 @@ impl Locations {
             data: dir.clone(),
             cache: dir,
             portable: true,
+            copy_failed: false,
         })
     }
 
-    /// Si el próximo arranque será portable.
+    fn pending(&self) -> Pending {
+        let Some(mark) = self.portable.as_ref().map(|dir| dir.join(BRING)) else {
+            return Pending::No;
+        };
+        if !mark.exists() {
+            return Pending::No;
+        }
+        let read = |path: &Path| fs::read_to_string(path).ok();
+        let here = self.data.as_ref().and_then(|dir| read(&dir.join(BRING)));
+        if here.is_some() && here == read(&mark) {
+            Pending::Here
+        } else {
+            Pending::Elsewhere
+        }
+    }
+
+    /// Si el próximo arranque en este equipo será portable.
     fn portable_next(&self) -> bool {
-        self.portable
+        let asked = self
+            .portable
             .as_ref()
-            .is_some_and(|dir| dir.is_dir() && !dir.join(OFF).exists())
+            .is_some_and(|dir| dir.is_dir() && !dir.join(OFF).exists());
+        // Lo pedido en otro equipo no se aplica aquí: sigue el modo de antes.
+        asked != (self.pending() == Pending::Elsewhere)
+    }
+
+    /// Quita la marca del equipo, y su carpeta si solo tenía eso.
+    fn forget_request(&self) {
+        if let Some(dir) = &self.data {
+            let _ = remove(&dir.join(BRING));
+            let _ = fs::remove_dir(dir);
+        }
     }
 
     /// Decide las carpetas de esta sesión y termina el cambio que se hubiera pedido. Hay que
@@ -119,14 +162,21 @@ impl Locations {
             (self.system(), self.beside())
         };
         let mark = self.portable.as_ref().map(|dir| dir.join(BRING));
-        let session = match (mark.filter(|mark| mark.exists()), chosen, other) {
+        let mark = mark.filter(|_| self.pending() == Pending::Here);
+        let session = match (mark, chosen, other) {
             (Some(mark), Some(to), Some(from)) => {
                 match bring(&from.database(), &to.database(), &mark) {
-                    Ok(()) => to,
+                    Ok(()) => {
+                        self.forget_request();
+                        to
+                    }
                     // Mejor los datos de siempre que ninguno; se reintenta al volver a abrir.
                     Err(error) => {
                         tracing::error!(%error, "no se pudieron traer los datos");
-                        from
+                        Session {
+                            copy_failed: true,
+                            ..from
+                        }
                     }
                 }
             }
@@ -262,6 +312,39 @@ impl DiskPlaces {
     pub fn torrents(&self) -> PathBuf {
         self.downloads.join(TORRENTS)
     }
+
+    /// Borra el vídeo temporal que quedara en la carpeta de la vez anterior, si era otra. Hay que
+    /// llamarla antes de crear el motor de torrents.
+    pub fn drop_old_torrents(&self) {
+        let now = self.torrents();
+        let old = self.store.text(TORRENTS_KEY).ok().flatten();
+        let old = old.map(PathBuf::from).filter(|old| *old != now);
+        // Se borra entera: solo si consta que es de la aplicación.
+        // shortcut: si su disco no está conectado, se queda; guardar varias si llega a pasar.
+        if let Some(old) = old.filter(|old| self.is_ours(old))
+            && let Err(error) = fs::remove_dir_all(&old)
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            // Sin anotar la nueva, se reintenta al volver a abrir.
+            tracing::warn!(%error, "no se pudo borrar el vídeo temporal anterior");
+            return;
+        }
+        if let Some(now) = now.to_str()
+            && let Err(error) = self.store.save_setting(TORRENTS_KEY, now)
+        {
+            tracing::warn!(%error, "no se pudo anotar la carpeta del vídeo temporal");
+        }
+    }
+
+    /// Si `torrents` es una carpeta de vídeo temporal de la aplicación.
+    fn is_ours(&self, torrents: &Path) -> bool {
+        let Some(dir) = torrents.parent().filter(|_| torrents.ends_with(TORRENTS)) else {
+            return false;
+        };
+        let known = [&self.locations.cache, &self.locations.portable];
+        known.into_iter().flatten().any(|known| known == dir)
+            || (dir.ends_with(DOWNLOADS_DIR) && dir.join(OURS).is_file())
+    }
 }
 
 /// Donde va lo descargado con esa elección: la predeterminada si la elegida no está.
@@ -288,11 +371,20 @@ impl StoragePlaces for DiskPlaces {
         let left = self.locations.data.clone().filter(|dir| {
             self.session.portable && *dir != self.session.data && dir.join(DB_FILE).exists()
         });
+        let portable_next = self.locations.portable_next();
+        let stalled = if self.locations.pending() == Pending::Elsewhere {
+            Some(Stalled::OtherComputer)
+        } else if self.session.copy_failed && portable_next != self.session.portable {
+            Some(Stalled::CopyFailed)
+        } else {
+            None
+        };
         Places {
             data: self.session.data.clone(),
             downloads: self.downloads.clone(),
             portable: self.session.portable,
-            portable_next: self.locations.portable_next(),
+            portable_next,
+            stalled,
             downloads_changed: changed,
             downloads_missing: chosen.is_some() && !changed && self.downloads == self.session.cache,
             downloads_chosen: chosen,
@@ -314,9 +406,18 @@ impl StoragePlaces for DiskPlaces {
         if on == self.session.portable {
             // Se arrepintió antes de cerrar: no hay nada que traer.
             remove(&mark).map_err(unwritable)?;
+            self.locations.forget_request();
         } else {
             fs::create_dir_all(dir).map_err(unwritable)?;
-            fs::write(&mark, "").map_err(unwritable)?;
+            let data = self.locations.data.as_ref();
+            let data = data.ok_or_else(|| failed("sin carpeta del sistema"))?;
+            // Distinta en cada petición: basta para no confundir dos equipos.
+            let now = std::time::UNIX_EPOCH.elapsed().map_err(failed)?;
+            let request = format!("{}-{}", now.as_nanos(), std::process::id());
+            fs::create_dir_all(data)
+                .and_then(|()| fs::write(data.join(BRING), &request))
+                .map_err(failed)?;
+            fs::write(&mark, &request).map_err(unwritable)?;
         }
         if on {
             remove(&off).map_err(unwritable)
@@ -537,10 +638,125 @@ mod tests {
         fs::create_dir(&blocked).unwrap();
         let (places, store) = machine.start();
         assert!(!places.places().portable);
+        assert_eq!(places.places().stalled, Some(Stalled::CopyFailed));
         assert_eq!(names(&store), ["A"]);
+        // Volver atrás cancela el cambio y deja de avisar.
+        places.set_portable(false).unwrap();
+        assert_eq!(places.places().stalled, None);
+        places.set_portable(true).unwrap();
         drop((places, store));
         fs::remove_dir(&blocked).unwrap();
-        assert!(machine.start().0.places().portable);
+        let now = machine.start().0.places();
+        assert!(now.portable && now.stalled.is_none());
+    }
+
+    #[test]
+    fn a_switch_asked_on_another_computer_waits_for_it() {
+        let machine = Machine::new("elsewhere");
+        let system = machine.0.join("sistema");
+        // El otro equipo tiene las mismas rutas y otros datos.
+        let swap = |from: &str, to: &str| {
+            fs::rename(&system, machine.0.join(from)).unwrap();
+            let _ = fs::rename(machine.0.join(to), &system);
+        };
+        let (places, store) = machine.start();
+        store.save(&addon("http://a", "A")).unwrap();
+        places.set_portable(true).unwrap();
+        drop((places, store));
+        swap("equipo-1", "equipo-2");
+
+        let (places, store) = machine.start();
+        let now = places.places();
+        assert!(!now.portable && !now.portable_next);
+        assert_eq!(now.stalled, Some(Stalled::OtherComputer));
+        store.save(&addon("http://b", "B")).unwrap();
+        drop((places, store));
+        swap("equipo-2", "equipo-1");
+
+        // En el primero se termina, y ya vale en los dos.
+        let (places, store) = machine.start();
+        assert!(places.places().portable && places.places().stalled.is_none());
+        assert_eq!(names(&store), ["A"]);
+        assert!(!system.join(BRING).exists());
+        places.set_portable(false).unwrap();
+        drop((places, store));
+        swap("equipo-1", "equipo-2");
+
+        // Quitarlo tampoco deja los datos en el equipo equivocado.
+        let (places, store) = machine.start();
+        assert!(places.places().portable && places.places().portable_next);
+        assert_eq!(names(&store), ["A"]);
+        assert_eq!(
+            names(&SqliteStore::open(&system.join(DB_FILE)).unwrap()),
+            ["B"]
+        );
+        // Pedirlo aquí sustituye a lo pedido en el otro.
+        places.set_portable(false).unwrap();
+        assert_eq!(places.places().stalled, None);
+        drop((places, store));
+        let (places, store) = machine.start();
+        assert!(!places.places().portable);
+        assert_eq!(names(&store), ["A"]);
+    }
+
+    #[test]
+    fn undoing_in_portable_mode_leaves_nothing_on_the_computer() {
+        let machine = Machine::new("clean");
+        fs::create_dir(machine.portable()).unwrap();
+        let (places, _store) = machine.start();
+        places.set_portable(false).unwrap();
+        assert!(machine.0.join("sistema").exists());
+        places.set_portable(true).unwrap();
+        assert!(!machine.0.join("sistema").exists());
+    }
+
+    #[test]
+    fn video_left_in_the_previous_folder_is_deleted_and_nothing_else() {
+        let machine = Machine::new("video");
+        let open = || {
+            let (places, store) = machine.start();
+            places.drop_old_torrents();
+            (places, store)
+        };
+        // La aplicación se cierra sin apagar el motor.
+        let leave = |places: &DiskPlaces| {
+            fs::create_dir_all(places.torrents()).unwrap();
+            fs::write(places.torrents().join("video"), "x").unwrap();
+            places.torrents()
+        };
+        let disk = machine.0.join("disco");
+        fs::create_dir_all(disk.join(TORRENTS)).unwrap();
+
+        let (places, store) = open();
+        let first = leave(&places);
+        places.set_downloads(Some(&disk)).unwrap();
+        drop((places, store));
+        let (places, store) = open();
+        assert!(!first.exists());
+        let second = leave(&places);
+        places.set_downloads(None).unwrap();
+        places.set_portable(true).unwrap();
+        drop((places, store));
+        let (places, store) = open();
+        assert!(!second.exists() && disk.join(TORRENTS).exists());
+        let third = leave(&places);
+        places.set_portable(false).unwrap();
+        drop((places, store));
+        let (places, store) = open();
+        assert!(!third.exists());
+        // La de esta sesión la limpia el motor.
+        let current = leave(&places);
+        places.drop_old_torrents();
+        assert!(current.exists());
+
+        // Una ruta que no consta como suya no se toca.
+        let foreign = [disk.join(TORRENTS), disk.clone()];
+        for path in foreign {
+            let text = path.to_str().unwrap();
+            store.save_setting(TORRENTS_KEY, text).unwrap();
+            places.drop_old_torrents();
+            assert!(path.exists());
+        }
     }
 
     #[test]

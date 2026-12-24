@@ -18,12 +18,18 @@
 
 - CA-97.1: reproducir un torrent en modo portable.
 - CA-98.2: un addon instalado y una reproducción a medias antes de cambiar el modo.
+- CA-98.8: un USB y dos equipos.
+- CA-98.9: cerrar la aplicación durante la reproducción de un torrent, tras cambiar el modo.
 
 ## Ajustes durante la verificación (2026-12-24)
 
 - CA-98.7 pedía decir que los datos del equipo se pueden borrar. Si también se usa ahí la versión normal, ese texto haría borrar datos en uso. Ahora solo dice dónde están y que en modo portable no se usan.
 - Los fallos se muestran junto al control que los causa. Al final de la sección quedaban fuera de la vista.
 - Cada cambio de modo conserva los datos anteriores del destino, así que los `vttvbox-anterior-N.db` se acumulan. Limpiarlos queda para otra historia.
+
+## Correcciones tras la revisión (2026-12-24)
+
+El usuario pidió corregir tres fallos hallados al releer el código: el vídeo temporal que quedaba en la carpeta anterior, el cambio pendiente que se aplicaba en otro equipo y la copia fallida sin aviso (CA-98.4, CA-98.8, CA-98.9 y CA-100.7, AD-144).
 
 ## Autorización
 

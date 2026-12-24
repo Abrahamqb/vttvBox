@@ -57,7 +57,13 @@ pub fn compose() -> (Services, Result<ManageLibrary, String>, OpenStore) {
         let library = ManageLibrary::new(store.clone());
         let settings = ManageSettings::new(store.clone());
         let places = DiskPlaces::new(locations.clone(), session.clone(), store.clone());
-        *chosen_dir.lock().unwrap_or_else(PoisonError::into_inner) = Some(places.torrents());
+        // Vacía cuando el motor ya existe: al reintentar no se borra una carpeta en uso.
+        let mut dir = chosen_dir.lock().unwrap_or_else(PoisonError::into_inner);
+        if dir.is_some() {
+            places.drop_old_torrents();
+            *dir = Some(places.torrents());
+        }
+        drop(dir);
         let images = ImageSpace::new(Arc::new(DiskImages::new(places.images())), settings.clone());
         let services = StoreServices {
             addons: ManageAddons::new(Arc::new(StremioAddons), store.clone())

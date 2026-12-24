@@ -15,6 +15,8 @@ pub struct Places {
     pub portable: bool,
     /// Si lo estarán la próxima vez.
     pub portable_next: bool,
+    /// Por qué sigue pendiente un cambio de modo que ya se pidió.
+    pub stalled: Option<Stalled>,
     /// Carpeta elegida para lo descargado; `None` es la predeterminada.
     pub downloads_chosen: Option<PathBuf>,
     /// Se eligió otra y falta volver a abrir.
@@ -23,6 +25,15 @@ pub struct Places {
     pub downloads_missing: bool,
     /// Carpeta del sistema donde quedan datos sin usar en modo portable.
     pub left: Option<PathBuf>,
+}
+
+/// Por qué no se ha hecho un cambio de modo al abrir la aplicación (AD-144).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stalled {
+    /// Falló la copia de los datos. Se reintenta al volver a abrir.
+    CopyFailed,
+    /// Se pidió en otro equipo y se hará al abrirla allí.
+    OtherComputer,
 }
 
 /// Error al cambiar dónde se guardan los archivos.

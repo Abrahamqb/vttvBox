@@ -18,3 +18,18 @@ Consequences:
 - Nada se borra: lo que hubiera en el destino pasa a `vttvbox-anterior-N.db` y el original se queda en su sitio. Borrarlo lo decide la persona.
 - La clave de TMDB no viaja (RNF-16).
 Status: active
+
+## AD-144: Un cambio de carpeta se termina solo en el equipo donde se pidió
+Date: 2026-12-24
+Context: el cambio de modo se aplica al volver a abrir, y entre medias el USB puede pasar a otro equipo. Además, cerrar la aplicación no borra el vídeo temporal, así que podía quedarse en la carpeta que se dejaba.
+Options:
+- A) Escribir el mismo texto, distinto en cada petición, en `traer-datos` de la carpeta portable y de la carpeta de datos del equipo. Si no coinciden, el cambio espera.
+- B) Comparar rutas. Dos equipos con el mismo nombre de usuario tienen las mismas.
+- C) Cancelar el cambio al abrir en otro equipo. Se perdería lo que pidió la persona.
+Decision: A (elegida por el asistente; el usuario pidió corregir los fallos el 2026-12-24).
+Consequences:
+- En el otro equipo sigue el modo de antes y Almacenamiento lo explica. Pedir allí un cambio sustituye al pendiente.
+- La base de datos recuerda la última carpeta de vídeo temporal. Al abrir, si es otra, se borra, y solo si consta que es de la aplicación.
+- Si el disco de la carpeta anterior no está conectado al cambiar de carpeta, su vídeo temporal se queda allí.
+- Una carpeta `vttvBox-datos` creada a mano no hereda ese dato, así que no se toca el vídeo de la instalación normal.
+Status: active

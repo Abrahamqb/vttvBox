@@ -16,7 +16,7 @@
 
 ## Pendiente de verificar
 
-- CA-99.1, CA-100.1 y CA-100.3: reproducir un torrent, y llenar el espacio para imágenes.
+- CA-99.1, CA-100.1, CA-100.3 y CA-100.7: reproducir un torrent, y llenar el espacio para imágenes.
 - CA-99.2: pulsar el botón de los archivos temporales.
 - CA-99.3: un mando, y recorrer la sección entera con el teclado.
 - CA-100.4: una carpeta sin permiso de escritura.

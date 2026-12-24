@@ -32,5 +32,6 @@ Cubre: RF-31 y RNF-11.3.
 4. CA-100.4: Si la carpeta elegida ya tiene una `vttvBox-descargas` que no creó vttvBox, o no se puede escribir en ella, no se acepta y la pantalla lo dice.
 5. CA-100.5: Si al arrancar falta la carpeta elegida, por ejemplo por un disco desconectado, se usa la predeterminada y la elección se conserva.
 6. CA-100.6: Al cambiar de carpeta, las imágenes guardadas en la anterior se borran.
+7. CA-100.7: Al abrir tras cambiar de carpeta, el vídeo temporal que quedara en la anterior se borra, y nada más de ella.
 
-**Estado.** implementada, sin verificar (2026-12-24): faltan el vídeo temporal, una carpeta de solo lectura y los archivos ajenos con el motor de torrents. Decisión AD-143.
+**Estado.** implementada, sin verificar (2026-12-24): faltan el vídeo temporal, una carpeta de solo lectura y los archivos ajenos con el motor de torrents. Decisiones AD-143 y AD-144.

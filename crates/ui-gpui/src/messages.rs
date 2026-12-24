@@ -1,7 +1,8 @@
 //! Mensajes visibles para errores tipados. El detalle técnico se registra en el punto de fallo.
 
 use application::{
-    AddonError, MetadataError, PlayerError, ProfileError, StorageError, StreamsError, TorrentError,
+    AddonError, MetadataError, PlayerError, ProfileError, Stalled, StorageError, StreamsError,
+    TorrentError,
 };
 
 /// Sin conexión.
@@ -87,6 +88,18 @@ pub fn portable(error: &StorageError) -> &'static str {
             "No se puede escribir junto a la app. Muévela a una carpeta tuya, como Documentos o un USB."
         }
         StorageError::Storage(_) => FOLDER,
+    }
+}
+
+/// Texto para un cambio de modo que no se ha hecho al abrir.
+pub fn stalled(reason: Stalled) -> &'static str {
+    match reason {
+        Stalled::CopyFailed => {
+            "No se pudieron copiar tus datos, así que se usan los de siempre. Comprueba que haya espacio libre: se intentará otra vez al volver a abrir vttvBox."
+        }
+        Stalled::OtherComputer => {
+            "Pediste cambiarlo en otro equipo. Se hará cuando abras vttvBox allí; aquí todo sigue igual."
+        }
     }
 }
 
