@@ -32,8 +32,8 @@ impl Pause {
 pub(super) enum RequestError {
     /// No hay conexión. Lleva el motivo.
     Offline(String),
-    /// Estado 404 o 410: no existe. Lleva el estado.
-    Gone(u16),
+    /// El servicio no tiene lo que se pide (404 o 410). Lleva el estado.
+    NotFound(u16),
     /// Cualquier otro fallo.
     Metadata(MetadataError),
 }
@@ -42,7 +42,7 @@ impl From<RequestError> for MetadataError {
     fn from(error: RequestError) -> Self {
         match error {
             RequestError::Offline(reason) => Self::Offline(reason),
-            RequestError::Gone(status) => Self::Unavailable(format!("estado HTTP {status}")),
+            RequestError::NotFound(status) => Self::Unavailable(format!("estado HTTP {status}")),
             RequestError::Metadata(error) => error,
         }
     }
@@ -100,7 +100,7 @@ pub(super) fn get_with_retries(
 /// Como `get_with_retries`, para una imagen: si no existe lo dice aparte, para no dejar su hueco.
 pub(super) fn get_image(request: impl Fn() -> RequestBuilder) -> Result<Vec<u8>, MetadataError> {
     get_with_retries(request).map_err(|error| match error {
-        RequestError::Gone(_) => MetadataError::NotFound,
+        RequestError::NotFound(_) => MetadataError::NotFound,
         error => error.into(),
     })
 }
@@ -168,7 +168,7 @@ fn send(request: RequestBuilder, pause: Option<&Pause>) -> Result<Vec<u8>, (Requ
         return Err((RequestError::Metadata(MetadataError::Unauthorized), false));
     }
     if matches!(status, StatusCode::NOT_FOUND | StatusCode::GONE) {
-        return Err((RequestError::Gone(status.as_u16()), false));
+        return Err((RequestError::NotFound(status.as_u16()), false));
     }
     if !status.is_success() {
         let mut retry = status.is_server_error() || status == StatusCode::TOO_MANY_REQUESTS;

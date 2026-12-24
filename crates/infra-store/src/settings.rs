@@ -15,6 +15,7 @@ const IMAGE_MB: &str = "image_cache_mb";
 const CHECK_LANGUAGES: &str = "check_source_languages";
 const TORRENTS_ALWAYS_ON: &str = "torrents_always_on";
 const LANGUAGES: &str = "language_preferences";
+const SKIP_INTROS: &str = "skip_intros";
 
 fn error(e: impl std::fmt::Display) -> SettingsError {
     SettingsError::Storage(e.to_string())
@@ -94,6 +95,14 @@ impl SettingsStore for SqliteStore {
 
     fn set_languages(&self, on: bool) -> Result<(), SettingsError> {
         self.save_setting(LANGUAGES, if on { "1" } else { "0" })
+    }
+
+    fn skip_intros(&self) -> Result<Option<bool>, SettingsError> {
+        Ok(self.number(SKIP_INTROS)?.map(|value| value != 0))
+    }
+
+    fn set_skip_intros(&self, on: bool) -> Result<(), SettingsError> {
+        self.save_setting(SKIP_INTROS, if on { "1" } else { "0" })
     }
 
     fn source_prefs(&self, profile: ProfileId) -> Result<Option<SourcePrefs>, SettingsError> {
@@ -230,6 +239,8 @@ mod tests {
             settings.set_image_mb(256).unwrap();
             assert_eq!(settings.torrents_always_on(), Ok(false));
             settings.set_torrents_always_on(true).unwrap();
+            assert_eq!(settings.skip_intros(), Ok(true));
+            settings.set_skip_intros(false).unwrap();
             assert_eq!(settings.nav_place(), Ok(NavPlace::Top));
             for place in [NavPlace::Left, NavPlace::Top, NavPlace::Right] {
                 settings.set_nav_place(place).unwrap();
@@ -241,6 +252,7 @@ mod tests {
             assert_eq!(settings.cache_gb(), Ok(Some(8)));
             assert_eq!(settings.image_mb(), Ok(Some(256)));
             assert_eq!(settings.torrents_always_on(), Ok(true));
+            assert_eq!(settings.skip_intros(), Ok(false));
             assert_eq!(settings.nav_place(), Ok(NavPlace::Right));
         });
     }

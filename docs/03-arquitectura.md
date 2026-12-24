@@ -43,7 +43,7 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - **`application`:** casos de uso y puertos (`MetadataProvider`, `Player`, almacenamiento, acceso a addons y motor de torrents). No conoce ninguna implementación concreta.
 - **`infra-addons`:** adaptador de `stremio-core`; implementa `Env` para cada plataforma.
 - **`infra-streaming`:** motor de torrents con `librqbit` dentro del proceso (AD-34): lo enciende y apaga, abre el archivo de un torrent y lo entrega como fuente de lectura con salto. Sin servidor HTTP ni puertos de escucha.
-- **`infra-meta`:** adaptadores de Cinemeta y TMDB.
+- **`infra-meta`:** adaptadores de Cinemeta, TMDB, Wikimedia y TheIntroDB.
 - **`infra-player`:** puerto del reproductor con backend libmpv. Único lugar, junto con las integraciones nativas de la interfaz, donde se permite `unsafe`.
 - **`infra-store`:** persistencia local de perfiles, addons, preferencias del dispositivo y listas por perfil.
 - **`ui-gpui`:** interfaz y raíz de composición. No contiene lógica de negocio.
@@ -205,6 +205,7 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-142](features/modo-portable/decisiones.md#ad-142-una-carpeta-junto-al-ejecutable-activa-el-modo-portable) Una carpeta junto al ejecutable activa el modo portable
 - [AD-143](features/ubicacion-de-los-archivos/decisiones.md#ad-143-lo-descargado-va-siempre-en-una-subcarpeta-propia-y-marcada) Lo descargado va siempre en una subcarpeta propia y marcada
 - [AD-144](features/modo-portable/decisiones.md#ad-144-un-cambio-de-carpeta-se-termina-solo-en-el-equipo-donde-se-pidió) Un cambio de carpeta se termina solo en el equipo donde se pidió
+- [AD-145](features/omitir-intros/decisiones.md#ad-145-theintrodb-da-los-tiempos-de-las-intros) TheIntroDB da los tiempos de las intros
 - [AD-146](features/ubicacion-de-los-archivos/decisiones.md#ad-146-el-espacio-para-imágenes-se-elige-en-almacenamiento) El espacio para imágenes se elige en Almacenamiento
 - [AD-147](features/perfiles-de-la-casa/decisiones.md#ad-147-diez-perfiles-como-máximo-comprobados-al-crear) Diez perfiles como máximo, comprobados al crear
 - [AD-148](features/perfiles-de-la-casa/decisiones.md#ad-148-avatares-de-blobatar-dibujados-por-la-aplicación) Avatares de blobatar dibujados por la aplicación

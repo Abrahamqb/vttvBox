@@ -9,7 +9,7 @@ use self::browse::Browse;
 use crate::compose::Services;
 use crate::input::{self, actions::GoBack};
 use crate::movie_view::{Back, MovieView, OpenAddons, OpenTitle, PlaybackChanged, Watch};
-use crate::screens::library::{self, Languages, Library};
+use crate::screens::library::{self, Languages, Library, SkipIntros};
 use crate::screens::search::Search;
 use crate::screens::series::SeriesView;
 use crate::screens::sources;
@@ -317,6 +317,20 @@ impl CatalogView {
             .and_then(|s| s.set_languages(on).map_err(|error| error.to_string()))
         {
             tracing::warn!(%error, "no se pudo guardar el uso de los idiomas");
+        }
+        cx.notify();
+    }
+
+    /// Como `set_mode`: rige al instante aunque no se pueda guardar (CA-102.2).
+    fn set_skip_intros(&mut self, on: bool, cx: &mut Context<Self>) {
+        cx.set_global(SkipIntros(on));
+        if let Err(error) = self
+            .settings
+            .as_ref()
+            .map_err(Clone::clone)
+            .and_then(|s| s.set_skip_intros(on).map_err(|error| error.to_string()))
+        {
+            tracing::warn!(%error, "no se pudo guardar si se omiten las intros");
         }
         cx.notify();
     }
@@ -664,6 +678,11 @@ impl Render for CatalogView {
                             Languages::on(cx),
                             cx,
                             Self::set_languages,
+                        ))
+                        .child(settings::general::skip_intros(
+                            SkipIntros::on(cx),
+                            cx,
+                            Self::set_skip_intros,
                         )),
                     (&self.addons, &self.metadata),
                     (&self.torrents, &self.storage),
@@ -1204,6 +1223,25 @@ mod tests {
             cx.run_until_parked();
             assert_eq!(settings.languages(), Ok(on));
             assert_eq!(cx.update(|_, cx| Languages::on(cx)), on);
+        }
+    }
+
+    /// CA-102.1 y CA-102.2: encendido por defecto, se apaga en General y se recuerda.
+    #[gpui::test]
+    fn skipping_intros_is_turned_off_in_general_and_it_is_remembered(cx: &mut TestAppContext) {
+        let database =
+            Arc::new(infra_store::SqliteStore::open(std::path::Path::new(":memory:")).unwrap());
+        let settings = ManageSettings::new(database);
+        assert_eq!(settings.skip_intros(), Ok(true));
+        let (catalog, cx) = cx.add_window_view(catalog_with(&settings));
+        catalog.update(cx, |view, cx| view.go(Destination::Settings, cx));
+        cx.run_until_parked();
+        for on in [false, true] {
+            let at = cx.update(|_, cx| input::center_for_test("settings/skip-intros", cx));
+            cx.simulate_click(at, gpui::Modifiers::default());
+            cx.run_until_parked();
+            assert_eq!(settings.skip_intros(), Ok(on));
+            assert_eq!(cx.update(|_, cx| SkipIntros::on(cx)), on);
         }
     }
 

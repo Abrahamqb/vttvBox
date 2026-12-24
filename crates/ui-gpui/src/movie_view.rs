@@ -10,7 +10,7 @@ use crate::player::loading::Cover;
 use crate::player::next::{Departure, NextUp};
 use crate::player::progress::PlaybackProgress;
 use crate::player::view::{Episodes, PlayerAction, PlayerView};
-use crate::screens::library::{ActiveLibrary, Languages};
+use crate::screens::library::{ActiveLibrary, Languages, SkipIntros};
 use crate::screens::movie::{Controls, Detail, Show, back_link};
 use crate::screens::sources::{self, StreamsState};
 use crate::torrent_panel::{Engine, TorrentPanel, category};
@@ -104,6 +104,14 @@ impl Watch {
         match self {
             Self::Movie(_) => "esta película",
             Self::Episode(..) => "este episodio",
+        }
+    }
+
+    /// El título y, si es una serie, su episodio.
+    fn parts(&self) -> (Title, Option<Episode>) {
+        match self {
+            Self::Movie(title) => (title.clone(), None),
+            Self::Episode(title, episode) => (title.clone(), Some(episode.clone())),
         }
     }
 
@@ -1020,6 +1028,7 @@ impl MovieView {
             match (action, stream) {
                 (PlayerAction::Back, _) => movie.leave_player(window, cx),
                 (PlayerAction::ChooseSource, _) => movie.choose_another(window, cx),
+                (&PlayerAction::Measured(duration), _) => movie.find_intros(duration, cx),
                 (PlayerAction::Heard, Some(stream)) => movie.remember_tracks(&stream, view, cx),
                 (&PlayerAction::Watching { ending, starved }, _) => {
                     movie.prepare_next(ending, starved, cx);
@@ -1528,6 +1537,33 @@ impl MovieView {
         .detach();
     }
 
+    /// Pide las intros de lo que se ve (HU-101). El vídeo no espera, y un fallo solo se registra.
+    fn find_intros(&self, duration: f64, cx: &mut Context<Self>) {
+        let Some(service) = self.service.clone().ok().filter(|_| SkipIntros::on(cx)) else {
+            return;
+        };
+        let (play_id, (title, episode)) = (self.play_id, self.watch.parts());
+        let found = cx
+            .background_executor()
+            .spawn(async move { service.intros(&title, episode.as_ref(), duration) });
+        cx.spawn(async move |this, cx| {
+            let intros = match found.await {
+                Ok(intros) => intros,
+                Err(error) => {
+                    tracing::warn!(%error, "no se pudo saber dónde está la intro");
+                    return;
+                }
+            };
+            this.update(cx, |view, cx| {
+                if let Some(playback) = view.playing.as_ref().filter(|_| play_id == view.play_id) {
+                    playback.update(cx, |playback, cx| playback.offer_intros(intros, cx));
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     fn subtitle_search(
         &self,
         service: ListStreams,
@@ -1535,10 +1571,7 @@ impl MovieView {
         connection: Connection,
         fallback: bool,
     ) -> SubtitleSearch {
-        let (title, episode) = match &self.watch {
-            Watch::Movie(title) => (title.clone(), None),
-            Watch::Episode(title, episode) => (title.clone(), Some(episode.clone())),
-        };
+        let (title, episode) = self.watch.parts();
         SubtitleSearch {
             service,
             player: self.player.clone().ok(),

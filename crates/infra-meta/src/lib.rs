@@ -9,6 +9,8 @@ pub use cinemeta::CinemetaClient;
 mod details;
 mod http;
 mod images;
+mod introdb;
+pub use introdb::IntroDbClient;
 mod search;
 mod wikimedia;
 pub use wikimedia::WikimediaClient;

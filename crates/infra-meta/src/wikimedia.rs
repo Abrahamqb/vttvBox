@@ -22,7 +22,7 @@ const SPARQL: &str = "https://query-next.wikidata.org/sparql";
 const COMMONS: &str = "https://commons.wikimedia.org/w/api.php";
 /// Genérico a propósito: ni datos de la persona ni del repositorio. Sin él, Wikimedia
 /// responde 403.
-const USER_AGENT: &str = "desktop-media-player/1.0";
+pub(super) const USER_AGENT: &str = "desktop-media-player/1.0";
 /// Si tarda más, la ficha se queda como está.
 const TIMEOUT: Duration = Duration::from_secs(4);
 /// Máximo de títulos que admite una consulta a Commons.

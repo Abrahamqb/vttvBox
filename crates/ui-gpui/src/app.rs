@@ -4,7 +4,7 @@
 use crate::compose::{OpenStore, Services};
 use crate::input;
 use crate::screens::catalog::{CatalogView, SwitchProfile};
-use crate::screens::library::{ActiveLibrary, Languages, LibrarySession};
+use crate::screens::library::{ActiveLibrary, Languages, LibrarySession, SkipIntros};
 use crate::screens::profiles::{Chosen, LanguagesChosen, ProfilesView, RetryStore};
 use application::{ManageLibrary, SourcePrefs};
 use domain::{Profile, ProfileId};
@@ -215,6 +215,10 @@ impl Render for AppRoot {
             let languages = (self.services.store.as_ref().ok())
                 .and_then(|store| store.settings.languages().ok());
             cx.set_global(Languages(languages.unwrap_or(true)));
+            // Si no se puede leer, apagado: consultar a otro servicio pudo haberse rechazado.
+            let intros = (self.services.store.as_ref().ok())
+                .and_then(|store| store.settings.skip_intros().ok());
+            cx.set_global(SkipIntros(intros.unwrap_or(false)));
         }
         crate::theme::typeface(match &self.catalog {
             Some(catalog) => div().size_full().child(catalog.clone()),

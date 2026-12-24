@@ -1,4 +1,5 @@
 use super::controls::{self, Command, Slider, Step};
+use super::intro::IntroSkip;
 use super::loading::{self, Cover, Download, Stall, Status};
 use super::next::{NextUp, UpNext};
 use super::progress::PlaybackProgress;
@@ -49,6 +50,8 @@ pub(crate) enum PlayerAction {
     Replay,
     /// Volver a «Elegir fuente» porque esta no trae el idioma (CA-64.7).
     ChooseSource,
+    /// Ya se sabe cuántos segundos dura el medio (HU-101).
+    Measured(f64),
     /// Ya se conocen las pistas de audio del medio (CA-65.6).
     Heard,
     /// Pasar a otro episodio (HU-78).
@@ -165,6 +168,8 @@ pub(crate) struct PlayerView {
     pub(super) episodes: Option<Episodes>,
     /// El aviso del siguiente episodio (HU-80).
     pub(super) upnext: UpNext,
+    /// El botón «Omitir intro» (HU-101).
+    pub(super) intro: IntroSkip,
     pub(super) visible: bool,
     last_input: Instant,
     last_seek: Option<Instant>,
@@ -247,6 +252,7 @@ impl PlayerView {
             was_fullscreen: window.is_fullscreen(),
             episodes: None,
             upnext: UpNext::default(),
+            intro: IntroSkip::default(),
             visible: true,
             last_input: cx.background_executor().now(),
             last_seek: None,
@@ -315,7 +321,7 @@ impl PlayerView {
     }
 
     /// Lo que se dice bajo el título: un mensaje o un error. Las esperas tienen su pantalla.
-    pub(super) fn status(&self) -> Option<String> {
+    pub(crate) fn status(&self) -> Option<String> {
         match (&self.message, &self.info.state) {
             (Some(message), _) => Some(message.clone()),
             (None, PlaybackState::Failed(_)) => Some(crate::messages::PLAY.into()),
@@ -385,8 +391,10 @@ impl PlayerView {
         // Después de guardar el avance: al pasar, este episodio ya consta como visto.
         let finished = info.state == PlaybackState::Ended && self.info.state != info.state;
         if self.info != info {
+            let offered = self.intro_now().is_some();
             self.info = info;
-            if self.visible {
+            // Sin controles, el botón de la intro también se va llenando.
+            if self.visible || offered || self.intro_now().is_some() {
                 cx.notify();
             }
         }
@@ -412,6 +420,13 @@ impl PlayerView {
         let starved = self.stall.shown;
         if playing && (ending || starved) {
             cx.emit(PlayerAction::Watching { ending, starved });
+        }
+        if !self.intro.asked
+            && playing
+            && let Some(duration) = self.duration()
+        {
+            self.intro.asked = true;
+            cx.emit(PlayerAction::Measured(duration));
         }
         if !self.heard && playing && !self.info.audio_tracks.is_empty() {
             self.heard = true;
@@ -523,6 +538,7 @@ impl PlayerView {
         self.auto_subtitles = AutoSubtitles::default();
         self.lacks_language = false;
         self.heard = false;
+        self.intro = IntroSkip::default();
         self.started = false;
         self.download = Download::new(cx.background_executor().now());
         self.stall = Stall::default();
@@ -776,6 +792,11 @@ impl PlayerView {
                 input::open_dialog(controls::TRACKS_DIALOG, cx);
             }
             Command::Tracks => {}
+            Command::SkipIntro => {
+                if let Some(intro) = self.intro_now() {
+                    self.player.seek_to(intro.end_secs);
+                }
+            }
             Command::Episode(step) => {
                 if self.episodes.is_some_and(|episodes| episodes.has(step)) {
                     cx.emit(PlayerAction::Episode(step));
@@ -1054,6 +1075,8 @@ impl Render for PlayerView {
                     Command::Tracks
                 } else if this.noticing() {
                     Command::Episode(Step::Next)
+                } else if this.intro_now().is_some() {
+                    Command::SkipIntro
                 } else {
                     Command::Pause
                 };
@@ -1094,6 +1117,9 @@ impl Render for PlayerView {
                 // Con el aviso a la vista lo quita, sin salir.
                 if this.noticing() {
                     return this.stay(cx);
+                }
+                if this.intro_now().is_some() {
+                    return this.keep_intro(cx);
                 }
                 this.perform(Command::Back, w, cx)
             }))
@@ -1195,8 +1221,11 @@ impl Render for PlayerView {
                 }
                 if self.noticing() {
                     let notice = self.notice(window, cx);
-                    player = player.child(notice).children(self.notice_guard());
+                    player = player.child(notice);
                 }
+                player = player
+                    .children(self.intro_button(window, cx))
+                    .children(self.notice_guard());
             }
         }
         if !self.notices.is_empty() {

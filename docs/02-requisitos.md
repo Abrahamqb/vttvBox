@@ -192,6 +192,11 @@ Estado: aprobado (2026-12-24), sin implementar.
 Avisar o registrar los streams que se descartan por no traer `url` http(s) ni `infoHash`.
 Fuente: hallazgo de la prueba del 2026-12-21.
 
+### RF-32: Omitir intros
+
+La aplicación debe permitir omitir la intro de películas y episodios.
+Fuente: declaración del usuario (2026-12-24).
+
 ## No funcionales
 
 Cada requisito no funcional indica su característica de ISO/IEC 25010:2023, como exige `AGENTS.md`. La clasificación la propuso el asistente y la aprobó el usuario el 2026-12-18.
@@ -311,6 +316,13 @@ Característica ISO/IEC 25010: seguridad (confidencialidad).
 
 La aplicación solo persiste la clave de TMDB en el almacén seguro del sistema, la enmascara y la excluye de registros, errores y SQLite.
 Fuente: AD-81.
+
+### RNF-18: Un servicio opcional caído no interrumpe la reproducción
+
+Característica ISO/IEC 25010: fiabilidad (tolerancia a fallos).
+
+Si falla el servicio que da los tiempos de las intros, la reproducción debe continuar con 0 pausas y 0 avisos en pantalla, y el fallo debe quedar en el terminal.
+Fuente: declaración del usuario (2026-12-24).
 
 ## Sin requisito todavía
 
