@@ -797,3 +797,22 @@ El recorrido empezó con la versión anterior a HU-103 a HU-106. Los perfiles, l
 | HU-107 | CA-107.4: Con las animaciones desactivadas en el sistema no se mueve, aunque el interruptor esté encendido, y Rendimiento lo explica. | blocked | 2026-12-24 | Hace falta apagar las animaciones de Windows, un ajuste de la persona. Con prueba automática de que el sistema manda; falta ver el texto. |
 | HU-107 | CA-107.5: Entre un movimiento y el siguiente no se dibuja nada, y con la ventana minimizada tampoco. | pass | 2026-12-24 | Medido en la versión optimizada, en Inicio a 1600×900 y en porcentaje de un núcleo: entre 4 y 8 % encendido, 2 % apagado y 49 % si se animara entero sin parar. Minimizada, entre 2 y 3 % en los dos casos, sin uso de GPU. Con prueba automática de que los ojos no cambian durante la espera. |
 | HU-107 | CA-107.6: La sección y el interruptor se alcanzan con ratón, con teclado y con mando. | blocked | 2026-12-24 | Hecho con ratón y con teclado, y el árbol de accesibilidad dice el nombre y si está encendido. Falta un mando. |
+
+## Calidad de vídeo (HU-115)
+
+| HU | Criterio | Resultado | Fecha | Evidencia |
+| --- | --- | --- | --- | --- |
+| HU-115 | CA-115.1: En Windows se ve un vídeo dibujado por GPU dentro de una ventana de GPUI, con un control semitransparente de GPUI encima. | pass | 2026-12-24 | Observado en el prototipo en Windows: las tres vías muestran un vídeo dibujado por GPU (`d3d11va`) bajo dos bandas translúcidas de GPUI. |
+| HU-115 | CA-115.2: Al mover la ventana, cambiarla de tamaño, ponerla a pantalla completa, minimizarla y pasarla al otro monitor, el vídeo y los controles siguen alineados. | blocked | 2026-12-24 | Observado moviendo la ventana con órdenes: siguen alineados al mover, minimizar, a pantalla completa y en el otro monitor. Al agrandarla, la vía de composición se retrasa hasta 24 px y se alinea al parar. Falta arrastrarla con el ratón. |
+| HU-115 | CA-115.3: Hay una tabla con el CPU, la GPU y la memoria de cada vía con los tres vídeos de la investigación. | pass | 2026-12-24 | Tabla en `experiments/spikes/gpu-video/README.md`: CPU, GPU y memoria de las tres vías con los tres vídeos, una toma por caso. |
+| HU-115 | CA-115.4: La tabla dice de cada vía si admite HDR, si obliga a modificar GPUI y qué equivalente tendría en Linux y macOS. | pass | 2026-12-24 | La misma página dice de cada vía si admite HDR, si obliga a modificar GPUI y su equivalente en Linux y macOS. Lo de HDR, Linux y macOS es deducido y así consta. |
+| HU-115 | CA-115.5: La vía elegida queda registrada como decisión y aprobada por el usuario antes de empezar HU-116. | blocked | 2026-12-24 | Falta que el usuario elija la vía. |
+
+## Optimización del dibujo (HU-110)
+
+| HU | Criterio | Resultado | Fecha | Evidencia |
+| --- | --- | --- | --- | --- |
+| HU-110 | CA-110.1: Una herramienta del repositorio mide CPU, GPU, memoria y fotogramas por segundo de la aplicación con una sola orden, sin tocar los datos reales de la persona. | pass | 2026-12-24 | Observado en Windows: `scripts/medir.py` midió las cuatro cosas de principio a fin con datos aparte. La primera vez pide `--preparar`, que abre la aplicación con datos vacíos y sirve el addon de prueba. |
+| HU-110 | CA-110.2: Hay una tabla con las medidas en reposo, al desplazar Inicio, al cargar una pantalla, al reproducir vídeo en ventana y a pantalla completa, y minimizada. | pass | 2026-12-24 | Tabla en `docs/features/optimizacion-del-dibujo/requisitos.md`, con vídeo 1080p24 y 4K24. |
+| HU-110 | CA-110.3: Cada medida indica el equipo, la frecuencia del monitor y cuánto varía entre tres repeticiones. | pass | 2026-12-24 | La misma tabla: equipo, 60 Hz y la menor y la mayor de tres tomas. |
+| HU-110 | CA-110.4: Los tres mayores gastos quedan identificados con la función o el elemento que los causa. | blocked | 2026-12-24 | Identificados dos: la copia y conversión del vídeo por la CPU, y los ojos del avatar, que redibujan la ventana entera. Falta tomar muestras del proceso minimizado, que gasta un 7 % sin dibujar. |

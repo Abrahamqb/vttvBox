@@ -13,13 +13,13 @@ La feature es grande, así que se divide en cortes. Cada uno se puede entregar s
 3. HU-116 con HU-118: la vía nueva y la vuelta a la actual van juntas.
 4. HU-117: dibujar por encima de 1080p donde haya vídeo por GPU. El tope se queda como respaldo ([AD-154](decisiones.md#ad-154-el-tope-de-1080p-queda-como-respaldo)).
 
-Vías que HU-115 debe comparar en Windows:
+Vías que HU-115 comparó en Windows (2026-12-24), con las medidas en su [prototipo](../../../experiments/spikes/gpu-video/README.md). Las tres funcionan y bajan la CPU de 1080p a 60 fps del 136 % a entre el 11 y el 14 % de un núcleo. Se recomienda la segunda; falta que el usuario elija (CA-115.5):
 
 | Vía | HDR | Riesgo |
 | --- | --- | --- |
-| mpv dibuja en una textura y GPUI la pinta | No: la ventana de GPUI es de 8 bits | Modificar GPUI |
-| mpv entrega su superficie y se compone debajo de la de GPUI en la misma ventana | Posible | Modificar GPUI, que crea la composición y no la expone |
-| mpv en una ventana propia debajo de una de GPUI transparente | Posible | Mantener dos ventanas alineadas; sin tocar GPUI |
+| mpv dibuja en una textura y GPUI la pinta | No: la ventana de GPUI es de 8 bits | Modificar GPUI. Redibuja la interfaz con cada fotograma |
+| mpv entrega su superficie y se compone debajo de la de GPUI en la misma ventana | Posible | Modificar GPUI, que crea la composición y no la expone. El vídeo llega algo tarde al agrandar la ventana |
+| mpv en una ventana propia debajo de una de GPUI transparente | Posible | Sin tocar GPUI, pero el vídeo sale negro al compartir solo esa ventana |
 
 ## Cortes siguientes, por detallar
 
@@ -35,7 +35,7 @@ Las opciones de cada corte entran en el grupo «Vídeo» de Rendimiento (HU-114)
 
 ## Preguntas abiertas
 
-1. ¿Se puede mantener una copia modificada de GPUI si HU-115 demuestra que hace falta? El plan de optimización lo dejaba fuera. Hay un precedente con `vendor/librqbit` (AD-78).
+1. ¿Se puede mantener una copia modificada de GPUI si HU-115 demuestra que hace falta? Hace falta para la vía recomendada; la tercera no la necesita. El plan de optimización lo dejaba fuera. Hay un precedente con `vendor/librqbit` (AD-78).
 2. ¿Quién puede probar en una NVIDIA RTX, una AMD, una pantalla HDR, Linux y macOS? Sin ellos, esos criterios quedan en `blocked` y sus historias no se publican (AD-133).
 3. ¿Se actualiza libmpv? La interpolación por movimiento necesita una copia posterior al 2026-12-16, y Linux y macOS necesitan la suya. Se decide en el corte 2, con la publicación que exista entonces.
 

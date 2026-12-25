@@ -23,7 +23,28 @@ Portátil con i5-10300H y GTX 1650 Ti, monitor principal a 180 Hz, ventana de pr
 - En el hilo principal, dos tercios se van en construir, colocar y pintar la ventana entera, y una quinta parte en Direct3D y el controlador de vídeo. Ninguna función propia destaca: construir la pantalla es un 14 %.
 - En reposo, con el avatar quieto, la aplicación gasta un 2 %. Con los ojos animados, entre 4 y 8 %.
 
-La carga de fondo del equipo hace variar cada medida varios puntos. No se ha medido el desplazamiento ni la carga de una pantalla. El vídeo gasta mucho más que la interfaz (entre 32 y 136 % de un núcleo) y tiene su propia feature, [calidad de vídeo](../calidad-de-video/investigacion.md).
+La carga de fondo del equipo hace variar cada medida varios puntos. El vídeo gasta mucho más que la interfaz (entre 32 y 136 % de un núcleo) y tiene su propia feature, [calidad de vídeo](../calidad-de-video/investigacion.md).
+
+## La medida de partida (HU-110)
+
+Con `scripts/medir.py` el 2026-12-24. Mismo portátil, ventana de 1600×900 en el monitor de 60 Hz, avatar animado y tres tomas de 6 s. Mediana y, entre paréntesis, la menor y la mayor. CPU en porcentaje de un núcleo. «Dibujos» son los de la interfaz, no los fotogramas del vídeo.
+
+| Escena | CPU | GPU, dibujo | GPU, decodificación | Memoria | Dibujos por segundo |
+| --- | --- | --- | --- | --- | --- |
+| En reposo, en Inicio | 10 % (9 a 10) | 0 % | 0 % | 95 MB (95 a 96) | 21 (21 a 22) |
+| Al desplazar Inicio | 16 % (14 a 18) | 0 % | 0 % | 115 MB (115 a 115) | 36 (35 a 36) |
+| Minimizada | 7 % (7 a 7) | 0 % | 0 % | 109 MB (108 a 109) | 0 |
+| Al cargar una ficha | 12 % (10 a 12) | 0 % | 0 % | 125 MB (125 a 125) | 21 (21 a 21) |
+| Vídeo 1080p24 en ventana | 56 % (38 a 61) | 5 % | 5 % | 307 MB (305 a 307) | 30 (29 a 30) |
+| Vídeo 1080p24 a pantalla completa | 52 % (39 a 56) | 5 % | 4 % | 185 MB (183 a 185) | 26 (26 a 27) |
+| Vídeo 4K24 en ventana | 106 % (99 a 121) | 15 % (14 a 19) | 9 % | 671 MB (664 a 672) | 25 (24 a 29) |
+| Vídeo 4K24 a pantalla completa | 110 % (100 a 123) | 14 % (14 a 19) | 9 % | 664 MB (663 a 665) | 30 (26 a 30) |
+
+- El mayor gasto es el vídeo: la CPU copia y convierte cada fotograma ([investigación](../calidad-de-video/investigacion.md)).
+- En reposo, lo que dibuja son los ojos del avatar: cada paso redibuja la ventana entera.
+- Minimizada no dibuja nada y aun así gasta un 7 %. La causa está sin identificar (HU-112).
+- El vídeo 1080p24 varió entre 26 y 61 % en nueve tomas: para comparar un cambio hace falta más de una medida.
+- 1080p a 60 fps no se midió con esta herramienta. La tabla de calidad de vídeo tiene una toma suelta.
 
 ## Requisitos
 

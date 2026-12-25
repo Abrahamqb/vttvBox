@@ -20,7 +20,7 @@ Cubre: RNF-20, RNF-22.
 4. CA-115.4: La tabla dice de cada vía si admite HDR, si obliga a modificar GPUI y qué equivalente tendría en Linux y macOS.
 5. CA-115.5: La vía elegida queda registrada como decisión y aprobada por el usuario antes de empezar HU-116.
 
-**Estado.** aprobada (2026-12-24), sin implementar.
+**Estado.** en curso (2026-12-24). El prototipo compara las tres vías; falta arrastrar la ventana con el ratón (CA-115.2) y que el usuario elija la vía (CA-115.5).
 
 ## HU-116: Ver vídeo sin que el equipo se esfuerce
 

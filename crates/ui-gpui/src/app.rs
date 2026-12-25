@@ -10,6 +10,8 @@ use crate::widgets::avatar::LiveAvatar;
 use application::{ManageLibrary, SourcePrefs};
 use domain::{Profile, ProfileId};
 use gpui::{Context, Entity, Window, div, prelude::*};
+use std::sync::{LazyLock, Mutex};
+use std::time::{Duration, Instant};
 
 /// Raíz de la ventana: elige entre la pantalla de perfiles y la aplicación de un perfil.
 pub struct AppRoot {
@@ -203,8 +205,26 @@ impl AppRoot {
     }
 }
 
+/// Con `VTTVBOX_TEST_FRAMES` definida, anota cada segundo cuántas veces se dibujó la ventana, para
+/// `scripts/medir.py` (HU-110). Sin dibujo no anota nada.
+fn count_frame() {
+    static ON: LazyLock<bool> = LazyLock::new(|| std::env::var_os("VTTVBOX_TEST_FRAMES").is_some());
+    static COUNT: Mutex<Option<(Instant, u32)>> = Mutex::new(None);
+    if !*ON {
+        return;
+    }
+    let Ok(mut count) = COUNT.lock() else { return };
+    let (since, frames) = count.get_or_insert_with(|| (Instant::now(), 0));
+    *frames += 1;
+    if since.elapsed() >= Duration::from_secs(1) {
+        tracing::info!(frames = *frames, "fotogramas");
+        *count = None;
+    }
+}
+
 impl Render for AppRoot {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        count_frame();
         // El selector de perfiles mide como el resto en el modo guardado (CA-57.11); el catálogo
         // fija el suyo.
         if self.catalog.is_none() {

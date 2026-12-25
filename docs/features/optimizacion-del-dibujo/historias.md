@@ -17,7 +17,7 @@ Cubre: RNF-19.
 3. CA-110.3: Cada medida indica el equipo, la frecuencia del monitor y cuánto varía entre tres repeticiones.
 4. CA-110.4: Los tres mayores gastos quedan identificados con la función o el elemento que los causa.
 
-**Estado.** aprobada (2026-12-24), sin implementar.
+**Estado.** en curso (2026-12-24). La herramienta y la tabla están hechas. Falta CA-110.4: identificar qué gasta con la ventana minimizada.
 
 ## HU-111: Los adornos no siguen al monitor
 
@@ -79,3 +79,20 @@ Cubre: RF-34, RNF-12.
 9. CA-114.9: En «Automático», un equipo que solo tiene gráfica integrada usa el vídeo por GPU y deja apagadas las mejoras que más gráfica gastan. La persona puede encenderlas.
 
 **Estado.** aprobada (2026-12-24), sin implementar. CA-114.9 se añadió el mismo día por la pregunta del usuario sobre las gráficas integradas. El mockup se presenta antes de programarla.
+
+## HU-119: Ver el consumo sobre el vídeo
+
+Cubre: RF-34.
+
+**Historia.** Como persona que nota tirones o calor, quiero ver sobre el vídeo qué gasta la aplicación, para saber si el equipo puede con él. Pedida por el usuario el 2026-12-24.
+
+**Criterios de aceptación.**
+
+1. CA-119.1: Rendimiento tiene el interruptor «Mostrar el consumo sobre el vídeo», apagado por defecto. Se conserva al reiniciar.
+2. CA-119.2: Encendido, un panel arriba a la izquierda dice cuántos fotogramas del vídeo se perdieron en el último minuto y cuándo, la resolución y los fotogramas por segundo, quién decodifica, y cuánto usa la aplicación de procesador, gráfica y memoria.
+3. CA-119.3: Se actualiza una vez por segundo, sin animaciones, y sube el CPU de la reproducción menos de 1 punto, medido con la herramienta de HU-110. [inferido: el límite es del asistente]
+4. CA-119.4: Un dato que el sistema no da no aparece.
+5. CA-119.5: No tapa los controles, los avisos ni «Omitir intro» a 960×600 ni en Televisión.
+6. CA-119.6: Con los controles a la vista, un botón lo oculta y apaga el interruptor. Se alcanza con ratón, teclado y mando.
+
+**Estado.** propuesta, sin aprobar. Maqueta en `mockups/index.html`. Los datos del vídeo los da mpv; leer procesador, gráfica y memoria necesita código propio de cada sistema y una decisión registrada.
