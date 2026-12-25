@@ -1,4 +1,4 @@
-> Estado: aprobado por el usuario el 2026-12-24, salvo AD-161, que tomó el asistente al implementar HU-119
+> Estado: aprobado por el usuario el 2026-12-24
 > Última actualización: 2026-12-24
 > Modo: new-feature
 
@@ -24,9 +24,11 @@ Context: HU-119 enseña cuánto usa la aplicación de procesador, gráfica y mem
 Options:
 - A) Una dependencia multiplataforma (`sysinfo`). Da procesador y memoria en los tres sistemas, pero no el uso de la gráfica por proceso ni cuál decodifica, que son la parte que falta.
 - B) Las API de Windows con `windows-sys`, que ya es dependencia: tiempos y memoria del proceso, contadores de rendimiento de la gráfica y el nombre de la tarjeta que el contador señala.
-Decision: B, en `ui-gpui/src/system.rs`, junto al resto de integraciones nativas. Lo que cuenta el reproductor pasa por el puerto `Player` (`watch_stats` y `stats`).
+Decision: B, aprobada por el usuario el 2026-12-24, en `ui-gpui/src/system.rs`, junto al resto de integraciones nativas. Lo que cuenta el reproductor pasa por el puerto `Player` (`watch_stats` y `stats`).
 Consequences:
 - En Linux y macOS el panel enseña solo lo del vídeo hasta que alguien escriba su lectura (CA-119.6).
+- Vía prevista en Linux, sin probar: procesador y memoria de `/proc/self`, nombre del procesador de `/proc/cpuinfo` y uso de la gráfica de `/proc/self/fdinfo`, que rellenan los controladores de Intel y AMD. El de NVIDIA necesita su propia biblioteca, NVML.
+- Vía prevista en macOS, sin probar: procesador y memoria con las llamadas del sistema, nombre del procesador con `sysctl` y el de la gráfica con Metal. No se conoce una API pública que dé el uso de la gráfica por proceso: esa fila no saldría.
 - No hay un trait en `application` para el equipo: solo existe una lectura y no es un proveedor externo. Si otro sistema necesita la suya, basta otro `Meter`.
 - El procesador se da en % de todo el equipo, como el Administrador de tareas. `scripts/medir.py` lo da en % de un núcleo: no son comparables a simple vista.
 - El nombre de la gráfica sale de la que está decodificando, no de la que dibuja: en un portátil con dos pueden ser distintas.
