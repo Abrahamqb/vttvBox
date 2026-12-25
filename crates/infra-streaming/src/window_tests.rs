@@ -845,8 +845,11 @@ fn a_probe_of_a_silent_torrent_ends_on_cancel_shutdown_or_deadline() {
     assert_eq!(engine.tracks(&wanted, &idle), Err(TorrentError::NotFound));
     let took = start.elapsed();
     println!("plazo agotado en {took:?}");
+    // Sin nadie que dé el contenido, la prueba de conexión no agota su plazo largo.
+    let start = Instant::now();
     let silent_answer = engine.answers(&wanted, true, &idle);
     assert_eq!(silent_answer, Err(TorrentError::NotFound));
+    assert!(start.elapsed() >= ANSWER_LISTING && start.elapsed() < ANSWER_TIMEOUT);
     assert!(
         took >= PROBE_TIMEOUT && took < Duration::from_secs(15),
         "{took:?}"

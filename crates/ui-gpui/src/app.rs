@@ -4,10 +4,12 @@
 use crate::compose::{OpenStore, Services};
 use crate::input;
 use crate::screens::catalog::{CatalogView, SwitchProfile};
-use crate::screens::library::{ActiveLibrary, Languages, LibrarySession, SkipIntros, TestSources};
+use crate::screens::library::{
+    ActiveLibrary, Languages, LibrarySession, SkipIntros, TestCount, TestSources,
+};
 use crate::screens::profiles::{Chosen, LanguagesChosen, ProfilesView, RetryStore};
 use crate::widgets::avatar::LiveAvatar;
-use application::{ManageLibrary, SourcePrefs};
+use application::{DEFAULT_TEST_COUNT, ManageLibrary, SourcePrefs};
 use domain::{Profile, ProfileId};
 use gpui::{Context, Entity, Window, div, prelude::*};
 
@@ -224,6 +226,9 @@ impl Render for AppRoot {
             let test = (self.services.store.as_ref().ok())
                 .and_then(|store| store.settings.test_sources().ok());
             cx.set_global(TestSources(test.unwrap_or(false)));
+            let count = (self.services.store.as_ref().ok())
+                .and_then(|store| store.settings.test_count().ok());
+            cx.set_global(TestCount(count.unwrap_or(DEFAULT_TEST_COUNT)));
             let avatar = (self.services.store.as_ref().ok())
                 .and_then(|store| store.settings.live_avatar().ok());
             cx.set_global(LiveAvatar(avatar.unwrap_or(true)));

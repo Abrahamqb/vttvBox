@@ -57,7 +57,8 @@ pub use search::{
     SearchTitles,
 };
 pub use settings::{
-    DisplayMode, ManageSettings, NavPlace, SettingsError, SettingsStore, SourcePrefs, SourceTab,
+    DEFAULT_TEST_COUNT, DisplayMode, MAX_TEST_COUNT, ManageSettings, NavPlace, SettingsError,
+    SettingsStore, SourcePrefs, SourceTab,
 };
 pub use storage::{ManageStorage, Places, Stalled, StorageError, StoragePlaces};
 pub use streams::{

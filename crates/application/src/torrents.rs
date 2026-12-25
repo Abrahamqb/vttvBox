@@ -243,7 +243,8 @@ pub trait TorrentEngine: Send + Sync {
         Err(TorrentError::Open("no se pueden leer las pistas".into()))
     }
     /// Lo que tarda el archivo en entregar sus primeros datos y, con `read_tracks`, sus pistas si
-    /// se entienden (HU-119). Con los mismos límites que [`TorrentEngine::tracks`].
+    /// se entienden (HU-119). Bloquea unos 20 s si nadie da el contenido del torrent, 45 s como mucho
+    /// si es lento, y antes si `cancelled` pasa a `true`.
     ///
     /// # Errors
     ///

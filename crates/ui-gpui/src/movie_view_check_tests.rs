@@ -597,6 +597,15 @@ fn the_first_ten_are_tested_and_their_language_is_not_asked_again(cx: &mut TestA
     assert!(!t.painted("sources-quiet"));
 }
 
+/// CA-119.10: se prueban tantas como se eligió.
+#[gpui::test]
+fn the_chosen_number_of_sources_is_tested(cx: &mut TestAppContext) {
+    let mut t = testing(cx);
+    t.cx.update(|_, cx| cx.set_global(crate::screens::library::TestCount(3)));
+    t.open(None, twelve());
+    assert_eq!(t.tested(3), hashes("abc"));
+}
+
 /// CA-119.3: solo con todas las pruebas terminadas se sabe cuál es la más rápida.
 #[gpui::test]
 fn the_fastest_is_named_when_every_test_ends(cx: &mut TestAppContext) {

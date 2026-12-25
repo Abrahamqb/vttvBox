@@ -135,7 +135,7 @@ pub trait SubtitleFinder: Send + Sync {
 const SUBTITLES_WAIT: Duration = Duration::from_secs(15);
 
 /// Lo que se espera a los primeros datos de una fuente directa al probarla (CA-119.4).
-const ANSWER_WAIT: Duration = Duration::from_secs(15);
+const ANSWER_WAIT: Duration = Duration::from_secs(30);
 
 /// Lo que respondió un addon al pedirle subtítulos, listo para ofrecer.
 pub struct AddonSubtitles {

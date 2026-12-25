@@ -11,7 +11,8 @@ Muchas fuentes de la lista no entregan nada, y hoy solo se sabe al reproducirlas
 ### RF-35.1: Probar las primeras fuentes
 
 Refines: RF-35
-Con la opción encendida, la aplicación debe probar las 10 primeras fuentes de la lista, en el orden que dejan los filtros elegidos, y apartar las que no entregan nada.
+Con la opción encendida, la aplicación debe probar las primeras fuentes de la lista, en el orden que dejan los filtros elegidos, y apartar las que no entregan nada.
+La cantidad la elige la persona, de 1 a 99, y empieza en 10.
 Fuente: petición del usuario (2026-12-24).
 
 ### RF-35.2: Opcional

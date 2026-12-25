@@ -3,6 +3,11 @@
 use domain::{Language, Preferences, Profile, ProfileId};
 use std::sync::Arc;
 
+/// Fuentes que se prueban solas mientras no se elija otra cosa (HU-119).
+pub const DEFAULT_TEST_COUNT: u32 = 10;
+/// Cuántas se pueden probar solas como mucho (CA-119.10).
+pub const MAX_TEST_COUNT: u32 = 99;
+
 /// Modo de pantalla: en televisión todo es más grande (AD-116).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum DisplayMode {
@@ -181,6 +186,18 @@ pub trait SettingsStore: Send + Sync {
     ///
     /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn set_test_sources(&self, on: bool) -> Result<(), SettingsError>;
+    /// Cuántas fuentes se prueban solas; `None` si no se ha elegido (CA-119.10).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    fn test_count(&self) -> Result<Option<u32>, SettingsError>;
+    /// Guarda cuántas fuentes se prueban solas.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    fn set_test_count(&self, count: u32) -> Result<(), SettingsError>;
     /// Encender solo el motor de torrents al abrir; `None` si no se ha elegido (CA-07.6).
     ///
     /// # Errors
@@ -360,6 +377,25 @@ impl ManageSettings {
     /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn set_test_sources(&self, on: bool) -> Result<(), SettingsError> {
         self.0.set_test_sources(on)
+    }
+
+    /// Cuántas fuentes se prueban solas, de 1 a [`MAX_TEST_COUNT`] (CA-119.10).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    pub fn test_count(&self) -> Result<u32, SettingsError> {
+        let count = self.0.test_count()?.unwrap_or(DEFAULT_TEST_COUNT);
+        Ok(count.clamp(1, MAX_TEST_COUNT))
+    }
+
+    /// Guarda cuántas fuentes se prueban solas.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    pub fn set_test_count(&self, count: u32) -> Result<(), SettingsError> {
+        self.0.set_test_count(count.clamp(1, MAX_TEST_COUNT))
     }
 
     /// Apagado mientras la persona no lo pida (CA-07.5).
@@ -580,6 +616,15 @@ pub(crate) mod tests {
         }
 
         fn set_test_sources(&self, _: bool) -> Result<(), SettingsError> {
+            Ok(())
+        }
+
+        // También.
+        fn test_count(&self) -> Result<Option<u32>, SettingsError> {
+            Ok(None)
+        }
+
+        fn set_test_count(&self, _: u32) -> Result<(), SettingsError> {
             Ok(())
         }
 

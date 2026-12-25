@@ -84,6 +84,19 @@ impl TestSources {
     }
 }
 
+/// Cuántas fuentes se prueban solas (CA-119.10).
+pub(crate) struct TestCount(pub u32);
+
+impl Global for TestCount {}
+
+impl TestCount {
+    /// Las de partida mientras no se elija otra cosa.
+    pub(crate) fn get(cx: &App) -> u32 {
+        cx.try_global::<Self>()
+            .map_or(application::DEFAULT_TEST_COUNT, |count| count.0)
+    }
+}
+
 impl ActiveLibrary {
     /// Perfil activo y su biblioteca, o el texto que explica por qué no hay.
     pub(crate) fn get(cx: &App) -> Result<(ProfileId, ManageLibrary), String> {
@@ -135,6 +148,16 @@ impl ActiveLibrary {
             && let Err(error) = settings.set_test_sources(on)
         {
             tracing::warn!(%error, "no se pudo guardar si se prueban las fuentes");
+        }
+    }
+
+    /// Como `set_test_sources`.
+    pub(crate) fn set_test_count(count: u32, cx: &mut App) {
+        cx.set_global(TestCount(count));
+        if let Some(settings) = Self::session(cx).and_then(|session| session.settings.as_ref())
+            && let Err(error) = settings.set_test_count(count)
+        {
+            tracing::warn!(%error, "no se pudo guardar cuántas fuentes se prueban");
         }
     }
 

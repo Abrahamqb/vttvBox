@@ -3,7 +3,7 @@
 
 use super::MovieView;
 use crate::player::view::PlayerView;
-use crate::screens::library::{Languages, TestSources};
+use crate::screens::library::{Languages, TestCount, TestSources};
 use crate::screens::sources::{self, StreamsState};
 use crate::torrent_panel::{Engine, category};
 use application::{
@@ -22,8 +22,6 @@ use std::time::{Duration, Instant};
 const AT_ONCE: usize = 5;
 /// Cuántas se comprueban solas al abrir las fuentes (CA-65.1).
 const AUTOMATIC: usize = 5;
-/// Cuántas fuentes de la lista se prueban solas (CA-119.2).
-const TESTED: usize = 10;
 
 /// Un archivo de un torrent: lo que se comprueba y se recuerda.
 pub(crate) type FileKey = (String, Option<u32>);
@@ -112,7 +110,7 @@ impl Job {
         let cancelled = Arc::new(AtomicBool::new(false));
         let (send, receive) = oneshot::channel();
         let flag = cancelled.clone();
-        // Hilo propio: puede bloquear 15 s y no debe quitar sitio a imágenes y fichas.
+        // Hilo propio: puede bloquear decenas de segundos y no debe quitar sitio a imágenes y fichas.
         // Si no se puede crear, `send` se suelta.
         let spawned = std::thread::Builder::new()
             .name("source-check".into())
@@ -317,7 +315,7 @@ impl MovieView {
                 return;
             };
             let table = found.table(key, &self.checks);
-            let first = (table.rows.iter().take(TESTED))
+            let first = (table.rows.iter().take(TestCount::get(cx) as usize))
                 .map(|source| source.stream.source.clone())
                 .collect();
             self.checks.first = Some((tab, first));

@@ -3,7 +3,7 @@
 //! el guardado viven en `application`.
 
 use crate::input::{self, Spot};
-use crate::screens::library::{ActiveLibrary, TestSources};
+use crate::screens::library::{ActiveLibrary, TestCount, TestSources};
 use crate::settings::{checkbox, label, rows, switch};
 use crate::theme;
 use crate::widgets::button::{button, confirm_button, icon_button};
@@ -11,11 +11,11 @@ use crate::widgets::collection_name::{actions, card, scrim};
 use crate::widgets::icon;
 use crate::widgets::side_panel::{SidePanel, over_window};
 use crate::widgets::text_field::{Submit, TextField};
-use application::{ADDON_WARNING, AddonError, ManageAddons};
+use application::{ADDON_WARNING, AddonError, DEFAULT_TEST_COUNT, MAX_TEST_COUNT, ManageAddons};
 use domain::Addon;
 use gpui::{
     AnyElement, ClickEvent, Context, Div, Entity, FontWeight, PathPromptOptions, ScrollHandle,
-    Window, div, prelude::*,
+    Window, div, prelude::*, rems,
 };
 use std::path::{Path, PathBuf};
 
@@ -48,6 +48,8 @@ pub struct AddonsPanel {
     service: Result<ManageAddons, String>,
     addons: Vec<Addon>,
     url: Entity<TextField>,
+    /// Cuántas fuentes se prueban solas (CA-119.10).
+    count: Entity<TextField>,
     adding: bool,
     /// Hay que aceptar los riesgos: nunca se ha hecho en este dispositivo (CA-76.4).
     must_accept: bool,
@@ -75,10 +77,20 @@ impl AddonsPanel {
         });
         cx.subscribe(&url, |panel, _, _: &Submit, cx| panel.install(cx))
             .detach();
+        let count = cx.new(|cx| {
+            let mut count = TextField::new("addons/test-count", "1-99", cx);
+            count.set_text(&TestCount::get(cx).to_string(), cx);
+            count
+        });
+        cx.observe(&count, |_, field, cx| Self::count_typed(&field, cx))
+            .detach();
+        cx.subscribe(&count, |panel, _, _: &Submit, cx| panel.show_count(cx))
+            .detach();
         let mut panel = Self {
             service,
             addons: Vec::new(),
             url,
+            count,
             adding: false,
             must_accept: true,
             accepted: false,
@@ -90,6 +102,57 @@ impl AddonsPanel {
         };
         panel.run(cx, Job::Load, |service| service.list());
         panel
+    }
+
+    /// Deja en el campo solo un número de 1 a 99 y lo aplica. Vacío, sigue valiendo el anterior.
+    fn count_typed(field: &Entity<TextField>, cx: &mut Context<Self>) {
+        let text = field.read(cx).text().to_owned();
+        let clean = clean_count(&text);
+        let count = clean.parse::<u32>().ok();
+        field.update(cx, |field, cx| {
+            field.invalid = count.is_none();
+            if clean != text {
+                field.set_text(&clean, cx);
+            }
+        });
+        if let Some(count) = count
+            && count != TestCount::get(cx)
+        {
+            ActiveLibrary::set_test_count(count, cx);
+        }
+    }
+
+    /// Escribe en el campo el número que rige.
+    fn show_count(&self, cx: &mut Context<Self>) {
+        let count = TestCount::get(cx).to_string();
+        self.count
+            .update(cx, |field, cx| field.set_text(&count, cx));
+    }
+
+    /// Cuántas fuentes se prueban, bajo el interruptor encendido.
+    fn count_row(&self, cx: &mut Context<Self>) -> Div {
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_3()
+            .child(
+                label(
+                    "Fuentes que se prueban",
+                    "De 1 a 99. Cuantas más, más tarda y más datos gasta.",
+                )
+                .min_w(rems(15.)),
+            )
+            .child(div().w(rems(4.)).flex_none().child(self.count.clone()))
+            .child(input::clickable(
+                button("addons-test-default", "Default", theme::surface_2()),
+                Spot::new("addons/test-default"),
+                cx,
+                |panel, _: &ClickEvent, _, cx| {
+                    ActiveLibrary::set_test_count(DEFAULT_TEST_COUNT, cx);
+                    panel.show_count(cx);
+                },
+            ))
     }
 
     /// Ejecuta una operación del caso de uso en el executor de fondo y muestra su resultado.
@@ -536,6 +599,17 @@ fn detail(addon: &Addon) -> String {
         .join(" · ")
 }
 
+/// Las cifras de `text`, sin ceros delante y con el tope aplicado.
+fn clean_count(text: &str) -> String {
+    let digits: String = text.chars().filter(char::is_ascii_digit).collect();
+    let digits = digits.trim_start_matches('0');
+    if digits.len() > 2 {
+        MAX_TEST_COUNT.to_string()
+    } else {
+        digits.to_owned()
+    }
+}
+
 fn host(url: &str) -> Option<String> {
     let rest = url.split_once("://")?.1;
     let server = rest.split(['/', '?', '#']).next()?;
@@ -601,17 +675,19 @@ impl Render for AddonsPanel {
             name,
             label(
                 name,
-                "Al abrir «Elegir fuente», prueba las 10 primeras y deja al final las que no \
+                "Al abrir «Elegir fuente», prueba las primeras y deja al final las que no \
                  responden. Se conecta a ellas aunque no las elijas. Los torrents solo se prueban \
                  con su motor activo.",
             ),
             TestSources::on(cx),
             cx,
-            |_, on, cx| {
+            |panel, on, cx| {
                 ActiveLibrary::set_test_sources(on, cx);
+                panel.show_count(cx);
                 cx.notify();
             },
         );
+        let count = TestSources::on(cx).then(|| self.count_row(cx));
         let feedback = if self.adding { vec![] } else { self.feedback() };
         div()
             .w_full()
@@ -621,7 +697,7 @@ impl Render for AddonsPanel {
             .child(head)
             .children(feedback)
             .child(list)
-            .child(rows().child(test))
+            .child(rows().child(test).children(count))
             .children((self.asking.clone()).map(|ask| self.confirmation(&ask, window, cx)))
             .children(self.adding.then(|| self.add_panel(window, cx)))
     }
@@ -742,13 +818,37 @@ mod tests {
                 settings: Some(settings.clone()),
             })));
         });
-        let (_, cx) = open(cx);
+        let (panel, cx) = open(cx);
         assert_eq!(settings.test_sources(), Ok(false));
-        for on in [true, false] {
+        for on in [true, false, true] {
             click("addons/test-sources", cx);
             assert_eq!(settings.test_sources(), Ok(on));
             assert_eq!(cx.update(|_, cx| TestSources::on(cx)), on);
+            // CA-119.10: cuántas se prueban solo se ve encendido.
+            assert_eq!(painted("addons/test-count", cx), on);
         }
+        let shown = |cx: &VisualTestContext| {
+            panel.read_with(cx, |p, cx| p.count.read(cx).text().to_owned())
+        };
+        assert_eq!(shown(cx), "10");
+        // Vacío no cambia nada; las letras se descartan y de 99 no pasa.
+        for (typed, left, saved) in [
+            ("25", "25", 25),
+            ("", "", 25),
+            ("0", "", 25),
+            ("a7", "7", 7),
+            ("150", "99", 99),
+        ] {
+            panel.update(cx, |p, cx| {
+                p.count.update(cx, |field, cx| field.set_text(typed, cx));
+            });
+            cx.run_until_parked();
+            assert_eq!(shown(cx), left);
+            assert_eq!(settings.test_count(), Ok(saved));
+        }
+        click("addons/test-default", cx);
+        assert_eq!(shown(cx), "10");
+        assert_eq!(settings.test_count(), Ok(10));
     }
 
     /// CA-76.2 y CA-76.4: el formulario solo se ve al agregar, y los riesgos se aceptan una vez.

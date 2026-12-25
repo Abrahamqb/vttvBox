@@ -43,6 +43,15 @@ use storage::{VideoOnlyFactory, is_video_path};
 const OPEN_TIMEOUT: Duration = Duration::from_secs(60);
 /// Plazo de una comprobación de pistas; queda 1 s de los 15 para soltar el torrent.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(14);
+/// Al probar la conexión, lo que se espera a que alguien dé el contenido del torrent. Sin eso no
+/// hay nadie, y no vale la pena esperar más (AD-155).
+const ANSWER_LISTING: Duration = Duration::from_secs(20);
+/// Plazo entero de esa prueba: quien ya dio el contenido puede ser solo lento.
+const ANSWER_TIMEOUT: Duration = Duration::from_secs(45);
+/// Una vez que respondió, lo que se espera a sus pistas.
+const ANSWER_TRACKS: Duration = Duration::from_secs(10);
+/// Conexiones por torrent al comprobar, en lugar de las 128 de librqbit: basta una pieza.
+const PROBE_PEERS: usize = 50;
 /// Lo que se adelanta del final de un archivo preparado, donde MKV y MP4 pueden llevar el índice.
 const TAIL: u64 = 1 << 20;
 /// Cada cuánto se mira si una comprobación se canceló.
@@ -133,7 +142,11 @@ impl RqbitEngine {
         let start = |e: &dyn std::fmt::Display| TorrentError::Start(e.to_string());
         let dir = self.data_dir.join(PROBE_DIR);
         std::fs::create_dir_all(&dir).map_err(|e| start(&e))?;
-        let session = Session::new_with_opts(dir, self.options())
+        let options = SessionOptions {
+            peer_limit: Some(PROBE_PEERS),
+            ..self.options()
+        };
+        let session = Session::new_with_opts(dir, options)
             .await
             .map_err(|e| start(&format!("{e:#}")))?;
         Ok(Probes {
@@ -151,7 +164,19 @@ impl RqbitEngine {
         cancelled: &AtomicBool,
         read: impl FnOnce(&mut Probe<'_>, &Probes) -> T,
     ) -> Result<T, TorrentError> {
-        let deadline = Instant::now() + PROBE_TIMEOUT;
+        self.probe_within((PROBE_TIMEOUT, PROBE_TIMEOUT), file, cancelled, read)
+    }
+
+    /// Como `probe`, con el plazo para conocer el contenido del torrent y el de todo.
+    fn probe_within<T>(
+        &self,
+        (listing, total): (Duration, Duration),
+        file: &TorrentFile,
+        cancelled: &AtomicBool,
+        read: impl FnOnce(&mut Probe<'_>, &Probes) -> T,
+    ) -> Result<T, TorrentError> {
+        let start = Instant::now();
+        let (listed_by, deadline) = (start + listing, start + total);
         let (runtime, mut stopped, probes) = {
             let running = lock(&self.running);
             let running = running.as_ref().ok_or(TorrentError::Off)?;
@@ -185,8 +210,10 @@ impl RqbitEngine {
         let session = probes.session.clone();
         let peers = self.peers();
         let mut watched = stopped.clone();
-        let source = TorrentSource::open(runtime, stopped, lease, PROBE_TIMEOUT, async {
-            let opening = open_probe(&session, file, request, peers);
+        let source = TorrentSource::open(runtime, stopped, lease, total, async {
+            let listed = list(&session, file, peers);
+            let listed = bounded(&mut watched, cancelled, listed_by, listed).await??;
+            let opening = open_probe(&session, file, listed, request);
             bounded(&mut watched, cancelled, deadline, opening).await?
         })?;
         let mut probe = Probe {
@@ -368,13 +395,15 @@ impl TorrentEngine for RqbitEngine {
         cancelled: &AtomicBool,
     ) -> Result<(Duration, Option<Tracks>), TorrentError> {
         let start = Instant::now();
-        self.probe(file, cancelled, |probe, _| {
+        let limits = (ANSWER_LISTING, ANSWER_TIMEOUT);
+        self.probe_within(limits, file, cancelled, |probe, _| {
             // Un byte espera a su pieza entera, ya verificada.
             if !matches!(probe.read(&mut [0]), Ok(1..)) {
                 let empty = || TorrentError::Open("el video está vacío".into());
                 return Err(probe.failure.take().unwrap_or_else(empty));
             }
             let after = start.elapsed();
+            probe.deadline = probe.deadline.min(Instant::now() + ANSWER_TRACKS);
             // Ya respondió: unas pistas ilegibles no la dejan por muerta.
             let tracks = (read_tracks && probe.seek(io::SeekFrom::Start(0)).is_ok())
                 .then(|| probe.tracks().ok())
@@ -575,16 +604,15 @@ async fn open_file(
     open_listed(session, file, listed, request, SKIP_AFTER, KEEP_EDGES).await
 }
 
-/// Como `open_file`, sin ventana: no da de alta una lectura y, con 1 byte por delante,
+/// Como `open_listed`, sin ventana: no da de alta una lectura y, con 1 byte por delante,
 /// librqbit solo pide la pieza que se está leyendo (HU-65).
 async fn open_probe(
     session: &Arc<Session>,
     file: &TorrentFile,
+    listed: ListOnlyResponse,
     request: Request,
-    peers: Vec<std::net::SocketAddr>,
 ) -> Result<Opened, TorrentError> {
     let open = |e: &dyn std::fmt::Display| TorrentError::Open(e.to_string());
-    let listed = list(session, file, peers).await?;
     let added = add_listed(session, file, listed, request).await?;
     added
         .handle
