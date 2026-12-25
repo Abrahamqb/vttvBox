@@ -16,3 +16,33 @@ Consequences:
 - La vía actual no se retira cuando exista la nueva: es la que usan los equipos sin la nueva, y Linux y macOS hasta que tengan la suya (HU-118).
 - Rendimiento gana la opción «Resolución máxima del vídeo», «Automática» o «1080p» (HU-114, HU-117).
 Status: active
+
+## AD-157: El vídeo por GPU usa composición, y la vía se elige en Configuración
+Date: 2026-12-24
+Context: HU-115 midió tres vías en Windows. Las tres bajan el consumo; cambia cómo se coloca el vídeo dentro de la ventana.
+Options:
+- A) Solo composición, con la vía actual de respaldo.
+- B) Solo una ventana aparte, sin modificar GPUI. El vídeo sale negro al capturar solo la ventana de la aplicación.
+- C) Las dos, a elegir, con composición por defecto y reinicio al cambiar.
+Decision: C (elegida por el usuario el 2026-12-24, que propuso hacerlas configurables y reiniciar; el asistente recomendaba A).
+Consequences:
+- Primero composición y el respaldo (HU-116, HU-118); después la ventana aparte, el selector y el reinicio (HU-120).
+- Cada cambio del reproductor se prueba en las dos vías.
+- Excepción a CA-114.7: esta opción se aplica al reiniciar. El resto, al momento.
+- El usuario pidió un apartado propio en Configuración. Se llama «Vídeo» y lleva las opciones de vídeo que HU-114 ponía como grupo dentro de Rendimiento; esa historia cambia. Que sea una sección y no un grupo es la lectura del asistente, pendiente de confirmar.
+Status: active
+
+## AD-158: Copia modificada del dibujante de GPUI para Windows
+Date: 2026-12-24
+Context: GPUI ocupa la capa inferior de la ventana y no deja poner nada debajo, así que la composición exige cambiar `gpui_renderer_d3d11` (Apache-2.0).
+Options:
+- A) Copia en `vendor/` con un parche pequeño y `[patch.crates-io]`, como `librqbit` (AD-78).
+- B) Un fork aparte en GitHub. Otro repositorio que mantener para 50 líneas.
+- C) Esperar a que GPUI lo ofrezca. No hay fecha.
+Decision: A (el usuario aceptó mantener la copia al elegir la vía).
+Consequences:
+- El parche añade una capa bajo la interfaz y `set_video_chain`, que recibe la superficie de mpv y guarda su propia referencia. No cambia nada si nadie la llama.
+- `application` no conoce tipos de Windows: el puerto solo dice si el reproductor pone la imagen por su cuenta y recibe el tamaño. `infra-player` entrega la superficie a una función que le da la raíz de composición, y esa función llama a la copia de GPUI.
+- La ventana es transparente solo mientras hay vídeo por esta vía, porque GPUI suaviza peor el texto en una ventana transparente.
+- Al actualizar GPUI hay que rehacer el parche; los pasos están en `vendor/README.md`.
+Status: active

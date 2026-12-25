@@ -69,12 +69,12 @@ Cubre: RF-34, RNF-12.
 **Criterios de aceptación.**
 
 1. CA-114.1: Rendimiento empieza con un nivel: «Automático», «Ahorro», «Calidad» o «Personalizado». Una instalación nueva está en «Automático».
-2. CA-114.2: Debajo hay dos grupos, «Interfaz» y «Vídeo», con todas las opciones que el nivel decide. Cambiar una pasa el nivel a «Personalizado», y volver a un nivel las restaura.
+2. CA-114.2: El nivel decide las opciones de «Interfaz», debajo de él, y las de la sección «Vídeo» de Configuración (AD-157). Cambiar una pasa el nivel a «Personalizado», y volver a un nivel las restaura.
 3. CA-114.3: «Interfaz» incluye el avatar de la barra, «Reducir movimiento» (HU-34, que el diseño de Configuración no ubicaba en esta sección porque no existía) y el límite de fotogramas de los adornos (30, 60 o el del monitor).
 4. CA-114.4: «Vídeo» incluye cada opción que entregue la feature de calidad de vídeo. Ninguna opción se muestra antes de que funcione.
 5. CA-114.5: Una opción que el sistema operativo no tiene no aparece. Una que el sistema tiene pero el equipo no admite aparece apagada y dice qué necesita, por ejemplo «Necesita una tarjeta NVIDIA RTX».
 6. CA-114.6: Cada opción dice en una frase qué cambia y qué cuesta, sin nombres internos de mpv.
-7. CA-114.7: Los cambios se aplican al momento, también con un vídeo en marcha, y se conservan al reiniciar.
+7. CA-114.7: Los cambios se aplican al momento, también con un vídeo en marcha, y se conservan al reiniciar. La excepción es «Cómo se muestra el vídeo», que se aplica al reiniciar (AD-157).
 8. CA-114.8: Con teclado y mando se llega a todas las opciones, también en Televisión y a 960×600.
 9. CA-114.9: En «Automático», un equipo que solo tiene gráfica integrada usa el vídeo por GPU y deja apagadas las mejoras que más gráfica gastan. La persona puede encenderlas.
 

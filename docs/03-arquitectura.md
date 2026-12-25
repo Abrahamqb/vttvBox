@@ -217,3 +217,5 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-154](features/calidad-de-video/decisiones.md#ad-154-el-tope-de-1080p-queda-como-respaldo) El tope de 1080p queda como respaldo cuando no hay vídeo por GPU
 - [AD-155](features/optimizacion-del-dibujo/decisiones.md#ad-155-la-medida-sale-de-un-script-y-de-un-contador-en-la-aplicación) La medida sale de un script y de un contador en la aplicación
 - [AD-156](features/gobierno-del-repositorio/decisiones.md#ad-156-las-maquetas-no-se-suben-al-repositorio) Las maquetas no se suben al repositorio
+- [AD-157](features/calidad-de-video/decisiones.md#ad-157-el-vídeo-por-gpu-usa-composición-y-la-vía-se-elige-en-configuración) El vídeo por GPU usa composición, y la vía se elige en Configuración
+- [AD-158](features/calidad-de-video/decisiones.md#ad-158-copia-modificada-del-dibujante-de-gpui-para-windows) Copia modificada del dibujante de GPUI para Windows
