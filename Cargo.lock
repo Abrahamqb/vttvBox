@@ -7530,6 +7530,7 @@ dependencies = [
  "infra-store",
  "infra-streaming",
  "proptest",
+ "raw-window-handle",
  "serde_json",
  "sha2 0.10.9",
  "smallvec",

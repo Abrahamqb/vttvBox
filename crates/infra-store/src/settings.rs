@@ -2,7 +2,9 @@
 //! cada perfil (AD-101, AD-108).
 
 use crate::SqliteStore;
-use application::{DisplayMode, NavPlace, SettingsError, SettingsStore, SourcePrefs, SourceTab};
+use application::{
+    DisplayMode, NavPlace, SettingsError, SettingsStore, SourcePrefs, SourceTab, VideoPath,
+};
 use domain::{Language, ProfileId};
 use rusqlite::OptionalExtension;
 use rusqlite::types::ValueRef;
@@ -17,6 +19,7 @@ const TORRENTS_ALWAYS_ON: &str = "torrents_always_on";
 const LANGUAGES: &str = "language_preferences";
 const SKIP_INTROS: &str = "skip_intros";
 const LIVE_AVATAR: &str = "live_avatar";
+const VIDEO_PATH: &str = "video_path";
 
 fn error(e: impl std::fmt::Display) -> SettingsError {
     SettingsError::Storage(e.to_string())
@@ -112,6 +115,26 @@ impl SettingsStore for SqliteStore {
 
     fn set_live_avatar(&self, on: bool) -> Result<(), SettingsError> {
         self.save_setting(LIVE_AVATAR, if on { "1" } else { "0" })
+    }
+
+    fn video_path(&self) -> Result<Option<VideoPath>, SettingsError> {
+        Ok(match self.text(VIDEO_PATH)?.as_deref() {
+            Some("automatic") => Some(VideoPath::Automatic),
+            Some("composed") => Some(VideoPath::Composed),
+            Some("window") => Some(VideoPath::Window),
+            Some("compatible") => Some(VideoPath::Compatible),
+            _ => None,
+        })
+    }
+
+    fn set_video_path(&self, path: VideoPath) -> Result<(), SettingsError> {
+        let value = match path {
+            VideoPath::Automatic => "automatic",
+            VideoPath::Composed => "composed",
+            VideoPath::Window => "window",
+            VideoPath::Compatible => "compatible",
+        };
+        self.save_setting(VIDEO_PATH, value)
     }
 
     fn source_prefs(&self, profile: ProfileId) -> Result<Option<SourcePrefs>, SettingsError> {
@@ -252,6 +275,16 @@ mod tests {
             settings.set_skip_intros(false).unwrap();
             assert_eq!(settings.live_avatar(), Ok(true));
             settings.set_live_avatar(false).unwrap();
+            assert_eq!(settings.video_path(), Ok(VideoPath::Automatic));
+            for path in [
+                VideoPath::Automatic,
+                VideoPath::Composed,
+                VideoPath::Compatible,
+                VideoPath::Window,
+            ] {
+                settings.set_video_path(path).unwrap();
+                assert_eq!(settings.video_path(), Ok(path));
+            }
             assert_eq!(settings.nav_place(), Ok(NavPlace::Top));
             for place in [NavPlace::Left, NavPlace::Top, NavPlace::Right] {
                 settings.set_nav_place(place).unwrap();
@@ -265,6 +298,7 @@ mod tests {
             assert_eq!(settings.torrents_always_on(), Ok(true));
             assert_eq!(settings.skip_intros(), Ok(false));
             assert_eq!(settings.live_avatar(), Ok(false));
+            assert_eq!(settings.video_path(), Ok(VideoPath::Window));
             assert_eq!(settings.nav_place(), Ok(NavPlace::Right));
         });
     }

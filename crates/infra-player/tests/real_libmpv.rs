@@ -92,9 +92,9 @@ fn composes_every_test_stream_and_lets_go_after_stopping() {
     let urls = std::env::var("VTTVBOX_TEST_STREAM_URLS").unwrap();
     let shown = Arc::new(AtomicU64::new(0));
     let last = shown.clone();
-    let player = MpvPlayer::open_composed(Box::new(move |chain| {
+    let player = MpvPlayer::open_on_gpu(infra_player::Screen::Composed(Box::new(move |chain| {
         last.store(chain as u64, Ordering::Relaxed);
-    }))
+    })))
     .unwrap();
     for url in urls.split_whitespace() {
         assert!(!player.shows_itself());

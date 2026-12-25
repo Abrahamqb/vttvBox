@@ -187,7 +187,7 @@ def play(app, source, served):
             sys.exit("El vídeo no se abrió. Repite con --preparar y comprueba el perfil y el addon.")
         result["Vídeo en ventana"] = app.measure()
         # Por composición la interfaz casi no dibuja: ahí cuenta el aviso del reproductor.
-        if not result["Vídeo en ventana"][-1] and "vídeo por composición" not in app.log.read_text("utf-8", "replace"):
+        if not result["Vídeo en ventana"][-1] and "vídeo por la tarjeta gráfica" not in app.log.read_text("utf-8", "replace"):
             sys.exit(f"El vídeo {opened[1].decode()} se pidió pero no se ve.")
         app.key(F)
         time.sleep(3)

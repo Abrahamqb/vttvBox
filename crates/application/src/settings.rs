@@ -25,6 +25,20 @@ pub enum NavPlace {
     Right,
 }
 
+/// Cómo llega el vídeo a la pantalla (HU-120).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum VideoPath {
+    /// La mejor que admita el equipo.
+    #[default]
+    Automatic,
+    /// Lo dibuja la tarjeta gráfica debajo de la interfaz, en la misma ventana.
+    Composed,
+    /// Lo dibuja la tarjeta gráfica en otra ventana, debajo de la de la aplicación.
+    Window,
+    /// Lo dibuja la interfaz, fotograma a fotograma.
+    Compatible,
+}
+
 /// Los idiomas que se ven en «Elegir fuente».
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SourceTab {
@@ -217,6 +231,18 @@ pub trait SettingsStore: Send + Sync {
     ///
     /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn set_live_avatar(&self, on: bool) -> Result<(), SettingsError>;
+    /// Cómo se muestra el vídeo; `None` si no se ha elegido (HU-120).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    fn video_path(&self) -> Result<Option<VideoPath>, SettingsError>;
+    /// Guarda cómo se muestra el vídeo.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    fn set_video_path(&self, path: VideoPath) -> Result<(), SettingsError>;
     /// `None` si el perfil no ha guardado nada aquí.
     ///
     /// # Errors
@@ -404,6 +430,24 @@ impl ManageSettings {
         self.0.set_live_avatar(on)
     }
 
+    /// Cómo se muestra el vídeo desde que se abra la aplicación (HU-120).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    pub fn video_path(&self) -> Result<VideoPath, SettingsError> {
+        Ok(self.0.video_path()?.unwrap_or_default())
+    }
+
+    /// Guarda cómo se muestra el vídeo.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    pub fn set_video_path(&self, path: VideoPath) -> Result<(), SettingsError> {
+        self.0.set_video_path(path)
+    }
+
     /// Lo que el perfil eligió en «Elegir fuente»; `None` si no ha guardado nada.
     ///
     /// # Errors
@@ -550,6 +594,15 @@ pub(crate) mod tests {
         }
 
         fn set_live_avatar(&self, _: bool) -> Result<(), SettingsError> {
+            Ok(())
+        }
+
+        // También.
+        fn video_path(&self) -> Result<Option<VideoPath>, SettingsError> {
+            Ok(None)
+        }
+
+        fn set_video_path(&self, _: VideoPath) -> Result<(), SettingsError> {
             Ok(())
         }
 

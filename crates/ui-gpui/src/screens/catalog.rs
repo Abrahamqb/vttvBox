@@ -14,6 +14,7 @@ use crate::screens::search::Search;
 use crate::screens::series::SeriesView;
 use crate::screens::sources;
 use crate::settings::addons::{self, AddonsPanel};
+use crate::settings::video::VideoChoice;
 use crate::settings::{self, Section};
 use crate::shell::{self, Destination};
 use crate::theme;
@@ -23,7 +24,7 @@ use crate::widgets::avatar::LiveAvatar;
 use application::ProgressEntry;
 use application::{
     BrowseCatalog, Catalog, DiscoverCatalog, DisplayMode, Home, ListStreams, ManageSettings,
-    MetadataError, NavPlace, Player,
+    MetadataError, NavPlace, Player, VideoPath,
 };
 use domain::{Profile, Title, TitleKind};
 use gpui::{
@@ -347,6 +348,18 @@ impl CatalogView {
         {
             tracing::warn!(%error, "no se pudo guardar si se anima el avatar");
         }
+        cx.notify();
+    }
+
+    /// Se usa al reiniciar, así que solo cuenta si se pudo guardar (CA-120.3).
+    fn set_video_path(&mut self, path: VideoPath, cx: &mut Context<Self>) {
+        let saved = self
+            .settings
+            .as_ref()
+            .map_err(Clone::clone)
+            .and_then(|s| s.set_video_path(path).map_err(|error| error.to_string()))
+            .inspect_err(|error| tracing::warn!(%error, "no se pudo guardar la opción de vídeo"));
+        VideoChoice::choose(path, saved.is_ok(), cx);
         cx.notify();
     }
 
@@ -700,6 +713,7 @@ impl Render for CatalogView {
                                 cx,
                                 Self::set_skip_intros,
                             )),
+                        settings::video::path(cx, Self::set_video_path, |_, cx| cx.restart()),
                         settings::performance::live_avatar(cx, Self::set_live_avatar),
                     ),
                     (&self.addons, &self.metadata),
@@ -1289,6 +1303,43 @@ mod tests {
         assert!(!cx.update(|_, cx| crate::widgets::avatar::watching_for_test(cx)));
     }
 
+    /// CA-120.1 y CA-120.3: se elige, se recuerda, pide reiniciar y volver a la opción en uso
+    /// quita el aviso.
+    #[cfg(target_os = "windows")]
+    #[gpui::test]
+    fn the_video_option_is_remembered_and_asks_to_restart(cx: &mut TestAppContext) {
+        use settings::video::Change;
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let database =
+            Arc::new(infra_store::SqliteStore::open(std::path::Path::new(":memory:")).unwrap());
+        let settings = ManageSettings::new(database);
+        let (_, cx) = cx.add_window_view(catalog_with(&settings));
+        cx.simulate_resize(gpui::size(px(960.), px(600.)));
+        click("shell/settings", cx);
+        click("settings/video", cx);
+        let change = |cx: &mut gpui::VisualTestContext| cx.update(|_, cx| VideoChoice::change(cx));
+        assert_eq!(settings.video_path(), Ok(VideoPath::Automatic));
+        assert_eq!(change(cx), None);
+
+        cx.simulate_keystrokes("right");
+        let at = cx.update(|window, cx| input::focused(window, cx)).unwrap();
+        assert!(at.starts_with("settings/video-"), "{at}");
+        cx.update(|window, cx| input::focus_for_test("settings/video-automatic", window, cx));
+        cx.simulate_keystrokes("down down enter");
+        assert_eq!(settings.video_path(), Ok(VideoPath::Window));
+        assert_eq!(change(cx), Some(Change::Asking));
+        // Se llega al aviso con las flechas, y «Más tarde» lo deja en una nota.
+        cx.simulate_keystrokes("down down left");
+        focused("settings/video-restart", cx);
+        cx.simulate_keystrokes("right enter");
+        assert_eq!(change(cx), Some(Change::Later));
+
+        cx.update(|window, cx| input::focus_for_test("settings/video-automatic", window, cx));
+        cx.simulate_keystrokes("enter");
+        assert_eq!(settings.video_path(), Ok(VideoPath::Automatic));
+        assert_eq!(change(cx), None);
+    }
+
     #[gpui::test]
     fn the_navigation_never_moves_between_screens(cx: &mut TestAppContext) {
         let (catalog, cx) = cx.add_window_view(catalog(3));
@@ -1425,7 +1476,7 @@ mod tests {
         cx.update(|cx| cx.bind_keys(input::actions::bindings()));
         let (catalog, cx) = cx.add_window_view(catalog(1));
         click("shell/settings", cx);
-        for s in Section::ALL {
+        for s in Section::shown() {
             cx.update(|_, cx| {
                 assert!(input::is_painted_for_test(
                     &format!("settings/{}", s.key()),
@@ -1444,18 +1495,19 @@ mod tests {
         cx.simulate_keystrokes("down enter");
         focused("settings/storage", cx);
         assert_eq!(section(&catalog, cx), Section::Storage);
-        cx.simulate_keystrokes("down enter");
-        focused("settings/performance", cx);
-        assert_eq!(section(&catalog, cx), Section::Performance);
-        cx.simulate_keystrokes("down enter");
-        focused("settings/profiles", cx);
-        assert_eq!(section(&catalog, cx), Section::Profiles);
-        cx.simulate_keystrokes("down enter");
-        assert_eq!(section(&catalog, cx), Section::About);
-        cx.simulate_keystrokes("up up up up up enter");
+        for s in Section::shown()
+            .skip_while(|&s| s != Section::Storage)
+            .skip(1)
+        {
+            cx.simulate_keystrokes("down enter");
+            focused(&format!("settings/{}", s.key()), cx);
+            assert_eq!(section(&catalog, cx), s);
+        }
+        let between = Section::shown().count() - 2;
+        cx.simulate_keystrokes(&format!("{}enter", "up ".repeat(between)));
         assert_eq!(section(&catalog, cx), Section::Metadata);
         cx.update(|_, cx| assert!(input::is_painted_for_test("settings/tmdb", cx)));
-        cx.simulate_keystrokes("down down down down down enter");
+        cx.simulate_keystrokes(&format!("{}enter", "down ".repeat(between)));
         assert_eq!(section(&catalog, cx), Section::About);
     }
 

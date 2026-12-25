@@ -11,7 +11,7 @@ La feature es grande, así que se divide en cortes. Cada uno se puede entregar s
 1. HU-110 (feature de optimización): la herramienta que mide.
 2. HU-115: prototipo desechable y decisión.
 3. HU-116 con HU-118: la vía nueva y la vuelta a la actual van juntas.
-4. HU-120: la ventana aparte, el selector y el reinicio.
+4. HU-120: la ventana aparte, el selector y el reinicio. Implementada. Para cerrarla hay que arrastrar la ventana con el ratón entre los dos monitores con «Ventana Win32 (HWND)», mirar Alt+Tab y la barra de tareas, y probar con un mando y en otro sistema.
 5. HU-117: dibujar por encima de 1080p donde haya vídeo por GPU. El tope se queda como respaldo ([AD-154](decisiones.md#ad-154-el-tope-de-1080p-queda-como-respaldo)).
 
 Vías que HU-115 comparó en Windows (2026-12-24), con las medidas en su [prototipo](../../../experiments/spikes/gpu-video/README.md). Las tres funcionan y bajan la CPU de 1080p a 60 fps del 136 % a entre el 11 y el 14 % de un núcleo. El usuario eligió la segunda por defecto y la tercera como opción ([AD-157](decisiones.md#ad-157-el-vídeo-por-gpu-usa-composición-y-la-vía-se-elige-en-configuración)):
@@ -36,7 +36,7 @@ Las opciones de cada corte entran en la sección «Vídeo» de Configuración (H
 
 ## Preguntas abiertas
 
-1. ¿«Vídeo» es una sección de Configuración o un grupo dentro de Rendimiento? Se asume sección (AD-157).
+1. ¿«Vídeo» es una sección de Configuración o un grupo dentro de Rendimiento? Se hizo como sección (AD-157), pendiente de confirmar.
 2. ¿Quién puede probar en una NVIDIA RTX, una AMD, una pantalla HDR, Linux y macOS? Sin ellos, esos criterios quedan en `blocked` y sus historias no se publican (AD-133).
 3. ¿Se actualiza libmpv? La interpolación por movimiento necesita una copia posterior al 2026-12-16, y Linux y macOS necesitan la suya. Se decide en el corte 2, con la publicación que exista entonces.
 

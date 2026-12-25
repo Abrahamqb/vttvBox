@@ -8,6 +8,7 @@ pub mod general;
 pub mod metadata;
 pub mod performance;
 pub mod storage;
+pub mod video;
 
 use crate::input::{self, Spot};
 use crate::theme;
@@ -46,6 +47,8 @@ pub enum Section {
     Metadata,
     /// Carpetas de los datos y de lo descargado.
     Storage,
+    /// Cómo se muestra el vídeo.
+    Video,
     /// Lo que se puede apagar para que el equipo trabaje menos.
     Performance,
     /// Versión y avisos.
@@ -54,15 +57,22 @@ pub enum Section {
 
 impl Section {
     /// En el orden del menú: lo que se toca para ver algo va arriba (AD-92).
-    pub const ALL: [Self; 7] = [
+    const ALL: [Self; 8] = [
         Self::General,
         Self::Metadata,
         Self::Sources,
         Self::Storage,
+        Self::Video,
         Self::Performance,
         Self::Profiles,
         Self::About,
     ];
+
+    /// Las que tienen algo que ofrecer en este sistema: fuera de Windows solo hay una forma de
+    /// mostrar el vídeo (CA-120.6).
+    pub fn shown() -> impl Iterator<Item = Self> {
+        (Self::ALL.into_iter()).filter(|&s| s != Self::Video || cfg!(target_os = "windows"))
+    }
 
     fn icon(self) -> &'static [u8] {
         match self {
@@ -71,6 +81,7 @@ impl Section {
             Self::Sources => icon::PUZZLE,
             Self::Metadata => icon::LAYOUT_GRID,
             Self::Storage => icon::HARD_DRIVE,
+            Self::Video => icon::VIDEO,
             Self::Performance => icon::GAUGE,
             Self::About => icon::INFO,
         }
@@ -83,6 +94,7 @@ impl Section {
             Self::Sources => "Fuentes",
             Self::Metadata => "Catálogo",
             Self::Storage => "Almacenamiento",
+            Self::Video => "Vídeo",
             Self::Performance => "Rendimiento",
             Self::About => "Acerca de",
         }
@@ -96,6 +108,7 @@ impl Section {
             Self::Sources => "sources",
             Self::Metadata => "metadata",
             Self::Storage => "storage",
+            Self::Video => "video",
             Self::Performance => "performance",
             Self::About => "about",
         }
@@ -301,23 +314,25 @@ fn legal(title: &'static str) -> Div {
 /// `switch_profile` lleva a la gestión de perfiles de HU-23.
 pub fn screen<V: 'static>(
     section: Section,
-    (general, performance): (Div, Div),
+    (general, video, performance): (Div, Div, Div),
     (addons, metadata): (&Entity<AddonsPanel>, &Entity<metadata::MetadataPanel>),
     (torrents, storage): (&Entity<TorrentPanel>, &Entity<storage::StoragePanel>),
     cx: &mut Context<V>,
     select: impl Fn(&mut V, Section, &mut Window, &mut Context<V>) + Clone + 'static,
     switch_profile: impl Fn(&mut V, &mut Context<V>) + 'static,
 ) -> Div {
-    let menu = Section::ALL.map(|s| {
-        let select = select.clone();
-        input::clickable(
-            entry(s, s == section),
-            Spot::new(format!("settings/{}", s.key())).in_menu(s == section),
-            cx,
-            move |this, _: &ClickEvent, window, cx| select(this, s, window, cx),
-        )
-        .when(s == Section::About, |row| row.mt_6())
-    });
+    let menu: Vec<_> = Section::shown()
+        .map(|s| {
+            let select = select.clone();
+            input::clickable(
+                entry(s, s == section),
+                Spot::new(format!("settings/{}", s.key())).in_menu(s == section),
+                cx,
+                move |this, _: &ClickEvent, window, cx| select(this, s, window, cx),
+            )
+            .when(s == Section::About, |row| row.mt_6())
+        })
+        .collect();
     let body = match section {
         Section::General => general,
         Section::Profiles => div()
@@ -342,6 +357,7 @@ pub fn screen<V: 'static>(
             .child(torrents.update(cx, |panel, cx| panel.control(cx))),
         Section::Metadata => div().w_full().child(metadata.clone()),
         Section::Storage => div().w_full().child(storage.clone()),
+        Section::Video => video,
         Section::Performance => performance,
         Section::About => div()
             .flex()
@@ -466,7 +482,7 @@ mod tests {
             );
             let screen = screen(
                 self.section,
-                (general, div()),
+                (general, div(), div()),
                 (&self.addons, &self.metadata),
                 (&self.torrents, &self.storage),
                 cx,

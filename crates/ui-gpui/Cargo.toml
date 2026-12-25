@@ -41,7 +41,8 @@ unicode-segmentation.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]
 gpui_renderer_d3d11.workspace = true
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Media_Multimedia", "Win32_UI_Input_XboxController"] }
+raw-window-handle = "0.6.2"
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Media_Multimedia", "Win32_System_LibraryLoader", "Win32_UI_Input_XboxController", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [lints]
 workspace = true

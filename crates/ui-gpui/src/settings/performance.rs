@@ -26,7 +26,7 @@ pub fn live_avatar<V: 'static>(
         .child(super::note(if still {
             "Ahora no se mueve porque las animaciones están desactivadas en tu sistema."
         } else {
-            "Parpadea y mira alrededor mientras usas la aplicación. Apagado, se queda quieto y el \
-             equipo trabaja menos."
+            "Cada movimiento de los ojos redibuja la ventana entera. Desactivado, el avatar es \
+             estático y baja el uso de CPU y GPU."
         }))
 }

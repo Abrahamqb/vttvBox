@@ -92,9 +92,9 @@ impl StoragePanel {
             .flex()
             .flex_col()
             .child(label(
-                "Espacio para imágenes",
-                "Se guardan para no descargarlas cada vez. Al llegar al límite se borran primero \
-                 las que llevas más tiempo sin ver.",
+                "Caché de imágenes en disco",
+                "Evita volver a descargarlas. Al llegar al límite se eliminan por LRU: primero las \
+                 que llevan más tiempo sin usarse.",
             ))
             .child(
                 div()

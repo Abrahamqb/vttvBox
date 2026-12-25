@@ -34,7 +34,7 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 ## Vistas
 
 - **Lógica:** el diagrama de la visión general y la sección Límites. Muestra las capas, los puertos y qué adaptador implementa cada uno.
-- **Ejecución:** la interfaz y el núcleo corren en un solo proceso con flujo unidireccional (acciones hacia el núcleo, estado hacia la interfaz). libmpv corre dentro de ese proceso. En Windows dibuja con la tarjeta gráfica en una superficie que se compone debajo de la interfaz, sin pasar por la CPU (AD-157, AD-158); si no se puede, y en los demás sistemas, dibuja en una textura de GPUI (AD-11). El motor de torrents, si el usuario lo activa, corre en el mismo proceso y entrega los datos a libmpv por llamadas de lectura, sin HTTP ni puertos (AD-34).
+- **Ejecución:** la interfaz y el núcleo corren en un solo proceso con flujo unidireccional (acciones hacia el núcleo, estado hacia la interfaz). libmpv corre dentro de ese proceso. En Windows dibuja con la tarjeta gráfica en una superficie que se compone debajo de la interfaz, sin pasar por la CPU (AD-157, AD-158), o en una ventana propia debajo de la principal si la persona lo elige (HU-120); si no se puede, y en los demás sistemas, dibuja en una textura de GPUI (AD-11). El motor de torrents, si el usuario lo activa, corre en el mismo proceso y entrega los datos a libmpv por llamadas de lectura, sin HTTP ni puertos (AD-34).
 - **Despliegue:** primer objetivo, Windows x86_64. Se distribuye el binario de la aplicación y `libmpv-2.dll` enlazada dinámicamente (AD-11). Ningún addon viene en la instalación, y el motor de torrents viene apagado (RNF-02, AD-34).
 
 ## Límites
@@ -219,3 +219,5 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-156](features/gobierno-del-repositorio/decisiones.md#ad-156-las-maquetas-no-se-suben-al-repositorio) Las maquetas no se suben al repositorio
 - [AD-157](features/calidad-de-video/decisiones.md#ad-157-el-vídeo-por-gpu-usa-composición-y-la-vía-se-elige-en-configuración) El vídeo por GPU usa composición, y la vía se elige en Configuración
 - [AD-158](features/calidad-de-video/decisiones.md#ad-158-copia-modificada-del-dibujante-de-gpui-para-windows) Copia modificada del dibujante de GPUI para Windows
+- [AD-159](features/calidad-de-video/decisiones.md#ad-159-raw-window-handle-como-dependencia-directa-en-windows) `raw-window-handle` como dependencia directa en Windows
+- [AD-160](features/calidad-de-video/decisiones.md#ad-160-las-opciones-de-configuración-usan-lenguaje-técnico) Las opciones de Configuración usan lenguaje técnico

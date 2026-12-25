@@ -6,6 +6,7 @@ use crate::input;
 use crate::screens::catalog::{CatalogView, SwitchProfile};
 use crate::screens::library::{ActiveLibrary, Languages, LibrarySession, SkipIntros};
 use crate::screens::profiles::{Chosen, LanguagesChosen, ProfilesView, RetryStore};
+use crate::settings::video::VideoChoice;
 use crate::widgets::avatar::LiveAvatar;
 use application::{ManageLibrary, SourcePrefs};
 use domain::{Profile, ProfileId};
@@ -243,6 +244,9 @@ impl Render for AppRoot {
             let avatar = (self.services.store.as_ref().ok())
                 .and_then(|store| store.settings.live_avatar().ok());
             cx.set_global(LiveAvatar(avatar.unwrap_or(true)));
+            let video = (self.services.store.as_ref().ok())
+                .and_then(|store| store.settings.video_path().ok());
+            VideoChoice::load(video.unwrap_or_default(), cx);
         }
         crate::theme::typeface(match &self.catalog {
             Some(catalog) => div().size_full().child(catalog.clone()),

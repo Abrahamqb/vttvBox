@@ -58,6 +58,7 @@ pub use search::{
 };
 pub use settings::{
     DisplayMode, ManageSettings, NavPlace, SettingsError, SettingsStore, SourcePrefs, SourceTab,
+    VideoPath,
 };
 pub use storage::{ManageStorage, Places, Stalled, StorageError, StoragePlaces};
 pub use streams::{

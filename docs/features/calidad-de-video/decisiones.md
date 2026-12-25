@@ -47,3 +47,27 @@ Consequences:
 - La ventana es transparente solo mientras hay vídeo por esta vía, porque GPUI suaviza peor el texto en una ventana transparente.
 - Al actualizar GPUI hay que rehacer el parche; los pasos están en `vendor/README.md`.
 Status: active
+
+## AD-159: `raw-window-handle` como dependencia directa en Windows
+Date: 2026-12-24
+Context: La ventana del vídeo sigue a la de la aplicación, y para eso hace falta el identificador de la ventana de GPUI, que GPUI entrega con los tipos de `raw-window-handle`.
+Options:
+- A) Añadir `raw-window-handle` 0.6.2 como dependencia directa. Ya estaba en `Cargo.lock` por GPUI.
+- B) Buscar la ventana por su clase con `EnumWindows`. Frágil: depende de un nombre interno de GPUI.
+Decision: A (del asistente).
+Consequences:
+- No entra código nuevo en la compilación. La versión tiene que ser la misma que use GPUI.
+- El `unsafe` de la ventana queda en `ui-gpui/src/video_window.rs`, solo en Windows.
+Status: active
+
+## AD-160: Las opciones de Configuración usan lenguaje técnico
+Date: 2026-12-24
+Context: Las opciones de «Vídeo» se escribieron con palabras sencillas («Composición», «el procesador apenas trabaja»). El usuario pidió ser «mucho más técnico, no lenguaje simple».
+Options:
+- A) Lenguaje técnico en todos los textos de Configuración, también en los avisos.
+- B) Lenguaje técnico en las opciones; los avisos de privacidad, claves, borrado y riesgo siguen en lenguaje claro.
+Decision: B. El usuario pidió el lenguaje técnico; dejar fuera los avisos es del asistente, porque ahí se decide sobre datos y cualquiera debe entenderlos. Pendiente de confirmar.
+Consequences:
+- Las opciones nombran la tecnología (DirectComposition, D3D11VA, swap chain, LRU) y su coste.
+- Cambian «Vídeo», el avatar de Rendimiento y la caché de imágenes de Almacenamiento. Lo nuevo de Configuración nace así.
+Status: active

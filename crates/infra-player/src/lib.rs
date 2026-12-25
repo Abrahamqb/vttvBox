@@ -85,17 +85,13 @@ const COMPATIBLE: &[(&str, &str)] = &[
     ("hwdec", "auto-copy-safe"),
 ];
 
-/// La vía por composición: mpv dibuja en una superficie que Windows pone debajo de la interfaz
-/// (AD-157, AD-158).
-const COMPOSED: &[(&str, &str)] = &[
+/// Las dos vías en las que dibuja la tarjeta gráfica (AD-157).
+const ON_GPU: &[(&str, &str)] = &[
     // Con `force-window`, cambiar `vo` crea la salida al momento, sin medio abierto: así se sabe a
     // tiempo si la tarjeta sirve.
     ("vo", "null"),
     ("force-window", "yes"),
     ("gpu-context", "d3d11"),
-    ("d3d11-output-mode", "composition"),
-    // Obligatorio para crear la superficie; la interfaz da el suyo al abrir el reproductor.
-    ("d3d11-composition-size", "1280x720"),
     // Sin tarjeta, la vía compatible gasta menos que un Direct3D emulado.
     ("d3d11-warp", "no"),
     // Los códecs que la tarjeta no admite los decodifica la CPU.
@@ -106,7 +102,15 @@ const COMPOSED: &[(&str, &str)] = &[
     ("target-colorspace-hint", "no"),
 ];
 
-/// Nombre de la tarjeta con la que se prueba la composición; uno que no existe prueba el respaldo.
+/// La vía por composición: mpv dibuja en una superficie que Windows pone debajo de la interfaz
+/// (AD-158).
+const COMPOSED: &[(&str, &str)] = &[
+    ("d3d11-output-mode", "composition"),
+    // Obligatorio para crear la superficie; la interfaz da el suyo al abrir el reproductor.
+    ("d3d11-composition-size", "1280x720"),
+];
+
+/// Nombre de la tarjeta con la que se prueban esas vías; uno que no existe prueba el respaldo.
 const ADAPTER_VAR: &str = "VTTVBOX_TEST_ADAPTER";
 /// Anota cada segundo los fotogramas perdidos, para medir (HU-110).
 const FRAMES_VAR: &str = "VTTVBOX_TEST_FRAMES";
@@ -118,6 +122,14 @@ const KEEP_IMAGE: Duration = Duration::from_secs(2);
 /// Recibe la superficie de vídeo de mpv (un `IDXGISwapChain`), o nulo para quitarla. El puntero
 /// solo vale durante la llamada: quien la conserve toma su propia referencia.
 pub type ShowVideo = Box<dyn Fn(*mut c_void) + Send>;
+
+/// Dónde pone mpv la imagen que dibuja la tarjeta gráfica (AD-157).
+pub enum Screen {
+    /// En una superficie que se compone debajo de la interfaz.
+    Composed(ShowVideo),
+    /// Dentro de la ventana con este identificador. Aquí `ShowVideo` solo dice cuándo mostrarla.
+    Window(isize, ShowVideo),
+}
 
 /// Ruta de la biblioteca: `VTTVBOX_LIBMPV` si está definida, y si no, junto al ejecutable.
 /// Nunca se busca por nombre, para que no se cargue una copia del directorio actual o de `PATH`.
@@ -262,19 +274,18 @@ impl MpvPlayer {
         Self::start(library, None)
     }
 
-    /// Como [`MpvPlayer::open_default`], con mpv dibujando en una superficie propia que entrega a
-    /// `show`. Si no puede, usa la vía compatible sin que nadie haga nada (HU-118).
+    /// Como [`MpvPlayer::open_default`], con la tarjeta gráfica dibujando en `screen`. Si no puede, usa la vía compatible sin que nadie haga nada (HU-118).
     ///
     /// # Errors
     ///
     /// Los mismos que [`MpvPlayer::open_default`].
-    pub fn open_composed(show: ShowVideo) -> Result<Self, PlayerError> {
-        Self::open_at(&default_library_path(), Some(show))
+    pub fn open_on_gpu(screen: Screen) -> Result<Self, PlayerError> {
+        Self::open_at(&default_library_path(), Some(screen))
     }
 
     /// Abre `path` y, si falla, distingue que no exista.
-    fn open_at(path: &Path, show: Option<ShowVideo>) -> Result<Self, PlayerError> {
-        Self::start(path, show).map_err(|error| {
+    fn open_at(path: &Path, screen: Option<Screen>) -> Result<Self, PlayerError> {
+        Self::start(path, screen).map_err(|error| {
             if path.try_exists().is_ok_and(|exists| !exists) {
                 tracing::warn!(?path, %error, "no se encontró libmpv");
                 PlayerError::MissingLibrary
@@ -284,8 +295,8 @@ impl MpvPlayer {
         })
     }
 
-    /// Carga la biblioteca y arranca el hilo; con `show`, por composición.
-    fn start(library: &Path, show: Option<ShowVideo>) -> Result<Self, PlayerError> {
+    /// Carga la biblioteca y arranca el hilo; sin `screen`, por la vía compatible.
+    fn start(library: &Path, screen: Option<Screen>) -> Result<Self, PlayerError> {
         let unavailable = PlayerError::Unavailable;
         let api = Api::load(library).map_err(unavailable)?;
         let shared = Arc::new(Shared::default());
@@ -294,7 +305,7 @@ impl MpvPlayer {
             .name("vttvbox-mpv".into())
             .spawn({
                 let shared = shared.clone();
-                move || run(api, shared, started_tx, show)
+                move || run(api, shared, started_tx, screen)
             })
             .map_err(|e| PlayerError::Unavailable(e.to_string()))?;
         match started.recv_timeout(START_TIMEOUT) {
@@ -453,20 +464,31 @@ impl Drop for MpvPlayer {
     }
 }
 
-/// Crea mpv para una de las dos vías, con el protocolo propio y la espera de pistas.
-fn create(api: Arc<Api>, shared: &Shared, composed: bool) -> Result<Core, String> {
+/// Crea mpv para dibujar en `surface` o, sin ella, por la vía compatible.
+fn create(api: Arc<Api>, shared: &Shared, surface: Option<&Surface>) -> Result<Core, String> {
     let data = std::ptr::from_ref(shared).cast_mut().cast::<c_void>();
     let mut options = OPTIONS.to_vec();
-    options.extend(if composed { COMPOSED } else { COMPATIBLE });
+    options.extend(surface.map_or(COMPATIBLE, |_| ON_GPU));
+    let window = surface.and_then(|surface| surface.window);
+    let window = window.map(|id| id.to_string());
+    match (&window, surface) {
+        (Some(id), _) => options.push(("wid", id)),
+        (None, Some(_)) => options.extend(COMPOSED),
+        (None, None) => {}
+    }
     // Solo para las pruebas con libmpv real: sin abrir el dispositivo de sonido.
     if std::env::var_os(SILENT_VAR).is_some() {
         options.push(("ao", "null"));
     }
-    let adapter = std::env::var(ADAPTER_VAR).ok().filter(|_| composed);
+    let adapter = std::env::var(ADAPTER_VAR)
+        .ok()
+        .filter(|_| surface.is_some());
     if let Some(name) = &adapter {
         options.push(("d3d11-adapter", name));
     }
-    let draw = (!composed).then_some(on_render_update as unsafe extern "C" fn(*mut c_void));
+    let draw = surface
+        .is_none()
+        .then_some(on_render_update as unsafe extern "C" fn(*mut c_void));
     let core = Core::new(api, &options, on_wakeup, draw, data)?;
     // `shared` vive más que `core`: lo mantiene el hilo.
     let pending = std::ptr::from_ref(&shared.pending)
@@ -485,6 +507,8 @@ fn create(api: Arc<Api>, shared: &Shared, composed: bool) -> Result<Core, String
 struct Surface {
     /// Recibe la superficie, o nulo para quitarla.
     show: ShowVideo,
+    /// La ventana donde va, si no se compone.
+    window: Option<isize>,
     /// Cuándo se quita la última imagen, tras parar.
     clear_at: Option<Instant>,
 }
@@ -495,7 +519,7 @@ impl Surface {
         self.clear_at = None;
         core.set_property("vo", "gpu-next")?;
         let since = Instant::now();
-        while Self::chain(core).is_none() {
+        while self.ready(core).is_none() {
             if since.elapsed() >= SURFACE_TIMEOUT {
                 return Err("mpv no preparó su superficie de vídeo".into());
             }
@@ -504,15 +528,19 @@ impl Surface {
         Ok(())
     }
 
-    /// El `IDXGISwapChain` de mpv, si ya lo creó.
-    fn chain(core: &Core) -> Option<isize> {
+    /// El `IDXGISwapChain` de mpv o, en una ventana, su identificador, si mpv ya puede dibujar.
+    fn ready(&self, core: &Core) -> Option<isize> {
+        if self.window.is_some() {
+            let ready = core.property("vo-configured").as_deref() == Some("yes");
+            return self.window.filter(|_| ready);
+        }
         (core.property("display-swapchain")?.parse().ok()).filter(|&chain| chain != 0)
     }
 
     /// Pone la superficie debajo de la interfaz, con el medio ya a la vista. Solo este hilo manda
     /// órdenes a mpv, así que no la destruye entre leerla y entregarla.
     fn publish(&mut self, core: &Core, shared: &Shared) {
-        if let Some(chain) = Self::chain(core) {
+        if let Some(chain) = self.ready(core) {
             (self.show)(chain as *mut c_void);
             shared.showing.store(true, Ordering::Release);
         }
@@ -547,7 +575,7 @@ fn prepare(surface: Option<&mut Surface>, core: &Core) -> Option<String> {
 
 /// Pasa a la vía compatible conservando el volumen y el silencio.
 fn fall_back(core: &Core, api: Arc<Api>, shared: &Shared) -> Result<Core, String> {
-    let next = create(api, shared, false)?;
+    let next = create(api, shared, None)?;
     for name in ["volume", "mute"] {
         if let Some(value) = core.property(name) {
             warn_control_error(next.set_property(name, &value));
@@ -570,17 +598,24 @@ fn run(
     api: Arc<Api>,
     shared: Arc<Shared>,
     started: mpsc::Sender<Result<(), String>>,
-    show: Option<ShowVideo>,
+    screen: Option<Screen>,
 ) {
-    let mut surface = show.map(|show| Surface {
-        show,
-        clear_at: None,
+    let mut surface = screen.map(|screen| {
+        let (show, window) = match screen {
+            Screen::Composed(show) => (show, None),
+            Screen::Window(id, show) => (show, Some(id)),
+        };
+        Surface {
+            show,
+            window,
+            clear_at: None,
+        }
     });
-    let mut created = create(api.clone(), &shared, surface.is_some());
+    let mut created = create(api.clone(), &shared, surface.as_ref());
     if let (Err(why), Some(_)) = (&created, &surface) {
-        tracing::warn!(%why, "mpv no admite la composición; se usa la vía compatible");
+        tracing::warn!(%why, "mpv no arranca con la tarjeta gráfica; se usa la vía compatible");
         surface = None;
-        created = create(api.clone(), &shared, false);
+        created = create(api.clone(), &shared, None);
     }
     let mut core = match created {
         Ok(core) => {
@@ -627,14 +662,15 @@ fn run(
                 }
                 Command::PreferAudio(language) => preferred = language,
                 Command::Resize => {
-                    if surface.is_some() {
+                    // mpv sigue por su cuenta el tamaño de una ventana.
+                    if surface.as_ref().is_some_and(|s| s.window.is_none()) {
                         fit(&core, &shared);
                     }
                 }
                 command => {
                     let opens = matches!(command, Command::Load(_) | Command::LoadSource(_));
                     if opens && let Some(why) = prepare(surface.as_mut(), &core) {
-                        tracing::warn!(%why, "sin vídeo por composición; se usa la vía compatible");
+                        tracing::warn!(%why, "la tarjeta gráfica no puede mostrar el vídeo; se usa la vía compatible");
                         match fall_back(&core, api.clone(), &shared) {
                             Ok(next) => {
                                 core = next;
@@ -664,7 +700,8 @@ fn run(
                 surface.publish(&core, &shared);
                 if first || seen.loaded {
                     let decoder = core.property("hwdec-current").unwrap_or_default();
-                    tracing::info!(decoder, "vídeo por composición");
+                    let window = surface.window.is_some();
+                    tracing::info!(decoder, window, "vídeo por la tarjeta gráfica");
                 }
                 if let Some(notify) = lock(&shared.notify).as_ref() {
                     notify();

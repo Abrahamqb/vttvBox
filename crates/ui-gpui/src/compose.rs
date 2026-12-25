@@ -6,7 +6,7 @@ use application::{
 };
 use application::{
     BrowseCatalog, ConnectionMonitor, DiscoverCatalog, ListStreams, ManageAddons, ManageProfiles,
-    ManageSettings, ManageStorage, Player, PlayerError, SearchProvider, Torrents,
+    ManageSettings, ManageStorage, Player, PlayerError, SearchProvider, Torrents, VideoPath,
 };
 use application::{ManageCollections, ManageLibrary, ManageProgress};
 use infra_addons::{FallbackSubtitles, StremioAddons};
@@ -83,17 +83,19 @@ pub fn compose() -> (Services, Result<ManageLibrary, String>, OpenStore) {
         };
         Ok((services, library))
     });
+    let (store, library) = match open_store() {
+        Ok((store, library)) => (Ok(store), Ok(library)),
+        Err(error) => (Err(error.clone()), Err(error)),
+    };
+    // Cambiarla exige reiniciar (AD-157). Sin poder leerla vale la predeterminada.
+    let path = (store.as_ref().ok()).and_then(|store| store.settings.video_path().ok());
     // Sin la biblioteca el resto de la aplicación sigue; el error sale al reproducir.
-    let player = open_player()
+    let player = open_player(path.unwrap_or_default())
         .map(|player| Arc::new(player) as Arc<dyn Player>)
         .map_err(|error| {
             tracing::warn!(%error, "el reproductor no está disponible");
             crate::messages::player_start(&error).into()
         });
-    let (store, library) = match open_store() {
-        Ok((store, library)) => (Ok(store), Ok(library)),
-        Err(error) => (Err(error.clone()), Err(error)),
-    };
     // Carpeta solo del motor, que se borra al arrancar y al apagarlo (AD-34).
     let torrents = torrents_dir
         .lock()
@@ -119,22 +121,35 @@ pub fn compose() -> (Services, Result<ManageLibrary, String>, OpenStore) {
     (services, library, open_store)
 }
 
-/// En Windows mpv pone el vídeo debajo de la interfaz sin pasar por la CPU (AD-157).
+/// En Windows la tarjeta gráfica pone el vídeo debajo de la interfaz sin pasar por la CPU (AD-157).
 #[cfg(target_os = "windows")]
-fn open_player() -> Result<MpvPlayer, PlayerError> {
+fn open_player(path: VideoPath) -> Result<MpvPlayer, PlayerError> {
+    use crate::video_window;
+    use infra_player::Screen;
     // Con esta variable GPUI no compone, y no habría dónde poner el vídeo.
-    if std::env::var("GPUI_DISABLE_DIRECT_COMPOSITION").is_ok_and(|v| v == "true" || v == "1") {
-        return MpvPlayer::open_default();
-    }
-    MpvPlayer::open_composed(Box::new(|chain| {
-        // SAFETY: `infra-player` entrega nulo o el `IDXGISwapChain` de mpv, vivo durante la llamada.
-        unsafe { gpui_renderer_d3d11::set_video_chain(chain) };
-    }))
+    let flat =
+        std::env::var("GPUI_DISABLE_DIRECT_COMPOSITION").is_ok_and(|v| v == "true" || v == "1");
+    let screen = match path {
+        _ if flat => None,
+        VideoPath::Automatic | VideoPath::Composed => Some(Screen::Composed(Box::new(|chain| {
+            // SAFETY: `infra-player` entrega nulo o el `IDXGISwapChain` de mpv, vivo durante la
+            // llamada.
+            unsafe { gpui_renderer_d3d11::set_video_chain(chain) };
+        }))),
+        VideoPath::Window => video_window::create().map(|window| {
+            Screen::Window(
+                window,
+                Box::new(|chain| video_window::show(!chain.is_null())),
+            )
+        }),
+        VideoPath::Compatible => None,
+    };
+    screen.map_or_else(MpvPlayer::open_default, MpvPlayer::open_on_gpu)
 }
 
 /// La vía compatible, hasta que este sistema tenga la suya (HU-118).
 #[cfg(not(target_os = "windows"))]
-fn open_player() -> Result<MpvPlayer, PlayerError> {
+fn open_player(_: VideoPath) -> Result<MpvPlayer, PlayerError> {
     MpvPlayer::open_default()
 }
 
