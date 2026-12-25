@@ -80,19 +80,20 @@ Cubre: RF-34, RNF-12.
 
 **Estado.** aprobada (2026-12-24), sin implementar. CA-114.9 se añadió el mismo día por la pregunta del usuario sobre las gráficas integradas. El mockup se presenta antes de programarla.
 
-## HU-119: Ver el consumo sobre el vídeo
+## HU-119: Monitor de recursos en el reproductor
 
 Cubre: RF-34.
 
-**Historia.** Como persona que nota tirones o calor, quiero ver sobre el vídeo qué gasta la aplicación, para saber si el equipo puede con él. Pedida por el usuario el 2026-12-24.
+**Historia.** Como persona que nota tirones o calor, quiero ver sobre el vídeo qué gasta la aplicación, para saber si el equipo puede con él. Pedida por el usuario el 2026-12-24, que también pidió el botón, que venga apagado, el nombre exacto del componente y las tecnologías.
 
 **Criterios de aceptación.**
 
-1. CA-119.1: Rendimiento tiene el interruptor «Mostrar el consumo sobre el vídeo», apagado por defecto. Se conserva al reiniciar.
-2. CA-119.2: Encendido, un panel arriba a la izquierda dice cuántos fotogramas del vídeo se perdieron en el último minuto y cuándo, la resolución y los fotogramas por segundo, quién decodifica, y cuánto usa la aplicación de procesador, gráfica y memoria.
-3. CA-119.3: Se actualiza una vez por segundo, sin animaciones, y sube el CPU de la reproducción menos de 1 punto, medido con la herramienta de HU-110. [inferido: el límite es del asistente]
-4. CA-119.4: Un dato que el sistema no da no aparece.
-5. CA-119.5: No tapa los controles, los avisos ni «Omitir intro» a 960×600 ni en Televisión.
-6. CA-119.6: Con los controles a la vista, un botón lo oculta y apaga el interruptor. Se alcanza con ratón, teclado y mando.
+1. CA-119.1: Rendimiento tiene el interruptor «Mostrar el monitor de recursos en el reproductor», apagado por defecto. Se conserva al reiniciar. Apagado, el reproductor no cambia y no se mide nada.
+2. CA-119.2: Encendido, junto a «Audio y subtítulos» hay un botón, «Monitor de recursos», que abre y cierra un panel arriba a la izquierda. El botón muestra si está abierto. Se alcanza con ratón, teclado y mando.
+3. CA-119.3: El panel dice cuántos fotogramas del vídeo se perdieron en el último minuto y cuándo, la resolución y los fotogramas por segundo, y cuánto usa la aplicación de procesador, gráfica y memoria.
+4. CA-119.4: «Decodificación» da el nombre exacto del componente que decodifica, por ejemplo «NVIDIA GeForce GTX 1650 Ti» o «Intel Core i5-10300H». «Tecnologías» dice el códec, el método y las mejoras que de verdad están actuando. Un nombre largo se ve entero, en dos líneas si hace falta.
+5. CA-119.5: Se actualiza una vez por segundo, sin animaciones, y sube el CPU de la reproducción menos de 1 punto, medido con la herramienta de HU-110. [inferido: el límite es del asistente]
+6. CA-119.6: Un dato que el sistema no da no aparece.
+7. CA-119.7: No tapa los controles, los avisos ni «Omitir intro» a 960×600 ni en Televisión.
 
-**Estado.** propuesta, sin aprobar. Maqueta en `mockups/index.html`. Los datos del vídeo los da mpv; leer procesador, gráfica y memoria necesita código propio de cada sistema y una decisión registrada.
+**Estado.** propuesta, sin aprobar. Maqueta en `mockups/index.html`. Los datos del vídeo los da mpv; el nombre de la gráfica y leer procesador, gráfica y memoria necesitan código propio de cada sistema y una decisión registrada.
