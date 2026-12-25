@@ -225,3 +225,6 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-162](features/interfaz-adaptativa/decisiones.md#ad-162-el-mando-elige-en-el-reproductor-y-cambia-de-sección) El mando elige en el reproductor y cambia de sección
 - [AD-163](features/interfaz-adaptativa/decisiones.md#ad-163-los-mandos-de-nintendo-switch-tienen-su-propio-mapa) Los mandos de Nintendo Switch tienen su propio mapa
 - [AD-164](features/prueba-de-fuentes/decisiones.md#ad-164-probar-una-fuente-es-recibir-su-principio) Probar una fuente es recibir su principio
+- [AD-165](features/primera-prueba-de-reproduccion/decisiones.md#ad-165-una-libmpv-sin-lua-se-acepta) Una libmpv sin Lua se acepta
+- [AD-166](features/primera-prueba-de-reproduccion/decisiones.md#ad-166-el-medio-se-declara-abierto-con-sus-pistas-ya-leídas) El medio se declara abierto con sus pistas ya leídas
+- [AD-167](features/primera-prueba-de-reproduccion/decisiones.md#ad-167-gpui-se-compila-con-wayland-y-x11) GPUI se compila con Wayland y X11
