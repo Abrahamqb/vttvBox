@@ -44,7 +44,7 @@ const OPEN_TIMEOUT: Duration = Duration::from_secs(60);
 /// Plazo de una comprobación de pistas; queda 1 s de los 15 para soltar el torrent.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(14);
 /// Al probar la conexión, lo que se espera a que alguien dé el contenido del torrent. Sin eso no
-/// hay nadie, y no vale la pena esperar más (AD-155).
+/// hay nadie, y no vale la pena esperar más (AD-161).
 const ANSWER_LISTING: Duration = Duration::from_secs(20);
 /// Plazo entero de esa prueba: quien ya dio el contenido puede ser solo lento.
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(45);

@@ -3,9 +3,9 @@
 use domain::{Language, Preferences, Profile, ProfileId};
 use std::sync::Arc;
 
-/// Fuentes que se prueban solas mientras no se elija otra cosa (HU-119).
+/// Fuentes que se prueban solas mientras no se elija otra cosa (HU-121).
 pub const DEFAULT_TEST_COUNT: u32 = 10;
-/// Cuántas se pueden probar solas como mucho (CA-119.10).
+/// Cuántas se pueden probar solas como mucho (CA-121.10).
 pub const MAX_TEST_COUNT: u32 = 99;
 
 /// Modo de pantalla: en televisión todo es más grande (AD-116).
@@ -174,7 +174,7 @@ pub trait SettingsStore: Send + Sync {
     ///
     /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn set_check_languages(&self, on: bool) -> Result<(), SettingsError>;
-    /// Probar solas las primeras fuentes; `None` si no se ha elegido (HU-119).
+    /// Probar solas las primeras fuentes; `None` si no se ha elegido (HU-121).
     ///
     /// # Errors
     ///
@@ -186,7 +186,7 @@ pub trait SettingsStore: Send + Sync {
     ///
     /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn set_test_sources(&self, on: bool) -> Result<(), SettingsError>;
-    /// Cuántas fuentes se prueban solas; `None` si no se ha elegido (CA-119.10).
+    /// Cuántas fuentes se prueban solas; `None` si no se ha elegido (CA-121.10).
     ///
     /// # Errors
     ///
@@ -361,7 +361,7 @@ impl ManageSettings {
         self.0.set_check_languages(on)
     }
 
-    /// Si se prueban solas las primeras fuentes. Apagado mientras no se pida (CA-119.1).
+    /// Si se prueban solas las primeras fuentes. Apagado mientras no se pida (CA-121.1).
     ///
     /// # Errors
     ///
@@ -379,7 +379,7 @@ impl ManageSettings {
         self.0.set_test_sources(on)
     }
 
-    /// Cuántas fuentes se prueban solas, de 1 a [`MAX_TEST_COUNT`] (CA-119.10).
+    /// Cuántas fuentes se prueban solas, de 1 a [`MAX_TEST_COUNT`] (CA-121.10).
     ///
     /// # Errors
     ///

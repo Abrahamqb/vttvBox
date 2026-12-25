@@ -72,7 +72,7 @@ impl SkipIntros {
     }
 }
 
-/// Si se prueban solas las primeras fuentes al abrir la lista (HU-119).
+/// Si se prueban solas las primeras fuentes al abrir la lista (HU-121).
 pub(crate) struct TestSources(pub bool);
 
 impl Global for TestSources {}
@@ -84,7 +84,7 @@ impl TestSources {
     }
 }
 
-/// Cuántas fuentes se prueban solas (CA-119.10).
+/// Cuántas fuentes se prueban solas (CA-121.10).
 pub(crate) struct TestCount(pub u32);
 
 impl Global for TestCount {}
@@ -141,7 +141,7 @@ impl ActiveLibrary {
         }
     }
 
-    /// Rige al instante aunque no se pueda guardar (CA-119.1).
+    /// Rige al instante aunque no se pueda guardar (CA-121.1).
     pub(crate) fn set_test_sources(on: bool, cx: &mut App) {
         cx.set_global(TestSources(on));
         if let Some(settings) = Self::session(cx).and_then(|session| session.settings.as_ref())

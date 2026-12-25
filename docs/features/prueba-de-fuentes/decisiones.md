@@ -4,7 +4,7 @@
 
 # Decisiones: prueba de fuentes
 
-## AD-155: Probar una fuente es recibir su principio
+## AD-161: Probar una fuente es recibir su principio
 Date: 2026-12-24
 Context: el usuario pidió probar las 10 primeras fuentes descargando 15 MB de cada una y quitar de la lista las que no entreguen nada. También pidió que se le preguntara antes si había otra forma.
 Options:

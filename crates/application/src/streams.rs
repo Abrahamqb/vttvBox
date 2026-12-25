@@ -97,7 +97,7 @@ pub trait StreamProvider: Send + Sync {
     ) -> Result<Vec<FoundSubtitle>, StreamError>;
 
     /// Comprueba que una dirección directa entrega el principio de su vídeo, sin descargar el
-    /// resto (HU-119). Espera como máximo `wait`.
+    /// resto (HU-121). Espera como máximo `wait`.
     ///
     /// # Errors
     ///
@@ -134,7 +134,7 @@ pub trait SubtitleFinder: Send + Sync {
 /// Lo que se espera a los subtítulos de un addon: retrasan al respaldo, no al video.
 const SUBTITLES_WAIT: Duration = Duration::from_secs(15);
 
-/// Lo que se espera a los primeros datos de una fuente directa al probarla (CA-119.4).
+/// Lo que se espera a los primeros datos de una fuente directa al probarla (CA-121.4).
 const ANSWER_WAIT: Duration = Duration::from_secs(30);
 
 /// Lo que respondió un addon al pedirle subtítulos, listo para ofrecer.
@@ -830,7 +830,7 @@ impl ListStreams {
         self.provider.subtitle(subtitle, connection.addon_wait())
     }
 
-    /// Lo que tarda una fuente directa en entregar sus primeros datos (HU-119). Bloquea.
+    /// Lo que tarda una fuente directa en entregar sus primeros datos (HU-121). Bloquea.
     ///
     /// # Errors
     ///

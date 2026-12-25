@@ -48,7 +48,7 @@ pub struct AddonsPanel {
     service: Result<ManageAddons, String>,
     addons: Vec<Addon>,
     url: Entity<TextField>,
-    /// Cuántas fuentes se prueban solas (CA-119.10).
+    /// Cuántas fuentes se prueban solas (CA-121.10).
     count: Entity<TextField>,
     adding: bool,
     /// Hay que aceptar los riesgos: nunca se ha hecho en este dispositivo (CA-76.4).
@@ -802,7 +802,7 @@ mod tests {
         panel.read_with(cx, |p, _| p.message.clone())
     }
 
-    /// CA-119.1: empieza apagado, rige al momento y se guarda.
+    /// CA-121.1: empieza apagado, rige al momento y se guarda.
     #[gpui::test]
     fn testing_the_sources_is_switched_on_and_off(cx: &mut TestAppContext) {
         use crate::screens::library::LibrarySession;
@@ -824,7 +824,7 @@ mod tests {
             click("addons/test-sources", cx);
             assert_eq!(settings.test_sources(), Ok(on));
             assert_eq!(cx.update(|_, cx| TestSources::on(cx)), on);
-            // CA-119.10: cuántas se prueban solo se ve encendido.
+            // CA-121.10: cuántas se prueban solo se ve encendido.
             assert_eq!(painted("addons/test-count", cx), on);
         }
         let shown = |cx: &VisualTestContext| {

@@ -1530,7 +1530,7 @@ fn without_an_episode_photo_the_series_one_is_used(cx: &mut TestAppContext) {
     assert_ne!(shown(&mut it).map(|art| art.id()), Some(series.id()));
 }
 
-/// CA-119.4 y CA-119.7: un enlace directo se prueba con el motor apagado; el que no responde va
+/// CA-121.4 y CA-121.7: un enlace directo se prueba con el motor apagado; el que no responde va
 /// aparte y se puede volver a probar.
 #[gpui::test]
 fn a_direct_source_is_tested_with_the_engine_off_and_again_on_request(cx: &mut TestAppContext) {

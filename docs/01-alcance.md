@@ -43,7 +43,7 @@ Alcance implementado por encargo del usuario y aprobado el 2026-12-24: separar d
 
 Alcance pedido el 2026-12-24: espacio para imágenes dentro de Almacenamiento (HU-103, `docs/features/ubicacion-de-los-archivos/`), hasta 10 perfiles con eliminación a la vista y avatares animados (HU-104 y HU-105, `docs/features/perfiles-de-la-casa/`), el de la barra siempre animado y con un ajuste en la sección Rendimiento (HU-107), y un selector visual de proveedor (HU-106, `docs/features/proveedor-de-metadatos/`).
 
-Alcance pedido el 2026-12-24: probar las primeras fuentes de la lista y apartar las que no responden, apagado por defecto (RF-35, HU-119, `docs/features/prueba-de-fuentes/`).
+Alcance pedido el 2026-12-24: probar las primeras fuentes de la lista y apartar las que no responden, apagado por defecto (RF-35, HU-121, `docs/features/prueba-de-fuentes/`).
 
 Aprobado el 2026-12-24 y todavía sin hacer: medir y reducir lo que gasta dibujar la interfaz (HU-110 a HU-114, `docs/features/optimizacion-del-dibujo/`), y ver el vídeo con la mejor calidad que permita cada equipo y sistema (HU-115 a HU-118 y tres cortes posteriores, `docs/features/calidad-de-video/`).
 
