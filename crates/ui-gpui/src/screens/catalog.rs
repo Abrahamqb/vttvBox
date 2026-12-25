@@ -9,6 +9,7 @@ use self::browse::Browse;
 use crate::compose::Services;
 use crate::input::{self, actions::GoBack};
 use crate::movie_view::{Back, MovieView, OpenAddons, OpenTitle, PlaybackChanged, Watch};
+use crate::player::monitor::Monitor;
 use crate::screens::library::{self, Languages, Library, SkipIntros};
 use crate::screens::search::Search;
 use crate::screens::series::SeriesView;
@@ -352,6 +353,18 @@ impl CatalogView {
     }
 
     /// Se usa al reiniciar, así que solo cuenta si se pudo guardar (CA-120.3).
+    /// Igual (CA-119.1).
+    fn set_resource_monitor(&mut self, on: bool, cx: &mut Context<Self>) {
+        Monitor::offer(on, cx);
+        if let Err(error) = self.settings.as_ref().map_err(Clone::clone).and_then(|s| {
+            s.set_resource_monitor(on)
+                .map_err(|error| error.to_string())
+        }) {
+            tracing::warn!(%error, "no se pudo guardar si se ofrece el monitor de recursos");
+        }
+        cx.notify();
+    }
+
     fn set_video_path(&mut self, path: VideoPath, cx: &mut Context<Self>) {
         let saved = self
             .settings
@@ -720,7 +733,18 @@ impl Render for CatalogView {
                         settings::video::path(window, cx, Self::set_video_path, |_, cx| {
                             cx.restart()
                         }),
-                        settings::performance::live_avatar(cx, Self::set_live_avatar),
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_6()
+                            .child(settings::performance::live_avatar(
+                                cx,
+                                Self::set_live_avatar,
+                            ))
+                            .child(settings::performance::resource_monitor(
+                                cx,
+                                Self::set_resource_monitor,
+                            )),
                     ),
                     (&self.addons, &self.metadata),
                     (&self.torrents, &self.storage),
@@ -1280,6 +1304,24 @@ mod tests {
             cx.run_until_parked();
             assert_eq!(settings.skip_intros(), Ok(on));
             assert_eq!(cx.update(|_, cx| SkipIntros::on(cx)), on);
+        }
+    }
+
+    /// CA-119.1: apagado por defecto, se enciende en Rendimiento y se recuerda.
+    #[gpui::test]
+    fn the_resource_monitor_is_offered_from_performance(cx: &mut TestAppContext) {
+        let database =
+            Arc::new(infra_store::SqliteStore::open(std::path::Path::new(":memory:")).unwrap());
+        let settings = ManageSettings::new(database);
+        let (catalog, cx) = cx.add_window_view(catalog_with(&settings));
+        catalog.update(cx, |view, cx| view.go(Destination::Settings, cx));
+        cx.run_until_parked();
+        assert!(!cx.update(|_, cx| Monitor::offered(cx)));
+        click("settings/performance", cx);
+        for on in [true, false] {
+            click("settings/resource-monitor", cx);
+            assert_eq!(settings.resource_monitor(), Ok(on));
+            assert_eq!(cx.update(|_, cx| Monitor::offered(cx)), on);
         }
     }
 

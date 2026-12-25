@@ -3,6 +3,7 @@
 
 use crate::compose::{OpenStore, Services};
 use crate::input;
+use crate::player::monitor::Monitor;
 use crate::screens::catalog::{CatalogView, SwitchProfile};
 use crate::screens::library::{ActiveLibrary, Languages, LibrarySession, SkipIntros};
 use crate::screens::profiles::{Chosen, LanguagesChosen, ProfilesView, RetryStore};
@@ -244,6 +245,9 @@ impl Render for AppRoot {
             let avatar = (self.services.store.as_ref().ok())
                 .and_then(|store| store.settings.live_avatar().ok());
             cx.set_global(LiveAvatar(avatar.unwrap_or(true)));
+            let monitor = (self.services.store.as_ref().ok())
+                .and_then(|store| store.settings.resource_monitor().ok());
+            Monitor::offer(monitor.unwrap_or(false), cx);
             let video = (self.services.store.as_ref().ok())
                 .and_then(|store| store.settings.video_path().ok());
             VideoChoice::load(video.unwrap_or_default(), cx);

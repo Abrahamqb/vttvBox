@@ -183,6 +183,23 @@ pub struct PlaybackInfo {
     pub buffering: Option<u8>,
 }
 
+/// Cómo se está mostrando el vídeo, para el monitor de recursos (HU-119).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct VideoStats {
+    /// Ancho del vídeo en píxeles, tal como viene.
+    pub width: u32,
+    /// Alto del vídeo en píxeles, tal como viene.
+    pub height: u32,
+    /// Fotogramas por segundo, si se conocen.
+    pub fps: Option<f64>,
+    /// Códec, con el nombre corto del reproductor (por ejemplo `hevc`).
+    pub codec: Option<String>,
+    /// Método de la tarjeta gráfica que decodifica (por ejemplo `d3d11va`); `None` si es la CPU.
+    pub decoder: Option<String>,
+    /// Fotogramas perdidos desde que se abrió el medio.
+    pub lost: u64,
+}
+
 /// Medio que se lee por partes desde la propia aplicación, sin dirección de red: por ejemplo,
 /// el archivo de un torrent (AD-34). Los métodos pueden bloquear mientras faltan datos.
 pub trait MediaSource: Send {
@@ -252,6 +269,12 @@ pub trait Player: Send + Sync {
     fn stop(&self);
     /// Estado actual: posición, volumen y pistas.
     fn info(&self) -> PlaybackInfo;
+    /// Pide, o deja de pedir, que se lea [`VideoStats`] cada segundo.
+    fn watch_stats(&self, _on: bool) {}
+    /// La última lectura; `None` si no se pidió o no hay vídeo.
+    fn stats(&self) -> Option<VideoStats> {
+        None
+    }
     /// Último fotograma dibujado desde la anterior llamada, si hay uno nuevo.
     fn take_frame(&self) -> Option<VideoFrame>;
     /// El reproductor pone la imagen por su cuenta debajo de la ventana (AD-158): `take_frame` no

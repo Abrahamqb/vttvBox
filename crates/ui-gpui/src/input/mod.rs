@@ -571,7 +571,7 @@ pub(crate) fn help_state(cx: &mut App) -> (Option<Family>, bool) {
 /// mando solo envía acciones: por eso se escuchan las dos cosas.
 fn watch_keys(el: Div) -> Div {
     use crate::player::controls::{
-        ChooseTracks, Fullscreen, Mute, NextEpisode, PreviousEpisode, TogglePause,
+        ChooseTracks, Fullscreen, Mute, NextEpisode, PreviousEpisode, ToggleMonitor, TogglePause,
     };
     fn action<A: gpui::Action>(el: Div) -> Div {
         el.capture_action(|_: &A, window, cx| set_keyboard(true, window, cx))
@@ -581,7 +581,7 @@ fn watch_keys(el: Div) -> Div {
         el,
     ))));
     let el = action::<Activate>(action::<actions::GoBack>(el));
-    let el = action::<TogglePause>(el);
+    let el = action::<TogglePause>(action::<ToggleMonitor>(el));
     let el = action::<PreviousEpisode>(action::<NextEpisode>(el));
     action::<ChooseTracks>(action::<Mute>(action::<Fullscreen>(el)))
 }

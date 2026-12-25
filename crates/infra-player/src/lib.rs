@@ -10,7 +10,7 @@ mod source;
 use api::{Api, Core, Event};
 use application::{
     AudioInfo, ExternalSubtitle, MediaSource, PlaybackInfo, PlaybackState, Player, PlayerError,
-    PreferredAudio, Track, VideoFrame, preferred_audio,
+    PreferredAudio, Track, VideoFrame, VideoStats, preferred_audio,
 };
 use domain::Language;
 use source::Pending;
@@ -36,6 +36,9 @@ const FRAME_WIDTH: u32 = 1920;
 const FRAME_HEIGHT: u32 = 1080;
 /// Cada cuánto se leen la posición y el audio, y cuánto espera el hilo sin avisos.
 const POLL: Duration = Duration::from_millis(200);
+/// Cada cuánto se leen los datos del monitor de recursos (CA-119.5). Algo menos de un segundo: la
+/// interfaz los recoge cada segundo y así siempre encuentra una lectura nueva.
+const STATS: Duration = Duration::from_millis(800);
 /// Espera máxima a que mpv arranque.
 const START_TIMEOUT: Duration = Duration::from_secs(10);
 /// Pistas que se leen de mpv: un medio no puede llenar la interfaz con miles.
@@ -206,6 +209,10 @@ struct Shared {
     pending: Pending,
     /// mpv tiene su superficie puesta debajo de la interfaz.
     showing: AtomicBool,
+    /// La interfaz pide `stats`.
+    watching: AtomicBool,
+    /// Última lectura para el monitor de recursos.
+    stats: Mutex<Option<VideoStats>>,
     /// Tamaño pedido para esa superficie.
     size: Mutex<Option<(u32, u32)>>,
 }
@@ -435,6 +442,17 @@ impl Player for MpvPlayer {
         lock(&self.shared.info).clone()
     }
 
+    fn watch_stats(&self, on: bool) {
+        self.shared.watching.store(on, Ordering::Release);
+        if !on {
+            *lock(&self.shared.stats) = None;
+        }
+    }
+
+    fn stats(&self) -> Option<VideoStats> {
+        lock(&self.shared.stats).clone()
+    }
+
     fn take_frame(&self) -> Option<VideoFrame> {
         lock(&self.shared.frame).take()
     }
@@ -630,6 +648,7 @@ fn run(
     let counting = std::env::var_os(FRAMES_VAR).is_some();
     let mut last_count = Instant::now();
     let mut last_poll = Instant::now();
+    let mut last_stats = Instant::now();
     // Subtítulos que llegaron antes de que el medio terminara de cargar, que mpv solo acepta
     // una vez cargado.
     let mut subtitles = SubtitleQueue::default();
@@ -718,6 +737,10 @@ fn run(
                 let decoder = core.property("hwdec-current").unwrap_or_default();
                 tracing::info!(lost, late, decoder, "vídeo");
             }
+        }
+        if shared.watching.load(Ordering::Acquire) && last_stats.elapsed() >= STATS {
+            last_stats = Instant::now();
+            *lock(&shared.stats) = read_stats(|name| core.property(name));
         }
         if render && core.frame_ready() {
             draw(&core, &shared);
@@ -975,6 +998,26 @@ fn refresh_info(core: &Core, shared: &Shared) {
     info.subtitle_shown |= shown;
 }
 
+/// Lo que mpv sabe del vídeo en curso; `None` si no hay.
+fn read_stats(get: impl Fn(&str) -> Option<String>) -> Option<VideoStats> {
+    let size = |name| get(name).and_then(|value| value.parse::<u32>().ok());
+    let count = |name| get(name).and_then(|value| value.parse::<u64>().ok());
+    let rate = |name| {
+        let fps = get(name).and_then(|value| value.parse::<f64>().ok());
+        fps.filter(|fps| fps.is_finite() && *fps > 0.0)
+    };
+    Some(VideoStats {
+        width: size("width")?,
+        height: size("height")?,
+        fps: rate("container-fps").or_else(|| rate("estimated-vf-fps")),
+        codec: get("video-format").filter(|codec| !codec.is_empty()),
+        decoder: get("hwdec-current").filter(|name| !name.is_empty() && name != "no"),
+        // Los que no llegaron a la pantalla y los que ni se decodificaron.
+        lost: count("frame-drop-count").unwrap_or(0)
+            + count("decoder-frame-drop-count").unwrap_or(0),
+    })
+}
+
 /// Si mpv espera datos, el porcentaje de búfer que lleva para seguir. Tras un salto mpv busca
 /// (`seeking`) sin declarar la pausa por caché, y todavía no tiene nada del sitio nuevo.
 fn buffering(get: impl Fn(&str) -> Option<String>) -> Option<u8> {
@@ -1030,6 +1073,43 @@ fn read_tracks(get: impl Fn(&str) -> Option<String>) -> (Vec<Track>, Vec<Track>)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_stats_say_only_what_mpv_knows() {
+        let read = |list: &[(&str, &str)]| {
+            read_stats(|name| {
+                let found = list.iter().find(|(key, _)| *key == name)?;
+                Some(found.1.to_owned())
+            })
+        };
+        assert_eq!(read(&[("frame-drop-count", "3")]), None);
+        let size = [("width", "1920"), ("height", "800")];
+        let bare = VideoStats {
+            width: 1920,
+            height: 800,
+            ..VideoStats::default()
+        };
+        assert_eq!(read(&size), Some(bare.clone()));
+        let mut all = size.to_vec();
+        all.extend([
+            ("container-fps", "0"),
+            ("estimated-vf-fps", "23.976"),
+            ("video-format", "hevc"),
+            ("hwdec-current", "no"),
+            ("frame-drop-count", "3"),
+            ("decoder-frame-drop-count", "2"),
+        ]);
+        let known = VideoStats {
+            fps: Some(23.976),
+            codec: Some("hevc".into()),
+            lost: 5,
+            ..bare
+        };
+        assert_eq!(read(&all), Some(known.clone()));
+        all[5].1 = "d3d11va";
+        let decoder = Some("d3d11va".into());
+        assert_eq!(read(&all), Some(VideoStats { decoder, ..known }));
+    }
 
     #[test]
     fn only_http_and_https_are_played() {

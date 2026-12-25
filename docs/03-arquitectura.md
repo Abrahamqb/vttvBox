@@ -213,7 +213,7 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-150](features/interfaz-adaptativa/decisiones.md#ad-150-la-acción-que-elimina-no-es-marfil) La acción que elimina no es marfil
 - [AD-151](features/gobierno-del-repositorio/decisiones.md#ad-151-licencia-polyform-noncommercial-100) Licencia PolyForm Noncommercial 1.0.0
 - [AD-152](features/perfiles-de-la-casa/decisiones.md#ad-152-el-avatar-de-la-barra-solo-mueve-los-ojos-y-se-apaga-en-rendimiento) El avatar de la barra solo mueve los ojos, y se apaga en Rendimiento
-- [AD-153](features/listas-propias/decisiones.md#ad-153-listas-m3u-aportadas-por-la-persona) Listas M3U aportadas por la persona (propuesta, sin confirmar)
+- [AD-153](features/listas-propias/decisiones.md#ad-153-listas-m3u-aportadas-por-la-persona) Listas M3U aportadas por la persona (propuesta, sin decidir)
 - [AD-154](features/calidad-de-video/decisiones.md#ad-154-el-tope-de-1080p-queda-como-respaldo) El tope de 1080p queda como respaldo cuando no hay vídeo por GPU
 - [AD-155](features/optimizacion-del-dibujo/decisiones.md#ad-155-la-medida-sale-de-un-script-y-de-un-contador-en-la-aplicación) La medida sale de un script y de un contador en la aplicación
 - [AD-156](features/gobierno-del-repositorio/decisiones.md#ad-156-las-maquetas-no-se-suben-al-repositorio) Las maquetas no se suben al repositorio
@@ -221,3 +221,4 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-158](features/calidad-de-video/decisiones.md#ad-158-copia-modificada-del-dibujante-de-gpui-para-windows) Copia modificada del dibujante de GPUI para Windows
 - [AD-159](features/calidad-de-video/decisiones.md#ad-159-raw-window-handle-como-dependencia-directa-en-windows) `raw-window-handle` como dependencia directa en Windows
 - [AD-160](features/calidad-de-video/decisiones.md#ad-160-los-textos-de-configuración-son-técnicos-y-no-mencionan-el-código) Los textos de Configuración son técnicos y no mencionan el código
+- [AD-161](features/optimizacion-del-dibujo/decisiones.md#ad-161-el-uso-del-equipo-se-lee-con-las-api-de-windows-desde-la-interfaz) El uso del equipo se lee con las API de Windows, desde la interfaz

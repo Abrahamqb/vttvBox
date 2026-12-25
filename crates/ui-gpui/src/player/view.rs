@@ -1,6 +1,7 @@
 use super::controls::{self, Command, Slider, Step};
 use super::intro::IntroSkip;
 use super::loading::{self, Cover, Download, Stall, Status};
+use super::monitor::{self, Monitor, Readings};
 use super::next::{NextUp, UpNext};
 use super::progress::PlaybackProgress;
 use super::tracks::{self, Tracks};
@@ -127,7 +128,7 @@ struct AutoSubtitles {
 /// Reproductor a pantalla completa de la ventana, con sus controles.
 pub(crate) struct PlayerView {
     title: SharedString,
-    player: Arc<dyn Player>,
+    pub(super) player: Arc<dyn Player>,
     pub(super) frame: Option<Arc<RenderImage>>,
     /// Último estado que dio el reproductor.
     pub(crate) info: PlaybackInfo,
@@ -161,6 +162,10 @@ pub(crate) struct PlayerView {
     pub(super) focus: FocusHandle,
     /// Botón «Pistas»: recibe el foco al cerrar el panel que abrió.
     pub(super) tracks_focus: FocusHandle,
+    /// Botón «Monitor de recursos».
+    pub(super) monitor_focus: FocusHandle,
+    /// Lo que enseña el monitor de recursos (HU-119).
+    pub(super) readings: Readings,
     /// El panel de pistas se abrió desde el botón y no con el atajo o el mando.
     pub(super) tracks_from_button: bool,
     was_fullscreen: bool,
@@ -185,6 +190,8 @@ pub(crate) struct PlayerView {
     volume_flash: Option<Task<()>>,
     _frames: Task<()>,
     _status: Task<()>,
+    /// Solo si el monitor está encendido en Configuración: si no, no se mide nada.
+    _monitor: Option<Task<()>>,
 }
 
 impl PlayerView {
@@ -218,6 +225,7 @@ impl PlayerView {
                 }
             }
         });
+        player.watch_stats(Monitor::offered(cx));
         let title = SharedString::from(title);
         let mut view = Self {
             cover: Cover {
@@ -248,6 +256,8 @@ impl PlayerView {
             heard: false,
             focus,
             tracks_focus: cx.focus_handle(),
+            monitor_focus: cx.focus_handle(),
+            readings: Readings::default(),
             tracks_from_button: false,
             was_fullscreen: window.is_fullscreen(),
             episodes: None,
@@ -266,6 +276,7 @@ impl PlayerView {
             volume_flash: None,
             _frames: frame_task,
             _status: status_task,
+            _monitor: Monitor::offered(cx).then(|| monitor::watch(cx)),
         };
         view.activity(cx);
         view
@@ -551,6 +562,7 @@ impl PlayerView {
         self.lacks_language = false;
         self.heard = false;
         self.intro = IntroSkip::default();
+        self.readings = Readings::default();
         self.started = false;
         self.download = Download::new(cx.background_executor().now());
         self.stall = Stall::default();
@@ -805,6 +817,7 @@ impl PlayerView {
                 input::open_dialog(controls::TRACKS_DIALOG, cx);
             }
             Command::Tracks => {}
+            Command::Monitor => Monitor::toggle(cx),
             Command::SkipIntro => {
                 if let Some(intro) = self.intro_now() {
                     self.player.seek_to(intro.end_secs);
@@ -1059,7 +1072,9 @@ impl Render for PlayerView {
         .size_0();
 
         // Si la banda se oculta con el botón enfocado, el foco vuelve al reproductor.
-        if !self.visible && self.tracks_focus.is_focused(window) {
+        if !self.visible
+            && (self.tracks_focus.is_focused(window) || self.monitor_focus.is_focused(window))
+        {
             window.focus(&self.focus, cx);
         }
         let area = window
@@ -1093,6 +1108,8 @@ impl Render for PlayerView {
                 }
                 let command = if this.tracks_focus.is_focused(w) && !from_pad {
                     Command::Tracks
+                } else if this.monitor_focus.is_focused(w) && !from_pad {
+                    Command::Monitor
                 } else if this.noticing() {
                     Command::Episode(Step::Next)
                 } else if this.intro_now().is_some() {
@@ -1154,6 +1171,9 @@ impl Render for PlayerView {
             }))
             .on_action(cx.listener(|this, _: &controls::NextEpisode, w, cx| {
                 this.perform(Command::Episode(Step::Next), w, cx)
+            }))
+            .on_action(cx.listener(|this, _: &controls::ToggleMonitor, w, cx| {
+                this.perform(Command::Monitor, w, cx)
             }))
             .on_action(cx.listener(|this, _: &controls::ChooseTracks, w, cx| {
                 this.perform(Command::Tracks, w, cx)
@@ -1232,6 +1252,10 @@ impl Render for PlayerView {
                     .child(self.end_screen(window, cx))
                     .child(controls::loading_back(cx));
             } else {
+                // Un fallo se explica en ese sitio.
+                if self.status().is_none() {
+                    player = player.children(self.monitor_panel(cx));
+                }
                 if self.visible {
                     let message = self.status();
                     player = player

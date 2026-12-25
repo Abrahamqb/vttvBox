@@ -19,6 +19,7 @@ const TORRENTS_ALWAYS_ON: &str = "torrents_always_on";
 const LANGUAGES: &str = "language_preferences";
 const SKIP_INTROS: &str = "skip_intros";
 const LIVE_AVATAR: &str = "live_avatar";
+const RESOURCE_MONITOR: &str = "resource_monitor";
 const VIDEO_PATH: &str = "video_path";
 
 fn error(e: impl std::fmt::Display) -> SettingsError {
@@ -115,6 +116,14 @@ impl SettingsStore for SqliteStore {
 
     fn set_live_avatar(&self, on: bool) -> Result<(), SettingsError> {
         self.save_setting(LIVE_AVATAR, if on { "1" } else { "0" })
+    }
+
+    fn resource_monitor(&self) -> Result<Option<bool>, SettingsError> {
+        Ok(self.number(RESOURCE_MONITOR)?.map(|value| value != 0))
+    }
+
+    fn set_resource_monitor(&self, on: bool) -> Result<(), SettingsError> {
+        self.save_setting(RESOURCE_MONITOR, if on { "1" } else { "0" })
     }
 
     fn video_path(&self) -> Result<Option<VideoPath>, SettingsError> {
@@ -275,6 +284,8 @@ mod tests {
             settings.set_skip_intros(false).unwrap();
             assert_eq!(settings.live_avatar(), Ok(true));
             settings.set_live_avatar(false).unwrap();
+            assert_eq!(settings.resource_monitor(), Ok(false));
+            settings.set_resource_monitor(true).unwrap();
             assert_eq!(settings.video_path(), Ok(VideoPath::Automatic));
             for path in [
                 VideoPath::Automatic,
@@ -298,6 +309,7 @@ mod tests {
             assert_eq!(settings.torrents_always_on(), Ok(true));
             assert_eq!(settings.skip_intros(), Ok(false));
             assert_eq!(settings.live_avatar(), Ok(false));
+            assert_eq!(settings.resource_monitor(), Ok(true));
             assert_eq!(settings.video_path(), Ok(VideoPath::Window));
             assert_eq!(settings.nav_place(), Ok(NavPlace::Right));
         });

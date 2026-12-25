@@ -11,6 +11,7 @@ mod player;
 mod screens;
 mod settings;
 mod shell;
+mod system;
 mod theme;
 mod torrent_panel;
 #[cfg(target_os = "windows")]

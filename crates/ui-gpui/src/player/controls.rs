@@ -1,3 +1,4 @@
+use super::monitor::Monitor;
 use super::view::PlayerView;
 use crate::input::actions::Activate;
 use crate::theme;
@@ -6,7 +7,10 @@ use crate::widgets::icon::{self, glyph};
 use application::PlaybackState;
 use gpui::{
     Animation, AnimationExt, ClickEvent, Context, Div, FontWeight, KeyBinding, MouseButton, Pixels,
-    SharedString, Stateful, Window, accesskit::Role, actions, canvas, deferred, div, prelude::*,
+    SharedString, Stateful, Window,
+    accesskit::{Role, Toggled},
+    actions, canvas, deferred, div,
+    prelude::*,
     px, relative, rems,
 };
 use std::{cell::Cell, rc::Rc, time::Duration};
@@ -22,7 +26,8 @@ actions!(
         ChooseTracks,
         TogglePause,
         PreviousEpisode,
-        NextEpisode
+        NextEpisode,
+        ToggleMonitor
     ]
 );
 
@@ -35,6 +40,7 @@ pub(crate) fn bindings() -> Vec<KeyBinding> {
         KeyBinding::new("f", Fullscreen, Some(CONTEXT)),
         KeyBinding::new("m", Mute, Some(CONTEXT)),
         KeyBinding::new("t", ChooseTracks, Some(CONTEXT)),
+        KeyBinding::new("i", ToggleMonitor, Some(CONTEXT)),
         KeyBinding::new("p", PreviousEpisode, Some(CONTEXT)),
         KeyBinding::new("n", NextEpisode, Some(CONTEXT)),
     ]
@@ -51,6 +57,7 @@ pub(super) enum Command {
     Tracks,
     Episode(Step),
     SkipIntro,
+    Monitor,
 }
 
 /// A qué episodio se pasa.
@@ -349,6 +356,24 @@ pub(super) fn band(view: &PlayerView, window: &Window, cx: &mut Context<PlayerVi
                         .justify_end()
                         .items_center()
                         .gap_2()
+                        .when(Monitor::offered(cx) && view.status().is_none(), |row| {
+                            let name = "Monitor de recursos";
+                            let open = Monitor::open(cx);
+                            let focus = view.monitor_focus.clone();
+                            let tint = if open { theme::ivory() } else { theme::text() };
+                            let face = icon_button("player-monitor", icon::GAUGE, name, None, tint)
+                                .aria_toggled(if open { Toggled::True } else { Toggled::False })
+                                .when(open, |face| face.bg(theme::surface_2()));
+                            let button = control(face, "player-monitor", Command::Monitor, cx)
+                                .track_focus(&view.monitor_focus)
+                                .child(hint_while(
+                                    move |window, _| focus.is_focused(window),
+                                    name.into(),
+                                    None,
+                                ));
+                            let shown = crate::input::ring_visible(cx);
+                            row.child(crate::input::focus_ring(button, shown))
+                        })
                         .when(view.has_tracks(), |row| {
                             let name = "Audio y subtítulos";
                             let focus = view.tracks_focus.clone();

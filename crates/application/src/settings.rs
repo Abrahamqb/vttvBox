@@ -231,6 +231,18 @@ pub trait SettingsStore: Send + Sync {
     ///
     /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn set_live_avatar(&self, on: bool) -> Result<(), SettingsError>;
+    /// Si el reproductor ofrece el monitor de recursos; `None` si no se ha elegido (HU-119).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    fn resource_monitor(&self) -> Result<Option<bool>, SettingsError>;
+    /// Guarda si el reproductor ofrece el monitor de recursos.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    fn set_resource_monitor(&self, on: bool) -> Result<(), SettingsError>;
     /// Cómo se muestra el vídeo; `None` si no se ha elegido (HU-120).
     ///
     /// # Errors
@@ -430,6 +442,24 @@ impl ManageSettings {
         self.0.set_live_avatar(on)
     }
 
+    /// Si el reproductor ofrece el monitor de recursos (HU-119). Apagado mientras no se encienda.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    pub fn resource_monitor(&self) -> Result<bool, SettingsError> {
+        Ok(self.0.resource_monitor()?.unwrap_or(false))
+    }
+
+    /// Guarda si el reproductor ofrece el monitor de recursos.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    pub fn set_resource_monitor(&self, on: bool) -> Result<(), SettingsError> {
+        self.0.set_resource_monitor(on)
+    }
+
     /// Cómo se muestra el vídeo desde que se abra la aplicación (HU-120).
     ///
     /// # Errors
@@ -594,6 +624,15 @@ pub(crate) mod tests {
         }
 
         fn set_live_avatar(&self, _: bool) -> Result<(), SettingsError> {
+            Ok(())
+        }
+
+        // También.
+        fn resource_monitor(&self) -> Result<Option<bool>, SettingsError> {
+            Ok(None)
+        }
+
+        fn set_resource_monitor(&self, _: bool) -> Result<(), SettingsError> {
             Ok(())
         }
 
