@@ -110,6 +110,8 @@ Cubre: RF-14.3, RNF-06.1. Mockups: todos, y 08 en especial.
 3. CA-13.3: Conectar un mando con la aplicación abierta lo habilita sin reiniciarla; desconectarlo no cierra la aplicación.
 4. CA-13.4: Las acciones de las pantallas se pueden completar solo con mando. Al editar un campo de texto con mando, en cualquiera de los dos modos, se puede recorrer y activar el teclado en pantalla de HU-22.
 5. CA-13.5: Con un mando, las 12 pantallas completan su tarea principal (RNF-06.1).
+6. CA-13.6: En Windows y sin ningún mando conectado, los identificadores abiertos de la aplicación no crecen con el tiempo mientras reproduce un vídeo.
+7. CA-13.7: En Windows y con un mando WinMM conectado, los identificadores abiertos tampoco crecen con el tiempo.
 
 **Estado.** Implementada en las pantallas existentes (2026-12-21), pendiente de revisión cruzada y de M1 con mando físico. CA-13.2 se observa con HU-18, el teclado de CA-13.4 con HU-22 y CA-13.5 en la fase Z.
 

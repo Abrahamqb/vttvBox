@@ -8,6 +8,9 @@ use gpui::{Action, App, Window};
 use std::mem::size_of;
 use std::thread;
 use std::time::{Duration, Instant};
+use windows_sys::Win32::Devices::HumanInterfaceDevice::{
+    HID_USAGE_GENERIC_GAMEPAD, HID_USAGE_GENERIC_JOYSTICK, HID_USAGE_PAGE_GENERIC,
+};
 use windows_sys::Win32::Foundation::ERROR_SUCCESS;
 use windows_sys::Win32::Media::Multimedia::{
     JOY_RETURNBUTTONS, JOY_RETURNPOV, JOY_RETURNPOVCTS, JOY_RETURNX, JOY_RETURNY, JOYCAPS_HASPOV,
@@ -19,6 +22,10 @@ use windows_sys::Win32::UI::Input::XboxController::{
     XINPUT_GAMEPAD_DPAD_UP, XINPUT_GAMEPAD_LEFT_SHOULDER, XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE,
     XINPUT_GAMEPAD_RIGHT_SHOULDER, XINPUT_GAMEPAD_START, XINPUT_GAMEPAD_X, XINPUT_GAMEPAD_Y,
     XINPUT_STATE, XInputGetState, XUSER_MAX_COUNT,
+};
+use windows_sys::Win32::UI::Input::{
+    GetRawInputDeviceInfoW, GetRawInputDeviceList, RAWINPUTDEVICELIST, RID_DEVICE_INFO,
+    RIDI_DEVICEINFO, RIM_TYPEHID,
 };
 
 const POLL: Duration = Duration::from_millis(8);
@@ -309,9 +316,54 @@ fn xinput(slot: u32) -> Option<XINPUT_GAMEPAD> {
     read_if_ok(status, state.Gamepad)
 }
 
+/// Cuántas posiciones de WinMM mirar: ninguna si Windows no ve un mando. Sin mando, cada consulta
+/// de WinMM a la primera posición deja abiertas varias claves del registro que nadie cierra.
 fn winmm_slots() -> u32 {
+    if !raw_devices().into_iter().any(is_pad) {
+        return 0;
+    }
     // SAFETY: la consulta no recibe argumentos ni usa memoria del llamador.
     unsafe { joyGetNumDevs() }
+}
+
+fn raw_devices() -> Vec<RAWINPUTDEVICELIST> {
+    let size = size_of::<RAWINPUTDEVICELIST>() as u32;
+    let mut count = 0;
+    // SAFETY: sin lista, la llamada solo escribe en count cuántos dispositivos hay.
+    unsafe { GetRawInputDeviceList(std::ptr::null_mut(), &mut count, size) };
+    let mut devices = vec![RAWINPUTDEVICELIST::default(); count as usize];
+    // SAFETY: devices tiene sitio para count elementos y size es el tamaño de cada uno.
+    let read = unsafe { GetRawInputDeviceList(devices.as_mut_ptr(), &mut count, size) };
+    // Si falla porque acaba de conectarse otro dispositivo, la próxima búsqueda lo ve.
+    devices.truncate(if read == u32::MAX { 0 } else { read as usize });
+    devices
+}
+
+fn is_pad(device: RAWINPUTDEVICELIST) -> bool {
+    if device.dwType != RIM_TYPEHID {
+        return false;
+    }
+    let mut size = size_of::<RID_DEVICE_INFO>() as u32;
+    let mut info = RID_DEVICE_INFO {
+        cbSize: size,
+        ..Default::default()
+    };
+    // SAFETY: info es escribible, está alineado y size es su tamaño real.
+    let read = unsafe {
+        GetRawInputDeviceInfoW(
+            device.hDevice,
+            RIDI_DEVICEINFO,
+            (&raw mut info).cast(),
+            &mut size,
+        )
+    };
+    if read == u32::MAX || info.dwType != RIM_TYPEHID {
+        return false;
+    }
+    // SAFETY: con el tipo RIM_TYPEHID, el campo que rellena Windows es hid.
+    let hid = unsafe { info.Anonymous.hid };
+    hid.usUsagePage == HID_USAGE_PAGE_GENERIC
+        && [HID_USAGE_GENERIC_JOYSTICK, HID_USAGE_GENERIC_GAMEPAD].contains(&hid.usUsage)
 }
 
 #[derive(Default)]
@@ -427,6 +479,32 @@ mod tests {
     use windows_sys::Win32::Foundation::ERROR_DEVICE_NOT_CONNECTED;
     use windows_sys::Win32::Media::Multimedia::{JOYERR_NOCANDO, JOYERR_UNPLUGGED};
     use windows_sys::Win32::Media::{MMSYSERR_INVALPARAM, MMSYSERR_NODRIVER};
+
+    #[test]
+    fn searching_for_a_pad_does_not_leak_handles() {
+        use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessHandleCount};
+        let handles = || {
+            let mut count = 0;
+            // SAFETY: el proceso actual siempre es válido y count es escribible.
+            unsafe { GetProcessHandleCount(GetCurrentProcess(), &mut count) };
+            count
+        };
+        let mut winmm = WinMm::default();
+        let mut search = || {
+            Input::default().read(winmm_slots, |slot| match slot {
+                Slot::XInput(id) => xinput(id),
+                Slot::WinMm(id) => winmm.read(id),
+            })
+        };
+        search();
+        let before = handles();
+        for _ in 0..200 {
+            search();
+        }
+        // La fuga sumaba 11 por búsqueda; el margen es para las pruebas que corren a la vez.
+        let leaked = handles().saturating_sub(before);
+        assert!(leaked < 1000, "{leaked} identificadores sin cerrar");
+    }
 
     #[test]
     fn stick_filters_the_circular_dead_zone_and_dpad_takes_priority() {
