@@ -1094,11 +1094,11 @@ Windows carga el recurso 1 del ejecutable al crear la clase de ventana de GPUI. 
 - L1 y R1 envían las mismas órdenes que en el reproductor (episodio anterior y siguiente). Fuera de él, el catálogo las toma como sección anterior y siguiente, y dan la vuelta al llegar al final.
 - En el reproductor el mando elige entre la línea de tiempo y los botones. La elección es propia del reproductor, no del foco general, para que el teclado y el foco de los diálogos no cambien.
 - El volumen se cambia con arriba y abajo sobre el altavoz. Así izquierda y derecha siempre salen de él.
-- Con el mando, el anillo pasa de 2,5 a 4 px y lleva 2 px oscuros por dentro, en toda la aplicación. Con el teclado sigue en 2,5. Contradice lo que el usuario pidió en AD-87 y AD-125, un anillo fino y uno solo; se interpreta así su petición de más señal con el mando, y se le pregunta.
+- Con el mando, el anillo pasa de 2,5 a 4 px y lleva 2 px oscuros por dentro, en toda la aplicación. Con el teclado sigue en 2,5. Contradice lo que el usuario pidió en AD-87 y AD-125, un anillo fino y uno solo; responde a su petición de más señal con el mando, y lo confirmó después.
 - La guía del reproductor es solo el nombre de lo elegido, entre los dos tiempos, donde no había nada. Con teclado o ratón no sale.
 
 **Alternativas.** Volumen con L2 y R2: en un mando genérico no se sabe qué botones son. Hacer enfocables los botones para todos: las flechas del teclado dejarían de saltar y de cambiar el volumen.
 
 **Consecuencias.** Sustituye el punto de AD-86 que no dejaba elegir los botones con el mando, y el de AD-94 que dejaba el reproductor sin ninguna ayuda, solo para el mando. Con el mando cambia el grosor de AD-87 y AD-125. Subir el volumen necesita elegir antes el altavoz.
 
-**Estado** Activa; el grosor del anillo, por confirmar por el usuario.
+**Estado** Activa; el usuario confirmó el grosor del anillo el 2026-12-24.

@@ -246,7 +246,7 @@ Aprobadas el 2026-12-24 y todavía sin entregas: cambio automático de modo (HU-
 
 ## Fuera del plan: HU-121
 
-Implementada el 2026-12-24. Lo siguiente es repetir CA-121.1 a CA-121.7 y CA-13.2 con un mando físico, y de paso el stick izquierdo (CA-13.1), desconectarlo y volver a conectarlo (CA-13.3) y cerrar el monitor de recursos con su botón (CA-119.2). El grosor del anillo lo confirma el usuario (AD-162).
+Implementada el 2026-12-24. Lo siguiente es repetir CA-121.1 a CA-121.7 y CA-13.2 con un mando físico, y de paso el stick izquierdo (CA-13.1), desconectarlo y volver a conectarlo (CA-13.3) y cerrar el monitor de recursos con su botón (CA-119.2).
 
 ## Defectos pendientes (2026-12-21)
 
