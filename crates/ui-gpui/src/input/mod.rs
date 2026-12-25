@@ -27,6 +27,8 @@ pub enum Family {
     Xbox,
     /// Mando de PlayStation, con sus símbolos.
     PlayStation,
+    /// Mando de Nintendo Switch: A a la derecha y B abajo.
+    Nintendo,
     /// Cualquier otro.
     Generic,
 }

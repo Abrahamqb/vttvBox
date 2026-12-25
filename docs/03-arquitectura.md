@@ -223,3 +223,4 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-160](features/calidad-de-video/decisiones.md#ad-160-los-textos-de-configuración-son-técnicos-y-no-mencionan-el-código) Los textos de Configuración son técnicos y no mencionan el código
 - [AD-161](features/optimizacion-del-dibujo/decisiones.md#ad-161-el-uso-del-equipo-se-lee-con-las-api-de-windows-desde-la-interfaz) El uso del equipo se lee con las API de Windows, desde la interfaz
 - [AD-162](features/interfaz-adaptativa/decisiones.md#ad-162-el-mando-elige-en-el-reproductor-y-cambia-de-sección) El mando elige en el reproductor y cambia de sección
+- [AD-163](features/interfaz-adaptativa/decisiones.md#ad-163-los-mandos-de-nintendo-switch-tienen-su-propio-mapa) Los mandos de Nintendo Switch tienen su propio mapa

@@ -624,12 +624,12 @@ Cubre: RNF-06.1. Petición del usuario del 2026-12-22.
 **Criterios de aceptación.**
 
 1. CA-55.1: Las ayudas cambian con lo último que se usó: teclas con el teclado y botones con el mando. Con el ratón no se ven, y nada se mueve al aparecer.
-2. CA-55.2: Con un mando de Xbox se ven A y B. Con un DualShock 4 o un DualSense se ven cruz y círculo. Con un mando genérico se ven símbolos neutros: un círculo con el número del botón (1 y 2).
-3. CA-55.3: El botón que se muestra es el que hace la acción. En un mando de PlayStation, cruz acepta y círculo vuelve, también conectado sin programas intermedios.
+2. CA-55.2: Con un mando de Xbox se ven A y B. Con un DualShock 4 o un DualSense se ven cruz y círculo. Con un mando genérico se ven símbolos neutros: un círculo con el número del botón (1 y 2). Con el mando Pro o el de SNES de Nintendo Switch se ven A y B.
+3. CA-55.3: El botón que se muestra es el que hace la acción. En un mando de PlayStation, cruz acepta y círculo vuelve, también conectado sin programas intermedios. En los de Nintendo, A acepta y B vuelve, como en sus consolas, aunque A esté a la derecha.
 4. CA-55.4: «Elegir fuente» muestra navegar, elegir y cerrar. El reproductor no muestra ninguna ayuda con teclado ni ratón; con el mando, solo el nombre de lo elegido (CA-121.6). Sus teclas y botones siguen funcionando.
 5. CA-55.5: Cambiar de mando con la aplicación abierta cambia las ayudas sin reiniciar. Un lector de pantalla recibe el nombre del botón, no el dibujo.
 
-**Estado.** implementada (2026-12-22), revisada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-94](decisiones.md#ad-94-ayudas-según-teclado-xbox-o-playstation). Los criterios con mando quedan `blocked` hasta probarlos con uno físico de cada tipo.
+**Estado.** implementada (2026-12-22), revisada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisiones [AD-94](decisiones.md#ad-94-ayudas-según-teclado-xbox-o-playstation) y [AD-163](decisiones.md#ad-163-los-mandos-de-nintendo-switch-tienen-su-propio-mapa) (Nintendo, 2026-12-24). Los criterios con mando quedan `blocked` hasta probarlos con uno físico de cada tipo.
 
 ## HU-56: Elegir temporada y lista en un panel lateral
 
@@ -945,7 +945,7 @@ Cubre: RF-14.3, RNF-06.1. Petición del usuario del 2026-12-24, tras probar un D
 
 **Criterios de aceptación.**
 
-1. CA-121.1: Fuera del reproductor, R1 pasa a la siguiente sección de la barra y L1 a la anterior, en su orden: Inicio, Buscar, Películas, Series, Biblioteca y Configuración. Desde la última, R1 vuelve a la primera, y L1 al revés. Son LB y RB en Xbox y los botones 5 y 6 en un mando genérico. En la ficha de un título también cambian de sección.
+1. CA-121.1: Fuera del reproductor, R1 pasa a la siguiente sección de la barra y L1 a la anterior, en su orden: Inicio, Buscar, Películas, Series, Biblioteca y Configuración. Desde la última, R1 vuelve a la primera, y L1 al revés. Son LB y RB en Xbox, L y R en Nintendo y los botones 5 y 6 en un mando genérico. En la ficha de un título también cambian de sección.
 2. CA-121.2: Con un diálogo o un panel abierto, L1 y R1 no cambian de sección. En el reproductor siguen siendo el episodio anterior y el siguiente.
 3. CA-121.3: Mientras se usa el mando, a los lados de la barra de secciones se ven los nombres de esos dos botones, pequeños y en color secundario. Con el teclado no salen, y con el ratón se ocultan sin mover nada.
 4. CA-121.4: En el reproductor, con el mando, abajo entra en la fila de botones por la pausa, izquierda y derecha la recorren, arriba vuelve a la línea de tiempo y el botón principal pulsa lo elegido. En la línea de tiempo, izquierda y derecha saltan 10 segundos y el botón principal pausa. Lo elegido manda sobre el aviso del siguiente episodio y sobre «Omitir intro», que el botón principal pulsa desde la línea de tiempo. La pantalla del final y la de fallo conservan sus propios botones.

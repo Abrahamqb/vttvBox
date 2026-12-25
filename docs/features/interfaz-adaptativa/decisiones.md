@@ -1102,3 +1102,20 @@ Windows carga el recurso 1 del ejecutable al crear la clase de ventana de GPUI. 
 **Consecuencias.** Sustituye el punto de AD-86 que no dejaba elegir los botones con el mando, y el de AD-94 que dejaba el reproductor sin ninguna ayuda, solo para el mando. Con el mando cambia el grosor de AD-87 y AD-125. Subir el volumen necesita elegir antes el altavoz.
 
 **Estado** Activa; el usuario confirmó el grosor del anillo el 2026-12-24.
+
+## AD-163: Los mandos de Nintendo Switch tienen su propio mapa
+
+**Fecha** 2026-12-24
+
+**Contexto.** El usuario pidió la variante de Nintendo al ver que esos mandos salían como genéricos. Con el mapa genérico, B aceptaría y A volvería.
+
+**Decisión.**
+- Nintendo es una familia más: fabricante `0x057E` con el mando Pro (`0x2009`) o el de SNES (`0x2017`), que comparten el orden de botones. El orden sale de la base de datos de mandos de SDL.
+- A acepta y B vuelve, según la letra y no según la posición, como en las consolas. Y y X se quedan con audio y subtítulos y con silenciar, según su posición; + es pantalla completa y −, el monitor de recursos.
+- Las ayudas muestran A, B, L y R.
+
+**Alternativas.** Aceptar con el botón de abajo, como en Xbox: la letra que se ve no sería la que esa persona espera.
+
+**Consecuencias.** Amplía AD-94. El mando Pro de Switch 2, los Joy-Con sueltos y los mandos de otras marcas tienen otro orden y siguen como genéricos. Un mando que Steam presente como Xbox muestra los símbolos de Xbox. Sin comprobar con un mando físico.
+
+**Estado** Activa.

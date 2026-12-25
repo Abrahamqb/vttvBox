@@ -34,7 +34,7 @@ enum Look {
 /// Cómo se dibuja y cómo lo dice un lector de pantalla.
 fn look(pad: Option<Family>, button: Button) -> (Look, &'static str) {
     use Button::*;
-    use Family::{Generic, PlayStation, Xbox};
+    use Family::{Generic, Nintendo, PlayStation, Xbox};
     let Some(family) = pad else {
         return match button {
             Navigate => (Look::Key("↑ ↓"), "Flechas arriba y abajo"),
@@ -44,8 +44,8 @@ fn look(pad: Option<Family>, button: Button) -> (Look, &'static str) {
     };
     match (family, button) {
         (_, Navigate) => (Look::Dpad, "Cruceta"),
-        (Xbox, Choose) => (Look::Round("A"), "Botón A"),
-        (Xbox, Back) => (Look::Round("B"), "Botón B"),
+        (Xbox | Nintendo, Choose) => (Look::Round("A"), "Botón A"),
+        (Xbox | Nintendo, Back) => (Look::Round("B"), "Botón B"),
         (PlayStation, Choose) => (Look::Icon(CROSS), "Botón cruz"),
         (PlayStation, Back) => (Look::Icon(CIRCLE), "Botón círculo"),
         (Generic, Choose) => (Look::Round("1"), "Botón 1"),
@@ -100,6 +100,7 @@ pub(crate) fn section_help(cx: &mut App) -> Option<[Stateful<Div>; 2]> {
     let marks = match pad? {
         Family::Xbox => ["LB", "RB"],
         Family::PlayStation => ["L1", "R1"],
+        Family::Nintendo => ["L", "R"],
         Family::Generic => ["5", "6"],
     };
     let names = ["Sección anterior", "Sección siguiente"];
@@ -151,5 +152,7 @@ mod tests {
             ["Botón cruz", "Botón círculo"]
         );
         assert_eq!(names(Some(Family::Generic)), ["Botón 1", "Botón 2"]);
+        // Las mismas letras que Xbox, en otro sitio del mando.
+        assert_eq!(names(Some(Family::Nintendo)), ["Botón A", "Botón B"]);
     }
 }

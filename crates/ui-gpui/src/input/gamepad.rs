@@ -42,6 +42,12 @@ const SONY: u16 = 0x054C;
 /// Comprobado con un DualShock 4 (AD-94).
 const SONY_BUTTONS: [u32; 8] = [2, 4, 1, 8, 512, 16, 32, 256];
 
+/// Fabricante de Nintendo, y sus mandos Pro y de SNES para Switch, que comparten orden (AD-163).
+const NINTENDO: u16 = 0x057E;
+const SWITCH_PADS: [u16; 2] = [0x2009, 0x2017];
+/// A, B, Y, X, +, L, R y −. Orden de la base de datos de SDL, sin verificar con un mando.
+const SWITCH_BUTTONS: [u32; 8] = [2, 1, 4, 8, 512, 16, 32, 256];
+
 /// Lo que pide un botón o una palanca del mando.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Command {
@@ -97,6 +103,8 @@ type Sample = (Family, Commands);
 fn winmm_family(caps: &JOYCAPSW) -> Family {
     if caps.wMid == SONY {
         Family::PlayStation
+    } else if caps.wMid == NINTENDO && SWITCH_PADS.contains(&{ caps.wPid }) {
+        Family::Nintendo
     } else {
         Family::Generic
     }
@@ -407,6 +415,7 @@ impl WinMm {
 fn winmm_pad(caps: &JOYCAPSW, state: JOYINFOEX) -> XINPUT_GAMEPAD {
     let map = match winmm_family(caps) {
         Family::PlayStation => SONY_BUTTONS,
+        Family::Nintendo => SWITCH_BUTTONS,
         _ => WINMM_BUTTONS,
     };
     let [
@@ -972,6 +981,37 @@ mod tests {
         ] {
             assert_eq!(press(&sony, sony_bit), expected, "Sony {sony_bit}");
             assert_eq!(press(&generic, generic_bit), expected, "{generic_bit}");
+        }
+    }
+
+    /// CA-55.3: en un mando de Switch manda la letra; otro de Nintendo sigue como genérico.
+    #[test]
+    fn a_nintendo_pad_accepts_with_a_and_goes_back_with_b() {
+        let pad = |product| JOYCAPSW {
+            wMid: NINTENDO,
+            wPid: product,
+            ..Default::default()
+        };
+        for id in SWITCH_PADS {
+            assert_eq!(winmm_family(&pad(id)), Family::Nintendo);
+        }
+        assert_eq!(winmm_family(&pad(0x2069)), Family::Generic, "Switch 2");
+        for (bit, expected) in [
+            (1, XINPUT_GAMEPAD_B),
+            (2, XINPUT_GAMEPAD_A),
+            (4, XINPUT_GAMEPAD_X),
+            (8, XINPUT_GAMEPAD_Y),
+            (16, XINPUT_GAMEPAD_LEFT_SHOULDER),
+            (32, XINPUT_GAMEPAD_RIGHT_SHOULDER),
+            (256, XINPUT_GAMEPAD_BACK),
+            (512, XINPUT_GAMEPAD_START),
+        ] {
+            let state = JOYINFOEX {
+                dwButtons: bit,
+                ..Default::default()
+            };
+            let pressed = winmm_pad(&pad(SWITCH_PADS[0]), state).wButtons;
+            assert_eq!(pressed, expected, "{bit}");
         }
     }
 
