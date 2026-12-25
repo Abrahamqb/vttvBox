@@ -19,10 +19,9 @@ pub const STORE: &str =
 /// TMDB rechazó la clave.
 pub const TMDB: &str = "Revisa tu clave de TMDB en Configuración → Catálogo o elige Cinemeta.";
 /// Se eligió TMDB sin clave.
-pub const NO_KEY: &str = "Pega tu clave de TMDB para activarlo.";
+pub const NO_KEY: &str = "Introduce una clave de API de TMDB para activarlo.";
 /// Fallo del almacén de credenciales del sistema.
-pub const VAULT: &str =
-    "No se pudo acceder al almacén de claves de tu sistema. Tu clave no se guardó en otro sitio.";
+pub const VAULT: &str = "No se pudo acceder al almacén de credenciales del sistema. La clave no se guarda en otra ubicación.";
 
 /// Respuesta a la comprobación de una clave recién escrita.
 pub fn key_check(error: &MetadataError) -> &'static str {
@@ -87,7 +86,7 @@ pub const FOLDER: &str = "No se pudo cambiar la carpeta. Inténtalo de nuevo.";
 pub fn portable(error: &StorageError) -> &'static str {
     match error {
         StorageError::NotWritable | StorageError::Taken => {
-            "No se puede escribir junto a la app. Muévela a una carpeta tuya, como Documentos o un USB."
+            "Sin permiso de escritura en la carpeta de la aplicación. Muévela a Documentos o a una unidad USB."
         }
         StorageError::Storage(_) => FOLDER,
     }
@@ -97,10 +96,10 @@ pub fn portable(error: &StorageError) -> &'static str {
 pub fn stalled(reason: Stalled) -> &'static str {
     match reason {
         Stalled::CopyFailed => {
-            "No se pudieron copiar tus datos, así que se usan los de siempre. Comprueba que haya espacio libre: se intentará otra vez al volver a abrir vttvBox."
+            "No se pudieron copiar los datos y se mantiene la ubicación actual. Comprueba el espacio libre y reinicia vttvBox."
         }
         Stalled::OtherComputer => {
-            "Pediste cambiarlo en otro equipo. Se hará cuando abras vttvBox allí; aquí todo sigue igual."
+            "Cambio solicitado en otro equipo. Se aplicará al abrir vttvBox en él."
         }
     }
 }
@@ -128,7 +127,7 @@ pub fn streams(error: &StreamsError) -> &'static str {
 const SOURCES: &str = "No se pudieron cargar las fuentes. Inténtalo de nuevo en unos minutos.";
 
 /// Fallo al leer los addons instalados.
-pub const ADDONS: &str = "No se pudieron leer tus addons. Cierra y vuelve a abrir vttvBox.";
+pub const ADDONS: &str = "No se pudieron leer los addons. Reinicia vttvBox.";
 /// Fallo al quitar un addon.
 pub const REMOVE_ADDON: &str = "No se pudo quitar el addon. Inténtalo de nuevo.";
 
@@ -136,12 +135,10 @@ pub const REMOVE_ADDON: &str = "No se pudo quitar el addon. Inténtalo de nuevo.
 pub fn addon(error: &AddonError) -> &'static str {
     match error {
         AddonError::InvalidAddress(_) => {
-            "Escribe una dirección completa que termine en /manifest.json."
+            "Introduce una URL completa que termine en /manifest.json."
         }
-        AddonError::Unavailable(_) => {
-            "El addon no responde. Revisa la dirección o inténtalo más tarde."
-        }
-        AddonError::NotAnAddon(_) => "Esta dirección no es de un addon. Revisa que esté completa.",
+        AddonError::Unavailable(_) => "El addon no responde. Revisa la URL o inténtalo más tarde.",
+        AddonError::NotAnAddon(_) => "La URL no corresponde a un addon. Revisa que esté completa.",
         AddonError::WarningNotAccepted => "Marca «Entiendo los riesgos» para instalar.",
         _ => "No se pudo instalar el addon. Inténtalo de nuevo.",
     }
@@ -180,7 +177,7 @@ pub fn imported(result: &application::Imported) -> (String, Option<String>) {
         .collect();
     let failed = (!names.is_empty()).then(|| {
         let names = names.join(", ");
-        format!("No se pudieron agregar: {names}. Revisa sus direcciones o inténtalo más tarde.")
+        format!("No se pudieron agregar: {names}. Revisa sus URL o inténtalo más tarde.")
     });
     (done, failed)
 }
@@ -281,15 +278,15 @@ mod tests {
             ),
             (
                 addon(&AddonError::InvalidAddress(detail.clone())),
-                "Escribe una dirección completa que termine en /manifest.json.",
+                "Introduce una URL completa que termine en /manifest.json.",
             ),
             (
                 addon(&AddonError::Unavailable(detail.clone())),
-                "El addon no responde. Revisa la dirección o inténtalo más tarde.",
+                "El addon no responde. Revisa la URL o inténtalo más tarde.",
             ),
             (
                 addon(&AddonError::NotAnAddon(detail.clone())),
-                "Esta dirección no es de un addon. Revisa que esté completa.",
+                "La URL no corresponde a un addon. Revisa que esté completa.",
             ),
             (
                 addon(&AddonError::Storage(detail.clone())),

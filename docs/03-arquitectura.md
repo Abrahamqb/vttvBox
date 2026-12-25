@@ -220,4 +220,4 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-157](features/calidad-de-video/decisiones.md#ad-157-el-vídeo-por-gpu-usa-composición-y-la-vía-se-elige-en-configuración) El vídeo por GPU usa composición, y la vía se elige en Configuración
 - [AD-158](features/calidad-de-video/decisiones.md#ad-158-copia-modificada-del-dibujante-de-gpui-para-windows) Copia modificada del dibujante de GPUI para Windows
 - [AD-159](features/calidad-de-video/decisiones.md#ad-159-raw-window-handle-como-dependencia-directa-en-windows) `raw-window-handle` como dependencia directa en Windows
-- [AD-160](features/calidad-de-video/decisiones.md#ad-160-las-opciones-de-configuración-usan-lenguaje-técnico) Las opciones de Configuración usan lenguaje técnico
+- [AD-160](features/calidad-de-video/decisiones.md#ad-160-los-textos-de-configuración-son-técnicos-y-no-mencionan-el-código) Los textos de Configuración son técnicos y no mencionan el código

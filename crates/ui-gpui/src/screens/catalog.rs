@@ -533,6 +533,10 @@ impl CatalogView {
             Some(library::REMOVE) => self.library.dismiss(cx),
             Some(addons::DIALOG) => self.addons.update(cx, |panel, cx| panel.dismiss(cx)),
             Some(torrent_panel::DIALOG) => self.torrents.update(cx, |panel, cx| panel.reject(cx)),
+            Some(settings::video::DIALOG) => {
+                VideoChoice::later(cx);
+                cx.notify();
+            }
             Some(sources::DIALOG) | None => match self.opened.clone() {
                 Some(Opened::Movie(movie)) => movie.update(cx, |view, cx| view.back(window, cx)),
                 Some(Opened::Series(series)) => {
@@ -713,7 +717,9 @@ impl Render for CatalogView {
                                 cx,
                                 Self::set_skip_intros,
                             )),
-                        settings::video::path(cx, Self::set_video_path, |_, cx| cx.restart()),
+                        settings::video::path(window, cx, Self::set_video_path, |_, cx| {
+                            cx.restart()
+                        }),
                         settings::performance::live_avatar(cx, Self::set_live_avatar),
                     ),
                     (&self.addons, &self.metadata),
@@ -1328,11 +1334,19 @@ mod tests {
         cx.simulate_keystrokes("down down enter");
         assert_eq!(settings.video_path(), Ok(VideoPath::Window));
         assert_eq!(change(cx), Some(Change::Asking));
-        // Se llega al aviso con las flechas, y «Más tarde» lo deja en una nota.
-        cx.simulate_keystrokes("down down left");
+        // El diálogo empieza en «Más tarde»; las flechas llegan a «Reiniciar ahora» y Escape cierra.
+        focused("settings/video-later", cx);
+        cx.simulate_keystrokes("right");
         focused("settings/video-restart", cx);
-        cx.simulate_keystrokes("right enter");
-        assert_eq!(change(cx), Some(Change::Later));
+        cx.simulate_keystrokes("escape");
+        assert_eq!(change(cx), None);
+        focused("settings/video-window", cx);
+        // La opción pendiente vuelve a preguntar.
+        cx.simulate_keystrokes("enter");
+        assert_eq!(change(cx), Some(Change::Asking));
+        cx.simulate_keystrokes("enter");
+        assert_eq!(change(cx), None);
+        assert_eq!(settings.video_path(), Ok(VideoPath::Window));
 
         cx.update(|window, cx| input::focus_for_test("settings/video-automatic", window, cx));
         cx.simulate_keystrokes("enter");

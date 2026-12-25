@@ -60,14 +60,15 @@ Consequences:
 - El `unsafe` de la ventana queda en `ui-gpui/src/video_window.rs`, solo en Windows.
 Status: active
 
-## AD-160: Las opciones de Configuración usan lenguaje técnico
+## AD-160: Los textos de Configuración son técnicos y no mencionan el código
 Date: 2026-12-24
-Context: Las opciones de «Vídeo» se escribieron con palabras sencillas («Composición», «el procesador apenas trabaja»). El usuario pidió ser «mucho más técnico, no lenguaje simple».
+Context: Las opciones de «Vídeo» se escribieron primero con palabras sencillas («el procesador apenas trabaja»). El usuario pidió ser «mucho más técnico». La segunda versión explicaba de más y citaba piezas internas (`libmpv`, `gpu-next`, HWND), y el usuario la corrigió.
 Options:
-- A) Lenguaje técnico en todos los textos de Configuración, también en los avisos.
-- B) Lenguaje técnico en las opciones; los avisos de privacidad, claves, borrado y riesgo siguen en lenguaje claro.
-Decision: B. El usuario pidió el lenguaje técnico; dejar fuera los avisos es del asistente, porque ahí se decide sobre datos y cualquiera debe entenderlos. Pendiente de confirmar.
+- A) Lenguaje técnico en las opciones y lenguaje sencillo en los avisos de privacidad, claves y borrado (propuesta del asistente).
+- B) Lenguaje técnico en toda la Configuración salvo «Acerca de», sin citar el código ni el repositorio y sin explicaciones.
+Decision: B (regla del usuario, 2026-12-24). Los textos se escriben con `better-writing`, breves: qué hace cada opción, sin vender.
 Consequences:
-- Las opciones nombran la tecnología (DirectComposition, D3D11VA, swap chain, LRU) y su coste.
-- Cambian «Vídeo», el avatar de Rendimiento y la caché de imágenes de Almacenamiento. Lo nuevo de Configuración nace así.
+- Se puede nombrar una tecnología que figura en la documentación de Windows o de la tarjeta (DirectComposition, Direct3D 11, D3D11VA, LRU). No se nombran bibliotecas, archivos ni decisiones de este repositorio.
+- Se reescribieron los textos de General, Catálogo, Fuentes, Almacenamiento, Vídeo y Rendimiento, y sus mensajes de error. Los criterios que citaban un texto llevan el nuevo.
+- El aviso antes de instalar un addon y el del motor de torrents no cambian: los exigen AD-35 y AD-34.
 Status: active

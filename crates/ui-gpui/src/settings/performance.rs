@@ -24,9 +24,8 @@ pub fn live_avatar<V: 'static>(
             choose,
         ))
         .child(super::note(if still {
-            "Ahora no se mueve porque las animaciones están desactivadas en tu sistema."
+            "Desactivado por la opción de reducir animaciones del sistema."
         } else {
-            "Cada movimiento de los ojos redibuja la ventana entera. Desactivado, el avatar es \
-             estático y baja el uso de CPU y GPU."
+            "Animación de parpadeo y mirada. Consume CPU y GPU de forma continua."
         }))
 }

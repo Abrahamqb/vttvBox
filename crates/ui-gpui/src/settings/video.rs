@@ -2,24 +2,27 @@
 
 use crate::input::{self, Spot};
 use crate::theme;
-use crate::widgets::button::button;
+use crate::widgets::button::{button, confirm_button};
+use crate::widgets::collection_name::{actions, card, scrim};
 use crate::widgets::icon::{self, glyph};
+use crate::widgets::side_panel::over_window;
 use application::VideoPath;
 use gpui::{
-    App, ClickEvent, Context, Div, Global, Stateful,
+    AnyElement, App, ClickEvent, Context, Div, FontWeight, Global, Rgba, Stateful, Window,
     accesskit::{Role, Toggled},
     div,
     prelude::*,
     rems,
 };
 
+/// Diálogo que propone reiniciar.
+pub(crate) const DIALOG: &str = "video-restart";
+
 /// Lo que pasó con la última elección.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Change {
-    /// Falta reiniciar para usarla.
+    /// Se pregunta si reiniciar ahora.
     Asking,
-    /// Se usará la próxima vez que se abra la aplicación.
-    Later,
     /// No se pudo guardar.
     Failed,
 }
@@ -54,8 +57,8 @@ impl VideoChoice {
         })
     }
 
-    /// Elige una opción; `saved` dice si se pudo guardar. Volver a la que está en uso quita el
-    /// aviso (CA-120.3).
+    /// Elige una opción; `saved` dice si se pudo guardar. Con una distinta de la que está en uso
+    /// propone reiniciar (CA-120.3).
     pub(crate) fn choose(path: VideoPath, saved: bool, cx: &mut App) {
         let mut choice = Self::of(cx);
         if saved {
@@ -65,13 +68,17 @@ impl VideoChoice {
             choice.change = Some(Change::Failed);
         }
         cx.set_global(choice);
+        if choice.change == Some(Change::Asking) {
+            input::open_dialog(DIALOG, cx);
+        }
     }
 
-    /// Deja el cambio para la próxima vez que se abra.
+    /// Cierra el diálogo y deja el cambio para la próxima vez que se abra.
     pub(crate) fn later(cx: &mut App) {
         let mut choice = Self::of(cx);
-        choice.change = Some(Change::Later);
+        choice.change = None;
         cx.set_global(choice);
+        input::close_dialog(DIALOG, cx);
     }
 
     #[cfg(test)]
@@ -85,37 +92,54 @@ const OPTIONS: [(VideoPath, &str, &str, &str); 4] = [
         VideoPath::Automatic,
         "settings/video-automatic",
         "Automático",
-        "DirectComposition y, si no se puede iniciar, render por CPU. Recomendado.",
+        "DirectComposition. Render por CPU si no está disponible.",
     ),
     (
         VideoPath::Composed,
         "settings/video-composed",
         "DirectComposition",
-        "gpu-next sobre Direct3D 11, con la swap chain compuesta bajo la interfaz. Decodificación \
-         D3D11VA sin copia a RAM. Al redimensionar, la swap chain se ajusta con retraso.",
+        "Render con Direct3D 11 y decodificación D3D11VA en la GPU. Una sola ventana.",
     ),
     (
         VideoPath::Window,
         "settings/video-window",
-        "Ventana Win32 (HWND)",
-        "gpu-next sobre Direct3D 11 en un HWND propio, debajo del principal. Decodificación \
-         D3D11VA sin copia a RAM. En la captura por ventana, el vídeo sale negro.",
+        "Ventana aparte",
+        "Render con Direct3D 11 y decodificación D3D11VA en la GPU. La captura por ventana no \
+         incluye el vídeo.",
     ),
     (
         VideoPath::Compatible,
         "settings/video-compatible",
-        "Render por CPU (libmpv)",
-        "Decodificación por GPU con copia a RAM. La CPU escala y convierte cada fotograma, que se \
-         sube como textura. Máximo 1080p y un uso de CPU mucho mayor.",
+        "Render por CPU",
+        "Decodificación en la GPU; escalado y conversión de color en la CPU. Hasta 1080p.",
     ),
 ];
 
-/// Una opción: su marca, su nombre y qué cambia. Se pulsa toda la fila.
-fn option(key: &'static str, name: &'static str, detail: &'static str, on: bool) -> Stateful<Div> {
+/// El nombre de una opción.
+fn name(path: VideoPath) -> &'static str {
+    OPTIONS
+        .iter()
+        .find(|option| option.0 == path)
+        .map_or("", |option| option.2)
+}
+
+/// Una opción: su nombre, qué hace y su estado. Se pulsa toda la fila.
+fn option(
+    (path, key, name, detail): (VideoPath, &'static str, &'static str, &'static str),
+    VideoChoice { used, chosen, .. }: VideoChoice,
+) -> Stateful<Div> {
+    let on = path == chosen;
+    let state = if used == chosen {
+        None
+    } else if on {
+        Some(PENDING)
+    } else {
+        (path == used).then_some(IN_USE)
+    };
     div()
         .id(key)
         .role(Role::RadioButton)
-        .aria_label(name)
+        .aria_label(state.map_or(name.into(), |state| format!("{name}. {state}")))
         .aria_toggled(if on { Toggled::True } else { Toggled::False })
         .flex()
         .items_center()
@@ -126,6 +150,7 @@ fn option(key: &'static str, name: &'static str, detail: &'static str, on: bool)
         .rounded_md()
         .cursor_pointer()
         .child(super::label(name, detail))
+        .children(state.map(|state| div().flex_none().text_sm().child(state)))
         .child(
             div()
                 .flex_none()
@@ -134,55 +159,161 @@ fn option(key: &'static str, name: &'static str, detail: &'static str, on: bool)
         )
 }
 
-/// El selector y, si hace falta, el aviso para reiniciar.
+const IN_USE: &str = "En uso";
+const PENDING: &str = "Al reiniciar";
+
+/// Dibujo de una salida: dónde queda el vídeo, en `color`, respecto a la ventana de la aplicación.
+fn drawing(path: VideoPath, color: Rgba) -> Div {
+    let window = |x: f32, y: f32| {
+        div()
+            .absolute()
+            .left(rems(x))
+            .top(rems(y))
+            .w(rems(5.))
+            .h(rems(3.))
+            .p(rems(0.25))
+            .rounded_md()
+            .border_1()
+            .border_color(theme::text_secondary())
+            .bg(theme::bg())
+    };
+    let video = || div().size_full().rounded_sm().bg(color);
+    // La barra de controles, que siempre va encima.
+    let controls = || {
+        div()
+            .absolute()
+            .left(rems(0.75))
+            .bottom(rems(0.625))
+            .w(rems(3.4))
+            .h(rems(0.25))
+            .rounded_full()
+            .bg(theme::bg())
+    };
+    let canvas = div().relative().w(rems(6.)).h(rems(4.));
+    let canvas = match path {
+        VideoPath::Automatic | VideoPath::Composed => {
+            canvas.child(window(0.5, 0.5).child(video()).child(controls()))
+        }
+        VideoPath::Window => canvas
+            .child(window(1., 0.).child(video()))
+            .child(window(0., 1.).child(controls().bg(theme::text_secondary()))),
+        // Fotogramas que la CPU prepara por partes.
+        VideoPath::Compatible => canvas.child(window(0.5, 0.5).flex().flex_col().gap_1().children(
+            (0..2).map(|_| {
+                div()
+                    .flex_1()
+                    .flex()
+                    .gap_1()
+                    .children((0..4).map(|_| div().flex_1().rounded_sm().bg(color)))
+            }),
+        )),
+    };
+    div()
+        .w_full()
+        .h(rems(6.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_md()
+        .bg(theme::surface_2())
+        .child(canvas)
+}
+
+/// El diálogo: la salida en uso, la nueva y cuándo cambiarla.
+fn restart_dialog<V: 'static>(
+    VideoChoice { used, chosen, .. }: VideoChoice,
+    window: &Window,
+    cx: &mut Context<V>,
+    restart: impl Fn(&mut V, &mut Context<V>) + 'static,
+) -> AnyElement {
+    let side = |path, state, color| {
+        div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .child(drawing(path, color))
+            .child(
+                div()
+                    .mt_3()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(name(path)),
+            )
+            .child(
+                div()
+                    .text_sm()
+                    .text_color(theme::text_secondary())
+                    .child(state),
+            )
+    };
+    let later = input::clickable(
+        button("settings-video-later", "Más tarde", theme::surface_2()),
+        // Un segundo Enter seguido no reinicia.
+        Spot::new("settings/video-later")
+            .in_dialog(DIALOG)
+            .initial(),
+        cx,
+        |_, _: &ClickEvent, _, cx| {
+            VideoChoice::later(cx);
+            cx.notify();
+        },
+    );
+    let now = input::clickable(
+        confirm_button("settings-video-restart", "Reiniciar ahora"),
+        Spot::new("settings/video-restart").in_dialog(DIALOG),
+        cx,
+        move |view, _: &ClickEvent, _, cx| restart(view, cx),
+    );
+    let card = card()
+        .gap_5()
+        .child(
+            div()
+                .text_xl()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child("Reiniciar para cambiar la salida de vídeo"),
+        )
+        .child(
+            div()
+                .flex()
+                .gap_3()
+                .child(side(used, IN_USE, theme::text_disabled()))
+                .child(
+                    div()
+                        .flex_none()
+                        .h(rems(6.))
+                        .flex()
+                        .items_center()
+                        .child(glyph(icon::CHEVRON_RIGHT, theme::text_secondary())),
+                )
+                .child(side(chosen, PENDING, theme::ivory())),
+        )
+        .child(actions().child(later).child(now));
+    input::dialog(DIALOG, over_window(scrim().child(card), window), cx)
+}
+
+/// El selector y, si hace falta, el diálogo para reiniciar.
 pub fn path<V: 'static>(
+    window: &Window,
     cx: &mut Context<V>,
     choose: impl Fn(&mut V, VideoPath, &mut Context<V>) + Clone + 'static,
     restart: impl Fn(&mut V, &mut Context<V>) + 'static,
 ) -> Div {
-    let VideoChoice { chosen, change, .. } = VideoChoice::of(cx);
-    let options = OPTIONS.map(|(path, key, name, detail)| {
+    let choice = VideoChoice::of(cx);
+    let options = OPTIONS.map(|row| {
         let choose = choose.clone();
         input::clickable(
-            option(key, name, detail, path == chosen),
-            Spot::new(key),
+            option(row, choice),
+            Spot::new(row.1),
             cx,
-            move |view, _: &ClickEvent, _, cx| choose(view, path, cx),
+            move |view, _: &ClickEvent, _, cx| choose(view, row.0, cx),
         )
     });
-    let notice = change.map(|change| match change {
-        Change::Asking => div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .child("Reinicia vttvBox para aplicar el cambio.")
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .gap_3()
-                    .child(input::clickable(
-                        button(
-                            "settings-video-restart",
-                            "Reiniciar ahora",
-                            theme::surface_2(),
-                        ),
-                        Spot::new("settings/video-restart"),
-                        cx,
-                        move |view, _: &ClickEvent, _, cx| restart(view, cx),
-                    ))
-                    .child(input::clickable(
-                        button("settings-video-later", "Más tarde", theme::surface_2()),
-                        Spot::new("settings/video-later"),
-                        cx,
-                        |_, _: &ClickEvent, _, cx| {
-                            VideoChoice::later(cx);
-                            cx.notify();
-                        },
-                    )),
-            ),
-        Change::Later => super::note("Se aplicará en el próximo inicio de vttvBox."),
-        Change::Failed => super::note("No se pudo guardar el cambio. Elige la opción otra vez."),
+    let notice = choice.change.map(|change| match change {
+        Change::Asking => restart_dialog(choice, window, cx, restart),
+        Change::Failed => div()
+            .text_color(theme::error())
+            .child("No se pudo guardar el cambio. Inténtalo de nuevo.")
+            .into_any_element(),
     });
     super::group("Salida de vídeo")
         .child(super::rows().children(options))

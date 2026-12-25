@@ -77,11 +77,11 @@ Cubre: RF-34, RNF-21.
 
 **Criterios de aceptación.**
 
-1. CA-120.1: Configuración tiene la sección «Vídeo» con «Salida de vídeo»: «Automático», «DirectComposition», «Ventana Win32 (HWND)» y «Render por CPU (libmpv)». Una instalación nueva está en «Automático», que usa DirectComposition y, si el equipo no puede, el render por CPU.
-2. CA-120.2: Cada opción nombra la tecnología que usa, cómo decodifica y qué cuesta, en lenguaje técnico (AD-160). «Ventana Win32 (HWND)» avisa de que el vídeo sale negro en la captura por ventana.
-3. CA-120.3: Al elegir otra aparecen «Reiniciar ahora» y «Más tarde». Con la primera, la aplicación se cierra y se abre sola con la opción nueva; con la segunda, se aplica la próxima vez que se abra. Volver a la opción en uso quita el aviso.
+1. CA-120.1: Configuración tiene la sección «Vídeo» con «Salida de vídeo»: «Automático», «DirectComposition», «Ventana aparte» y «Render por CPU». Una instalación nueva está en «Automático», que usa DirectComposition y, si el equipo no puede, el render por CPU.
+2. CA-120.2: Cada opción dice qué hace y qué limita, en lenguaje técnico y sin mencionar el código (AD-160). «Ventana aparte» avisa de que la captura por ventana no incluye el vídeo.
+3. CA-120.3: Al elegir otra se abre un diálogo que dibuja la salida en uso y la nueva, con «Reiniciar ahora» y «Más tarde». Con la primera, la aplicación se cierra y se abre sola con la opción nueva; con la segunda, se aplica la próxima vez que se abra y la opción lleva «Al reiniciar». Volver a la opción en uso quita la marca.
 4. CA-120.4: Si la opción elegida no puede mostrar el vídeo, se ve por el render por CPU sin que la persona haga nada.
-5. CA-120.5: Con «Ventana Win32 (HWND)», el vídeo sigue a la aplicación al moverla, cambiarla de tamaño, minimizarla, ponerla a pantalla completa y pasarla a otro monitor, y no aparece como otra ventana en la barra de tareas ni en Alt+Tab.
+5. CA-120.5: Con «Ventana aparte», el vídeo sigue a la aplicación al moverla, cambiarla de tamaño, minimizarla, ponerla a pantalla completa y pasarla a otro monitor, y no aparece como otra ventana en la barra de tareas ni en Alt+Tab.
 6. CA-120.6: En un sistema solo aparecen las opciones que funcionan en él.
 7. CA-120.7: Se llega a todo con ratón, teclado y mando, también en Televisión y a 960×600.
 

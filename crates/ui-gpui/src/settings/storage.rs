@@ -64,7 +64,7 @@ impl StoragePanel {
                         tracing::warn!(%error, "no se pudo guardar el espacio para imágenes");
                         this.error = Some((
                             "storage/images",
-                            "No se pudo guardar tu elección en este dispositivo.",
+                            "No se pudo guardar el límite. Inténtalo de nuevo.",
                         ));
                     }
                 }
@@ -92,9 +92,8 @@ impl StoragePanel {
             .flex()
             .flex_col()
             .child(label(
-                "Caché de imágenes en disco",
-                "Evita volver a descargarlas. Al llegar al límite se eliminan por LRU: primero las \
-                 que llevan más tiempo sin usarse.",
+                "Caché de imágenes",
+                "Límite en disco, con reemplazo LRU.",
             ))
             .child(
                 div()
@@ -220,18 +219,18 @@ fn actions() -> Div {
 impl Render for StoragePanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(places) = self.service.as_ref().map(ManageStorage::places) else {
-            return div().child(note("No se pudieron abrir tus datos."));
+            return div().child(note("No se pudieron abrir los datos."));
         };
         let portable = if let Some(stalled) = places.stalled {
             crate::messages::stalled(stalled)
         } else if places.portable_next == places.portable {
-            "Guarda todo en una carpeta junto a la app. La clave de TMDB se queda en este equipo."
+            "Datos en la carpeta de la aplicación. La clave de TMDB permanece en este equipo."
         } else if places.portable_next {
-            "Al volver a abrir vttvBox, tus datos se copian junto a la app."
+            "Al reiniciar, los datos se copian a la carpeta de la aplicación."
         } else {
-            "Al volver a abrir vttvBox, tus datos se copian a la carpeta de este equipo."
+            "Al reiniciar, los datos se copian a la carpeta de este equipo."
         };
-        let data = group("Tus datos")
+        let data = group("Datos")
             .child(rows().child(label(
                 "Perfiles, biblioteca, progreso y addons",
                 shown(&places.data),
@@ -263,16 +262,16 @@ impl Render for StoragePanel {
                     .items_start()
                     .gap_2()
                     .child(rows().child(label(
-                        "Datos de vttvBox en este equipo",
-                        format!("{}. En modo portable no se usan.", shown(&dir)),
+                        "Datos en este equipo",
+                        format!("{}. Sin uso en modo portable.", shown(&dir)),
                     )))
                     .child(Self::open("storage/open-left", dir, cx))
             }));
         let detail = match (&places.downloads_chosen, places.downloads_changed) {
-            (Some(dir), true) => format!("Al volver a abrir vttvBox: {}", shown(dir)),
-            (None, true) => "Al volver a abrir vttvBox: la carpeta predeterminada".into(),
+            (Some(dir), true) => format!("Al reiniciar: {}", shown(dir)),
+            (None, true) => "Al reiniciar: carpeta predeterminada".into(),
             (Some(dir), false) if places.downloads_missing => format!(
-                "{}. Se usa mientras no esté disponible {}.",
+                "{}. Ruta provisional: {} no está disponible.",
                 shown(&places.downloads),
                 shown(dir)
             ),

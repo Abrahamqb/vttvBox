@@ -406,7 +406,7 @@ Cubre: RF-03.2, RF-12.1, RNF-02.2. Mockup: 12.
 4. CA-28.4: Con una dirección válida y la casilla marcada, el addon aparece en la lista con su nombre, sin recompilar (CA-02.3).
 5. CA-28.5: Con una dirección inválida, se muestra un error y la lista no cambia (CA-02.4).
 6. CA-28.6: Cerrar «Agregar addon» vacía el campo y desmarca la casilla.
-7. CA-28.7: Sin addons, la lista muestra "Aún no tienes addons instalados."
+7. CA-28.7: Sin addons, la lista muestra "Sin addons instalados."
 8. CA-28.8: Cada addon instalado tiene un control para quitarlo (CA-02.6).
 9. CA-28.9: El ejemplo del campo es un dominio reservado `.invalid` y ninguna dirección real está en el código ni en la configuración por defecto (CA-02.2, con su excepción de AD-74).
 10. CA-28.10: Funciona con teclado, ratón y mando, y en televisión se escribe la dirección con el teclado en pantalla.

@@ -105,7 +105,7 @@ impl MetadataPanel {
         };
         if matches!(action, Action::Key) && entered.is_empty() {
             self.note = if self.source == MetadataSource::Tmdb {
-                "Pega la clave nueva en el campo."
+                "Introduce la clave de API nueva."
             } else {
                 NO_KEY
             };
@@ -218,14 +218,14 @@ impl MetadataPanel {
     fn confirmation(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let modal = collection_name::modal(
             DIALOG,
-            "¿Quitar tu clave de TMDB?".into(),
+            "¿Quitar la clave de TMDB?".into(),
             div()
                 .text_color(theme::text_secondary())
                 .child(if self.source == MetadataSource::Tmdb {
-                    "Volverás a Cinemeta, con los títulos y las sinopsis en inglés. Para usar \
-                     TMDB otra vez tendrás que pegar la clave."
+                    "El proveedor cambia a Cinemeta, con metadatos en inglés. TMDB volverá a \
+                     requerir la clave."
                 } else {
-                    "Para usar TMDB otra vez tendrás que pegar la clave."
+                    "TMDB volverá a requerir la clave."
                 })
                 .into_any_element(),
             "Quitar clave",
@@ -255,7 +255,7 @@ impl MetadataPanel {
                 "settings/cinemeta",
                 Action::Cinemeta,
                 "Cinemeta",
-                "Textos en inglés, sin clave",
+                "Metadatos en inglés. Sin clave de API.",
                 "The Last Lighthouse",
                 "A keeper finds a letter in the tide.",
             ),
@@ -263,7 +263,7 @@ impl MetadataPanel {
                 "settings/tmdb",
                 Action::Tmdb,
                 "TMDB",
-                "Textos en español, con tu clave gratuita",
+                "Metadatos en español. Requiere clave de API gratuita.",
                 "El último faro",
                 "Un farero encuentra una carta en la marea.",
             ),
@@ -348,7 +348,7 @@ impl MetadataPanel {
             .child(div().w_full().child(self.field.clone()))
             .children((!self.note.is_empty()).then(|| super::note(self.note)))
             .child(super::note(
-                "La clave se guarda en el almacén de claves de tu sistema.",
+                "Se guarda en el almacén de credenciales del sistema.",
             ))
             .child(
                 div()
@@ -564,7 +564,7 @@ mod tests {
             assert!(panel.pending.is_none());
             panel.apply(Action::Key, cx);
             assert!(panel.pending.is_none());
-            assert_eq!(panel.note, "Pega la clave nueva en el campo.");
+            assert_eq!(panel.note, "Introduce la clave de API nueva.");
         });
     }
 
