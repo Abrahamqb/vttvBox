@@ -10,22 +10,22 @@ Las historias son pequeñas y se pueden terminar en pocos días. Cuando una hist
 
 ## Mapa de mockups
 
-Los archivos de referencia están en `mockups/`, por LastWriteTime ascendente.
+Los archivos de referencia no están en el repositorio (AD-156): cada equipo los guarda en `mockups/`, que Git ignora.
 
 | N.º | Archivo | Pantalla | Historias principales | Historias secundarias |
 | --- | ------- | -------- | --------------------- | --------------------- |
-| 01 | [mockups/01-inicio.png](mockups/01-inicio.png) | Inicio | HU-15 | HU-09, HU-14, HU-25 |
-| 02 | [mockups/02-pelicula.png](mockups/02-pelicula.png) | Ficha de película | HU-16 | HU-24, HU-26, HU-30 |
-| 03 | [mockups/03-fuentes.png](mockups/03-fuentes.png) | Elegir fuente | HU-17 | HU-14 |
-| 04 | [mockups/04-reproductor.png](mockups/04-reproductor.png) | Reproductor | HU-18 | HU-11, HU-12, HU-13 |
-| 05 | [mockups/05-audio-subtitulos.png](mockups/05-audio-subtitulos.png) | Audio y subtítulos | HU-19 | HU-32 |
-| 06 | [mockups/06-serie.png](mockups/06-serie.png) | Serie con episodios | HU-20 | HU-25, HU-30 |
-| 07 | [mockups/07-catalogo.png](mockups/07-catalogo.png) | Catálogo | HU-21 | |
-| 08 | [mockups/08-busqueda-tv.png](mockups/08-busqueda-tv.png) | Búsqueda para televisión | HU-22 | HU-31 |
-| 09 | [mockups/09-biblioteca.png](mockups/09-biblioteca.png) | Biblioteca y colecciones | HU-24, HU-25, HU-26 | |
-| 10 | [mockups/10-perfiles.png](mockups/10-perfiles.png) | Perfiles locales | HU-23 | |
-| 11 | [mockups/11-configuracion.png](mockups/11-configuracion.png) | Configuración | HU-27, HU-10 | HU-29, HU-33, HU-34 |
-| 12 | [mockups/12-addons.png](mockups/12-addons.png) | Addons con aviso previo | HU-28 | |
+| 01 | `01-inicio.png` | Inicio | HU-15 | HU-09, HU-14, HU-25 |
+| 02 | `02-pelicula.png` | Ficha de película | HU-16 | HU-24, HU-26, HU-30 |
+| 03 | `03-fuentes.png` | Elegir fuente | HU-17 | HU-14 |
+| 04 | `04-reproductor.png` | Reproductor | HU-18 | HU-11, HU-12, HU-13 |
+| 05 | `05-audio-subtitulos.png` | Audio y subtítulos | HU-19 | HU-32 |
+| 06 | `06-serie.png` | Serie con episodios | HU-20 | HU-25, HU-30 |
+| 07 | `07-catalogo.png` | Catálogo | HU-21 | |
+| 08 | `08-busqueda-tv.png` | Búsqueda para televisión | HU-22 | HU-31 |
+| 09 | `09-biblioteca.png` | Biblioteca y colecciones | HU-24, HU-25, HU-26 | |
+| 10 | `10-perfiles.png` | Perfiles locales | HU-23 | |
+| 11 | `11-configuracion.png` | Configuración | HU-27, HU-10 | HU-29, HU-33, HU-34 |
+| 12 | `12-addons.png` | Addons con aviso previo | HU-28 | |
 
 Transversales a las 12 pantallas: HU-09 y HU-10 (navegación), HU-11, HU-12 y HU-13 (entrada), HU-14 (aspecto).
 
@@ -903,7 +903,7 @@ Cubre: RF-17.1. Petición del usuario del 2026-12-23: que elegir algo en «Conti
 
 ## HU-80: Pasar solo al siguiente episodio al terminar
 
-Cubre: RF-17.1. Petición del usuario del 2026-12-23: que al terminar un episodio empiece el siguiente, como en otros servicios, sin que el aviso moleste durante el final. Diseño: [prototipo](mockups/siguiente-episodio/index.html).
+Cubre: RF-17.1. Petición del usuario del 2026-12-23: que al terminar un episodio empiece el siguiente, como en otros servicios, sin que el aviso moleste durante el final. Diseño: prototipo.
 
 **Historia.** Como espectador de una serie, quiero que el siguiente episodio empiece solo, y poder quedarme a ver los créditos.
 

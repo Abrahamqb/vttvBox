@@ -181,7 +181,7 @@ Refines: RNF-12. Estado: propuesta.
 
 ## Inventario de elementos de los mockups
 
-Los PNG de referencia se conservan en `mockups/`, numerados por LastWriteTime ascendente: [01 Inicio](mockups/01-inicio.png), [02 película](mockups/02-pelicula.png), [03 fuentes](mockups/03-fuentes.png), [04 reproductor](mockups/04-reproductor.png), [05 audio y subtítulos](mockups/05-audio-subtitulos.png), [06 serie](mockups/06-serie.png), [07 catálogo](mockups/07-catalogo.png), [08 búsqueda TV](mockups/08-busqueda-tv.png), [09 biblioteca](mockups/09-biblioteca.png), [10 perfiles](mockups/10-perfiles.png), [11 configuración](mockups/11-configuracion.png), [12 addons](mockups/12-addons.png). Clases: A aprobado, D derivado, P propuesta, O `opcional-datos`, N no adoptado (referencia visual que no se copia).
+Los PNG de referencia no están en el repositorio (AD-156). Van numerados por LastWriteTime ascendente: 01 Inicio, 02 película, 03 fuentes, 04 reproductor, 05 audio y subtítulos, 06 serie, 07 catálogo, 08 búsqueda TV, 09 biblioteca, 10 perfiles, 11 configuración, 12 addons. Clases: A aprobado, D derivado, P propuesta, O `opcional-datos`, N no adoptado (referencia visual que no se copia).
 
 | Mockup | Elemento | Clase | Requisito |
 | ------ | -------- | ----- | --------- |
