@@ -1187,6 +1187,7 @@ fn without_a_first_frame_the_opening_screen_follows_the_photo(cx: &mut TestAppCo
 }
 
 /// CA-121.4: lo elegido con el mando manda sobre el aviso, y la pantalla del final sobre lo elegido.
+#[cfg(target_os = "windows")]
 #[gpui::test]
 fn the_gamepad_reaches_the_notice_and_the_buttons_at_the_end(cx: &mut TestAppContext) {
     use crate::input::gamepad::{Command as Pad, connect_for_test};

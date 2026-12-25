@@ -892,6 +892,7 @@ fn cast_names(movie: &Entity<MovieView>, cx: &mut VisualTestContext) -> Vec<Stri
     })
 }
 
+#[cfg(target_os = "windows")]
 #[gpui::test]
 fn photo_credits_open_and_close_with_keyboard_mouse_and_gamepad(cx: &mut TestAppContext) {
     use crate::input::gamepad::{Command as Pad, connect_for_test};

@@ -20,6 +20,8 @@ use nav::Rect;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+// Solo los usa el mando, que hoy es de Windows.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 /// Familia del mando: decide qué botones muestran las ayudas (AD-94).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Family {
@@ -598,6 +600,8 @@ fn set_keyboard(keyboard: bool, window: &mut Window, cx: &mut App) {
     }
 }
 
+// Solo los usa el mando, que hoy es de Windows.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 /// Se llama antes de despachar la acción de un mando: la anota y evita que la captura de la
 /// acción la tome por una tecla. La marca dura hasta que termina el despacho, que es diferido.
 pub(crate) fn pad_used(family: Family, window: &mut Window, cx: &mut App) {
@@ -605,6 +609,8 @@ pub(crate) fn pad_used(family: Family, window: &mut Window, cx: &mut App) {
     set_keyboard(true, window, cx);
 }
 
+// Solo los usa el mando, que hoy es de Windows.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 /// Se llama después de `dispatch_action`, que encola el despacho antes que este cierre.
 pub(crate) fn pad_done(cx: &mut App) {
     cx.defer(|cx| cx.default_global::<Nav>().from_pad = None);
@@ -923,6 +929,8 @@ pub fn forget_screen(cx: &mut App) {
     cx.default_global::<Nav>().origins.pop();
 }
 
+// Solo los usa el mando, que hoy es de Windows.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 /// Cuántas pantallas abiertas guardan a dónde volver.
 #[cfg(test)]
 pub(crate) fn origins_for_test(cx: &mut App) -> usize {

@@ -122,6 +122,8 @@ fn used(dir: &Path) -> u64 {
         .flatten()
         .flatten()
         .filter_map(|e| std::fs::metadata(e.path()).ok())
+        // Una carpeta mide 0 en Windows y más que eso en Linux: solo cuentan los archivos.
+        .filter(std::fs::Metadata::is_file)
         .map(|m| m.len())
         .sum()
 }

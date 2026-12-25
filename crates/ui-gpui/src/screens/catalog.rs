@@ -948,6 +948,7 @@ mod tests {
         assert_eq!(destination(cx), Destination::Settings);
     }
 
+    #[cfg(target_os = "windows")]
     #[gpui::test]
     fn the_shoulder_buttons_change_section_and_wrap_around(cx: &mut TestAppContext) {
         use crate::input::gamepad::{Command::*, connect_for_test};
@@ -1761,6 +1762,7 @@ mod tests {
     }
 
     /// Salir de un episodio por la barra o con el mando no deja guardado a dónde volver.
+    #[cfg(target_os = "windows")]
     #[gpui::test]
     fn changing_section_from_an_episode_forgets_both_screens(cx: &mut TestAppContext) {
         use crate::input::gamepad::{Command, connect_for_test};
