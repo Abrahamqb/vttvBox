@@ -93,6 +93,35 @@ pub(crate) fn help(button: Button, cx: &mut App) -> Stateful<Div> {
         .child(drawing)
 }
 
+/// Los botones del mando que cambian de sección, el anterior y el siguiente, para los extremos de
+/// la barra (CA-121.3). Sin mando no hay nada que enseñar.
+pub(crate) fn section_help(cx: &mut App) -> Option<[Stateful<Div>; 2]> {
+    let (pad, shown) = input::help_state(cx);
+    let marks = match pad? {
+        Family::Xbox => ["LB", "RB"],
+        Family::PlayStation => ["L1", "R1"],
+        Family::Generic => ["5", "6"],
+    };
+    let names = ["Sección anterior", "Sección siguiente"];
+    Some([0, 1].map(|i| {
+        div()
+            .id(("section-help", i))
+            .debug_selector(move || format!("section-help-{i}"))
+            .role(Role::Label)
+            .aria_label(format!("{}: botón {}", names[i], marks[i]))
+            .flex_none()
+            .px_1p5()
+            .rounded_sm()
+            .bg(theme::surface_color())
+            .border_1()
+            .border_color(theme::border())
+            .text_xs()
+            .text_color(theme::text_secondary())
+            .when(!shown, |el| el.invisible())
+            .child(marks[i])
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

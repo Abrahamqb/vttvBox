@@ -39,7 +39,7 @@ const WINMM_BUTTONS: [u32; 8] = [1, 2, 4, 8, 128, 16, 32, 64];
 const SONY: u16 = 0x054C;
 /// Los mismos en un DualShock o DualSense: cruz, círculo, cuadrado, triángulo, Options, L1, R1 y
 /// Share.
-/// Sale del orden conocido de sus botones, sin verificar con un mando (AD-94).
+/// Comprobado con un DualShock 4 (AD-94).
 const SONY_BUTTONS: [u32; 8] = [2, 4, 1, 8, 512, 16, 32, 256];
 
 /// Lo que pide un botón o una palanca del mando.
@@ -63,7 +63,7 @@ pub(crate) enum Command {
     Mute,
     /// Entrar o salir de pantalla completa.
     Fullscreen,
-    /// Episodio anterior y siguiente (CA-78.5); fuera del reproductor no hacen nada.
+    /// Episodio anterior y siguiente (CA-78.5); fuera del reproductor, la sección (CA-121.1).
     Previous,
     /// Ir al episodio siguiente.
     Next,

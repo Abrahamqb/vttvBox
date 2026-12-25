@@ -496,31 +496,79 @@ impl Spot {
 /// Grosor del anillo de foco (AD-125). GPUI lo recorta a píxeles enteros de la pantalla: 2 al
 /// 100 % y 3 al 125 %. Con 1,5 quedaba en uno solo.
 pub(crate) const RING: Pixels = px(2.5);
+/// Con el mando se mira desde lejos (CA-121.7).
+const PAD_RING: Pixels = px(4.);
+/// Línea oscura por dentro del anillo del mando, para que se vea sobre algo claro.
+const PAD_RING_EDGE: Pixels = px(2.);
 
 /// Anillo sólido por dentro del elemento y con su forma: no mueve el diseño ni lo
 /// recorta el contenedor con desplazamiento. Usa el color del texto principal, distinto del acento de la
 /// selección; `theme` ya prueba que `text()` supera 4,5:1 sobre las cuatro superficies.
 fn ring(mut style: StyleRefinement, width: Pixels, color: Rgba) -> StyleRefinement {
-    style.box_shadow = Some(vec![BoxShadow {
+    style.box_shadow = Some(vec![inner_line(width, color)]);
+    style
+}
+
+fn inner_line(width: Pixels, color: Rgba) -> BoxShadow {
+    BoxShadow {
         color: color.into(),
         offset: point(px(0.), px(0.)),
         blur_radius: px(0.),
         spread_radius: width,
         inset: true,
-    }]);
+    }
+}
+
+/// El anillo de lo elegido con el mando.
+fn pad_ring(mut style: StyleRefinement, border: Pixels) -> StyleRefinement {
+    style.box_shadow = Some(vec![
+        inner_line(PAD_RING + PAD_RING_EDGE + border, crate::theme::video_bg()),
+        inner_line(PAD_RING + border, crate::theme::text()),
+    ]);
     style
+}
+
+/// El mismo, siempre puesto: para lo que se elige sin tomar el foco.
+pub(crate) fn chosen_ring(mut el: Stateful<Div>, chosen: bool) -> Stateful<Div> {
+    if chosen {
+        let style = std::mem::take(el.style());
+        *el.style() = pad_ring(style, px(0.));
+    }
+    el
+}
+
+/// Con qué se ve el anillo de foco; con el ratón no se ve.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Ring {
+    /// Tras usar el ratón.
+    Hidden,
+    /// Con el teclado.
+    Thin,
+    /// Con el mando.
+    Thick,
+}
+
+/// El anillo que toca según lo último que se usó.
+pub(crate) fn ring_now(cx: &mut App) -> Ring {
+    match help_state(cx) {
+        (_, false) => Ring::Hidden,
+        (None, true) => Ring::Thin,
+        (Some(_), true) => Ring::Thick,
+    }
 }
 
 /// El anillo mientras tiene el foco, si toca verlo. El borde propio del elemento se pinta
 /// encima, así que el anillo le suma su grosor para que asome entero por dentro.
-pub(crate) fn focus_ring(mut el: Stateful<Div>, shown: bool) -> Stateful<Div> {
+pub(crate) fn focus_ring(mut el: Stateful<Div>, shown: Ring) -> Stateful<Div> {
     let border = match el.style().border_widths.left {
         Some(AbsoluteLength::Pixels(width)) => width,
         _ => px(0.),
     };
-    el.when(shown, |el| {
-        el.focus(move |style| ring(style, RING + border, crate::theme::text()))
-    })
+    match shown {
+        Ring::Hidden => el,
+        Ring::Thin => el.focus(move |style| ring(style, RING + border, crate::theme::text())),
+        Ring::Thick => el.focus(move |style| pad_ring(style, border)),
+    }
 }
 
 /// El mismo anillo, apagado, bajo el puntero: para lo que es una imagen y no puede cambiar de
@@ -616,7 +664,7 @@ fn register(
     spot: Spot,
     handle: FocusHandle,
     activate: Option<Listener>,
-    ring_shown: bool,
+    ring_shown: Ring,
 ) -> Stateful<Div> {
     let tracked = handle.clone();
     let probe = canvas(
@@ -690,7 +738,7 @@ pub fn clickable<V: 'static>(
     let listener: Listener = Rc::new(cx.listener(f));
     let on_click = listener.clone();
     let dialog = spot.dialog;
-    let ring_shown = ring_visible(cx);
+    let ring_shown = ring_now(cx);
     register(
         el.on_click(move |event, window, cx| {
             if cx.default_global::<Nav>().active_dialog() == dialog {
@@ -710,7 +758,7 @@ pub fn field(el: Stateful<Div>, spot: Spot, handle: &FocusHandle, cx: &mut App) 
     cx.default_global::<Nav>()
         .handles
         .insert(spot.key.clone(), handle.clone());
-    let ring_shown = ring_visible(cx);
+    let ring_shown = ring_now(cx);
     register(
         el.key_context(actions::TEXT_FIELD),
         spot,
@@ -871,6 +919,12 @@ pub fn close_screen(cx: &mut App) {
 /// Se descarta la pantalla sin volver a su origen: el foco se queda donde la persona lo puso.
 pub fn forget_screen(cx: &mut App) {
     cx.default_global::<Nav>().origins.pop();
+}
+
+/// Cuántas pantallas abiertas guardan a dónde volver.
+#[cfg(test)]
+pub(crate) fn origins_for_test(cx: &mut App) -> usize {
+    cx.default_global::<Nav>().origins.len()
 }
 
 /// Cambio de pantalla raíz (perfiles a catálogo y al revés): olvida diálogos y orígenes, y pide

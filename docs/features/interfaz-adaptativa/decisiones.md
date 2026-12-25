@@ -620,7 +620,7 @@ Usar fuente, Agregar, Quitar, Eliminar, Biblioteca, Audio y subtítulos, video, 
 - Los controles de HU-50 son una excepción a esa regla. Su nombre sigue siendo accesible y se ve al pasar el ratón o enfocarlos.
 - Los iconos son de Lucide (ISC), el juego de la barra lateral, incrustados en `widgets/icon.rs`. No hay dependencia nueva. El trazo es fino (1,5 sobre 24, en lugar del 2 de Lucide) e igual en todos, por petición del usuario, para acompañar las líneas finas de la interfaz.
 - «← Volver» de AD-79 pasa a ser el icono y la palabra en las fichas, y solo el icono en el reproductor.
-- En el reproductor, el mando llega a silenciar y a pantalla completa con botones propios (Y y Menú), no haciendo enfocable la banda: las flechas ya saltan y cambian el volumen (CA-13.2, CA-18.8).
+- En el reproductor, el mando llega a silenciar y a pantalla completa con botones propios (Y y Menú), no haciendo enfocable la banda: las flechas ya saltan y cambian el volumen (CA-13.2, CA-18.8). Este punto lo sustituye AD-162.
 - Ampliación del usuario (2026-12-22): silenciar y volumen se unen en un control cuya barra solo aparece al usarlo, y «Audio y subtítulos» pasa a ser solo icono. Deja sin efecto CA-44.3.
 
 **Consecuencias.** Los atajos Y y Menú no se anuncian en pantalla. En mandos leídos por WinMM, sin disposición estándar, dependen del orden de botones del fabricante.
@@ -636,7 +636,7 @@ Usar fuente, Agregar, Quitar, Eliminar, Biblioteca, Audio y subtítulos, video, 
 **Decisión.**
 - Un botón de solo icono no pinta fondo ni borde en reposo; el fondo suave aparece con el ratón.
 - La línea de foco baja de 3 a 1,5 px en los dos modos (2,5 desde AD-125). Conserva el color del texto y el contraste de 3:1 (RNF-07.1).
-- Se oculta mientras se usa el ratón y vuelve con la primera tecla o botón del mando. No se quita del todo: sin ella, con el mando no se sabe qué está elegido.
+- Se oculta mientras se usa el ratón y vuelve con la primera tecla o botón del mando (con el mando, 4 px desde AD-162). No se quita del todo: sin ella, con el mando no se sabe qué está elegido.
 - La regla es la misma en Escritorio y Televisión. Depende de lo último que se usó, no del modo.
 
 **Consecuencias.** CA-11.2 y CA-10.7 pasan a leerse «con teclado o mando». `diseno.md` queda sustituido en el grosor.
@@ -723,11 +723,11 @@ Usar fuente, Agregar, Quitar, Eliminar, Biblioteca, Audio y subtítulos, video, 
 - La familia sale de la vía de lectura: XInput es Xbox; WinMM con fabricante `0x054C` (Sony) en `wMid` es PlayStation; el resto es genérico y muestra el número de cada botón, que es como los identifica Windows y como los rotulan muchos de estos mandos (petición del usuario).
 - Los mandos de Sony llevan su propio mapa de botones en WinMM (cuadrado, cruz, círculo y triángulo son los cuatro primeros; Options es el décimo). Con el mapa único de AD-41, cruz habría vuelto y cuadrado habría aceptado.
 - Los símbolos son letras y formas simples dibujadas para vttvBox, sin logotipos ni arte de los fabricantes.
-- El reproductor no muestra ayudas (petición del usuario, 2026-12-22): sobre el vídeo son ruido, y la pantalla queda limpia. Las teclas y los botones siguen funcionando. Sustituye a la primera versión, que las ponía bajo cada icono.
+- El reproductor no muestra ayudas (petición del usuario, 2026-12-22): sobre el vídeo son ruido, y la pantalla queda limpia. Las teclas y los botones siguen funcionando. Sustituye a la primera versión, que las ponía bajo cada icono. Con el mando, AD-162 añade el nombre de lo elegido.
 - Espacio y el botón principal del mando pausan aunque el icono de audio y subtítulos tenga el foco; Enter lo pulsa.
 - En el reproductor, el tiempo, la barra y los iconos de los extremos comparten los mismos bordes.
 
-**Consecuencias.** Amplía AD-41, que dejaba pendiente el mapa por dispositivo, y deja en pie la consecuencia de AD-86: Y y Menú no se anuncian en pantalla. Un mando de PlayStation que pase por Steam o DS4Windows se presenta como Xbox y mostrará los símbolos de Xbox. El mapa de Sony sale del orden conocido de sus botones, sin verificar aquí con un mando.
+**Consecuencias.** Amplía AD-41, que dejaba pendiente el mapa por dispositivo, y deja en pie la consecuencia de AD-86: Y y Menú no se anuncian en pantalla. Un mando de PlayStation que pase por Steam o DS4Windows se presenta como Xbox y mostrará los símbolos de Xbox. El mapa de Sony se comprobó con un DualShock 4 el 2026-12-24.
 
 **Estado** Activa.
 
@@ -982,7 +982,7 @@ Windows carga el recurso 1 del ejecutable al crear la clase de ventana de GPUI. 
 
 **Decisión.** 2,5 px en todos los elementos y en los dos modos: 2 píxeles de pantalla al 100 % y 3 al 125 % y al 150 %. El selector de perfiles deja su grosor propio. Bajo el puntero, los avatares llevan el mismo anillo en gris.
 
-**Consecuencias.** Cambia CA-50.8. Sigue saliendo solo con teclado o mando. Es un único valor, `RING` en `input/mod.rs`.
+**Consecuencias.** Cambia CA-50.8. Sigue saliendo solo con teclado o mando. Era un único valor, `RING` en `input/mod.rs`; AD-162 lo hace más grueso con el mando.
 
 **Estado** Activa.
 
@@ -1083,3 +1083,22 @@ Windows carga el recurso 1 del ejecutable al crear la clase de ventana de GPUI. 
 **Consecuencias.** Completa AD-118 y cambia el texto de CA-70.2. No cambia el código.
 
 **Estado** Activa.
+
+## AD-162: El mando elige en el reproductor y cambia de sección
+
+**Fecha** 2026-12-24
+
+**Contexto.** Tras probar un DualShock 4, el usuario pidió cambiar de sección con L1 y R1, ver mejor qué está elegido, con una guía minimalista que no moleste, y arreglar el reproductor, donde el mando «se queda trabado con el volumen». Con AD-86 las flechas del mando no elegían nada: abajo y arriba solo cambiaban el volumen. AD-94 quitó toda ayuda del reproductor a petición del usuario.
+
+**Decisión.**
+- L1 y R1 envían las mismas órdenes que en el reproductor (episodio anterior y siguiente). Fuera de él, el catálogo las toma como sección anterior y siguiente, y dan la vuelta al llegar al final.
+- En el reproductor el mando elige entre la línea de tiempo y los botones. La elección es propia del reproductor, no del foco general, para que el teclado y el foco de los diálogos no cambien.
+- El volumen se cambia con arriba y abajo sobre el altavoz. Así izquierda y derecha siempre salen de él.
+- Con el mando, el anillo pasa de 2,5 a 4 px y lleva 2 px oscuros por dentro, en toda la aplicación. Con el teclado sigue en 2,5. Contradice lo que el usuario pidió en AD-87 y AD-125, un anillo fino y uno solo; se interpreta así su petición de más señal con el mando, y se le pregunta.
+- La guía del reproductor es solo el nombre de lo elegido, entre los dos tiempos, donde no había nada. Con teclado o ratón no sale.
+
+**Alternativas.** Volumen con L2 y R2: en un mando genérico no se sabe qué botones son. Hacer enfocables los botones para todos: las flechas del teclado dejarían de saltar y de cambiar el volumen.
+
+**Consecuencias.** Sustituye el punto de AD-86 que no dejaba elegir los botones con el mando, y el de AD-94 que dejaba el reproductor sin ninguna ayuda, solo para el mando. Con el mando cambia el grosor de AD-87 y AD-125. Subir el volumen necesita elegir antes el altavoz.
+
+**Estado** Activa; el grosor del anillo, por confirmar por el usuario.

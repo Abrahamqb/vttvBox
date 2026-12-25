@@ -9,6 +9,7 @@ use self::browse::Browse;
 use crate::compose::Services;
 use crate::input::{self, actions::GoBack};
 use crate::movie_view::{Back, MovieView, OpenAddons, OpenTitle, PlaybackChanged, Watch};
+use crate::player::controls::{NextEpisode, PreviousEpisode, Step};
 use crate::player::monitor::Monitor;
 use crate::screens::library::{self, Languages, Library, SkipIntros};
 use crate::screens::search::Search;
@@ -402,6 +403,10 @@ impl CatalogView {
     /// Elegir un destino de la barra cierra la ficha abierta (CA-09.3). El foco se queda en el
     /// elemento de la barra que se eligió: el origen de la ficha ya no tiene a dónde volver.
     fn go(&mut self, to: Destination, cx: &mut Context<Self>) {
+        // Un episodio abierto también dejó su ficha en la pila de foco.
+        if matches!(&self.opened, Some(Opened::Series(series)) if series.read(cx).has_episode()) {
+            input::forget_screen(cx);
+        }
         if self.opened.take().is_some() {
             input::forget_screen(cx);
         }
@@ -423,6 +428,15 @@ impl CatalogView {
             Destination::Settings => {}
         }
         cx.notify();
+    }
+
+    /// Los botones laterales del mando cambian de sección si nada tapa la pantalla (CA-121.2).
+    fn go_beside(&mut self, step: Step, cx: &mut Context<Self>) {
+        if input::top_dialog(cx).is_some() {
+            return;
+        }
+        self.go(self.destination.beside(step), cx);
+        input::focus_initial(cx);
     }
 
     /// Abre una película (HU-03) o una serie (HU-06) en lugar de las listas.
@@ -564,10 +578,6 @@ impl CatalogView {
     }
 
     fn open_addons(&mut self, cx: &mut Context<Self>) {
-        // Si venimos de un episodio, también queda su ficha en la pila de foco.
-        if matches!(&self.opened, Some(Opened::Series(series)) if series.read(cx).has_episode()) {
-            input::forget_screen(cx);
-        }
         self.section = Section::Sources;
         self.go(Destination::Settings, cx);
         input::focus_initial(cx);
@@ -779,6 +789,12 @@ impl Render for CatalogView {
         let root = div()
             .size_full()
             .on_action(cx.listener(|this, _: &GoBack, window, cx| this.back(window, cx)))
+            .on_action(cx.listener(|this, _: &PreviousEpisode, _, cx| {
+                this.go_beside(Step::Previous, cx);
+            }))
+            .on_action(cx.listener(|this, _: &NextEpisode, _, cx| {
+                this.go_beside(Step::Next, cx);
+            }))
             .relative()
             .flex()
             .bg(theme::bg())
@@ -930,6 +946,39 @@ mod tests {
         cx.update(|window, cx| input::focus_for_test("shell/settings", window, cx));
         cx.simulate_keystrokes("enter");
         assert_eq!(destination(cx), Destination::Settings);
+    }
+
+    #[gpui::test]
+    fn the_shoulder_buttons_change_section_and_wrap_around(cx: &mut TestAppContext) {
+        use crate::input::gamepad::{Command::*, connect_for_test};
+        let (catalog, cx) = cx.add_window_view(catalog(1));
+        let at =
+            |cx: &mut gpui::VisualTestContext| catalog.read_with(cx, |view, _| view.destination);
+        assert!(cx.debug_bounds("section-help-0").is_none(), "sin mando");
+        let mut send = connect_for_test(cx);
+        for to in Destination::ALL
+            .into_iter()
+            .skip(1)
+            .chain([Destination::Home])
+        {
+            send(Next, cx);
+            assert_eq!(at(cx), to);
+        }
+        assert!(cx.debug_bounds("section-help-1").is_some());
+        send(Previous, cx);
+        assert_eq!(at(cx), Destination::Settings);
+        send(Next, cx);
+
+        // Desde una ficha también; con un panel abierto, no.
+        send(Activate, cx);
+        assert!(catalog.read_with(cx, |view, _| view.opened.is_some()));
+        cx.update(|_, cx| input::open_dialog("prueba", cx));
+        send(Next, cx);
+        assert_eq!(at(cx), Destination::Home);
+        cx.update(|_, cx| input::close_dialog("prueba", cx));
+        send(Next, cx);
+        assert_eq!(at(cx), Destination::Search);
+        assert!(catalog.read_with(cx, |view, _| view.opened.is_none()));
     }
 
     #[gpui::test]
@@ -1709,6 +1758,49 @@ mod tests {
         fn episodes(&self, _: u64, _: u16) -> Result<Vec<domain::Episode>, MetadataError> {
             Ok(Vec::new())
         }
+    }
+
+    /// Salir de un episodio por la barra o con el mando no deja guardado a dónde volver.
+    #[gpui::test]
+    fn changing_section_from_an_episode_forgets_both_screens(cx: &mut TestAppContext) {
+        use crate::input::gamepad::{Command, connect_for_test};
+        let (view, cx) = cx.add_window_view(catalog(1));
+        view.update(cx, |view, _| {
+            view.service = Some(BrowseCatalog::new(Arc::new(Covers(Default::default()))));
+        });
+        let series = Title {
+            kind: TitleKind::Series,
+            ..title(2)
+        };
+        cx.update(|window, cx| view.update(cx, |view, cx| view.open(series, window, cx)));
+        cx.run_until_parked();
+        let Some(Opened::Series(series)) = view.read_with(cx, |view, _| view.opened.clone()) else {
+            panic!("la serie no se abrió");
+        };
+        let episode = domain::Episode {
+            season: 1,
+            number: 1,
+            name: "Uno".into(),
+            runtime_minutes: None,
+            thumbnail: None,
+            aired: true,
+        };
+        cx.update(|window, cx| {
+            series.update(cx, |series, cx| series.open_episode(episode, window, cx));
+        });
+        cx.run_until_parked();
+        assert_eq!(cx.update(|_, cx| input::origins_for_test(cx)), 2);
+        let mut send = connect_for_test(cx);
+        let mut next = |cx: &mut gpui::VisualTestContext| {
+            send(Command::Next, cx);
+            view.read_with(cx, |view, _| view.destination)
+        };
+        // El episodio abre «Elegir fuente», que es un diálogo.
+        assert_eq!(cx.update(|_, cx| input::top_dialog(cx)), Some("sources"));
+        assert_eq!(next(cx), Destination::Home);
+        cx.update(|_, cx| input::close_dialog("sources", cx));
+        assert_eq!(next(cx), Destination::Search);
+        assert_eq!(cx.update(|_, cx| input::origins_for_test(cx)), 0);
     }
 
     #[gpui::test]

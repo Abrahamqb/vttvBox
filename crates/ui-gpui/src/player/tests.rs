@@ -491,7 +491,7 @@ fn holding_left_or_right_jumps_once_per_cooldown_but_the_track_dialog_still_move
 
 #[cfg(target_os = "windows")]
 #[gpui::test]
-fn gamepad_pauses_seeks_changes_volume_and_navigates_the_track_dialog(cx: &mut TestAppContext) {
+fn gamepad_pauses_seeks_and_navigates_the_track_dialog(cx: &mut TestAppContext) {
     use crate::input::gamepad::{Command as Pad, connect_for_test};
     let (view, player, cx) = open(cx);
     with_tracks(&player);
@@ -500,16 +500,9 @@ fn gamepad_pauses_seeks_changes_volume_and_navigates_the_track_dialog(cx: &mut T
     send(Pad::Activate, cx);
     send(Pad::Right, cx);
     send(Pad::Right, cx); // repetición al mantener: no salta otra vez
-    send(Pad::Up, cx);
-    send(Pad::Down, cx);
     assert_eq!(
         *player.calls.lock().unwrap(),
-        [
-            Call::Pause(true),
-            Call::Jump(10.),
-            Call::Volume(85.),
-            Call::Volume(80.)
-        ]
+        [Call::Pause(true), Call::Jump(10.)]
     );
     player.calls.lock().unwrap().clear();
     cx.simulate_keystrokes("t");
@@ -520,6 +513,73 @@ fn gamepad_pauses_seeks_changes_volume_and_navigates_the_track_dialog(cx: &mut T
     assert!(view.read_with(cx, |view, _| view.tracks.open));
     send(Pad::Back, cx);
     assert!(!view.read_with(cx, |view, _| view.tracks.open));
+}
+
+#[gpui::test]
+fn the_gamepad_chooses_the_buttons_and_volume_never_traps_it(cx: &mut TestAppContext) {
+    use crate::input::gamepad::{Command as Pad, connect_for_test};
+    let (view, player, cx) = open(cx);
+    with_tracks(&player);
+    cx.executor().advance_clock(REFRESH_INFO);
+    let mut send = connect_for_test(cx);
+    let chosen = |cx: &mut VisualTestContext| view.read_with(cx, |view, _| view.chosen);
+    let calls = |player: &FakePlayer| std::mem::take(&mut *player.calls.lock().unwrap());
+
+    // En la línea de tiempo, arriba no hace nada y abajo entra por la pausa.
+    send(Pad::Up, cx);
+    assert_eq!(chosen(cx), None);
+    send(Pad::Down, cx);
+    assert_eq!(chosen(cx), Some(controls::PAUSE));
+    assert!(shown("player-chosen", cx), "se dice qué está elegido");
+    send(Pad::Down, cx);
+    assert_eq!(chosen(cx), Some(controls::PAUSE));
+    assert_eq!(calls(&player), []);
+    send(Pad::Activate, cx);
+    assert_eq!(calls(&player), [Call::Pause(true)]);
+
+    // Los lados recorren la fila sin saltar, y en el altavoz arriba y abajo son el volumen.
+    send(Pad::Left, cx);
+    assert_eq!(chosen(cx), Some("player-back-10"));
+    send(Pad::Activate, cx);
+    send(Pad::Left, cx);
+    send(Pad::Left, cx);
+    assert_eq!(chosen(cx), Some(controls::MUTE));
+    assert!(view.read_with(cx, |view, _| view.volume_shown()));
+    send(Pad::Up, cx);
+    send(Pad::Down, cx);
+    send(Pad::Activate, cx);
+    assert_eq!(
+        calls(&player),
+        [
+            Call::Jump(-10.),
+            Call::Volume(85.),
+            Call::Volume(80.),
+            Call::Mute(true)
+        ]
+    );
+    send(Pad::Right, cx);
+    assert_eq!(chosen(cx), Some("player-back-10"));
+    send(Pad::Up, cx);
+    assert_eq!(chosen(cx), None);
+
+    // El panel de pistas se abre desde su botón y la elección sigue ahí al cerrarlo.
+    send(Pad::Down, cx);
+    send(Pad::Right, cx);
+    send(Pad::Right, cx);
+    assert_eq!(chosen(cx), Some("player-tracks"));
+    send(Pad::Activate, cx);
+    assert!(view.read_with(cx, |view, _| view.tracks.open));
+    send(Pad::Back, cx);
+    assert_eq!(chosen(cx), Some("player-tracks"));
+
+    // El teclado conserva lo suyo y quita la elección; ocultar la banda también.
+    cx.simulate_keystrokes("up");
+    assert_eq!(calls(&player), [Call::Mute(false), Call::Volume(85.)]);
+    assert_eq!(chosen(cx), None);
+    send(Pad::Down, cx);
+    cx.executor().advance_clock(HIDE_AFTER);
+    cx.run_until_parked();
+    assert_eq!(chosen(cx), None);
 }
 
 #[gpui::test]

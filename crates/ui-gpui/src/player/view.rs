@@ -5,7 +5,7 @@ use super::monitor::{self, Monitor, Readings};
 use super::next::{NextUp, UpNext};
 use super::progress::PlaybackProgress;
 use super::tracks::{self, Tracks};
-use crate::input::{self, Spot, actions::*};
+use crate::input::{self, Dir, Spot, actions::*};
 use crate::screens::sources;
 use crate::theme;
 use crate::widgets::button::{button, ivory_button};
@@ -164,6 +164,8 @@ pub(crate) struct PlayerView {
     pub(super) tracks_focus: FocusHandle,
     /// Botón «Monitor de recursos».
     pub(super) monitor_focus: FocusHandle,
+    /// Botón de la banda elegido con el mando; `None` es la línea de tiempo (AD-162).
+    pub(super) chosen: Option<&'static str>,
     /// Lo que enseña el monitor de recursos (HU-119).
     pub(super) readings: Readings,
     /// El panel de pistas se abrió desde el botón y no con el atajo o el mando.
@@ -257,6 +259,7 @@ impl PlayerView {
             focus,
             tracks_focus: cx.focus_handle(),
             monitor_focus: cx.focus_handle(),
+            chosen: None,
             readings: Readings::default(),
             tracks_from_button: false,
             was_fullscreen: window.is_fullscreen(),
@@ -848,6 +851,55 @@ impl PlayerView {
         self.perform(Command::Seek(offset), window, cx);
     }
 
+    /// Mueve lo elegido con el mando; `false` si la dirección no es suya: en la línea de tiempo,
+    /// los lados saltan (CA-121.4).
+    fn pad_move(&mut self, dir: Dir, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if input::help_state(cx).0.is_none() || self.tracks.open {
+            return false;
+        }
+        // Mientras abre no hay botones que elegir, y arriba y abajo no son el volumen.
+        if self.loading() {
+            return matches!(dir, Dir::Up | Dir::Down);
+        }
+        let stops = controls::stops(self, window, cx);
+        let at = self
+            .chosen
+            .and_then(|id| stops.iter().position(|stop| stop.id == id));
+        let next = match (at, dir) {
+            (None, Dir::Left | Dir::Right) => return false,
+            (None, Dir::Up) => None,
+            (None, Dir::Down) => stops
+                .iter()
+                .position(|stop| stop.id == controls::PAUSE)
+                .or(Some(0)),
+            (Some(at), Dir::Up | Dir::Down) if stops[at].id == controls::MUTE => {
+                let step = if dir == Dir::Up { 5. } else { -5. };
+                self.perform(Command::Volume(step), window, cx);
+                return true;
+            }
+            (Some(_), Dir::Up) => None,
+            (Some(at), Dir::Down) => Some(at),
+            (Some(at), Dir::Left) => Some(at.saturating_sub(1)),
+            (Some(at), Dir::Right) => Some((at + 1).min(stops.len() - 1)),
+        };
+        // El foco que dejó un clic en un botón no compite con lo elegido.
+        window.focus(&self.focus, cx);
+        self.chosen = next.and_then(|at| stops.get(at)).map(|stop| stop.id);
+        self.activity(cx);
+        cx.notify();
+        true
+    }
+
+    /// Lo que pulsa el botón principal del mando si hay un botón elegido.
+    fn chosen_command(&self, window: &Window, cx: &gpui::App) -> Option<Command> {
+        let id = self.chosen?;
+        let stops = controls::stops(self, window, cx);
+        stops
+            .iter()
+            .find(|stop| stop.id == id)
+            .map(|stop| stop.command)
+    }
+
     fn toggle_pause(&mut self, cx: &mut Context<Self>) {
         match self.info.state {
             PlaybackState::Ended => cx.emit(PlayerAction::Replay),
@@ -951,7 +1003,10 @@ impl PlayerView {
     }
 
     pub(super) fn volume_shown(&self) -> bool {
-        self.volume_hover || self.volume_flash.is_some() || self.preview(Slider::Volume).is_some()
+        self.volume_hover
+            || self.volume_flash.is_some()
+            || self.preview(Slider::Volume).is_some()
+            || self.chosen == Some(controls::MUTE)
     }
 
     fn set_volume(&mut self, percent: f64) {
@@ -1071,6 +1126,16 @@ impl Render for PlayerView {
         .absolute()
         .size_0();
 
+        // Lo elegido con el mando se quita al ocultarse la banda, al usar otra cosa y cuando la
+        // pantalla ofrece sus propios botones.
+        if !self.visible
+            || input::ring_now(cx) != input::Ring::Thick
+            || self.loading()
+            || self.ending()
+            || self.failed()
+        {
+            self.chosen = None;
+        }
         // Si la banda se oculta con el botón enfocado, el foco vuelve al reproductor.
         if !self.visible
             && (self.tracks_focus.is_focused(window) || self.monitor_focus.is_focused(window))
@@ -1106,7 +1171,10 @@ impl Render for PlayerView {
                 if late && (from_pad || this.retry_focus.is_focused(w)) {
                     return this.choose_source(cx);
                 }
-                let command = if this.tracks_focus.is_focused(w) && !from_pad {
+                let chosen = this.chosen_command(w, cx).filter(|_| from_pad);
+                let command = if let Some(command) = chosen.filter(|_| !this.tracks.open) {
+                    command
+                } else if this.tracks_focus.is_focused(w) && !from_pad {
                     Command::Tracks
                 } else if this.monitor_focus.is_focused(w) && !from_pad {
                     Command::Monitor
@@ -1130,25 +1198,33 @@ impl Render for PlayerView {
                 if this.ending() || this.failed() {
                     return cx.propagate();
                 }
-                this.key_seek(-10., w, cx)
+                if !this.pad_move(Dir::Left, w, cx) {
+                    this.key_seek(-10., w, cx)
+                }
             }))
             .on_action(cx.listener(|this, _: &MoveRight, w, cx| {
                 if this.ending() || this.failed() {
                     return cx.propagate();
                 }
-                this.key_seek(10., w, cx)
+                if !this.pad_move(Dir::Right, w, cx) {
+                    this.key_seek(10., w, cx)
+                }
             }))
             .on_action(cx.listener(|this, _: &MoveUp, w, cx| {
                 if this.ending() || this.failed() {
                     return cx.propagate();
                 }
-                this.perform(Command::Volume(5.), w, cx)
+                if !this.pad_move(Dir::Up, w, cx) {
+                    this.perform(Command::Volume(5.), w, cx)
+                }
             }))
             .on_action(cx.listener(|this, _: &MoveDown, w, cx| {
                 if this.ending() || this.failed() {
                     return cx.propagate();
                 }
-                this.perform(Command::Volume(-5.), w, cx)
+                if !this.pad_move(Dir::Down, w, cx) {
+                    this.perform(Command::Volume(-5.), w, cx)
+                }
             }))
             .on_action(cx.listener(|this, _: &GoBack, w, cx| {
                 // Con el aviso a la vista lo quita, sin salir.
@@ -1224,7 +1300,7 @@ impl Render for PlayerView {
                     .debug_selector(|| "player-choose".into())
                     .track_focus(&self.retry_focus)
                     .on_click(cx.listener(|view, _: &ClickEvent, _, cx| view.choose_source(cx)));
-                let shown = input::ring_visible(cx);
+                let shown = input::ring_now(cx);
                 input::focus_ring(retry, shown)
             });
             let screen = loading::screen(&self.cover, status, retry, window, cx).occlude();

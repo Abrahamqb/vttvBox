@@ -388,7 +388,12 @@ impl SeriesView {
         }
     }
 
-    fn open_episode(&mut self, episode: Episode, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_episode(
+        &mut self,
+        episode: Episode,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         input::open_screen(window, cx);
         let before = self.source_before(&episode);
         let watch = Watch::Episode(self.series.clone(), episode);
