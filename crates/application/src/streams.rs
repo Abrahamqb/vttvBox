@@ -8,7 +8,7 @@ use domain::{Addon, Episode, Language, Stream, StreamSource, Subtitle, Title, Ti
 use std::cmp::Reverse;
 use std::collections::HashSet;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Calidad de la conexión (RNF-04.1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -95,6 +95,17 @@ pub trait StreamProvider: Send + Sync {
         target: &StreamTarget,
         wait: Duration,
     ) -> Result<Vec<FoundSubtitle>, StreamError>;
+
+    /// Comprueba que una dirección directa entrega el principio de su vídeo, sin descargar el
+    /// resto (HU-119). Espera como máximo `wait`.
+    ///
+    /// # Errors
+    ///
+    /// [`StreamError`] si no entrega nada a tiempo o lo que entrega no es un vídeo. Un proveedor
+    /// que no sabe probar devuelve siempre [`StreamError::Unavailable`].
+    fn answers(&self, _url: &str, _wait: Duration) -> Result<(), StreamError> {
+        Err(StreamError::Unavailable("no se puede probar".into()))
+    }
 }
 
 /// Subtítulo de un addon o del servicio de respaldo, con el nombre de su archivo (puede venir vacío).
@@ -122,6 +133,9 @@ pub trait SubtitleFinder: Send + Sync {
 
 /// Lo que se espera a los subtítulos de un addon: retrasan al respaldo, no al video.
 const SUBTITLES_WAIT: Duration = Duration::from_secs(15);
+
+/// Lo que se espera a los primeros datos de una fuente directa al probarla (CA-119.4).
+const ANSWER_WAIT: Duration = Duration::from_secs(15);
 
 /// Lo que respondió un addon al pedirle subtítulos, listo para ofrecer.
 pub struct AddonSubtitles {
@@ -814,6 +828,17 @@ impl ListStreams {
         connection: Connection,
     ) -> Result<String, StreamError> {
         self.provider.subtitle(subtitle, connection.addon_wait())
+    }
+
+    /// Lo que tarda una fuente directa en entregar sus primeros datos (HU-119). Bloquea.
+    ///
+    /// # Errors
+    ///
+    /// Los de [`StreamProvider::answers`].
+    pub fn answers(&self, url: &str) -> Result<Duration, StreamError> {
+        let start = Instant::now();
+        self.provider.answers(url, ANSWER_WAIT)?;
+        Ok(start.elapsed())
     }
 
     /// Mide la conexión y consulta después a todos los addons a la vez, para que uno lento

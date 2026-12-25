@@ -710,7 +710,13 @@ fn a_probe_asks_only_for_the_pieces_it_reads() {
         assert_eq!(session.with_torrents(|torrents| torrents.count()), 0);
         // Por el puerto, lo mismo.
         let again = local.engine.tracks(&local.wanted, &AtomicBool::new(false));
-        assert_eq!(again, Ok(tracks));
+        assert_eq!(again.as_ref(), Ok(&tracks));
+        // Probar la conexión da lo mismo, y solo lee las pistas si se piden (HU-119).
+        let idle = AtomicBool::new(false);
+        let answer = local.engine.answers(&local.wanted, true, &idle).unwrap();
+        assert_eq!(answer.1, Some(tracks));
+        let answer = local.engine.answers(&local.wanted, false, &idle).unwrap();
+        assert_eq!(answer.1, None);
         local.finish();
     }
 }
@@ -839,6 +845,8 @@ fn a_probe_of_a_silent_torrent_ends_on_cancel_shutdown_or_deadline() {
     assert_eq!(engine.tracks(&wanted, &idle), Err(TorrentError::NotFound));
     let took = start.elapsed();
     println!("plazo agotado en {took:?}");
+    let silent_answer = engine.answers(&wanted, true, &idle);
+    assert_eq!(silent_answer, Err(TorrentError::NotFound));
     assert!(
         took >= PROBE_TIMEOUT && took < Duration::from_secs(15),
         "{took:?}"

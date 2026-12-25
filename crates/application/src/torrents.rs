@@ -4,13 +4,14 @@ use crate::{ManageSettings, MediaSource, SettingsError};
 use domain::{Language, TorrentFile, is_commentary, is_forced};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::time::Duration;
 
 /// Tamaños de disco que se ofrecen para ver torrents, en GB (HU-43).
 pub const CACHE_CHOICES_GB: [u32; 4] = [2, 4, 8, 16];
 const DEFAULT_CACHE_GB: u32 = 4;
 
 /// Aviso que se muestra antes de activar el motor (CA-07.1).
-pub const TORRENT_WARNING: &str = "Mientras esté activo, vttvBox se conecta a redes de torrents y comparte con otros equipos las partes que descarga. También se conecta a algunas fuentes que no reproduces, solo para comprobar su idioma. Lo usas bajo tu responsabilidad.";
+pub const TORRENT_WARNING: &str = "Mientras esté activo, vttvBox se conecta a redes de torrents y comparte con otros equipos las partes que descarga. También se conecta a algunas fuentes que no reproduces, solo para comprobar su idioma o si responden. Lo usas bajo tu responsabilidad.";
 
 /// Error del motor, sin detalles de la biblioteca concreta.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -241,6 +242,21 @@ pub trait TorrentEngine: Send + Sync {
     fn tracks(&self, _file: &TorrentFile, _cancelled: &AtomicBool) -> Result<Tracks, TorrentError> {
         Err(TorrentError::Open("no se pueden leer las pistas".into()))
     }
+    /// Lo que tarda el archivo en entregar sus primeros datos y, con `read_tracks`, sus pistas si
+    /// se entienden (HU-119). Con los mismos límites que [`TorrentEngine::tracks`].
+    ///
+    /// # Errors
+    ///
+    /// [`TorrentError`] si está apagado o no llega nada a tiempo. Un motor que no sabe probar
+    /// devuelve siempre [`TorrentError::Open`].
+    fn answers(
+        &self,
+        _file: &TorrentFile,
+        _read_tracks: bool,
+        _cancelled: &AtomicBool,
+    ) -> Result<(Duration, Option<Tracks>), TorrentError> {
+        Err(TorrentError::Open("no se puede probar la fuente".into()))
+    }
 }
 
 /// Caso de uso de HU-07 y HU-08: encender, apagar y abrir torrents.
@@ -337,6 +353,27 @@ impl Torrents {
         // Si no se puede guardar, el resultado sigue valiendo ahora.
         let _ = self.remember_languages(file, &tracks);
         Ok(SourceLanguages::from(&source_codes(&tracks)))
+    }
+
+    /// Lo que tarda `file` en entregar sus primeros datos (HU-119). Con `languages` da también sus
+    /// idiomas, que quedan recordados; `None` si no se pudieron leer.
+    ///
+    /// # Errors
+    ///
+    /// Los de [`TorrentEngine::answers`].
+    pub fn answers(
+        &self,
+        file: &TorrentFile,
+        languages: bool,
+        cancelled: &AtomicBool,
+    ) -> Result<(Duration, Option<SourceLanguages>), TorrentError> {
+        let (after, tracks) = self.engine.answers(file, languages, cancelled)?;
+        let found = tracks.map(|tracks| {
+            // Si no se puede guardar, el resultado sigue valiendo ahora.
+            let _ = self.remember_languages(file, &tracks);
+            SourceLanguages::from(&source_codes(&tracks))
+        });
+        Ok((after, found))
     }
 
     /// Guarda el espacio elegido en las preferencias del dispositivo y aplica el guardado.

@@ -3,7 +3,8 @@
 //! el guardado viven en `application`.
 
 use crate::input::{self, Spot};
-use crate::settings::{checkbox, label, rows};
+use crate::screens::library::{ActiveLibrary, TestSources};
+use crate::settings::{checkbox, label, rows, switch};
 use crate::theme;
 use crate::widgets::button::{button, confirm_button, icon_button};
 use crate::widgets::collection_name::{actions, card, scrim};
@@ -594,6 +595,23 @@ impl Render for AddonsPanel {
         // Se desplaza la página de Configuración; el manejador sirve para que el foco encuentre
         // cada fila.
         let list = list.id("addon-list").track_scroll(&self.list_scroll);
+        let name = "Probar conexión automáticamente";
+        let test = switch(
+            "addons/test-sources",
+            name,
+            label(
+                name,
+                "Al abrir «Elegir fuente», prueba las 10 primeras y deja al final las que no \
+                 responden. Se conecta a ellas aunque no las elijas. Los torrents solo se prueban \
+                 con su motor activo.",
+            ),
+            TestSources::on(cx),
+            cx,
+            |_, on, cx| {
+                ActiveLibrary::set_test_sources(on, cx);
+                cx.notify();
+            },
+        );
         let feedback = if self.adding { vec![] } else { self.feedback() };
         div()
             .w_full()
@@ -603,6 +621,7 @@ impl Render for AddonsPanel {
             .child(head)
             .children(feedback)
             .child(list)
+            .child(rows().child(test))
             .children((self.asking.clone()).map(|ask| self.confirmation(&ask, window, cx)))
             .children(self.adding.then(|| self.add_panel(window, cx)))
     }
@@ -705,6 +724,31 @@ mod tests {
 
     fn message(panel: &Entity<AddonsPanel>, cx: &VisualTestContext) -> Option<String> {
         panel.read_with(cx, |p, _| p.message.clone())
+    }
+
+    /// CA-119.1: empieza apagado, rige al momento y se guarda.
+    #[gpui::test]
+    fn testing_the_sources_is_switched_on_and_off(cx: &mut TestAppContext) {
+        use crate::screens::library::LibrarySession;
+        let store = infra_store::SqliteStore::open(Path::new(":memory:")).unwrap();
+        let settings = application::ManageSettings::new(Arc::new(store));
+        cx.update(|cx| {
+            cx.set_global(ActiveLibrary(Some(LibrarySession {
+                profile: domain::ProfileId(1),
+                preferences: Default::default(),
+                service: Err("sin listas".into()),
+                collections: Err("sin colecciones".into()),
+                catalog: None,
+                settings: Some(settings.clone()),
+            })));
+        });
+        let (_, cx) = open(cx);
+        assert_eq!(settings.test_sources(), Ok(false));
+        for on in [true, false] {
+            click("addons/test-sources", cx);
+            assert_eq!(settings.test_sources(), Ok(on));
+            assert_eq!(cx.update(|_, cx| TestSources::on(cx)), on);
+        }
     }
 
     /// CA-76.2 y CA-76.4: el formulario solo se ve al agregar, y los riesgos se aceptan una vez.

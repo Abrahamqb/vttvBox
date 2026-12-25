@@ -72,6 +72,18 @@ impl SkipIntros {
     }
 }
 
+/// Si se prueban solas las primeras fuentes al abrir la lista (HU-119).
+pub(crate) struct TestSources(pub bool);
+
+impl Global for TestSources {}
+
+impl TestSources {
+    /// Apagado mientras no se encienda.
+    pub(crate) fn on(cx: &App) -> bool {
+        cx.try_global::<Self>().is_some_and(|test| test.0)
+    }
+}
+
 impl ActiveLibrary {
     /// Perfil activo y su biblioteca, o el texto que explica por qué no hay.
     pub(crate) fn get(cx: &App) -> Result<(ProfileId, ManageLibrary), String> {
@@ -113,6 +125,16 @@ impl ActiveLibrary {
             && let Err(error) = settings.set_source_prefs(session.profile, prefs)
         {
             tracing::warn!(%error, "no se pudo guardar la pestaña");
+        }
+    }
+
+    /// Rige al instante aunque no se pueda guardar (CA-119.1).
+    pub(crate) fn set_test_sources(on: bool, cx: &mut App) {
+        cx.set_global(TestSources(on));
+        if let Some(settings) = Self::session(cx).and_then(|session| session.settings.as_ref())
+            && let Err(error) = settings.set_test_sources(on)
+        {
+            tracing::warn!(%error, "no se pudo guardar si se prueban las fuentes");
         }
     }
 

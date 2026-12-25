@@ -207,6 +207,11 @@ Fuente: petición del usuario (2026-12-24).
 La persona debe poder elegir en la sección Rendimiento cuánto trabaja el equipo, con un nivel general y con cada opción por separado.
 Fuente: petición del usuario (2026-12-24): «lograr poner todo configurable». El nivel general es propuesta del asistente.
 
+### RF-35: Saber qué fuentes funcionan
+
+La aplicación debe poder probar las primeras fuentes de la lista y separar las que no entregan nada, si la persona lo activa.
+Fuente: petición del usuario (2026-12-24).
+
 ## No funcionales
 
 Cada requisito no funcional indica su característica de ISO/IEC 25010:2023, como exige `AGENTS.md`. La clasificación la propuso el asistente y la aprobó el usuario el 2026-12-18.

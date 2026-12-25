@@ -4,7 +4,7 @@
 use crate::compose::{OpenStore, Services};
 use crate::input;
 use crate::screens::catalog::{CatalogView, SwitchProfile};
-use crate::screens::library::{ActiveLibrary, Languages, LibrarySession, SkipIntros};
+use crate::screens::library::{ActiveLibrary, Languages, LibrarySession, SkipIntros, TestSources};
 use crate::screens::profiles::{Chosen, LanguagesChosen, ProfilesView, RetryStore};
 use crate::widgets::avatar::LiveAvatar;
 use application::{ManageLibrary, SourcePrefs};
@@ -220,6 +220,10 @@ impl Render for AppRoot {
             let intros = (self.services.store.as_ref().ok())
                 .and_then(|store| store.settings.skip_intros().ok());
             cx.set_global(SkipIntros(intros.unwrap_or(false)));
+            // Sin poder leerlo, apagado: probar conecta con fuentes que no se han elegido.
+            let test = (self.services.store.as_ref().ok())
+                .and_then(|store| store.settings.test_sources().ok());
+            cx.set_global(TestSources(test.unwrap_or(false)));
             let avatar = (self.services.store.as_ref().ok())
                 .and_then(|store| store.settings.live_avatar().ok());
             cx.set_global(LiveAvatar(avatar.unwrap_or(true)));

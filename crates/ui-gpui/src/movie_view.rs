@@ -678,6 +678,19 @@ impl MovieView {
         }));
     }
 
+    /// De qué depende ahora la lista.
+    fn table_key(&self, cx: &gpui::App) -> sources::TableKey {
+        let languages = Languages::on(cx);
+        sources::TableKey {
+            tab: self.shown_tab(cx),
+            profile: self.language.filter(|_| languages),
+            original: self.title_language,
+            subtitles: self.subtitles,
+            languages,
+            last: self.last_source.clone(),
+        }
+    }
+
     /// Los idiomas que se ven: los guardados o el del audio del perfil.
     fn shown_tab(&self, cx: &gpui::App) -> SourceTab {
         if !Languages::on(cx) {
@@ -842,6 +855,7 @@ impl MovieView {
         if self.choosing {
             self.choosing = false;
             input::refocus(sources::OPEN_TABS, cx);
+            self.auto_test(cx);
             cx.notify();
             return;
         }
@@ -861,7 +875,7 @@ impl MovieView {
         cx: &mut Context<Self>,
     ) {
         if *panel.read(cx).engine() != Engine::On {
-            self.cancel_checks();
+            self.cancel_torrent_checks(cx);
             // Apagarlo suelta lo abierto por adelantado (CA-81.5).
             if let Some(upcoming) = &mut self.upcoming {
                 upcoming.ahead = None;
@@ -1685,21 +1699,12 @@ impl Render for MovieView {
             }
             Watch::Episode(..) => (None, None),
         };
-        let languages = Languages::on(cx);
-        let tab = self.shown_tab(cx);
-        let profile = self.language.filter(|_| languages);
-        let key = sources::TableKey {
-            tab: tab.clone(),
-            profile,
-            original: self.title_language,
-            subtitles: self.subtitles,
-            languages,
-            last: self.last_source.clone(),
-        };
+        let key = self.table_key(cx);
+        let (languages, tab, profile) = (key.languages, key.tab.clone(), key.profile);
         let searching = !self.unanswered.is_empty();
         let (table, lead) = match &mut self.streams {
             StreamsState::Ready(found) if self.sources_open => (
-                found.table(key, &self.checks.states),
+                found.table(key, &self.checks),
                 sources::lead(&found.report, searching),
             ),
             _ => Default::default(),
@@ -1721,7 +1726,7 @@ impl Render for MovieView {
         let anchor = match &self.streams {
             StreamsState::Ready(_) if self.sources_open => self.listing.sync(
                 table.rows.iter().map(|source| source.id).collect(),
-                (table.slots(lead, notice), notice),
+                (table.slots(lead, notice), notice, table.quiet),
                 &self.streams_scroll,
                 self.choosing,
                 window,
@@ -1738,7 +1743,7 @@ impl Render for MovieView {
             } else if input::is_focused(&sources::check_key(id), window, cx) {
                 focused = Some(id);
                 // Si el resultado quitó el botón enfocado, el foco va a su fila.
-                if !(engine_on && source.checkable) {
+                if !source.has_button(engine_on) {
                     input::refocus(sources::row_key(id), cx);
                 }
             }

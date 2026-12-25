@@ -360,6 +360,28 @@ impl TorrentEngine for RqbitEngine {
     fn tracks(&self, file: &TorrentFile, cancelled: &AtomicBool) -> Result<Tracks, TorrentError> {
         self.probe(file, cancelled, |probe, _| probe.tracks())?
     }
+
+    fn answers(
+        &self,
+        file: &TorrentFile,
+        read_tracks: bool,
+        cancelled: &AtomicBool,
+    ) -> Result<(Duration, Option<Tracks>), TorrentError> {
+        let start = Instant::now();
+        self.probe(file, cancelled, |probe, _| {
+            // Un byte espera a su pieza entera, ya verificada.
+            if !matches!(probe.read(&mut [0]), Ok(1..)) {
+                let empty = || TorrentError::Open("el video está vacío".into());
+                return Err(probe.failure.take().unwrap_or_else(empty));
+            }
+            let after = start.elapsed();
+            // Ya respondió: unas pistas ilegibles no la dejan por muerta.
+            let tracks = (read_tracks && probe.seek(io::SeekFrom::Start(0)).is_ok())
+                .then(|| probe.tracks().ok())
+                .flatten();
+            Ok((after, tracks))
+        })?
+    }
 }
 
 /// Lo que necesita una apertura para reproducir, con el torrent ya reservado.

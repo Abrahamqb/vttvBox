@@ -1,0 +1,25 @@
+> Estado: propuesto (el usuario eligió el comportamiento el 2026-12-24; falta que apruebe los documentos)
+> Última actualización: 2026-12-24
+> Modo: new-feature
+
+# Historias de usuario: prueba de fuentes
+
+## HU-119: Saber qué fuentes funcionan antes de elegir
+
+Cubre: RF-35.1, RF-35.2.
+
+**Historia.** Como espectador, quiero que la lista me diga qué fuentes responden, para no probarlas una por una.
+
+**Criterios de aceptación.**
+
+1. CA-119.1: Configuración → Fuentes tiene, en el grupo Addons, «Probar conexión automáticamente» con una explicación breve. Está apagado por defecto, rige al volver a abrir las fuentes y se conserva al reabrir la aplicación.
+2. CA-119.2: Encendido, cuando terminan de responder los addons se prueban solas las 10 primeras fuentes en el orden de la lista. Al cerrar el menú de idiomas con otra elección, se prueban las 10 primeras de la lista nueva que falten.
+3. CA-119.3: Cada fila probada dice «Probando…» y después cuánto tardó en entregar los primeros datos. Con dos o más que respondieron y ninguna prueba pendiente, la más rápida lo dice.
+4. CA-119.4: La fuente que no entrega nada en 15 segundos, o que falla antes, pasa al final, bajo el título «No respondieron». Se puede reproducir igual y tiene un botón «Probar de nuevo». Si entonces responde, vuelve a su sitio.
+5. CA-119.5: Las que responden no cambian de orden. Cuando una fila se aparta, la lista no salta hasta ella, y si tenía el foco, este pasa a la fila vecina.
+6. CA-119.6: Probar lee solo el principio del vídeo. En un torrent que no dice su idioma, la misma prueba lo averigua, y no se vuelve a comprobar aparte.
+7. CA-119.7: Los torrents solo se prueban con el motor encendido. Apagarlo cancela sus pruebas y no las cuenta como fallo.
+8. CA-119.8: Reproducir o cerrar el panel cancela las pruebas pendientes.
+9. CA-119.9: Apagado, no se prueba ninguna fuente y la lista queda como antes.
+
+**Estado.** implementada, sin verificar (2026-12-24): falta observar los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-155](decisiones.md#ad-155-probar-una-fuente-es-recibir-su-principio).

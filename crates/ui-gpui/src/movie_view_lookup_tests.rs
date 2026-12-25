@@ -27,6 +27,8 @@ struct Fakes {
     torrents: Mutex<bool>,
     /// Cada episodio viene en un torrent distinto.
     other_torrent: Mutex<bool>,
+    /// Las fuentes directas entregan su principio.
+    alive: Mutex<bool>,
 }
 
 impl MetadataProvider for Fakes {
@@ -143,6 +145,12 @@ impl StreamProvider for Fakes {
     ) -> Result<Vec<FoundSubtitle>, StreamError> {
         Ok(vec![spanish()])
     }
+    fn answers(&self, _: &str, _: Duration) -> Result<(), StreamError> {
+        match *self.alive.lock().unwrap() {
+            true => Ok(()),
+            false => Err(StreamError::TimedOut),
+        }
+    }
 }
 
 fn episode(season: u16, number: u16) -> Episode {
@@ -240,6 +248,7 @@ fn open_on<'a>(
         grouped: Mutex::default(),
         torrents: Mutex::default(),
         other_torrent: Mutex::default(),
+        alive: Mutex::default(),
     });
     let service = ListStreams::new(
         fakes.clone(),
@@ -1519,4 +1528,31 @@ fn without_an_episode_photo_the_series_one_is_used(cx: &mut TestAppContext) {
     });
     it.cx.run_until_parked();
     assert_ne!(shown(&mut it).map(|art| art.id()), Some(series.id()));
+}
+
+/// CA-119.4 y CA-119.7: un enlace directo se prueba con el motor apagado; el que no responde va
+/// aparte y se puede volver a probar.
+#[gpui::test]
+fn a_direct_source_is_tested_with_the_engine_off_and_again_on_request(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    cx.update(|cx| cx.set_global(crate::screens::library::TestSources(true)));
+    let mut it = open(cx, &[(0, Some(1))]);
+    let until = |it: &mut Lookup<'_>, quiet: bool| {
+        for _ in 0..3000 {
+            it.cx.run_until_parked();
+            if it.painted("source-link-0-0") && it.painted("sources-quiet") == quiet {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        panic!("la fuente no quedó con quiet = {quiet}");
+    };
+    until(&mut it, true);
+    *it.fakes.alive.lock().unwrap() = true;
+    // Tras apartarse la fila, un clic inmediato no cuenta.
+    it.advance(1);
+    click("sources/check/0-0", it.cx);
+    until(&mut it, false);
+    assert!(!it.painted("sources/check/0-0"));
+    assert_eq!(it.loads(), 0);
 }

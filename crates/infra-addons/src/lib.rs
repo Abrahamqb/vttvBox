@@ -18,7 +18,8 @@ use application::{
 use domain::{Addon, Stream, StreamSource, Subtitle, TorrentFile, is_known_non_media};
 use futures::future;
 use http::Request;
-use reqwest::blocking::Client;
+use reqwest::blocking::{Client, RequestBuilder, Response};
+use reqwest::header::{CONTENT_TYPE, RANGE, USER_AGENT};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::future::Future;
@@ -137,6 +138,16 @@ impl StreamProvider for StremioAddons {
         wait: Duration,
     ) -> Result<Vec<FoundSubtitle>, StreamError> {
         find_subtitles(&addon.manifest_url, target, wait)
+    }
+
+    fn answers(&self, url: &str, wait: Duration) -> Result<(), StreamError> {
+        if !is_http(url) {
+            return Err(StreamError::InvalidResponse("dirección no válida".into()));
+        }
+        retry_within(wait, Instant::now, std::thread::sleep, |remaining| {
+            first_bytes(url, remaining)
+        })
+        .map_err(stream_error)
     }
 }
 
@@ -429,19 +440,46 @@ fn client() -> Result<&'static Client, EnvError> {
 
 /// Un intento. El `bool` del error indica si vale la pena reintentar.
 fn attempt(request: &Request<()>, timeout: Duration) -> Result<Vec<u8>, (EnvError, bool)> {
-    let response = client()
-        .map_err(|e| (e, false))?
-        .get(request.uri().to_string())
-        .timeout(timeout)
-        .send()
-        .map_err(|e| {
-            let reason = if e.is_timeout() {
-                TIMED_OUT.to_owned()
-            } else {
-                e.without_url().to_string()
-            };
-            (EnvError::Fetch(reason), true)
-        })?;
+    let client = client().map_err(|e| (e, false))?;
+    let response = send(client.get(request.uri().to_string()).timeout(timeout))?;
+    read_body(response)
+}
+
+/// Pide el principio de un vídeo y lee solo su primer trozo (HU-119).
+fn first_bytes(url: &str, timeout: Duration) -> Result<(), (EnvError, bool)> {
+    let client = client().map_err(|e| (e, false))?;
+    let request = client
+        .get(url)
+        .header(RANGE, "bytes=0-65535")
+        // La del reproductor: hay servidores que rechazan una petición sin ella.
+        .header(USER_AGENT, "libmpv")
+        .timeout(timeout);
+    let mut response = send(request)?;
+    let kind = response.headers().get(CONTENT_TYPE);
+    if kind.is_some_and(|kind| kind.as_bytes().starts_with(b"text/html")) {
+        let reason = "respondió una página web en lugar de un vídeo";
+        return Err((EnvError::Other(reason.into()), false));
+    }
+    match response.read(&mut [0; 1024]) {
+        Ok(1..) => Ok(()),
+        Ok(0) => Err((EnvError::Other("la respuesta está vacía".into()), false)),
+        Err(_) => Err((
+            EnvError::Fetch("se interrumpió la lectura de la respuesta".into()),
+            true,
+        )),
+    }
+}
+
+/// Envía `request` y exige una respuesta correcta.
+fn send(request: RequestBuilder) -> Result<Response, (EnvError, bool)> {
+    let response = request.send().map_err(|e| {
+        let reason = if e.is_timeout() {
+            TIMED_OUT.to_owned()
+        } else {
+            e.without_url().to_string()
+        };
+        (EnvError::Fetch(reason), true)
+    })?;
     let status = response.status();
     if !status.is_success() {
         let reason = format!("estado HTTP {}", status.as_u16());
@@ -451,6 +489,11 @@ fn attempt(request: &Request<()>, timeout: Duration) -> Result<Vec<u8>, (EnvErro
             Err((EnvError::Other(reason), false))
         };
     }
+    Ok(response)
+}
+
+/// El cuerpo de una respuesta, con su límite de tamaño.
+fn read_body(response: Response) -> Result<Vec<u8>, (EnvError, bool)> {
     let too_big = || {
         (
             EnvError::Other("la respuesta supera el límite de tamaño".into()),

@@ -169,6 +169,18 @@ pub trait SettingsStore: Send + Sync {
     ///
     /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn set_check_languages(&self, on: bool) -> Result<(), SettingsError>;
+    /// Probar solas las primeras fuentes; `None` si no se ha elegido (HU-119).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    fn test_sources(&self) -> Result<Option<bool>, SettingsError>;
+    /// Guarda si se prueban solas las primeras fuentes.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    fn set_test_sources(&self, on: bool) -> Result<(), SettingsError>;
     /// Encender solo el motor de torrents al abrir; `None` si no se ha elegido (CA-07.6).
     ///
     /// # Errors
@@ -330,6 +342,24 @@ impl ManageSettings {
     /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn set_check_languages(&self, on: bool) -> Result<(), SettingsError> {
         self.0.set_check_languages(on)
+    }
+
+    /// Si se prueban solas las primeras fuentes. Apagado mientras no se pida (CA-119.1).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    pub fn test_sources(&self) -> Result<bool, SettingsError> {
+        Ok(self.0.test_sources()?.unwrap_or(false))
+    }
+
+    /// Guarda si se prueban solas las primeras fuentes.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    pub fn set_test_sources(&self, on: bool) -> Result<(), SettingsError> {
+        self.0.set_test_sources(on)
     }
 
     /// Apagado mientras la persona no lo pida (CA-07.5).
@@ -541,6 +571,15 @@ pub(crate) mod tests {
         }
 
         fn set_skip_intros(&self, _: bool) -> Result<(), SettingsError> {
+            Ok(())
+        }
+
+        // También.
+        fn test_sources(&self) -> Result<Option<bool>, SettingsError> {
+            Ok(None)
+        }
+
+        fn set_test_sources(&self, _: bool) -> Result<(), SettingsError> {
             Ok(())
         }
 
