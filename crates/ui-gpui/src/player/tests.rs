@@ -25,6 +25,9 @@ pub(crate) struct FakePlayer {
     /// Aparte de `calls`: cada idioma preferido y cuántas llamadas llevaba el reproductor.
     pub(crate) preferred: Mutex<Vec<(Option<domain::Language>, usize)>>,
     frame: Mutex<Option<VideoFrame>>,
+    /// Pone la imagen debajo de la ventana, sin dar fotogramas.
+    itself: std::sync::atomic::AtomicBool,
+    size: Mutex<Option<(u32, u32)>>,
 }
 
 impl Default for FakePlayer {
@@ -33,6 +36,8 @@ impl Default for FakePlayer {
             calls: Mutex::default(),
             preferred: Mutex::default(),
             frame: Mutex::default(),
+            itself: false.into(),
+            size: Mutex::default(),
             info: Mutex::new(PlaybackInfo {
                 state: PlaybackState::Playing,
                 position_secs: Some(20.),
@@ -116,6 +121,14 @@ impl Player for FakePlayer {
     }
 
     fn on_frame(&self, _: Box<dyn Fn() + Send + Sync>) {}
+
+    fn shows_itself(&self) -> bool {
+        self.itself.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    fn resize(&self, width: u32, height: u32) {
+        *self.size.lock().unwrap() = Some((width, height));
+    }
 }
 
 /// Llega un fotograma.
@@ -162,6 +175,43 @@ fn opening(
     let (view, cx) = cx
         .add_window_view(|window, cx| PlayerView::new("Prueba".into(), player.clone(), window, cx));
     (view, player, cx)
+}
+
+/// HU-118: en una ventana que no tiene la forma del vídeo, el fotograma no se sale por abajo.
+#[gpui::test]
+fn the_frame_stays_inside_a_window_of_another_shape(cx: &mut TestAppContext) {
+    let (view, player, cx) = opening(cx);
+    cx.simulate_resize(size(px(1000.), px(600.)));
+    // Mide 1×1: con el ancho de la ventana, a su proporción tendría 1000 de alto.
+    frame(&view, &player, cx);
+    let bounds = cx.debug_bounds("player-frame").expect("fotograma");
+    assert_eq!(bounds.size, size(px(1000.), px(600.)));
+}
+
+/// HU-116: sin fotogramas que dibujar, el aviso del reproductor quita la pantalla de apertura.
+#[gpui::test]
+fn a_player_that_shows_itself_ends_the_opening_without_frames(cx: &mut TestAppContext) {
+    let (view, player, cx) = opening(cx);
+    cx.simulate_resize(size(px(1000.), px(600.)));
+    let scale = cx.update(|window, _| window.scale_factor());
+    assert_eq!(
+        *player.size.lock().unwrap(),
+        Some(((1000. * scale) as u32, (600. * scale) as u32))
+    );
+
+    // Un aviso suelto, sin imagen todavía, no la quita.
+    view.update_in(cx, |view, window, cx| view.show_frame(window, cx));
+    assert!(view.read_with(cx, |view, _| view.loading()));
+
+    player
+        .itself
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    view.update_in(cx, |view, window, cx| view.show_frame(window, cx));
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(!view.loading());
+        assert!(view.frame.is_none());
+    });
 }
 
 #[gpui::test]

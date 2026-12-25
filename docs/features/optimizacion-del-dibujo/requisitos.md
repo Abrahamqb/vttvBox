@@ -40,7 +40,17 @@ Con `scripts/medir.py` el 2026-12-24. Mismo portátil, ventana de 1600×900 en e
 | Vídeo 4K24 en ventana | 106 % (99 a 121) | 15 % (14 a 19) | 9 % | 671 MB (664 a 672) | 25 (24 a 29) |
 | Vídeo 4K24 a pantalla completa | 110 % (100 a 123) | 14 % (14 a 19) | 9 % | 664 MB (663 a 665) | 30 (26 a 30) |
 
-- El mayor gasto es el vídeo: la CPU copia y convierte cada fotograma ([investigación](../calidad-de-video/investigacion.md)).
+- El mayor gasto es el vídeo: la CPU copia y convierte cada fotograma ([investigación](../calidad-de-video/investigacion.md)). HU-116 lo quita en Windows. El mismo día, con el vídeo por composición y dos tomas de 6 s:
+
+| Escena | CPU | GPU, dibujo | GPU, decodificación | Memoria | Dibujos por segundo |
+| --- | --- | --- | --- | --- | --- |
+| Vídeo 1080p60 en ventana | 19 % (17 a 20) | 10 % (6 a 14) | 12 % | 722 MB (712 a 732) | 0 |
+| Vídeo 1080p60 a pantalla completa | 18 % (15 a 20) | 2 % | 12 % | 713 MB (711 a 715) | 1 |
+| Vídeo 4K24 en ventana | 8 % (8 a 9) | 8 % | 9 % | 477 MB (477 a 478) | 0 |
+| Vídeo 4K24 a pantalla completa | 10 % (10 a 11) | 8 % | 9 % | 491 MB (490 a 491) | 1 |
+
+  En la toma de 1080p60 la aplicación ya ocupaba unos 300 MB más en reposo (402 MB frente a 99 en la de 4K). La causa está sin identificar.
+
 - En reposo, lo que dibuja son los ojos del avatar: cada paso redibuja la ventana entera.
 - Minimizada no dibuja nada y aun así gasta un 7 %. No lo añade la herramienta: sin ella salió entre 7 y 9 %. La causa está sin identificar (HU-112).
 - Reposo y minimizada salen más altos que en las medidas anteriores (4 a 8 % y 2 a 3 %). Aquí se mide a los 10 o 20 segundos de abrir; falta comprobar si baja con el tiempo.

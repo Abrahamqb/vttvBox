@@ -34,7 +34,7 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 ## Vistas
 
 - **Lógica:** el diagrama de la visión general y la sección Límites. Muestra las capas, los puertos y qué adaptador implementa cada uno.
-- **Ejecución:** la interfaz y el núcleo corren en un solo proceso con flujo unidireccional (acciones hacia el núcleo, estado hacia la interfaz). libmpv corre dentro de ese proceso y dibuja en una textura de GPUI (AD-11). El motor de torrents, si el usuario lo activa, corre en el mismo proceso y entrega los datos a libmpv por llamadas de lectura, sin HTTP ni puertos (AD-34).
+- **Ejecución:** la interfaz y el núcleo corren en un solo proceso con flujo unidireccional (acciones hacia el núcleo, estado hacia la interfaz). libmpv corre dentro de ese proceso. En Windows dibuja con la tarjeta gráfica en una superficie que se compone debajo de la interfaz, sin pasar por la CPU (AD-157, AD-158); si no se puede, y en los demás sistemas, dibuja en una textura de GPUI (AD-11). El motor de torrents, si el usuario lo activa, corre en el mismo proceso y entrega los datos a libmpv por llamadas de lectura, sin HTTP ni puertos (AD-34).
 - **Despliegue:** primer objetivo, Windows x86_64. Se distribuye el binario de la aplicación y `libmpv-2.dll` enlazada dinámicamente (AD-11). Ningún addon viene en la instalación, y el motor de torrents viene apagado (RNF-02, AD-34).
 
 ## Límites

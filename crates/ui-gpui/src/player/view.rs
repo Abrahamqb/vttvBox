@@ -16,8 +16,8 @@ use futures::{StreamExt, channel::mpsc};
 use gpui::{
     Animation, AnimationExt, Bounds, ClickEvent, Context, DispatchPhase, Div, EventEmitter,
     FocusHandle, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, Pixels,
-    RenderImage, ScrollEvent, SharedString, Task, Window, accesskit::Role, canvas, deferred, div,
-    img, prelude::*, px,
+    RenderImage, ScrollEvent, SharedString, Task, Window, WindowBackgroundAppearance,
+    accesskit::Role, canvas, deferred, div, img, prelude::*, px,
 };
 use image::{Frame, RgbaImage};
 use smallvec::smallvec;
@@ -272,15 +272,19 @@ impl PlayerView {
     }
 
     fn show_frame(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(frame) = self.player.take_frame() else {
-            return;
-        };
-        // GPUI espera el mismo orden BGRA que entrega el puerto.
-        let Some(pixels) = RgbaImage::from_raw(frame.width, frame.height, frame.bgra) else {
-            return;
-        };
-        self.drop_frame(window);
-        self.frame = Some(Arc::new(RenderImage::new(smallvec![Frame::new(pixels)])));
+        if self.player.shows_itself() {
+            self.see_through(window);
+        } else {
+            let Some(frame) = self.player.take_frame() else {
+                return;
+            };
+            // GPUI espera el mismo orden BGRA que entrega el puerto.
+            let Some(pixels) = RgbaImage::from_raw(frame.width, frame.height, frame.bgra) else {
+                return;
+            };
+            self.drop_frame(window);
+            self.frame = Some(Arc::new(RenderImage::new(smallvec![Frame::new(pixels)])));
+        }
         // mpv puede dibujar en negro antes de abrir el medio: ese no es su primer fotograma.
         let opened = !self.waiting_for_source
             && matches!(
@@ -311,6 +315,14 @@ impl PlayerView {
             })
             .ok();
         }));
+    }
+
+    /// Deja ver lo que el reproductor pone debajo de la ventana. Solo mientras hay vídeo: en una
+    /// ventana transparente GPUI suaviza peor el texto (AD-158).
+    pub(super) fn see_through(&self, window: &Window) {
+        if self.player.shows_itself() {
+            window.set_background_appearance(WindowBackgroundAppearance::Transparent);
+        }
     }
 
     fn drop_frame(&mut self, window: &mut Window) {
@@ -583,6 +595,7 @@ impl PlayerView {
         self.finish_progress();
         self.progress = None;
         self.player.stop();
+        window.set_background_appearance(WindowBackgroundAppearance::Opaque);
         self.drop_frame(window);
         self.drop_arrival(window);
         self.close_tracks(window, cx);
@@ -1049,10 +1062,17 @@ impl Render for PlayerView {
         if !self.visible && self.tracks_focus.is_focused(window) {
             window.focus(&self.focus, cx);
         }
+        let area = window
+            .viewport_size()
+            .to_device_pixels(window.scale_factor());
+        self.player
+            .resize(area.width.0 as u32, area.height.0 as u32);
+        // Sin imagen debajo, el fondo es sólido: nunca se ve el escritorio.
+        let through = self.player.shows_itself() && (self.started || self.arriving());
         let mut player = div()
             .size_full()
             .relative()
-            .bg(theme::video_bg())
+            .when(!through, |player| player.bg(theme::video_bg()))
             .text_color(theme::text())
             .track_focus(&self.focus)
             .key_context(controls::CONTEXT)
@@ -1140,6 +1160,10 @@ impl Render for PlayerView {
             }))
             .children(self.frame.as_ref().map(|frame| {
                 img(frame.clone())
+                    .debug_selector(|| "player-frame".into())
+                    // Con solo `size_full`, GPUI le da el alto de su proporción y se sale.
+                    .absolute()
+                    .inset_0()
                     .size_full()
                     .object_fit(ObjectFit::Contain)
             }))

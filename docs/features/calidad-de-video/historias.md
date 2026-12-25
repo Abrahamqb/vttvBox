@@ -36,7 +36,7 @@ Cubre: RNF-20.
 4. CA-116.4: Tras reproducir y cerrar 10 vídeos seguidos, la memoria vuelve a menos de 50 MB de la que había tras el primero. [inferido: el límite es del asistente]
 5. CA-116.5: Con una gráfica integrada como la Intel UHD de este equipo, los tres vídeos de la investigación pierden 5 fotogramas por minuto como mucho, con los controles a la vista.
 
-**Estado.** en curso (2026-12-24), por composición (AD-157). CA-116.5 se añadió el mismo día por la pregunta del usuario sobre las gráficas integradas.
+**Estado.** implementada (2026-12-24) por composición (AD-157), sin cerrar: falta ver «Omitir intro» (CA-116.3). CA-116.5 se añadió el mismo día por la pregunta del usuario sobre las gráficas integradas.
 
 ## HU-117: Ver el 4K en 4K
 
@@ -67,7 +67,7 @@ Cubre: RNF-21, RNF-22.
 3. CA-118.3: En Linux y macOS el vídeo se sigue viendo por la vía actual hasta que tengan la suya.
 4. CA-118.4: Un códec que la tarjeta no decodifica se ve decodificado por la CPU.
 
-**Estado.** aprobada (2026-12-24), sin implementar. CA-118.3 necesita un equipo con cada sistema.
+**Estado.** implementada (2026-12-24), sin cerrar: CA-118.2 necesita reiniciar el controlador de la tarjeta y CA-118.3, un equipo con cada sistema. Al comprobar el respaldo se corrigió un error anterior: en una ventana más ancha que el vídeo, la vía compatible cortaba su borde inferior.
 
 ## HU-120: Elegir cómo se muestra el vídeo
 

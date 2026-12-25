@@ -254,6 +254,13 @@ pub trait Player: Send + Sync {
     fn info(&self) -> PlaybackInfo;
     /// Último fotograma dibujado desde la anterior llamada, si hay uno nuevo.
     fn take_frame(&self) -> Option<VideoFrame>;
+    /// El reproductor pone la imagen por su cuenta debajo de la ventana (AD-158): `take_frame` no
+    /// da nada, y la interfaz debe dejar ver lo que hay detrás.
+    fn shows_itself(&self) -> bool {
+        false
+    }
+    /// Tamaño en píxeles de la zona que ocupa el vídeo, para el que pone la imagen por su cuenta.
+    fn resize(&self, _width: u32, _height: u32) {}
     /// Registra el aviso de que hay un fotograma nuevo. Se llama desde un hilo del
     /// reproductor y debe ser rápido; el dibujo se sincroniza con él, no con un
     /// temporizador (AD-11).

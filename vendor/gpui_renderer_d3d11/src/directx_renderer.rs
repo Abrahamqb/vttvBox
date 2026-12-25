@@ -155,6 +155,12 @@ struct DirectComposition {
     comp_device: IDCompositionDevice,
     comp_target: IDCompositionTarget,
     comp_visual: IDCompositionVisual,
+    video_visual: IDCompositionVisual,
+    /// Covers the window while the video chain catches up with a resize.
+    black_visual: IDCompositionVisual,
+    black_chain: IDXGISwapChain1,
+    root_visual: IDCompositionVisual,
+    video_version: u64,
 }
 
 impl DirectXRendererDevices {
@@ -214,7 +220,7 @@ impl D3D11Renderer {
         let direct_composition = if disable_direct_composition {
             None
         } else {
-            let composition = DirectComposition::new(devices.dxgi_device.as_ref().unwrap(), hwnd)
+            let composition = DirectComposition::new(&devices, hwnd)
                 .context("Creating DirectComposition")?;
             composition
                 .set_swap_chain(&resources.swap_chain)
@@ -372,7 +378,7 @@ impl D3D11Renderer {
             None
         } else {
             let composition =
-                DirectComposition::new(devices.dxgi_device.as_ref().unwrap(), self.hwnd)?;
+                DirectComposition::new(&devices, self.hwnd)?;
             composition.set_swap_chain(&resources.swap_chain)?;
             Some(composition)
         };
@@ -429,6 +435,9 @@ impl D3D11Renderer {
             depth_scale,
         )?;
         self.upload_scene_buffers(scene)?;
+        if let Some(composition) = &mut self.direct_composition {
+            composition.sync_video()?;
+        }
 
         let annotation = self
             .devices
@@ -1080,22 +1089,59 @@ impl DirectXRenderPipelines {
 }
 
 impl DirectComposition {
-    pub fn new(dxgi_device: &IDXGIDevice, hwnd: HWND) -> Result<Self> {
-        let comp_device = get_comp_device(dxgi_device)?;
+    fn new(devices: &DirectXRendererDevices, hwnd: HWND) -> Result<Self> {
+        let comp_device = get_comp_device(devices.dxgi_device.as_ref().unwrap())?;
         let comp_target = unsafe { comp_device.CreateTargetForHwnd(hwnd, false) }?;
         let comp_visual = unsafe { comp_device.CreateVisual() }?;
+        let video_visual = unsafe { comp_device.CreateVisual() }?;
+        let black_visual = unsafe { comp_device.CreateVisual() }?;
+        let root_visual = unsafe { comp_device.CreateVisual() }?;
+        unsafe {
+            root_visual.AddVisual(&black_visual, false, None)?;
+            root_visual.AddVisual(&video_visual, true, &black_visual)?;
+            root_visual.AddVisual(&comp_visual, true, &video_visual)?;
+            let whole_window = comp_device.CreateScaleTransform()?;
+            whole_window.SetScaleX2(16384.0)?;
+            whole_window.SetScaleY2(16384.0)?;
+            black_visual.SetTransform(&whole_window)?;
+        }
 
         Ok(Self {
             comp_device,
             comp_target,
             comp_visual,
+            video_visual,
+            black_visual,
+            black_chain: black_swap_chain(devices)?,
+            root_visual,
+            video_version: 0,
         })
+    }
+
+    /// Shows the latest chain given to `set_video_chain` below the interface.
+    fn sync_video(&mut self) -> Result<()> {
+        let video = crate::VIDEO_CHAIN.lock();
+        if video.0 == self.video_version {
+            return Ok(());
+        }
+        let content: Option<windows::core::IUnknown> = video.1.clone().map(Into::into);
+        unsafe {
+            if content.is_some() {
+                self.black_visual.SetContent(&self.black_chain)?;
+            } else {
+                self.black_visual.SetContent(None::<&windows::core::IUnknown>)?;
+            }
+            self.video_visual.SetContent(content.as_ref())?;
+            self.comp_device.Commit()?;
+        }
+        self.video_version = video.0;
+        Ok(())
     }
 
     pub fn set_swap_chain(&self, swap_chain: &IDXGISwapChain1) -> Result<()> {
         unsafe {
             self.comp_visual.SetContent(swap_chain)?;
-            self.comp_target.SetRoot(&self.comp_visual)?;
+            self.comp_target.SetRoot(&self.root_visual)?;
             self.comp_device.Commit()?;
         }
         Ok(())
@@ -1411,6 +1457,25 @@ fn create_swap_chain_for_composition(
         Flags: 0,
     };
     Ok(unsafe { dxgi_factory.CreateSwapChainForComposition(device, &desc, None)? })
+}
+
+/// A one pixel chain with opaque black.
+fn black_swap_chain(devices: &DirectXRendererDevices) -> Result<IDXGISwapChain1> {
+    let chain =
+        create_swap_chain_for_composition(&devices.dxgi_factory, &devices.device, 1, 1)?;
+    unsafe {
+        let texture: ID3D11Texture2D = chain.GetBuffer(0)?;
+        let mut view = None;
+        devices
+            .device
+            .CreateRenderTargetView(&texture, None, Some(&mut view))?;
+        let view = view.context("black render target view")?;
+        devices
+            .device_context
+            .ClearRenderTargetView(&view, &[0.0, 0.0, 0.0, 1.0]);
+        chain.Present(0, DXGI_PRESENT(0)).ok()?;
+    }
+    Ok(chain)
 }
 
 fn create_swap_chain(

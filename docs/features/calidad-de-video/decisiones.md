@@ -43,6 +43,7 @@ Decision: A (el usuario aceptó mantener la copia al elegir la vía).
 Consequences:
 - El parche añade una capa bajo la interfaz y `set_video_chain`, que recibe la superficie de mpv y guarda su propia referencia. No cambia nada si nadie la llama.
 - `application` no conoce tipos de Windows: el puerto solo dice si el reproductor pone la imagen por su cuenta y recibe el tamaño. `infra-player` entrega la superficie a una función que le da la raíz de composición, y esa función llama a la copia de GPUI.
+- Debajo del vídeo hay una capa negra del tamaño de la ventana. Al agrandarla, mpv tarda un momento en dar el tamaño nuevo, y sin esa capa se veía el escritorio por el hueco.
 - La ventana es transparente solo mientras hay vídeo por esta vía, porque GPUI suaviza peor el texto en una ventana transparente.
 - Al actualizar GPUI hay que rehacer el parche; los pasos están en `vendor/README.md`.
 Status: active

@@ -450,6 +450,7 @@ impl PlayerView {
         if departure.art.is_some() {
             self.cover.art = departure.art;
         }
+        self.see_through(window);
         self.upnext.arrived = true;
         self.upnext.arrival = Some(Arrival {
             from: departure.from,

@@ -40,6 +40,7 @@ tracing-subscriber.workspace = true
 unicode-segmentation.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]
+gpui_renderer_d3d11.workspace = true
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Media_Multimedia", "Win32_UI_Input_XboxController"] }
 
 [lints]

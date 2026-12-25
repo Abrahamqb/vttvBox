@@ -343,7 +343,7 @@ Fuente: petición del usuario (2026-12-24).
 ### RNF-20: Vídeo sin copias por la CPU
 
 Característica ISO/IEC 25010: eficiencia de desempeño (utilización de recursos).
-En Windows, con decodificación por hardware disponible, el fotograma no debe pasar por la memoria principal. En el equipo de desarrollo, un vídeo de 1080p a 60 fps debe costar como mucho un 40 % de un núcleo (hoy, 136 %) y uno 4K a 24 fps, como mucho un 30 % (hoy, 123 %). [inferido: los límites son del asistente]
+En Windows, con decodificación por hardware disponible, el fotograma no debe pasar por la memoria principal. En el equipo de desarrollo, un vídeo de 1080p a 60 fps debe costar como mucho un 40 % de un núcleo (por la vía compatible, 136 %) y uno 4K a 24 fps, como mucho un 30 % (123 %). [inferido: los límites son del asistente]
 Fuente: petición del usuario de optimizar el reproductor (2026-12-24).
 
 ### RNF-21: Una mejora nunca deja sin vídeo

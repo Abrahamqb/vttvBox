@@ -6,7 +6,7 @@ use application::{
 };
 use application::{
     BrowseCatalog, ConnectionMonitor, DiscoverCatalog, ListStreams, ManageAddons, ManageProfiles,
-    ManageSettings, ManageStorage, Player, SearchProvider, Torrents,
+    ManageSettings, ManageStorage, Player, PlayerError, SearchProvider, Torrents,
 };
 use application::{ManageCollections, ManageLibrary, ManageProgress};
 use infra_addons::{FallbackSubtitles, StremioAddons};
@@ -84,7 +84,7 @@ pub fn compose() -> (Services, Result<ManageLibrary, String>, OpenStore) {
         Ok((services, library))
     });
     // Sin la biblioteca el resto de la aplicación sigue; el error sale al reproducir.
-    let player = MpvPlayer::open_default()
+    let player = open_player()
         .map(|player| Arc::new(player) as Arc<dyn Player>)
         .map_err(|error| {
             tracing::warn!(%error, "el reproductor no está disponible");
@@ -117,6 +117,25 @@ pub fn compose() -> (Services, Result<ManageLibrary, String>, OpenStore) {
         torrents,
     };
     (services, library, open_store)
+}
+
+/// En Windows mpv pone el vídeo debajo de la interfaz sin pasar por la CPU (AD-157).
+#[cfg(target_os = "windows")]
+fn open_player() -> Result<MpvPlayer, PlayerError> {
+    // Con esta variable GPUI no compone, y no habría dónde poner el vídeo.
+    if std::env::var("GPUI_DISABLE_DIRECT_COMPOSITION").is_ok_and(|v| v == "true" || v == "1") {
+        return MpvPlayer::open_default();
+    }
+    MpvPlayer::open_composed(Box::new(|chain| {
+        // SAFETY: `infra-player` entrega nulo o el `IDXGISwapChain` de mpv, vivo durante la llamada.
+        unsafe { gpui_renderer_d3d11::set_video_chain(chain) };
+    }))
+}
+
+/// La vía compatible, hasta que este sistema tenga la suya (HU-118).
+#[cfg(not(target_os = "windows"))]
+fn open_player() -> Result<MpvPlayer, PlayerError> {
+    MpvPlayer::open_default()
 }
 
 /// Casos de uso que dependen de la base de datos.

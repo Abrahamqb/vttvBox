@@ -16,6 +16,27 @@ use windows::Win32::Foundation::HWND;
 use directx_devices::{DirectXDevices, try_to_recover_from_device_lost};
 pub use directx_renderer::D3D11Renderer;
 
+/// Version and swap chain composed below the interface of every window.
+pub(crate) static VIDEO_CHAIN: parking_lot::Mutex<(
+    u64,
+    Option<windows::Win32::Graphics::Dxgi::IDXGISwapChain>,
+)> = parking_lot::Mutex::new((0, None));
+
+/// Composes a video swap chain below the interface from the next draw on, or none if `chain` is
+/// null. Keeps its own reference.
+///
+/// # Safety
+///
+/// `chain` must be null or point to an `IDXGISwapChain` that stays alive during the call.
+pub unsafe fn set_video_chain(chain: *mut std::ffi::c_void) {
+    use windows::core::Interface;
+    let mut video = VIDEO_CHAIN.lock();
+    video.0 += 1;
+    video.1 = unsafe {
+        windows::Win32::Graphics::Dxgi::IDXGISwapChain::from_raw_borrowed(&chain).cloned()
+    };
+}
+
 /// Text rendering preferences used by the D3D11 glyph shaders.
 #[derive(Clone, Copy)]
 pub struct FontRenderingParams {

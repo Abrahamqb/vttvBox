@@ -21,6 +21,7 @@ infra-streaming = { path = "crates/infra-streaming" }
 
 gpui = "0.3.0"
 gpui_platform = "0.3.0"
+gpui_renderer_d3d11 = "0.3.0"
 # Cliente bloqueante con TLS del sistema (schannel en Windows), ver AD-15.
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "native-tls"] }
 dotenvy = "0.15"
@@ -79,6 +80,8 @@ undocumented_unsafe_blocks = "deny"
 [patch.crates-io]
 # AD-78: copia parcheada para acotar el disco (vendor/README.md).
 librqbit = { path = "vendor/librqbit" }
+# AD-158: copia parcheada para poner vídeo debajo de la interfaz en Windows (vendor/README.md).
+gpui_renderer_d3d11 = { path = "vendor/gpui_renderer_d3d11" }
 librqbit-utp = { git = "https://github.com/ikatson/librqbit-utp", rev = "06e1c53c8df6edb2830d6aab64a6d4bed8479908" }
 
 # Compilación de desarrollo más rápida y liviana (AD-30): sin información de depuración en

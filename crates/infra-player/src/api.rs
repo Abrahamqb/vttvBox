@@ -54,6 +54,7 @@ struct RawHook {
 const EVENT_SHUTDOWN: c_int = 1;
 const EVENT_END_FILE: c_int = 7;
 const EVENT_FILE_LOADED: c_int = 8;
+const EVENT_PLAYBACK_RESTART: c_int = 21;
 const EVENT_HOOK: c_int = 25;
 const END_FILE_EOF: c_int = 0;
 const END_FILE_ERROR: c_int = 4;
@@ -148,6 +149,8 @@ pub enum Event {
     Opened(u64),
     /// El medio se abrió y ya se conocen sus pistas.
     FileLoaded,
+    /// Empieza a verse, al abrirlo o tras un salto.
+    Shown,
     /// El medio llegó al final.
     Ended,
     /// El medio no se pudo reproducir. Lleva el motivo.
@@ -156,7 +159,7 @@ pub enum Event {
     Other,
 }
 
-/// Instancia de mpv con su contexto de render por software.
+/// Instancia de mpv, con su contexto de render por software si no pone ella la imagen.
 pub struct Core {
     api: Arc<Api>,
     handle: Handle,
@@ -165,12 +168,13 @@ pub struct Core {
 
 impl Core {
     /// Crea e inicializa mpv. `wakeup` y `render_update` se llaman desde hilos de mpv con
-    /// `data` y solo deben avisar al hilo propietario, sin llamar a mpv.
+    /// `data` y solo deben avisar al hilo propietario, sin llamar a mpv. Sin `render_update`, mpv
+    /// pone la imagen por su cuenta y no hay dibujo por software.
     pub fn new(
         api: Arc<Api>,
         options: &[(&str, &str)],
         wakeup: unsafe extern "C" fn(*mut c_void),
-        render_update: unsafe extern "C" fn(*mut c_void),
+        render_update: Option<unsafe extern "C" fn(*mut c_void)>,
         data: *mut c_void,
     ) -> Result<Self, String> {
         // SAFETY: sin argumentos; devuelve un manejador nuevo o nulo.
@@ -192,6 +196,11 @@ impl Core {
         if code < 0 {
             return Err(format!("mpv_initialize: {}", core.api.error(code)));
         }
+        // SAFETY: manejador válido; `data` vive hasta que se suelte `Core`, que desregistra.
+        unsafe { (core.api.set_wakeup_callback)(core.handle, Some(wakeup), data) };
+        let Some(render_update) = render_update else {
+            return Ok(core);
+        };
         let api_type = c"sw";
         let mut params = [
             Param {
@@ -211,10 +220,9 @@ impl Core {
             core.render = std::ptr::null_mut();
             return Err(format!("render por software: {}", core.api.error(code)));
         }
-        // SAFETY: ambos manejadores son válidos; `data` vive más que el contexto porque
+        // SAFETY: el contexto es válido; `data` vive más que él porque
         // quien llama lo mantiene hasta soltar `Core` (que desregistra al destruirse).
         unsafe {
-            (core.api.set_wakeup_callback)(core.handle, Some(wakeup), data);
             (core.api.render_set_update_callback)(core.render, Some(render_update), data);
         }
         Ok(core)
@@ -325,6 +333,7 @@ impl Core {
             0 => Event::None,
             EVENT_SHUTDOWN => Event::Shutdown,
             EVENT_FILE_LOADED => Event::FileLoaded,
+            EVENT_PLAYBACK_RESTART => Event::Shown,
             EVENT_HOOK if !event.data.is_null() => {
                 // SAFETY: en `HOOK`, `data` apunta a un `mpv_event_hook`.
                 Event::Opened(unsafe { &*event.data.cast::<RawHook>() }.id)
@@ -345,6 +354,9 @@ impl Core {
 
     /// `true` si hay un fotograma nuevo que dibujar (tras el aviso de actualización).
     pub fn frame_ready(&self) -> bool {
+        if self.render.is_null() {
+            return false;
+        }
         // SAFETY: contexto de render válido, usado solo desde este hilo.
         let flags = unsafe { (self.api.render_update)(self.render) };
         flags & UPDATE_FRAME != 0
