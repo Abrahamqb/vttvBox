@@ -50,11 +50,10 @@ impl TorrentEngine for Checker {
     ) -> Result<(Duration, Option<Tracks>), TorrentError> {
         self.tested.lock().unwrap().push(file.info_hash.clone());
         let tracks = self.wait(file, cancelled)?;
-        // La «b» es la más rápida.
-        let after = Duration::from_millis(if file.info_hash == hash('b') {
-            300
-        } else {
-            1200
+        let after = Duration::from_millis(match &file.info_hash[..1] {
+            "f" => 100,
+            "b" => 300,
+            _ => 1200,
         });
         Ok((after, read_tracks.then_some(tracks)))
     }
@@ -620,6 +619,27 @@ fn the_fastest_is_named_when_every_test_ends(cx: &mut TestAppContext) {
     assert!(fastest(&mut t).is_empty());
     t.answer('c', Err(TorrentError::NotFound));
     assert_eq!(fastest(&mut t), [(0, 1)]);
+}
+
+/// CA-119.5: de la más rápida a la más lenta, luego las que no se probaron y al final las mudas.
+#[gpui::test]
+fn sources_go_from_the_fastest_to_the_slowest(cx: &mut TestAppContext) {
+    let mut t = testing(cx);
+    t.open(None, twelve());
+    t.answer('a', Err(TorrentError::NotFound));
+    for of in "bcdefghij".chars() {
+        t.answer(of, Ok(&["eng"]));
+    }
+    let order = t.movie.update(t.cx, |movie, cx| {
+        let key = movie.table_key(cx);
+        let StreamsState::Ready(found) = &mut movie.streams else {
+            panic!("sin fuentes");
+        };
+        let table = found.table(key, &movie.checks);
+        table.rows.iter().map(|row| row.id.1).collect::<Vec<_>>()
+    });
+    // «f» tarda 100 ms; «b», 300; las demás, 1200 y conservan su orden. Sin probar: «k» y «l».
+    assert_eq!(order, [5, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 0]);
 }
 
 /// CA-119.4 y CA-119.5: la que falla va al final sin llevarse el foco ni la lista, y si responde

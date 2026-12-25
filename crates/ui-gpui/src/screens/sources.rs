@@ -405,6 +405,13 @@ impl Found {
         let known = |stream: &Stream| checks::known(&checks.states, stream);
         let mut rows = report.in_tab(&key.tab, &known);
         let shown = rows.shown.len();
+        // En cada grupo, de la más rápida a la más lenta; las demás conservan su orden (CA-119.5).
+        for group in [&mut rows.shown, &mut rows.unknown] {
+            group.sort_by_key(|source| match checks.link(&source.stream) {
+                Some(Link::Alive(after)) => after,
+                _ => Duration::MAX,
+            });
+        }
         let last = pin_last(&mut rows, key.last.as_ref());
         let mut quiet = Vec::new();
         for group in [&mut rows.shown, &mut rows.unknown] {
@@ -613,8 +620,8 @@ impl Source {
         self.retryable(engine_on) || (engine_on && self.checkable)
     }
 
-    /// Lo que dice la fila de su conexión.
-    fn link_note(&self) -> Option<String> {
+    /// Lo que dice la fila de su conexión, y con `spoken`, lo que oye un lector de pantalla.
+    fn link_note(&self, spoken: bool) -> Option<String> {
         Some(match self.link? {
             Link::Testing { .. } => "Probando…".into(),
             Link::Silent => "No respondió".into(),
@@ -622,8 +629,10 @@ impl Source {
                 let time = format!("{:.1} s", after.as_secs_f32()).replace('.', ",");
                 if self.fastest {
                     format!("La más rápida: {time}")
-                } else {
+                } else if spoken {
                     format!("Responde en {time}")
+                } else {
+                    time
                 }
             }
         })
@@ -1322,7 +1331,7 @@ fn row(source: &Source, engine_on: bool) -> gpui::Stateful<Div> {
             fact(icon::USERS, seeders.to_string())
                 .debug_selector(move || format!("source-seeds-{addon}-{n}"))
         }))
-        .children(source.link_note().map(|note| {
+        .children(source.link_note(false).map(|note| {
             let data = if matches!(source.link, Some(Link::Alive(_))) {
                 icon::CHECK
             } else {
@@ -1444,7 +1453,7 @@ fn accessible_name(source: &Source, engine_on: bool) -> String {
         source.resolution.clone(),
         source.size.clone(),
         source.seeders.map(seeds_text),
-        source.link_note().map(|note| note.to_lowercase()),
+        source.link_note(true).map(|note| note.to_lowercase()),
         source.audio.as_ref().map(|audio| audio.spoken.clone()),
         source.note.map(str::to_lowercase),
         Some(source.stream.addon.clone()),
