@@ -1116,6 +1116,6 @@ Windows carga el recurso 1 del ejecutable al crear la clase de ventana de GPUI. 
 
 **Alternativas.** Aceptar con el botón de abajo, como en Xbox: la letra que se ve no sería la que esa persona espera.
 
-**Consecuencias.** Amplía AD-94. El mando Pro de Switch 2, los Joy-Con sueltos y los mandos de otras marcas tienen otro orden y siguen como genéricos. Un mando que Steam presente como Xbox muestra los símbolos de Xbox. Sin comprobar con un mando físico.
+**Consecuencias.** Amplía AD-94. El mando Pro de Switch 2, los Joy-Con sueltos y los mandos de otras marcas tienen otro orden y siguen como genéricos. Un mando que Steam presente como Xbox muestra los símbolos de Xbox. El usuario lo probó con un mando de Nintendo y funcionó; no indicó el modelo.
 
 **Estado** Activa.

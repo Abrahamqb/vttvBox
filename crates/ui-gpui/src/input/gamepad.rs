@@ -45,7 +45,7 @@ const SONY_BUTTONS: [u32; 8] = [2, 4, 1, 8, 512, 16, 32, 256];
 /// Fabricante de Nintendo, y sus mandos Pro y de SNES para Switch, que comparten orden (AD-163).
 const NINTENDO: u16 = 0x057E;
 const SWITCH_PADS: [u16; 2] = [0x2009, 0x2017];
-/// A, B, Y, X, +, L, R y −. Orden de la base de datos de SDL, sin verificar con un mando.
+/// A, B, Y, X, +, L, R y −. Orden de la base de datos de SDL.
 const SWITCH_BUTTONS: [u32; 8] = [2, 1, 4, 8, 512, 16, 32, 256];
 
 /// Lo que pide un botón o una palanca del mando.
