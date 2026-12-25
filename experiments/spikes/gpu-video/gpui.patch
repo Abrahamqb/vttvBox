@@ -1,0 +1,107 @@
+diff --git a/src/directx_renderer.rs b/src/directx_renderer.rs
+index 56c05c8..44c31fc 100644
+--- a/src/directx_renderer.rs
++++ b/src/directx_renderer.rs
+@@ -155,6 +155,9 @@ struct DirectComposition {
+     comp_device: IDCompositionDevice,
+     comp_target: IDCompositionTarget,
+     comp_visual: IDCompositionVisual,
++    backdrop_visual: IDCompositionVisual,
++    root_visual: IDCompositionVisual,
++    backdrop: isize,
+ }
+ 
+ impl DirectXRendererDevices {
+@@ -286,6 +289,18 @@ impl D3D11Renderer {
+                 0.0,
+                 0,
+             );
++            if let Some(paint) = crate::BACKDROP.lock().as_mut()
++                && let (Some(devices), Some(target)) = (&self.devices, &resources.render_target)
++            {
++                device_context.ClearState();
++                paint(
++                    devices.device.as_raw(),
++                    target.as_raw(),
++                    resources.viewport.Width as u32,
++                    resources.viewport.Height as u32,
++                );
++                device_context.ClearState();
++            }
+             device_context.OMSetRenderTargets(
+                 Some(slice::from_ref(&resources.render_target_view)),
+                 resources.depth_stencil_view.as_ref(),
+@@ -429,6 +444,9 @@ impl D3D11Renderer {
+             depth_scale,
+         )?;
+         self.upload_scene_buffers(scene)?;
++        if let Some(composition) = &mut self.direct_composition {
++            composition.sync_backdrop()?;
++        }
+ 
+         let annotation = self
+             .devices
+@@ -1084,18 +1102,43 @@ impl DirectComposition {
+         let comp_device = get_comp_device(dxgi_device)?;
+         let comp_target = unsafe { comp_device.CreateTargetForHwnd(hwnd, false) }?;
+         let comp_visual = unsafe { comp_device.CreateVisual() }?;
++        let backdrop_visual = unsafe { comp_device.CreateVisual() }?;
++        let root_visual = unsafe { comp_device.CreateVisual() }?;
++        unsafe {
++            root_visual.AddVisual(&backdrop_visual, false, None)?;
++            root_visual.AddVisual(&comp_visual, true, &backdrop_visual)?;
++        }
+ 
+         Ok(Self {
+             comp_device,
+             comp_target,
+             comp_visual,
++            backdrop_visual,
++            root_visual,
++            backdrop: 0,
+         })
+     }
+ 
++    fn sync_backdrop(&mut self) -> Result<()> {
++        let chain = crate::BACKDROP_CHAIN.load(Ordering::Acquire);
++        if chain == self.backdrop {
++            return Ok(());
++        }
++        self.backdrop = chain;
++        let raw = chain as *mut std::ffi::c_void;
++        unsafe {
++            // SAFETY: quien publica el puntero mantiene viva la cadena hasta publicar otra.
++            self.backdrop_visual
++                .SetContent(windows::core::IUnknown::from_raw_borrowed(&raw))?;
++            self.comp_device.Commit()?;
++        }
++        Ok(())
++    }
++
+     pub fn set_swap_chain(&self, swap_chain: &IDXGISwapChain1) -> Result<()> {
+         unsafe {
+             self.comp_visual.SetContent(swap_chain)?;
+-            self.comp_target.SetRoot(&self.comp_visual)?;
++            self.comp_target.SetRoot(&self.root_visual)?;
+             self.comp_device.Commit()?;
+         }
+         Ok(())
+diff --git a/src/gpui_renderer_d3d11.rs b/src/gpui_renderer_d3d11.rs
+index ae8cac6..5f93d88 100644
+--- a/src/gpui_renderer_d3d11.rs
++++ b/src/gpui_renderer_d3d11.rs
+@@ -16,6 +16,14 @@ use windows::Win32::Foundation::HWND;
+ use directx_devices::{DirectXDevices, try_to_recover_from_device_lost};
+ pub use directx_renderer::D3D11Renderer;
+ 
++/// Spike HU-115, vía «textura»: se llama antes de pintar la interfaz con el dispositivo, la
++/// textura de destino y su tamaño en píxeles.
++pub type Backdrop = Box<dyn FnMut(*mut std::ffi::c_void, *mut std::ffi::c_void, u32, u32) + Send>;
++pub static BACKDROP: parking_lot::Mutex<Option<Backdrop>> = parking_lot::Mutex::new(None);
++/// Spike HU-115, vía «composición»: puntero de la cadena que se compone debajo de la interfaz.
++pub static BACKDROP_CHAIN: std::sync::atomic::AtomicIsize =
++    std::sync::atomic::AtomicIsize::new(0);
++
+ /// Text rendering preferences used by the D3D11 glyph shaders.
+ #[derive(Clone, Copy)]
+ pub struct FontRenderingParams {

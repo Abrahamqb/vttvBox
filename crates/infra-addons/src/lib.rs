@@ -445,7 +445,7 @@ fn attempt(request: &Request<()>, timeout: Duration) -> Result<Vec<u8>, (EnvErro
     read_body(response)
 }
 
-/// Pide el principio de un vídeo y lee solo su primer trozo (HU-121).
+/// Pide el principio de un vídeo y lee solo su primer trozo (HU-122).
 fn first_bytes(url: &str, timeout: Duration) -> Result<(), (EnvError, bool)> {
     let client = client().map_err(|e| (e, false))?;
     let request = client

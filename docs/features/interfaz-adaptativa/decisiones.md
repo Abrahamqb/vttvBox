@@ -1,4 +1,4 @@
-> Estado: aprobado, salvo las decisiones que se declaran propuestas
+> Estado: aprobado (el usuario aprobó todos los documentos el 2026-12-24)
 > Última actualización: 2026-12-24
 > Modo: new-feature
 
@@ -31,13 +31,13 @@ Los fondos generales de la interfaz serán sólidos y neutros, sin degradados de
 | Referencia | Diferencia | Resolución | Estado |
 | --- | --- | --- | --- |
 | C-1 | RF-02 y CA-01.2 requieren póster, nombre y sinopsis por título. Las tarjetas de Inicio y Catálogo de los mockups 01 y 07 no muestran la sinopsis. | Mantener el póster y el nombre en la tarjeta y mostrar la sinopsis del título al enfocarlo con teclado o mando, o al pasar el ratón. | Revertida por el usuario (2026-12-21). |
-| C-2 | Las referencias omiten la atribución que piden RF-10 y CA-01.4. AD-19 la sitúa en el pie de la interfaz principal. | Mostrar el crédito de TMDB de forma discreta y legible en el pie de Inicio. Repetirlo en Configuración → Acerca de sigue como propuesta. | Crédito en Inicio aprobado. |
+| C-2 | Las referencias omiten la atribución que piden RF-10 y CA-01.4. AD-19 la sitúa en el pie de la interfaz principal. | Mostrar el crédito de TMDB de forma discreta y legible en el pie de Inicio. Repetirlo en Configuración → Acerca de. | Aprobada (en Acerca de, el 2026-12-24). |
 | C-3 | Las referencias no ubican el control de torrents de RF-11 ni la marca de las fuentes que lo requieren (HU-07 y HU-08). | Ubicar el encendido y apagado en Configuración → Privacidad y marcar qué fuentes necesitan el motor. Mantener el motor apagado al iniciar y pedir consentimiento explícito antes de encenderlo desde Configuración o desde una fuente. | Aprobada (2026-12-21). |
-| C-4 | La barra superior del modo Televisión carece de un acceso a Configuración. | Abrir Configuración desde el menú del avatar, accesible con ratón, teclado y mando. | Propuesta. |
-| C-5 | La ficha del mockup 02 muestra 4K y HDR como atributos del título. Esos datos corresponden a una fuente concreta. | Mostrar 4K y HDR en la fila de la fuente únicamente cuando el addon o el stream los declaren para esa fuente. | Propuesta. |
-| C-6 | El mockup 11 presenta el cambio automático de modo activado y RF-23 deja pendiente la regla de detección. | Ofrecer la elección manual de Escritorio o Televisión. Dejar el cambio automático para cuando se apruebe un criterio de detección. | Propuesta. |
+| C-4 | La barra superior del modo Televisión carece de un acceso a Configuración. | Abrir Configuración desde el menú del avatar, accesible con ratón, teclado y mando. | Aprobada (2026-12-24). |
+| C-5 | La ficha del mockup 02 muestra 4K y HDR como atributos del título. Esos datos corresponden a una fuente concreta. | Mostrar 4K y HDR en la fila de la fuente únicamente cuando el addon o el stream los declaren para esa fuente. | Aprobada (2026-12-24). |
+| C-6 | El mockup 11 presenta el cambio automático de modo activado y RF-23 deja pendiente la regla de detección. | Ofrecer la elección manual de Escritorio o Televisión. Dejar el cambio automático para cuando se apruebe un criterio de detección. | Aprobada (2026-12-24). |
 
-**Estado** C-1 y el crédito en Inicio de C-2 aprobados. Las demás medidas siguen pendientes de respuesta del usuario.
+**Estado** Todas aprobadas por el usuario, las últimas el 2026-12-24, salvo C-1, que revirtió el 2026-12-21.
 
 **2026-12-21, C-1 revertida por decisión del usuario.** Tras probar la aplicación, el usuario rechaza la sinopsis superpuesta en la tarjeta de póster. La tarjeta muestra póster, nombre y «año · género», y al enfocarla o pasar el ratón solo cambia el realce. La sinopsis que piden RF-02 y CA-01.2 se lee en la ficha del título (y en el destacado de Inicio), ya no por cada elemento de las listas: esa contradicción queda registrada y aceptada por el usuario. CA-15.5 y CA-21.5 se ajustan.
 
@@ -45,9 +45,9 @@ Los fondos generales de la interfaz serán sólidos y neutros, sin degradados de
 
 **Aprobado el 2026-12-21, pendiente de interfaz.** HU-27 (Configuración → Acerca de) y HU-15 (crédito de Inicio) mostrarán el logotipo aprobado y la atribución de TMDB. [Requisitos de atribución de TMDB](https://developer.themoviedb.org/docs/faq#what-are-the-attribution-requirements)
 
-**2026-12-21, HU-27.** C-3 (torrents en Privacidad) y C-2 en Acerca de aplicadas por defecto, pendientes de aprobación del usuario ([AD-62](#ad-62-configuración-por-secciones-de-hu-27)). El logotipo de TMDB no se incluye: no se pudo leer la licencia de sus recursos.
+**2026-12-21, HU-27.** C-3 (torrents en Privacidad) y C-2 en Acerca de aplicadas por defecto y aprobadas por el usuario el 2026-12-24 ([AD-62](#ad-62-configuración-por-secciones-de-hu-27)). El logotipo de TMDB no se incluye: no se pudo leer la licencia de sus recursos.
 
-**2026-12-21, HU-10.** C-6 (solo elección manual de modo, sin cambio automático) y C-4 (Configuración desde el avatar en televisión) aplicadas por defecto, pendientes de aprobación del usuario ([AD-63](#ad-63-modo-televisión-y-selector-de-modo-de-hu-10)).
+**2026-12-21, HU-10.** C-6 (solo elección manual de modo, sin cambio automático) y C-4 (Configuración desde el avatar en televisión) aplicadas por defecto y aprobadas por el usuario el 2026-12-24 ([AD-63](#ad-63-modo-televisión-y-selector-de-modo-de-hu-10)).
 
 **2026-12-21, HU-16.** C-5 (4K y HDR solo en la fila de la fuente que los declara, nunca como atributo de la ficha) aplicada por defecto, aprobada por el usuario el 2026-12-24 ([AD-67](#ad-67-ficha-de-película-de-hu-16)).
 
@@ -76,6 +76,8 @@ Los fondos generales de la interfaz serán sólidos y neutros, sin degradados de
 **Límites de B2.** WinMM usa un único mapa, 1 = aceptar y 2 = volver, verificado solo con el mando genérico del usuario. Otros mandos WinMM pueden tener los botones cambiados. Se añadirá un mapa por dispositivo (`wMid`/`wPid`) cuando haya otro mando para verificarlo. Durante la búsqueda, un slot XInput fantasma de Steam o DS4Windows también tiene siempre prioridad sobre WinMM.
 
 **Consecuencias.** Quedan `blocked` y se reobservan en HU-13: cruceta frente a stick, repetición física al mantener y conexión en caliente. La vía XInput es una extrapolación sin observación: el mando del usuario es DirectInput y no se probó XInput con un dispositivo real, así que queda `blocked`. CA-13.1 (mando de disposición estándar) sigue sin observarse. Los criterios de HU-13 de `docs/04-calidad.md` siguen `blocked`, porque son de la historia de producción.
+
+**2026-12-24, WinMM solo se consulta si Windows ve un mando.** Sin mando, cada consulta a la primera posición de WinMM deja abiertas 11 claves del registro, y la búsqueda se repite cuatro veces por segundo. Antes de consultarla se mira la lista de dispositivos de entrada de Windows (Raw Input), que no deja nada abierto, y se busca uno declarado como joystick o gamepad. Se descartó espaciar la búsqueda, porque solo hacía la fuga más lenta. Un mando que Windows no declare como joystick ni gamepad ya no se detecta por WinMM. La verificación con el mando genérico del usuario es anterior a este cambio: hay que repetirla (CA-13.7). Se corrige como CA-13.6.
 
 **Estado** Activa. Evidencia: `experiments/spikes/gamepad/README.md`.
 
@@ -618,7 +620,7 @@ Usar fuente, Agregar, Quitar, Eliminar, Biblioteca, Audio y subtítulos, video, 
 - Los controles de HU-50 son una excepción a esa regla. Su nombre sigue siendo accesible y se ve al pasar el ratón o enfocarlos.
 - Los iconos son de Lucide (ISC), el juego de la barra lateral, incrustados en `widgets/icon.rs`. No hay dependencia nueva. El trazo es fino (1,5 sobre 24, en lugar del 2 de Lucide) e igual en todos, por petición del usuario, para acompañar las líneas finas de la interfaz.
 - «← Volver» de AD-79 pasa a ser el icono y la palabra en las fichas, y solo el icono en el reproductor.
-- En el reproductor, el mando llega a silenciar y a pantalla completa con botones propios (Y y Menú), no haciendo enfocable la banda: las flechas ya saltan y cambian el volumen (CA-13.2, CA-18.8).
+- En el reproductor, el mando llega a silenciar y a pantalla completa con botones propios (Y y Menú), no haciendo enfocable la banda: las flechas ya saltan y cambian el volumen (CA-13.2, CA-18.8). Este punto lo sustituye AD-162.
 - Ampliación del usuario (2026-12-22): silenciar y volumen se unen en un control cuya barra solo aparece al usarlo, y «Audio y subtítulos» pasa a ser solo icono. Deja sin efecto CA-44.3.
 
 **Consecuencias.** Los atajos Y y Menú no se anuncian en pantalla. En mandos leídos por WinMM, sin disposición estándar, dependen del orden de botones del fabricante.
@@ -634,7 +636,7 @@ Usar fuente, Agregar, Quitar, Eliminar, Biblioteca, Audio y subtítulos, video, 
 **Decisión.**
 - Un botón de solo icono no pinta fondo ni borde en reposo; el fondo suave aparece con el ratón.
 - La línea de foco baja de 3 a 1,5 px en los dos modos (2,5 desde AD-125). Conserva el color del texto y el contraste de 3:1 (RNF-07.1).
-- Se oculta mientras se usa el ratón y vuelve con la primera tecla o botón del mando. No se quita del todo: sin ella, con el mando no se sabe qué está elegido.
+- Se oculta mientras se usa el ratón y vuelve con la primera tecla o botón del mando (con el mando, 4 px desde AD-162). No se quita del todo: sin ella, con el mando no se sabe qué está elegido.
 - La regla es la misma en Escritorio y Televisión. Depende de lo último que se usó, no del modo.
 
 **Consecuencias.** CA-11.2 y CA-10.7 pasan a leerse «con teclado o mando». `diseno.md` queda sustituido en el grosor.
@@ -721,11 +723,11 @@ Usar fuente, Agregar, Quitar, Eliminar, Biblioteca, Audio y subtítulos, video, 
 - La familia sale de la vía de lectura: XInput es Xbox; WinMM con fabricante `0x054C` (Sony) en `wMid` es PlayStation; el resto es genérico y muestra el número de cada botón, que es como los identifica Windows y como los rotulan muchos de estos mandos (petición del usuario).
 - Los mandos de Sony llevan su propio mapa de botones en WinMM (cuadrado, cruz, círculo y triángulo son los cuatro primeros; Options es el décimo). Con el mapa único de AD-41, cruz habría vuelto y cuadrado habría aceptado.
 - Los símbolos son letras y formas simples dibujadas para vttvBox, sin logotipos ni arte de los fabricantes.
-- El reproductor no muestra ayudas (petición del usuario, 2026-12-22): sobre el vídeo son ruido, y la pantalla queda limpia. Las teclas y los botones siguen funcionando. Sustituye a la primera versión, que las ponía bajo cada icono.
+- El reproductor no muestra ayudas (petición del usuario, 2026-12-22): sobre el vídeo son ruido, y la pantalla queda limpia. Las teclas y los botones siguen funcionando. Sustituye a la primera versión, que las ponía bajo cada icono. Con el mando, AD-162 añade el nombre de lo elegido.
 - Espacio y el botón principal del mando pausan aunque el icono de audio y subtítulos tenga el foco; Enter lo pulsa.
 - En el reproductor, el tiempo, la barra y los iconos de los extremos comparten los mismos bordes.
 
-**Consecuencias.** Amplía AD-41, que dejaba pendiente el mapa por dispositivo, y deja en pie la consecuencia de AD-86: Y y Menú no se anuncian en pantalla. Un mando de PlayStation que pase por Steam o DS4Windows se presenta como Xbox y mostrará los símbolos de Xbox. El mapa de Sony sale del orden conocido de sus botones, sin verificar aquí con un mando.
+**Consecuencias.** Amplía AD-41, que dejaba pendiente el mapa por dispositivo, y deja en pie la consecuencia de AD-86: Y y Menú no se anuncian en pantalla. Un mando de PlayStation que pase por Steam o DS4Windows se presenta como Xbox y mostrará los símbolos de Xbox. El mapa de Sony se comprobó con un DualShock 4 el 2026-12-24.
 
 **Estado** Activa.
 
@@ -968,7 +970,7 @@ Windows carga el recurso 1 del ejecutable al crear la clase de ventana de GPUI. 
 
 **Decisión.** La espera con conexión estable pasa de 10 a 45 s, la que ya había con conexión lenta. Desde HU-45 cada addon aparece al responder, así que esperar a uno lento no retrasa a los demás.
 
-**Consecuencias.** Cambia RNF-04, RNF-04.1 y CA-03.5, pendiente de que el usuario lo confirme. Si ningún addon responde, el aviso de que no hay fuentes tarda hasta 45 s. Saber si la conexión es lenta ya solo sirve para decirlo en la lista. También se espera más a los subtítulos de respaldo, que llegan con el video ya en marcha.
+**Consecuencias.** Cambia RNF-04, RNF-04.1 y CA-03.5; el usuario lo aprobó el 2026-12-24. Si ningún addon responde, el aviso de que no hay fuentes tarda hasta 45 s. Saber si la conexión es lenta ya solo sirve para decirlo en la lista. También se espera más a los subtítulos de respaldo, que llegan con el video ya en marcha.
 
 **Estado** Activa.
 
@@ -980,7 +982,7 @@ Windows carga el recurso 1 del ejecutable al crear la clase de ventana de GPUI. 
 
 **Decisión.** 2,5 px en todos los elementos y en los dos modos: 2 píxeles de pantalla al 100 % y 3 al 125 % y al 150 %. El selector de perfiles deja su grosor propio. Bajo el puntero, los avatares llevan el mismo anillo en gris.
 
-**Consecuencias.** Cambia CA-50.8. Sigue saliendo solo con teclado o mando. Es un único valor, `RING` en `input/mod.rs`.
+**Consecuencias.** Cambia CA-50.8. Sigue saliendo solo con teclado o mando. Era un único valor, `RING` en `input/mod.rs`; AD-162 lo hace más grueso con el mando.
 
 **Estado** Activa.
 
@@ -1079,5 +1081,41 @@ Windows carga el recurso 1 del ejecutable al crear la clase de ventana de GPUI. 
 **Alternativas.** Pasarlo a marfil, como cualquier otra confirmación: borrar se vería igual que guardar.
 
 **Consecuencias.** Completa AD-118 y cambia el texto de CA-70.2. No cambia el código.
+
+**Estado** Activa.
+
+## AD-162: El mando elige en el reproductor y cambia de sección
+
+**Fecha** 2026-12-24
+
+**Contexto.** Tras probar un DualShock 4, el usuario pidió cambiar de sección con L1 y R1, ver mejor qué está elegido, con una guía minimalista que no moleste, y arreglar el reproductor, donde el mando «se queda trabado con el volumen». Con AD-86 las flechas del mando no elegían nada: abajo y arriba solo cambiaban el volumen. AD-94 quitó toda ayuda del reproductor a petición del usuario.
+
+**Decisión.**
+- L1 y R1 envían las mismas órdenes que en el reproductor (episodio anterior y siguiente). Fuera de él, el catálogo las toma como sección anterior y siguiente, y dan la vuelta al llegar al final.
+- En el reproductor el mando elige entre la línea de tiempo y los botones. La elección es propia del reproductor, no del foco general, para que el teclado y el foco de los diálogos no cambien.
+- El volumen se cambia con arriba y abajo sobre el altavoz. Así izquierda y derecha siempre salen de él.
+- Con el mando, el anillo pasa de 2,5 a 4 px y lleva 2 px oscuros por dentro, en toda la aplicación. Con el teclado sigue en 2,5. Contradice lo que el usuario pidió en AD-87 y AD-125, un anillo fino y uno solo; responde a su petición de más señal con el mando, y lo confirmó después.
+- La guía del reproductor es solo el nombre de lo elegido, entre los dos tiempos, donde no había nada. Con teclado o ratón no sale.
+
+**Alternativas.** Volumen con L2 y R2: en un mando genérico no se sabe qué botones son. Hacer enfocables los botones para todos: las flechas del teclado dejarían de saltar y de cambiar el volumen.
+
+**Consecuencias.** Sustituye el punto de AD-86 que no dejaba elegir los botones con el mando, y el de AD-94 que dejaba el reproductor sin ninguna ayuda, solo para el mando. Con el mando cambia el grosor de AD-87 y AD-125. Subir el volumen necesita elegir antes el altavoz.
+
+**Estado** Activa; el usuario confirmó el grosor del anillo el 2026-12-24.
+
+## AD-163: Los mandos de Nintendo Switch tienen su propio mapa
+
+**Fecha** 2026-12-24
+
+**Contexto.** El usuario pidió la variante de Nintendo al ver que esos mandos salían como genéricos. Con el mapa genérico, B aceptaría y A volvería.
+
+**Decisión.**
+- Nintendo es una familia más: fabricante `0x057E` con el mando Pro (`0x2009`) o el de SNES (`0x2017`), que comparten el orden de botones. El orden sale de la base de datos de mandos de SDL.
+- A acepta y B vuelve, según la letra y no según la posición, como en las consolas. Y y X se quedan con audio y subtítulos y con silenciar, según su posición; + es pantalla completa y −, el monitor de recursos.
+- Las ayudas muestran A, B, L y R.
+
+**Alternativas.** Aceptar con el botón de abajo, como en Xbox: la letra que se ve no sería la que esa persona espera.
+
+**Consecuencias.** Amplía AD-94. El mando Pro de Switch 2, los Joy-Con sueltos y los mandos de otras marcas tienen otro orden y siguen como genéricos. Un mando que Steam presente como Xbox muestra los símbolos de Xbox. El usuario lo probó con un mando de Nintendo y funcionó; no indicó el modelo.
 
 **Estado** Activa.

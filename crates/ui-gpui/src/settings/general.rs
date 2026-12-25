@@ -164,7 +164,7 @@ pub fn nav_place<V: 'static>(
                 .children(choices),
         )
         .child(super::note(
-            "A los lados es vertical y solo muestra los iconos.",
+            "Izquierda y Derecha: barra vertical, solo iconos.",
         ))
 }
 
@@ -189,10 +189,9 @@ pub fn languages<V: 'static>(
             choose,
         ))
         .child(super::note(if on {
-            "Cada perfil elige su audio y sus subtítulos. Se cambia al editar el perfil."
+            "Selección automática de pistas según los idiomas del perfil."
         } else {
-            "Las fuentes van por semillas y el vídeo empieza con su audio por defecto y sin \
-             subtítulos. Lo que eligió cada perfil se conserva."
+            "Fuentes ordenadas por semillas. Pista de audio predeterminada, sin subtítulos."
         }))
 }
 
@@ -217,8 +216,8 @@ pub fn skip_intros<V: 'static>(
             choose,
         ))
         .child(super::note(
-            "Durante la intro sale un botón para saltarla. Los tiempos son de TheIntroDB \
-             (theintrodb.org), que recibe qué película o episodio ves.",
+            "Botón para saltar la intro durante la reproducción. Consulta los tiempos en TheIntroDB \
+             (theintrodb.org) con el ID de IMDb del título.",
         ))
 }
 

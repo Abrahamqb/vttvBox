@@ -11,8 +11,11 @@ mod player;
 mod screens;
 mod settings;
 mod shell;
+mod system;
 mod theme;
 mod torrent_panel;
+#[cfg(target_os = "windows")]
+mod video_window;
 mod widgets;
 
 use app::AppRoot;
@@ -78,7 +81,10 @@ fn main() {
         };
         let window = cx.open_window(options, |_window, cx| {
             #[cfg(target_os = "windows")]
-            input::gamepad::start(_window, cx);
+            {
+                input::gamepad::start(_window, cx);
+                video_window::attach(_window);
+            }
             cx.new(|cx| AppRoot::new(services, library, open_store, cx))
         });
         cx.spawn(async move |cx| {

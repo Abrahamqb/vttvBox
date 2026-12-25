@@ -16,3 +16,11 @@ git checkout -- vendor/librqbit
 ```
 
 Actualizar la versión: copiar el paquete nuevo en `vendor/librqbit` sin `webui/`, confirmar la copia sin cambios en su propio commit, ejecutar `git apply --3way vendor/librqbit.patch` y volver a generar el parche con `git diff --output=vendor/librqbit.patch <commit de la copia> -- vendor/librqbit`. `cargo audit` puede no avisar sobre un crate por ruta: revisar RustSec a mano.
+
+## gpui_renderer_d3d11 0.3.0 (AD-158)
+
+Copia del paquete publicado en crates.io (licencia Apache-2.0, texto en su `LICENSE-APACHE`), con `gpui_renderer_d3d11.patch` aplicado. Solo se usa en Windows.
+
+El parche solo añade dos capas debajo de la interfaz, una para el vídeo y otra negra que tapa el escritorio, y `set_video_chain`, que pone en ella la superficie de vídeo de mpv. Sin llamarla, se dibuja igual que antes.
+
+Se comprueba y se actualiza como `librqbit`, con sus nombres. Tiene que ser la misma versión que `gpui`.

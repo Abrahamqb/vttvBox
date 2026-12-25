@@ -3,9 +3,9 @@
 use domain::{Language, Preferences, Profile, ProfileId};
 use std::sync::Arc;
 
-/// Fuentes que se prueban solas mientras no se elija otra cosa (HU-121).
+/// Fuentes que se prueban solas mientras no se elija otra cosa (HU-122).
 pub const DEFAULT_TEST_COUNT: u32 = 10;
-/// Cuántas se pueden probar solas como mucho (CA-121.10).
+/// Cuántas se pueden probar solas como mucho (CA-122.10).
 pub const MAX_TEST_COUNT: u32 = 99;
 
 /// Modo de pantalla: en televisión todo es más grande (AD-116).
@@ -28,6 +28,20 @@ pub enum NavPlace {
     Left,
     /// A la derecha.
     Right,
+}
+
+/// Cómo llega el vídeo a la pantalla (HU-120).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum VideoPath {
+    /// La mejor que admita el equipo.
+    #[default]
+    Automatic,
+    /// Lo dibuja la tarjeta gráfica debajo de la interfaz, en la misma ventana.
+    Composed,
+    /// Lo dibuja la tarjeta gráfica en otra ventana, debajo de la de la aplicación.
+    Window,
+    /// Lo dibuja la interfaz, fotograma a fotograma.
+    Compatible,
 }
 
 /// Los idiomas que se ven en «Elegir fuente».
@@ -174,7 +188,7 @@ pub trait SettingsStore: Send + Sync {
     ///
     /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn set_check_languages(&self, on: bool) -> Result<(), SettingsError>;
-    /// Probar solas las primeras fuentes; `None` si no se ha elegido (HU-121).
+    /// Probar solas las primeras fuentes; `None` si no se ha elegido (HU-122).
     ///
     /// # Errors
     ///
@@ -186,7 +200,7 @@ pub trait SettingsStore: Send + Sync {
     ///
     /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn set_test_sources(&self, on: bool) -> Result<(), SettingsError>;
-    /// Cuántas fuentes se prueban solas; `None` si no se ha elegido (CA-121.10).
+    /// Cuántas fuentes se prueban solas; `None` si no se ha elegido (CA-122.10).
     ///
     /// # Errors
     ///
@@ -246,6 +260,30 @@ pub trait SettingsStore: Send + Sync {
     ///
     /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn set_live_avatar(&self, on: bool) -> Result<(), SettingsError>;
+    /// Si el reproductor ofrece el monitor de recursos; `None` si no se ha elegido (HU-119).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    fn resource_monitor(&self) -> Result<Option<bool>, SettingsError>;
+    /// Guarda si el reproductor ofrece el monitor de recursos.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    fn set_resource_monitor(&self, on: bool) -> Result<(), SettingsError>;
+    /// Cómo se muestra el vídeo; `None` si no se ha elegido (HU-120).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    fn video_path(&self) -> Result<Option<VideoPath>, SettingsError>;
+    /// Guarda cómo se muestra el vídeo.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    fn set_video_path(&self, path: VideoPath) -> Result<(), SettingsError>;
     /// `None` si el perfil no ha guardado nada aquí.
     ///
     /// # Errors
@@ -361,7 +399,7 @@ impl ManageSettings {
         self.0.set_check_languages(on)
     }
 
-    /// Si se prueban solas las primeras fuentes. Apagado mientras no se pida (CA-121.1).
+    /// Si se prueban solas las primeras fuentes. Apagado mientras no se pida (CA-122.1).
     ///
     /// # Errors
     ///
@@ -379,7 +417,7 @@ impl ManageSettings {
         self.0.set_test_sources(on)
     }
 
-    /// Cuántas fuentes se prueban solas, de 1 a [`MAX_TEST_COUNT`] (CA-121.10).
+    /// Cuántas fuentes se prueban solas, de 1 a [`MAX_TEST_COUNT`] (CA-122.10).
     ///
     /// # Errors
     ///
@@ -468,6 +506,42 @@ impl ManageSettings {
     /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn set_live_avatar(&self, on: bool) -> Result<(), SettingsError> {
         self.0.set_live_avatar(on)
+    }
+
+    /// Si el reproductor ofrece el monitor de recursos (HU-119). Apagado mientras no se encienda.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    pub fn resource_monitor(&self) -> Result<bool, SettingsError> {
+        Ok(self.0.resource_monitor()?.unwrap_or(false))
+    }
+
+    /// Guarda si el reproductor ofrece el monitor de recursos.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    pub fn set_resource_monitor(&self, on: bool) -> Result<(), SettingsError> {
+        self.0.set_resource_monitor(on)
+    }
+
+    /// Cómo se muestra el vídeo desde que se abra la aplicación (HU-120).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    pub fn video_path(&self) -> Result<VideoPath, SettingsError> {
+        Ok(self.0.video_path()?.unwrap_or_default())
+    }
+
+    /// Guarda cómo se muestra el vídeo.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    pub fn set_video_path(&self, path: VideoPath) -> Result<(), SettingsError> {
+        self.0.set_video_path(path)
     }
 
     /// Lo que el perfil eligió en «Elegir fuente»; `None` si no ha guardado nada.
@@ -634,6 +708,24 @@ pub(crate) mod tests {
         }
 
         fn set_live_avatar(&self, _: bool) -> Result<(), SettingsError> {
+            Ok(())
+        }
+
+        // También.
+        fn resource_monitor(&self) -> Result<Option<bool>, SettingsError> {
+            Ok(None)
+        }
+
+        fn set_resource_monitor(&self, _: bool) -> Result<(), SettingsError> {
+            Ok(())
+        }
+
+        // También.
+        fn video_path(&self) -> Result<Option<VideoPath>, SettingsError> {
+            Ok(None)
+        }
+
+        fn set_video_path(&self, _: VideoPath) -> Result<(), SettingsError> {
             Ok(())
         }
 

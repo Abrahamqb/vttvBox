@@ -27,9 +27,18 @@ pub fn font_files() -> Vec<std::borrow::Cow<'static, [u8]>> {
 /// Pone la tipografía de la aplicación, con la «a» de un solo piso y las comillas redondas de Inter.
 pub fn typeface(el: Div) -> Div {
     el.font(gpui::Font {
-        features: gpui::FontFeatures(Arc::new(vec![("cv11".into(), 1), ("ss03".into(), 1)])),
+        features: features(false),
         ..gpui::font(FONT)
     })
+}
+/// Las variantes de Inter de la aplicación. Con `figures`, todas las cifras miden lo mismo y un
+/// número que cambia no mueve lo de al lado.
+pub fn features(figures: bool) -> gpui::FontFeatures {
+    let mut all = vec![("cv11".into(), 1), ("ss03".into(), 1)];
+    if figures {
+        all.push(("tnum".into(), 1));
+    }
+    gpui::FontFeatures(Arc::new(all))
 }
 
 /// Tamaño base del rem y factor del modo televisión (HU-10).

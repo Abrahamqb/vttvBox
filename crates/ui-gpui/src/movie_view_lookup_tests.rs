@@ -1186,6 +1186,34 @@ fn without_a_first_frame_the_opening_screen_follows_the_photo(cx: &mut TestAppCo
     assert!(it.painted("player-loading") && !it.painted("player-next-grow"));
 }
 
+/// CA-121.4: lo elegido con el mando manda sobre el aviso, y la pantalla del final sobre lo elegido.
+#[gpui::test]
+fn the_gamepad_reaches_the_notice_and_the_buttons_at_the_end(cx: &mut TestAppContext) {
+    use crate::input::gamepad::{Command as Pad, connect_for_test};
+    let mut it = play_the_second_episode(cx, true);
+    it.on_screen();
+    let mut send = connect_for_test(it.cx);
+    it.reading(990., Some(1000.), None);
+    send(Pad::Down, it.cx);
+    it.player.calls.lock().unwrap().clear();
+    send(Pad::Activate, it.cx);
+    assert_eq!(*it.player.calls.lock().unwrap(), [Call::Pause(true)]);
+    assert_eq!(watching(&mut it), (2, true), "pulsa la pausa, no el aviso");
+    send(Pad::Activate, it.cx);
+    send(Pad::Back, it.cx);
+    assert_eq!(watching(&mut it), (2, true), "quita el aviso sin salir");
+    assert!(it.painted("player-chosen"));
+
+    it.end();
+    assert!(it.painted("player-end") && !it.painted("player-chosen"));
+    focus_is("player/next/play", it.cx);
+    send(Pad::Right, it.cx);
+    focus_is("player/next/again", it.cx);
+    send(Pad::Left, it.cx);
+    send(Pad::Activate, it.cx);
+    assert_eq!(watching(&mut it).0, 3);
+}
+
 /// CA-80.4 y CA-80.6.
 #[gpui::test]
 fn dismissing_stays_and_the_end_offers_both_ways(cx: &mut TestAppContext) {
@@ -1530,7 +1558,7 @@ fn without_an_episode_photo_the_series_one_is_used(cx: &mut TestAppContext) {
     assert_ne!(shown(&mut it).map(|art| art.id()), Some(series.id()));
 }
 
-/// CA-121.4 y CA-121.7: un enlace directo se prueba con el motor apagado; el que no responde va
+/// CA-122.4 y CA-122.7: un enlace directo se prueba con el motor apagado; el que no responde va
 /// aparte y se puede volver a probar.
 #[gpui::test]
 fn a_direct_source_is_tested_with_the_engine_off_and_again_on_request(cx: &mut TestAppContext) {

@@ -1,4 +1,4 @@
-> Estado: propuesta debatible, sin confirmar. No autoriza a programar
+> Estado: aprobado (el usuario aprobó todos los documentos el 2026-12-24). Programarla sigue reservado al usuario
 > Última actualización: 2026-12-24
 > Modo: new-feature
 
@@ -6,7 +6,7 @@
 
 ## Por debatir
 
-1. Si se hace. Sin aprobación, no se programa nada.
+1. Si se hace. El usuario aprobó estos documentos el 2026-12-24, que dejan la decisión abierta. Sin su autorización, no se programa nada.
 2. El nombre de la sección. Propuesta: «En directo», porque «TV» se confunde con el modo Televisión.
 3. Si la lista es de todo el dispositivo o de cada perfil. Propuesta: del dispositivo, como los addons.
 4. Dónde se guarda la dirección. Propuesta: en el almacén de credenciales del sistema, como la clave de TMDB. Falta decidir qué pasa en el modo portable.
@@ -43,4 +43,4 @@ Guía de programación, logos, Xtream Codes, favoritos, varias listas, archivo l
 
 ## Autorización
 
-Autorizado al agente (2026-12-24): documentar la idea. Reservado al usuario: confirmar la feature, programarla, el push y el pull request a `main`.
+Autorizado al agente (2026-12-24): documentar la idea. Aprobados por el usuario los documentos (2026-12-24). Reservado al usuario: responder lo que está por debatir, autorizar que se programe, el push y el pull request a `main`.

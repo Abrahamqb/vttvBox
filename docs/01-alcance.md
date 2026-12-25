@@ -43,13 +43,13 @@ Alcance implementado por encargo del usuario y aprobado el 2026-12-24: separar d
 
 Alcance pedido el 2026-12-24: espacio para imágenes dentro de Almacenamiento (HU-103, `docs/features/ubicacion-de-los-archivos/`), hasta 10 perfiles con eliminación a la vista y avatares animados (HU-104 y HU-105, `docs/features/perfiles-de-la-casa/`), el de la barra siempre animado y con un ajuste en la sección Rendimiento (HU-107), y un selector visual de proveedor (HU-106, `docs/features/proveedor-de-metadatos/`).
 
-Alcance pedido el 2026-12-24: probar las primeras fuentes de la lista y apartar las que no responden, apagado por defecto (RF-35, HU-121, `docs/features/prueba-de-fuentes/`).
+Alcance pedido el 2026-12-24: probar las primeras fuentes de la lista y apartar las que no responden, apagado por defecto (RF-35, HU-122, `docs/features/prueba-de-fuentes/`).
 
 Aprobado el 2026-12-24 y todavía sin hacer: medir y reducir lo que gasta dibujar la interfaz (HU-110 a HU-114, `docs/features/optimizacion-del-dibujo/`), y ver el vídeo con la mejor calidad que permita cada equipo y sistema (HU-115 a HU-118 y tres cortes posteriores, `docs/features/calidad-de-video/`).
 
 - Aprobado y todavía sin hacer (2026-12-24): tráiler (RF-20), ajuste de subtítulos (RF-21), búsquedas recientes y búsqueda de personas (RF-22), cambio automático de modo (RF-23), reducir movimiento (RNF-12), preferencias de subtítulos por defecto (las de audio se aprobaron el 2026-12-22, HU-58 y HU-59; salvo el idioma de audio del perfil, HU-64) (HU-29 a HU-34).
 
-Corte `omitir-intros`, pedido por el usuario el 2026-12-24 y por revisar: un botón para saltar la intro de películas y episodios, con los tiempos de TheIntroDB (RF-32, HU-101 y HU-102, `docs/features/omitir-intros/`).
+Corte `omitir-intros`, pedido y aprobado por el usuario el 2026-12-24: un botón para saltar la intro de películas y episodios, con los tiempos de TheIntroDB (RF-32, HU-101 y HU-102, `docs/features/omitir-intros/`).
 
 ## Fuera del alcance
 
@@ -101,4 +101,4 @@ Pendiente para la primera descarga pública (el usuario lo aplazó el 2026-12-22
 Preguntas nuevas, que no bloquean y se retoman cuando afecten una decisión:
 
 - Corte `interfaz-adaptativa`: criterio del cambio automático de modo; si "Mi lista" es Pendientes y qué abre el botón "+"; cómo se presenta el tráiler y de dónde sale; qué contiene el engranaje del reproductor; si los addons son globales o por perfil; avatar por defecto; idioma de la interfaz (se junta con la pregunta de idioma de arriba).
-- Feature `listas-propias` (2026-12-24, debatible y sin confirmar): si la aplicación admite listas M3U que aporte cada persona, sin traer ninguna. No forma parte del alcance hasta que se apruebe (`docs/features/listas-propias/`).
+- Feature `listas-propias` (documentos aprobados el 2026-12-24): si la aplicación admite listas M3U que aporte cada persona, sin traer ninguna. No forma parte del alcance hasta que el usuario responda las preguntas de su plan y autorice programarla (`docs/features/listas-propias/plan.md`).

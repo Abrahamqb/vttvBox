@@ -105,3 +105,13 @@ Alternatives considered:
 Decision: A (acordada por el usuario y Abrahamqb, comunicada por el usuario el 2026-12-24).
 Consequences: `LICENSE.md` es el texto oficial de la versión 1.0.0, sin cambios. El aviso de copyright está en el README a nombre de `vttvteam`, elegido por el usuario el 2026-12-24; la licencia obliga a conservarlo al compartir el código. El proyecto es de código disponible y no se presenta como open source. Un fork cerrado y no comercial está permitido. Lo de terceros conserva su licencia. No sustituye la consulta legal pendiente de `AGENTS.md`, sección 6.
 Status: active
+
+## AD-156: Las maquetas no se suben al repositorio
+Date: 2026-12-24
+Context: el repositorio tenía 25 archivos de maquetas de dos features. El usuario no quiere ninguna.
+Options:
+- A) Quitarlas de la versión actual y que Git ignore sus carpetas.
+- B) Reescribir también el historial. Exige un force push, que los rulesets bloquean, y rompe las copias del equipo.
+Decision: A (que no haya maquetas lo decidió el usuario; no tocar el historial es propuesta del asistente, como en AD-138).
+Consequences: siguen en el historial de Git y en el equipo que las tenía. Los números 01 a 13 que citan los documentos ya no enlazan nada. Lo aprobado en una maqueta se describe con texto en su historia o en el diseño de la feature.
+Status: active

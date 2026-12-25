@@ -1,10 +1,11 @@
 use super::controls::{self, Command, Slider, Step};
 use super::intro::IntroSkip;
 use super::loading::{self, Cover, Download, Stall, Status};
+use super::monitor::{self, Monitor, Readings};
 use super::next::{NextUp, UpNext};
 use super::progress::PlaybackProgress;
 use super::tracks::{self, Tracks};
-use crate::input::{self, Spot, actions::*};
+use crate::input::{self, Dir, Spot, actions::*};
 use crate::screens::sources;
 use crate::theme;
 use crate::widgets::button::{button, ivory_button};
@@ -16,8 +17,8 @@ use futures::{StreamExt, channel::mpsc};
 use gpui::{
     Animation, AnimationExt, Bounds, ClickEvent, Context, DispatchPhase, Div, EventEmitter,
     FocusHandle, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, Pixels,
-    RenderImage, ScrollEvent, SharedString, Task, Window, accesskit::Role, canvas, deferred, div,
-    img, prelude::*, px,
+    RenderImage, ScrollEvent, SharedString, Task, Window, WindowBackgroundAppearance,
+    accesskit::Role, canvas, deferred, div, img, prelude::*, px,
 };
 use image::{Frame, RgbaImage};
 use smallvec::smallvec;
@@ -127,7 +128,7 @@ struct AutoSubtitles {
 /// Reproductor a pantalla completa de la ventana, con sus controles.
 pub(crate) struct PlayerView {
     title: SharedString,
-    player: Arc<dyn Player>,
+    pub(super) player: Arc<dyn Player>,
     pub(super) frame: Option<Arc<RenderImage>>,
     /// Último estado que dio el reproductor.
     pub(crate) info: PlaybackInfo,
@@ -161,6 +162,12 @@ pub(crate) struct PlayerView {
     pub(super) focus: FocusHandle,
     /// Botón «Pistas»: recibe el foco al cerrar el panel que abrió.
     pub(super) tracks_focus: FocusHandle,
+    /// Botón «Monitor de recursos».
+    pub(super) monitor_focus: FocusHandle,
+    /// Botón de la banda elegido con el mando; `None` es la línea de tiempo (AD-162).
+    pub(super) chosen: Option<&'static str>,
+    /// Lo que enseña el monitor de recursos (HU-119).
+    pub(super) readings: Readings,
     /// El panel de pistas se abrió desde el botón y no con el atajo o el mando.
     pub(super) tracks_from_button: bool,
     was_fullscreen: bool,
@@ -185,6 +192,8 @@ pub(crate) struct PlayerView {
     volume_flash: Option<Task<()>>,
     _frames: Task<()>,
     _status: Task<()>,
+    /// Solo si el monitor está encendido en Configuración: si no, no se mide nada.
+    _monitor: Option<Task<()>>,
 }
 
 impl PlayerView {
@@ -218,6 +227,7 @@ impl PlayerView {
                 }
             }
         });
+        player.watch_stats(Monitor::offered(cx));
         let title = SharedString::from(title);
         let mut view = Self {
             cover: Cover {
@@ -248,6 +258,9 @@ impl PlayerView {
             heard: false,
             focus,
             tracks_focus: cx.focus_handle(),
+            monitor_focus: cx.focus_handle(),
+            chosen: None,
+            readings: Readings::default(),
             tracks_from_button: false,
             was_fullscreen: window.is_fullscreen(),
             episodes: None,
@@ -266,21 +279,26 @@ impl PlayerView {
             volume_flash: None,
             _frames: frame_task,
             _status: status_task,
+            _monitor: Monitor::offered(cx).then(|| monitor::watch(cx)),
         };
         view.activity(cx);
         view
     }
 
     fn show_frame(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(frame) = self.player.take_frame() else {
-            return;
-        };
-        // GPUI espera el mismo orden BGRA que entrega el puerto.
-        let Some(pixels) = RgbaImage::from_raw(frame.width, frame.height, frame.bgra) else {
-            return;
-        };
-        self.drop_frame(window);
-        self.frame = Some(Arc::new(RenderImage::new(smallvec![Frame::new(pixels)])));
+        if self.player.shows_itself() {
+            self.see_through(window);
+        } else {
+            let Some(frame) = self.player.take_frame() else {
+                return;
+            };
+            // GPUI espera el mismo orden BGRA que entrega el puerto.
+            let Some(pixels) = RgbaImage::from_raw(frame.width, frame.height, frame.bgra) else {
+                return;
+            };
+            self.drop_frame(window);
+            self.frame = Some(Arc::new(RenderImage::new(smallvec![Frame::new(pixels)])));
+        }
         // mpv puede dibujar en negro antes de abrir el medio: ese no es su primer fotograma.
         let opened = !self.waiting_for_source
             && matches!(
@@ -311,6 +329,14 @@ impl PlayerView {
             })
             .ok();
         }));
+    }
+
+    /// Deja ver lo que el reproductor pone debajo de la ventana. Solo mientras hay vídeo: en una
+    /// ventana transparente GPUI suaviza peor el texto (AD-158).
+    pub(super) fn see_through(&self, window: &Window) {
+        if self.player.shows_itself() {
+            window.set_background_appearance(WindowBackgroundAppearance::Transparent);
+        }
     }
 
     fn drop_frame(&mut self, window: &mut Window) {
@@ -539,6 +565,7 @@ impl PlayerView {
         self.lacks_language = false;
         self.heard = false;
         self.intro = IntroSkip::default();
+        self.readings = Readings::default();
         self.started = false;
         self.download = Download::new(cx.background_executor().now());
         self.stall = Stall::default();
@@ -583,6 +610,7 @@ impl PlayerView {
         self.finish_progress();
         self.progress = None;
         self.player.stop();
+        window.set_background_appearance(WindowBackgroundAppearance::Opaque);
         self.drop_frame(window);
         self.drop_arrival(window);
         self.close_tracks(window, cx);
@@ -792,6 +820,7 @@ impl PlayerView {
                 input::open_dialog(controls::TRACKS_DIALOG, cx);
             }
             Command::Tracks => {}
+            Command::Monitor => Monitor::toggle(cx),
             Command::SkipIntro => {
                 if let Some(intro) = self.intro_now() {
                     self.player.seek_to(intro.end_secs);
@@ -820,6 +849,55 @@ impl PlayerView {
             self.last_seek = Some(now);
         }
         self.perform(Command::Seek(offset), window, cx);
+    }
+
+    /// Mueve lo elegido con el mando; `false` si la dirección no es suya: en la línea de tiempo,
+    /// los lados saltan (CA-121.4).
+    fn pad_move(&mut self, dir: Dir, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if input::help_state(cx).0.is_none() || self.tracks.open {
+            return false;
+        }
+        // Mientras abre no hay botones que elegir, y arriba y abajo no son el volumen.
+        if self.loading() {
+            return matches!(dir, Dir::Up | Dir::Down);
+        }
+        let stops = controls::stops(self, window, cx);
+        let at = self
+            .chosen
+            .and_then(|id| stops.iter().position(|stop| stop.id == id));
+        let next = match (at, dir) {
+            (None, Dir::Left | Dir::Right) => return false,
+            (None, Dir::Up) => None,
+            (None, Dir::Down) => stops
+                .iter()
+                .position(|stop| stop.id == controls::PAUSE)
+                .or(Some(0)),
+            (Some(at), Dir::Up | Dir::Down) if stops[at].id == controls::MUTE => {
+                let step = if dir == Dir::Up { 5. } else { -5. };
+                self.perform(Command::Volume(step), window, cx);
+                return true;
+            }
+            (Some(_), Dir::Up) => None,
+            (Some(at), Dir::Down) => Some(at),
+            (Some(at), Dir::Left) => Some(at.saturating_sub(1)),
+            (Some(at), Dir::Right) => Some((at + 1).min(stops.len() - 1)),
+        };
+        // El foco que dejó un clic en un botón no compite con lo elegido.
+        window.focus(&self.focus, cx);
+        self.chosen = next.and_then(|at| stops.get(at)).map(|stop| stop.id);
+        self.activity(cx);
+        cx.notify();
+        true
+    }
+
+    /// Lo que pulsa el botón principal del mando si hay un botón elegido.
+    fn chosen_command(&self, window: &Window, cx: &gpui::App) -> Option<Command> {
+        let id = self.chosen?;
+        let stops = controls::stops(self, window, cx);
+        stops
+            .iter()
+            .find(|stop| stop.id == id)
+            .map(|stop| stop.command)
     }
 
     fn toggle_pause(&mut self, cx: &mut Context<Self>) {
@@ -925,7 +1003,10 @@ impl PlayerView {
     }
 
     pub(super) fn volume_shown(&self) -> bool {
-        self.volume_hover || self.volume_flash.is_some() || self.preview(Slider::Volume).is_some()
+        self.volume_hover
+            || self.volume_flash.is_some()
+            || self.preview(Slider::Volume).is_some()
+            || self.chosen == Some(controls::MUTE)
     }
 
     fn set_volume(&mut self, percent: f64) {
@@ -1045,14 +1126,33 @@ impl Render for PlayerView {
         .absolute()
         .size_0();
 
+        // Lo elegido con el mando se quita al ocultarse la banda, al usar otra cosa y cuando la
+        // pantalla ofrece sus propios botones.
+        if !self.visible
+            || input::ring_now(cx) != input::Ring::Thick
+            || self.loading()
+            || self.ending()
+            || self.failed()
+        {
+            self.chosen = None;
+        }
         // Si la banda se oculta con el botón enfocado, el foco vuelve al reproductor.
-        if !self.visible && self.tracks_focus.is_focused(window) {
+        if !self.visible
+            && (self.tracks_focus.is_focused(window) || self.monitor_focus.is_focused(window))
+        {
             window.focus(&self.focus, cx);
         }
+        let area = window
+            .viewport_size()
+            .to_device_pixels(window.scale_factor());
+        self.player
+            .resize(area.width.0 as u32, area.height.0 as u32);
+        // Sin imagen debajo, el fondo es sólido: nunca se ve el escritorio.
+        let through = self.player.shows_itself() && (self.started || self.arriving());
         let mut player = div()
             .size_full()
             .relative()
-            .bg(theme::video_bg())
+            .when(!through, |player| player.bg(theme::video_bg()))
             .text_color(theme::text())
             .track_focus(&self.focus)
             .key_context(controls::CONTEXT)
@@ -1071,8 +1171,13 @@ impl Render for PlayerView {
                 if late && (from_pad || this.retry_focus.is_focused(w)) {
                     return this.choose_source(cx);
                 }
-                let command = if this.tracks_focus.is_focused(w) && !from_pad {
+                let chosen = this.chosen_command(w, cx).filter(|_| from_pad);
+                let command = if let Some(command) = chosen.filter(|_| !this.tracks.open) {
+                    command
+                } else if this.tracks_focus.is_focused(w) && !from_pad {
                     Command::Tracks
+                } else if this.monitor_focus.is_focused(w) && !from_pad {
+                    Command::Monitor
                 } else if this.noticing() {
                     Command::Episode(Step::Next)
                 } else if this.intro_now().is_some() {
@@ -1093,25 +1198,33 @@ impl Render for PlayerView {
                 if this.ending() || this.failed() {
                     return cx.propagate();
                 }
-                this.key_seek(-10., w, cx)
+                if !this.pad_move(Dir::Left, w, cx) {
+                    this.key_seek(-10., w, cx)
+                }
             }))
             .on_action(cx.listener(|this, _: &MoveRight, w, cx| {
                 if this.ending() || this.failed() {
                     return cx.propagate();
                 }
-                this.key_seek(10., w, cx)
+                if !this.pad_move(Dir::Right, w, cx) {
+                    this.key_seek(10., w, cx)
+                }
             }))
             .on_action(cx.listener(|this, _: &MoveUp, w, cx| {
                 if this.ending() || this.failed() {
                     return cx.propagate();
                 }
-                this.perform(Command::Volume(5.), w, cx)
+                if !this.pad_move(Dir::Up, w, cx) {
+                    this.perform(Command::Volume(5.), w, cx)
+                }
             }))
             .on_action(cx.listener(|this, _: &MoveDown, w, cx| {
                 if this.ending() || this.failed() {
                     return cx.propagate();
                 }
-                this.perform(Command::Volume(-5.), w, cx)
+                if !this.pad_move(Dir::Down, w, cx) {
+                    this.perform(Command::Volume(-5.), w, cx)
+                }
             }))
             .on_action(cx.listener(|this, _: &GoBack, w, cx| {
                 // Con el aviso a la vista lo quita, sin salir.
@@ -1135,11 +1248,18 @@ impl Render for PlayerView {
             .on_action(cx.listener(|this, _: &controls::NextEpisode, w, cx| {
                 this.perform(Command::Episode(Step::Next), w, cx)
             }))
+            .on_action(cx.listener(|this, _: &controls::ToggleMonitor, w, cx| {
+                this.perform(Command::Monitor, w, cx)
+            }))
             .on_action(cx.listener(|this, _: &controls::ChooseTracks, w, cx| {
                 this.perform(Command::Tracks, w, cx)
             }))
             .children(self.frame.as_ref().map(|frame| {
                 img(frame.clone())
+                    .debug_selector(|| "player-frame".into())
+                    // Con solo `size_full`, GPUI le da el alto de su proporción y se sale.
+                    .absolute()
+                    .inset_0()
                     .size_full()
                     .object_fit(ObjectFit::Contain)
             }))
@@ -1180,7 +1300,7 @@ impl Render for PlayerView {
                     .debug_selector(|| "player-choose".into())
                     .track_focus(&self.retry_focus)
                     .on_click(cx.listener(|view, _: &ClickEvent, _, cx| view.choose_source(cx)));
-                let shown = input::ring_visible(cx);
+                let shown = input::ring_now(cx);
                 input::focus_ring(retry, shown)
             });
             let screen = loading::screen(&self.cover, status, retry, window, cx).occlude();
@@ -1208,6 +1328,10 @@ impl Render for PlayerView {
                     .child(self.end_screen(window, cx))
                     .child(controls::loading_back(cx));
             } else {
+                // Un fallo se explica en ese sitio.
+                if self.status().is_none() {
+                    player = player.children(self.monitor_panel(cx));
+                }
                 if self.visible {
                     let message = self.status();
                     player = player

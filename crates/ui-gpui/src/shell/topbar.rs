@@ -6,6 +6,7 @@ use super::{Destination, avatar, side};
 use crate::input::{self, Dir, Spot};
 use crate::theme;
 use crate::widgets::button::{RING_ROOM, focus_hint, tooltip};
+use crate::widgets::help::section_help;
 use crate::widgets::icon::{glyph, line_icon};
 use application::NavPlace;
 use domain::Profile;
@@ -108,12 +109,14 @@ pub fn topbar<V: 'static>(
 ) -> Div {
     let items = Destination::ALL.map(|to| item(to, to == active, cx, select.clone()));
     let vertical = theme::nav(cx) != NavPlace::Top;
+    let [previous, next] = section_help(cx).map_or([None, None], |marks| marks.map(Some));
     div()
         .flex()
         .flex_none()
         .when(vertical, |bar| bar.flex_col())
         .items_center()
         .gap_4()
+        .children(previous)
         .child(
             div()
                 .debug_selector(|| "topbar".into())
@@ -128,5 +131,6 @@ pub fn topbar<V: 'static>(
                 .block_mouse_except_scroll()
                 .children(items),
         )
+        .children(next)
         .child(avatar(profile, cx, on_avatar))
 }

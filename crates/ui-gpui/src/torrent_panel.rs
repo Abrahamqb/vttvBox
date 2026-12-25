@@ -164,9 +164,9 @@ impl TorrentPanel {
 /// Cómo está el motor, bajo su nombre.
 fn status(engine: &Engine, always_on: bool) -> String {
     match engine {
-        Engine::Off | Engine::Asking => "Apagado. Antes de activarlo verás qué comparte.".into(),
+        Engine::Off | Engine::Asking => "Inactivo.".into(),
         Engine::Starting => "Activando…".into(),
-        Engine::On if always_on => "Activo. Se activa solo al abrir vttvBox.".into(),
+        Engine::On if always_on => "Activo. Inicio automático con vttvBox.".into(),
         Engine::On => "Activo.".into(),
         Engine::Stopping => "Desactivando…".into(),
         Engine::Failed(why) => why.clone(),
@@ -178,7 +178,7 @@ impl TorrentPanel {
     pub fn control(&self, cx: &mut Context<Self>) -> Div {
         let name = "Motor de torrents";
         let Ok(service) = &self.service else {
-            let off = rows().child(label(name, "No está disponible."));
+            let off = rows().child(label(name, "No disponible."));
             return group("Torrents").child(off);
         };
         let engine = switch(
@@ -207,7 +207,11 @@ impl TorrentPanel {
             .flex_wrap()
             .items_center()
             .child(
-                label("Espacio para streaming", "Lo que ya viste se borra solo.").min_w(rems(15.)),
+                label(
+                    "Espacio para streaming",
+                    "Caché en disco. Elimina lo ya reproducido.",
+                )
+                .min_w(rems(15.)),
             )
             .child(div().flex().mr(px(-RING_ROOM)).children(choices));
         let automatic = service.auto_check();
@@ -218,7 +222,7 @@ impl TorrentPanel {
                 name,
                 label(
                     name,
-                    "Al abrir «Elegir fuente», revisa las 5 con más semillas que no lo dicen.",
+                    "Al abrir «Elegir fuente», analiza las 5 con más semillas y sin idioma indicado.",
                 ),
                 automatic,
                 cx,
@@ -275,7 +279,7 @@ impl Render for TorrentPanel {
                     "torrents/keep",
                     DIALOG,
                     "Mantener siempre activo",
-                    Some("Se activará solo al abrir vttvBox, sin volver a preguntar."),
+                    Some("Inicio automático con vttvBox, sin confirmación."),
                     self.keep,
                     cx,
                     |panel: &mut Self, cx| {
@@ -376,9 +380,9 @@ mod tests {
 
     #[test]
     fn the_status_says_whether_the_engine_is_on() {
-        assert!(status(&Engine::Asking, false).starts_with("Apagado."));
+        assert!(status(&Engine::Asking, false).starts_with("Inactivo."));
         assert_eq!(status(&Engine::On, false), "Activo.");
-        assert!(status(&Engine::On, true).contains("solo al abrir"));
+        assert!(status(&Engine::On, true).contains("Inicio automático"));
         assert_eq!(
             status(
                 &Engine::Failed(crate::messages::START_TORRENTS.into()),

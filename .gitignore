@@ -62,3 +62,6 @@ web-Proveedor-test/
 # Capturas de verificación: se quedan en cada equipo (AD-138).
 docs/**/evidencia/
 experiments/**/evidence/
+
+# Maquetas de diseño: no se suben (AD-156).
+docs/**/mockups/

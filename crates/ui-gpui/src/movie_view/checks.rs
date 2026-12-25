@@ -1,5 +1,5 @@
 //! Comprobación del idioma de las fuentes por torrent de la lista abierta (HU-65, AD-106) y prueba
-//! de la conexión de las primeras (HU-121, AD-161).
+//! de la conexión de las primeras (HU-122, AD-164).
 
 use super::MovieView;
 use crate::player::view::PlayerView;
@@ -55,7 +55,7 @@ impl From<&StreamSource> for LinkKey {
     }
 }
 
-/// Prueba de la conexión de una fuente (HU-121).
+/// Prueba de la conexión de una fuente (HU-122).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Link {
     /// En curso o esperando turno. Con `again` ya había fallado, y no se mueve hasta que responda.
@@ -292,7 +292,7 @@ impl MovieView {
     }
 
     /// Prueba las primeras de la lista, tal como la dejan los filtros, con todas las respuestas ya
-    /// recibidas (CA-121.2). Las de torrent, solo con el motor encendido.
+    /// recibidas (CA-122.2). Las de torrent, solo con el motor encendido.
     pub(super) fn auto_test(&mut self, cx: &mut Context<Self>) {
         if !TestSources::on(cx)
             || !self.sources_open
@@ -436,7 +436,7 @@ impl MovieView {
                     && stream.seeders() != Some(0)
                     && sources::unsaid(stream)
                     && !states.contains_key(&key_of(file))
-                    // Su prueba de conexión ya lo averigua (CA-121.6).
+                    // Su prueba de conexión ya lo averigua (CA-122.6).
                     && !links.contains_key(&(&stream.source).into())
                     && !chosen.iter().any(|other| key_of(other) == key_of(file))
                     && chosen.len() < AUTOMATIC
@@ -531,7 +531,7 @@ impl MovieView {
         self.streams.forget();
     }
 
-    /// Sin el motor siguen las pruebas de los enlaces directos (CA-121.7).
+    /// Sin el motor siguen las pruebas de los enlaces directos (CA-122.7).
     pub(super) fn cancel_torrent_checks(&mut self, cx: &mut Context<Self>) {
         self.checks.cancel_torrents();
         self.streams.forget();

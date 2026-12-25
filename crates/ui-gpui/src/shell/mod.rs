@@ -6,6 +6,7 @@ mod topbar;
 pub use topbar::topbar;
 
 use crate::input::{self, Dir, Spot};
+use crate::player::controls::Step;
 use crate::theme;
 use crate::widgets::{
     avatar::{Life, ringed_avatar},
@@ -42,6 +43,17 @@ impl Destination {
         Self::Library,
         Self::Settings,
     ];
+
+    /// El de al lado en la barra; tras el último vuelve el primero (CA-121.1).
+    pub(crate) fn beside(self, step: Step) -> Self {
+        let last = Self::ALL.len() - 1;
+        let at = Self::ALL.iter().position(|&to| to == self).unwrap_or(0);
+        Self::ALL[match step {
+            Step::Previous => at.checked_sub(1).unwrap_or(last),
+            Step::Next if at == last => 0,
+            Step::Next => at + 1,
+        }]
+    }
 
     /// Nombre que se muestra.
     pub fn label(self) -> &'static str {

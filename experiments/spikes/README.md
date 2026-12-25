@@ -55,3 +55,7 @@ Esperado: una ventana de 700x440 con una carta de ajuste en movimiento (`testsrc
 - En ambos casos, registrar el resultado en `decisiones.md` (AD-11) con fecha, equipo y evidencia.
 
 Para usar la DLL con la aplicación (HU-03, AD-24) basta copiarla junto a `vttvbox.exe` o apuntar `VTTVBOX_LIBMPV` a ella. Los medios y el addon de prueba de HU-03 están en `experiments/test-addon/`.
+
+## Vídeo por GPU (HU-115)
+
+`gpu-video` compara tres vías para dibujar el vídeo por GPU dentro de una ventana de GPUI. Los resultados están en [su README](gpu-video/README.md).

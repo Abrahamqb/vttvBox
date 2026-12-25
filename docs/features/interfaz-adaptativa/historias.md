@@ -10,22 +10,22 @@ Las historias son pequeñas y se pueden terminar en pocos días. Cuando una hist
 
 ## Mapa de mockups
 
-Los archivos de referencia están en `mockups/`, por LastWriteTime ascendente.
+Los archivos de referencia no están en el repositorio (AD-156): cada equipo los guarda en `mockups/`, que Git ignora.
 
 | N.º | Archivo | Pantalla | Historias principales | Historias secundarias |
 | --- | ------- | -------- | --------------------- | --------------------- |
-| 01 | [mockups/01-inicio.png](mockups/01-inicio.png) | Inicio | HU-15 | HU-09, HU-14, HU-25 |
-| 02 | [mockups/02-pelicula.png](mockups/02-pelicula.png) | Ficha de película | HU-16 | HU-24, HU-26, HU-30 |
-| 03 | [mockups/03-fuentes.png](mockups/03-fuentes.png) | Elegir fuente | HU-17 | HU-14 |
-| 04 | [mockups/04-reproductor.png](mockups/04-reproductor.png) | Reproductor | HU-18 | HU-11, HU-12, HU-13 |
-| 05 | [mockups/05-audio-subtitulos.png](mockups/05-audio-subtitulos.png) | Audio y subtítulos | HU-19 | HU-32 |
-| 06 | [mockups/06-serie.png](mockups/06-serie.png) | Serie con episodios | HU-20 | HU-25, HU-30 |
-| 07 | [mockups/07-catalogo.png](mockups/07-catalogo.png) | Catálogo | HU-21 | |
-| 08 | [mockups/08-busqueda-tv.png](mockups/08-busqueda-tv.png) | Búsqueda para televisión | HU-22 | HU-31 |
-| 09 | [mockups/09-biblioteca.png](mockups/09-biblioteca.png) | Biblioteca y colecciones | HU-24, HU-25, HU-26 | |
-| 10 | [mockups/10-perfiles.png](mockups/10-perfiles.png) | Perfiles locales | HU-23 | |
-| 11 | [mockups/11-configuracion.png](mockups/11-configuracion.png) | Configuración | HU-27, HU-10 | HU-29, HU-33, HU-34 |
-| 12 | [mockups/12-addons.png](mockups/12-addons.png) | Addons con aviso previo | HU-28 | |
+| 01 | `01-inicio.png` | Inicio | HU-15 | HU-09, HU-14, HU-25 |
+| 02 | `02-pelicula.png` | Ficha de película | HU-16 | HU-24, HU-26, HU-30 |
+| 03 | `03-fuentes.png` | Elegir fuente | HU-17 | HU-14 |
+| 04 | `04-reproductor.png` | Reproductor | HU-18 | HU-11, HU-12, HU-13 |
+| 05 | `05-audio-subtitulos.png` | Audio y subtítulos | HU-19 | HU-32 |
+| 06 | `06-serie.png` | Serie con episodios | HU-20 | HU-25, HU-30 |
+| 07 | `07-catalogo.png` | Catálogo | HU-21 | |
+| 08 | `08-busqueda-tv.png` | Búsqueda para televisión | HU-22 | HU-31 |
+| 09 | `09-biblioteca.png` | Biblioteca y colecciones | HU-24, HU-25, HU-26 | |
+| 10 | `10-perfiles.png` | Perfiles locales | HU-23 | |
+| 11 | `11-configuracion.png` | Configuración | HU-27, HU-10 | HU-29, HU-33, HU-34 |
+| 12 | `12-addons.png` | Addons con aviso previo | HU-28 | |
 
 Transversales a las 12 pantallas: HU-09 y HU-10 (navegación), HU-11, HU-12 y HU-13 (entrada), HU-14 (aspecto).
 
@@ -106,10 +106,12 @@ Cubre: RF-14.3, RNF-06.1. Mockups: todos, y 08 en especial.
 **Criterios de aceptación.** Se observan con un mando de disposición estándar conectado. Sin mando físico, los criterios se registran `blocked`, no `pass`.
 
 1. CA-13.1: La cruceta y el stick izquierdo mueven el foco como las flechas, el botón principal activa y el secundario vuelve o cierra.
-2. CA-13.2: En el reproductor, el botón principal pausa y reanuda, y izquierda y derecha saltan 10 segundos.
+2. CA-13.2: En el reproductor, con la línea de tiempo elegida, el botón principal pausa y reanuda, y izquierda y derecha saltan 10 segundos.
 3. CA-13.3: Conectar un mando con la aplicación abierta lo habilita sin reiniciarla; desconectarlo no cierra la aplicación.
 4. CA-13.4: Las acciones de las pantallas se pueden completar solo con mando. Al editar un campo de texto con mando, en cualquiera de los dos modos, se puede recorrer y activar el teclado en pantalla de HU-22.
 5. CA-13.5: Con un mando, las 12 pantallas completan su tarea principal (RNF-06.1).
+6. CA-13.6: En Windows y sin ningún mando conectado, los identificadores abiertos de la aplicación no crecen con el tiempo mientras reproduce un vídeo.
+7. CA-13.7: En Windows y con un mando WinMM conectado, los identificadores abiertos tampoco crecen con el tiempo.
 
 **Estado.** Implementada en las pantallas existentes (2026-12-21), pendiente de revisión cruzada y de M1 con mando físico. CA-13.2 se observa con HU-18, el teclado de CA-13.4 con HU-22 y CA-13.5 en la fase Z.
 
@@ -406,7 +408,7 @@ Cubre: RF-03.2, RF-12.1, RNF-02.2. Mockup: 12.
 4. CA-28.4: Con una dirección válida y la casilla marcada, el addon aparece en la lista con su nombre, sin recompilar (CA-02.3).
 5. CA-28.5: Con una dirección inválida, se muestra un error y la lista no cambia (CA-02.4).
 6. CA-28.6: Cerrar «Agregar addon» vacía el campo y desmarca la casilla.
-7. CA-28.7: Sin addons, la lista muestra "Aún no tienes addons instalados."
+7. CA-28.7: Sin addons, la lista muestra "Sin addons instalados."
 8. CA-28.8: Cada addon instalado tiene un control para quitarlo (CA-02.6).
 9. CA-28.9: El ejemplo del campo es un dominio reservado `.invalid` y ninguna dirección real está en el código ni en la configuración por defecto (CA-02.2, con su excepción de AD-74).
 10. CA-28.10: Funciona con teclado, ratón y mando, y en televisión se escribe la dirección con el teclado en pantalla.
@@ -536,7 +538,7 @@ Cubre: RNF-06.1. Petición del usuario del 2026-12-22: el texto de los controles
 2. CA-50.2: En el resto de la aplicación son iconos, sin texto, cerrar un diálogo, borrar la búsqueda, las flechas de las filas, «Agregar a», borrar en el teclado en pantalla y quitar un elemento de una lista. «Volver» de las fichas conserva su texto con icono, y las marcas de selección usan el mismo juego de iconos.
 3. CA-50.3: Las acciones que confirman un borrado conservan su texto.
 4. CA-50.4: Todo control sin texto tiene nombre accesible, y su nombre se ve al pasar el ratón y al enfocarlo con teclado o mando, sin mover nada. La X de cerrar de un panel es la excepción: su nombre, justo debajo, parecía otro botón de cerrar (petición del usuario, 2026-12-22); un lector de pantalla lo sigue recibiendo.
-5. CA-50.5: Silenciar y volumen son un solo control: en reposo se ve el icono, y la barra aparece con el ratón encima o al cambiar el volumen, sin mover nada. El icono refleja el silencio, y subir el volumen lo quita. No se muestra un porcentaje.
+5. CA-50.5: Silenciar y volumen son un solo control: en reposo se ve el icono, y la barra aparece con el ratón encima, al elegirlo con el mando o al cambiar el volumen, sin mover nada. El icono refleja el silencio, y subir el volumen lo quita. No se muestra un porcentaje.
 6. CA-50.6: Con el mando, Y silencia y Menú (Start) alterna la pantalla completa en el reproductor; fuera de él no hacen nada.
 7. CA-50.7: Los botones de solo icono no tienen caja: el fondo y el borde son transparentes, y al pasar el ratón aparece un fondo suave.
 8. CA-50.8: El foco se marca con una línea de 2,5 px (AD-125), con contraste mínimo de 3:1, solo mientras se usa el teclado o el mando. Al mover el ratón o hacer clic se oculta sin perder el foco, y vuelve con la siguiente tecla o botón.
@@ -622,12 +624,12 @@ Cubre: RNF-06.1. Petición del usuario del 2026-12-22.
 **Criterios de aceptación.**
 
 1. CA-55.1: Las ayudas cambian con lo último que se usó: teclas con el teclado y botones con el mando. Con el ratón no se ven, y nada se mueve al aparecer.
-2. CA-55.2: Con un mando de Xbox se ven A y B. Con un DualShock 4 o un DualSense se ven cruz y círculo. Con un mando genérico se ven símbolos neutros: un círculo con el número del botón (1 y 2).
-3. CA-55.3: El botón que se muestra es el que hace la acción. En un mando de PlayStation, cruz acepta y círculo vuelve, también conectado sin programas intermedios.
-4. CA-55.4: «Elegir fuente» muestra navegar, elegir y cerrar. El reproductor no muestra ninguna ayuda; sus teclas y botones siguen funcionando.
+2. CA-55.2: Con un mando de Xbox se ven A y B. Con un DualShock 4 o un DualSense se ven cruz y círculo. Con un mando genérico se ven símbolos neutros: un círculo con el número del botón (1 y 2). Con el mando Pro o el de SNES de Nintendo Switch se ven A y B.
+3. CA-55.3: El botón que se muestra es el que hace la acción. En un mando de PlayStation, cruz acepta y círculo vuelve, también conectado sin programas intermedios. En los de Nintendo, A acepta y B vuelve, como en sus consolas, aunque A esté a la derecha.
+4. CA-55.4: «Elegir fuente» muestra navegar, elegir y cerrar. El reproductor no muestra ninguna ayuda con teclado ni ratón; con el mando, solo el nombre de lo elegido (CA-121.6). Sus teclas y botones siguen funcionando.
 5. CA-55.5: Cambiar de mando con la aplicación abierta cambia las ayudas sin reiniciar. Un lector de pantalla recibe el nombre del botón, no el dibujo.
 
-**Estado.** implementada (2026-12-22), revisada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-94](decisiones.md#ad-94-ayudas-según-teclado-xbox-o-playstation). Los criterios con mando quedan `blocked` hasta probarlos con uno físico de cada tipo.
+**Estado.** implementada (2026-12-22), revisada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisiones [AD-94](decisiones.md#ad-94-ayudas-según-teclado-xbox-o-playstation) y [AD-163](decisiones.md#ad-163-los-mandos-de-nintendo-switch-tienen-su-propio-mapa) (Nintendo, 2026-12-24). Los criterios con mando quedan `blocked` hasta probarlos con uno físico de cada tipo.
 
 ## HU-56: Elegir temporada y lista en un panel lateral
 
@@ -903,7 +905,7 @@ Cubre: RF-17.1. Petición del usuario del 2026-12-23: que elegir algo en «Conti
 
 ## HU-80: Pasar solo al siguiente episodio al terminar
 
-Cubre: RF-17.1. Petición del usuario del 2026-12-23: que al terminar un episodio empiece el siguiente, como en otros servicios, sin que el aviso moleste durante el final. Diseño: [prototipo](mockups/siguiente-episodio/index.html).
+Cubre: RF-17.1. Petición del usuario del 2026-12-23: que al terminar un episodio empiece el siguiente, como en otros servicios, sin que el aviso moleste durante el final. Diseño: prototipo.
 
 **Historia.** Como espectador de una serie, quiero que el siguiente episodio empiece solo, y poder quedarme a ver los créditos.
 
@@ -934,3 +936,22 @@ Cubre: RF-17.1. Petición del usuario del 2026-12-23: que el siguiente episodio 
 5. CA-81.5: Al salir, cambiar de fuente o ir a otro episodio se suelta lo preparado, y con ello los datos de ese torrent.
 
 **Estado.** implementada (2026-12-23), revisión cruzada el 2026-12-24; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-130](decisiones.md#ad-130-el-siguiente-episodio-empieza-al-terminar-el-vídeo).
+
+## HU-121: Manejar todo con el mando y ver qué está elegido
+
+Cubre: RF-14.3, RNF-06.1. Petición del usuario del 2026-12-24, tras probar un DualShock 4.
+
+**Historia.** Como espectador con mando, quiero cambiar de sección con un botón y ver siempre qué tengo elegido, también en el reproductor, sin que la ayuda estorbe.
+
+**Criterios de aceptación.**
+
+1. CA-121.1: Fuera del reproductor, R1 pasa a la siguiente sección de la barra y L1 a la anterior, en su orden: Inicio, Buscar, Películas, Series, Biblioteca y Configuración. Desde la última, R1 vuelve a la primera, y L1 al revés. Son LB y RB en Xbox, L y R en Nintendo y los botones 5 y 6 en un mando genérico. En la ficha de un título también cambian de sección.
+2. CA-121.2: Con un diálogo o un panel abierto, L1 y R1 no cambian de sección. En el reproductor siguen siendo el episodio anterior y el siguiente.
+3. CA-121.3: Mientras se usa el mando, a los lados de la barra de secciones se ven los nombres de esos dos botones, pequeños y en color secundario. Con el teclado no salen, y con el ratón se ocultan sin mover nada.
+4. CA-121.4: En el reproductor, con el mando, abajo entra en la fila de botones por la pausa, izquierda y derecha la recorren, arriba vuelve a la línea de tiempo y el botón principal pulsa lo elegido. En la línea de tiempo, izquierda y derecha saltan 10 segundos y el botón principal pausa. Lo elegido manda sobre el aviso del siguiente episodio y sobre «Omitir intro», que el botón principal pulsa desde la línea de tiempo. La pantalla del final y la de fallo conservan sus propios botones.
+5. CA-121.5: Con el mando, arriba y abajo solo cambian el volumen si está elegido el altavoz; izquierda y derecha salen de él. El teclado no cambia (CA-18.8).
+6. CA-121.6: En el reproductor siempre se ve qué está elegido con el mando: el botón lleva un anillo y su nombre sale entre los dos tiempos, sin tapar nada; la línea de tiempo se engrosa y agranda su punto. Al usar el ratón o el teclado, o al ocultarse los controles, la elección se quita.
+7. CA-121.7: Con el mando, el anillo de lo elegido es más grueso que con el teclado y lleva una línea oscura por dentro, para que se vea sobre carteles claros y botones marfil.
+8. CA-121.8: Todo se ve entero a 960×600, en Escritorio y en Televisión, con la barra arriba y a un lado.
+
+**Estado.** implementada (2026-12-24), sin revisión cruzada; pendiente de los criterios `blocked` de `docs/04-calidad.md`, que necesitan un mando físico. Decisión [AD-162](decisiones.md#ad-162-el-mando-elige-en-el-reproductor-y-cambia-de-sección).

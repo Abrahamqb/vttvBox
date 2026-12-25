@@ -78,7 +78,7 @@ Corte `interfaz-adaptativa` (2026-12-20). El detalle, la clasificación de cada 
 
 ### RF-13: Navegación adaptativa
 
-Estado: aprobado (el cambio automático, RF-23, es propuesta).
+Estado: aprobado. El cambio automático (RF-23) sigue sin hacer.
 
 El sistema debe ofrecer dos modos de navegación que dan acceso a los mismos destinos: lateral en escritorio y superior en televisión. El usuario debe poder elegir el modo desde Configuración.
 Fuente: declaración del usuario del 2026-12-20 (navegación adaptativa, lateral en escritorio y superior en TV; pantallas 01 a 12 aprobadas).
@@ -260,7 +260,7 @@ Fuente: declaración del usuario del 2026-12-21.
 
 ### Interfaz adaptativa (RNF-06 a RNF-12)
 
-Corte `interfaz-adaptativa` (2026-12-20). Los umbrales marcados `[inferido]` los fijó el asistente para hacerlos verificables y quedan por aprobar. La característica ISO/IEC 25010:2023 la propuso el asistente.
+Corte `interfaz-adaptativa` (2026-12-20). Los umbrales marcados `[inferido]` los fijó el asistente para hacerlos verificables y los aprobó el usuario el 2026-12-24. La característica ISO/IEC 25010:2023 la propuso el asistente.
 
 ### RNF-06: Paridad de entrada
 
@@ -348,7 +348,7 @@ Fuente: petición del usuario (2026-12-24).
 ### RNF-20: Vídeo sin copias por la CPU
 
 Característica ISO/IEC 25010: eficiencia de desempeño (utilización de recursos).
-En Windows, con decodificación por hardware disponible, el fotograma no debe pasar por la memoria principal. En el equipo de desarrollo, un vídeo de 1080p a 60 fps debe costar como mucho un 40 % de un núcleo (hoy, 136 %) y uno 4K a 24 fps, como mucho un 30 % (hoy, 123 %). [inferido: los límites son del asistente]
+En Windows, con decodificación por hardware disponible, el fotograma no debe pasar por la memoria principal. En el equipo de desarrollo, un vídeo de 1080p a 60 fps debe costar como mucho un 40 % de un núcleo (por la vía compatible, 136 %) y uno 4K a 24 fps, como mucho un 30 % (123 %). [inferido: los límites son del asistente]
 Fuente: petición del usuario de optimizar el reproductor (2026-12-24).
 
 ### RNF-21: Una mejora nunca deja sin vídeo

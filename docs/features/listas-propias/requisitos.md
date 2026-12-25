@@ -1,12 +1,12 @@
-> Estado: propuesta debatible, sin confirmar. No autoriza a programar
+> Estado: aprobado (el usuario aprobó todos los documentos el 2026-12-24). Programarla sigue reservado al usuario
 > Última actualización: 2026-12-24
 > Modo: new-feature
 
 # Requisitos: listas propias
 
-Idea del usuario (2026-12-24): un apartado de TV donde cada persona ponga la URL de su propia lista M3U, sin que la aplicación traiga ninguna integrada. Todo lo demás de estos documentos lo propuso el asistente, tras analizar la idea desde tres posturas (a favor, en contra y suponiendo que fracasó). Nada está aprobado.
+Idea del usuario (2026-12-24): un apartado de TV donde cada persona ponga la URL de su propia lista M3U, sin que la aplicación traiga ninguna integrada. Todo lo demás de estos documentos lo propuso el asistente, tras analizar la idea desde tres posturas (a favor, en contra y suponiendo que fracasó). El usuario aprobó los documentos el 2026-12-24.
 
-Si se aprueba, antes de programar se añade el requisito de sistema a `docs/02-requisitos.md`, se amplía RNF-02 para exigir también 0 listas y se cambia `docs/01-alcance.md`, que hoy cubre películas y series.
+Antes de programar se añade el requisito de sistema a `docs/02-requisitos.md`, se amplía RNF-02 para exigir también 0 listas y se cambia `docs/01-alcance.md`, que hoy cubre películas y series.
 
 ## Funcionales
 

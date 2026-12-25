@@ -711,7 +711,7 @@ fn a_probe_asks_only_for_the_pieces_it_reads() {
         // Por el puerto, lo mismo.
         let again = local.engine.tracks(&local.wanted, &AtomicBool::new(false));
         assert_eq!(again.as_ref(), Ok(&tracks));
-        // Probar la conexión da lo mismo, y solo lee las pistas si se piden (HU-121).
+        // Probar la conexión da lo mismo, y solo lee las pistas si se piden (HU-122).
         let idle = AtomicBool::new(false);
         let answer = local.engine.answers(&local.wanted, true, &idle).unwrap();
         assert_eq!(answer.1, Some(tracks));

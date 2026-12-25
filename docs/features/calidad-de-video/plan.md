@@ -11,15 +11,16 @@ La feature es grande, así que se divide en cortes. Cada uno se puede entregar s
 1. HU-110 (feature de optimización): la herramienta que mide.
 2. HU-115: prototipo desechable y decisión.
 3. HU-116 con HU-118: la vía nueva y la vuelta a la actual van juntas.
-4. HU-117: dibujar por encima de 1080p donde haya vídeo por GPU. El tope se queda como respaldo ([AD-154](decisiones.md#ad-154-el-tope-de-1080p-queda-como-respaldo)).
+4. HU-120: la ventana aparte, el selector y el reinicio. Implementada. Para cerrarla hay que arrastrar la ventana con el ratón entre los dos monitores con «Ventana aparte», mirar Alt+Tab y la barra de tareas, y probar con un mando y en otro sistema.
+5. HU-117: dibujar por encima de 1080p donde haya vídeo por GPU. El tope se queda como respaldo ([AD-154](decisiones.md#ad-154-el-tope-de-1080p-queda-como-respaldo)).
 
-Vías que HU-115 debe comparar en Windows:
+Vías que HU-115 comparó en Windows (2026-12-24), con las medidas en su [prototipo](../../../experiments/spikes/gpu-video/README.md). Las tres funcionan y bajan la CPU de 1080p a 60 fps del 136 % a entre el 11 y el 14 % de un núcleo. El usuario eligió la segunda por defecto y la tercera como opción ([AD-157](decisiones.md#ad-157-el-vídeo-por-gpu-usa-composición-y-la-vía-se-elige-en-configuración)):
 
 | Vía | HDR | Riesgo |
 | --- | --- | --- |
-| mpv dibuja en una textura y GPUI la pinta | No: la ventana de GPUI es de 8 bits | Modificar GPUI |
-| mpv entrega su superficie y se compone debajo de la de GPUI en la misma ventana | Posible | Modificar GPUI, que crea la composición y no la expone |
-| mpv en una ventana propia debajo de una de GPUI transparente | Posible | Mantener dos ventanas alineadas; sin tocar GPUI |
+| mpv dibuja en una textura y GPUI la pinta | No: la ventana de GPUI es de 8 bits | Modificar GPUI. Redibuja la interfaz con cada fotograma |
+| mpv entrega su superficie y se compone debajo de la de GPUI en la misma ventana | Posible | Modificar GPUI, que crea la composición y no la expone. El vídeo llega algo tarde al agrandar la ventana |
+| mpv en una ventana propia debajo de una de GPUI transparente | Posible | Sin tocar GPUI, pero el vídeo sale negro al compartir solo esa ventana |
 
 ## Cortes siguientes, por detallar
 
@@ -27,7 +28,7 @@ Vías que HU-115 debe comparar en Windows:
 3. **HDR y color.** HDR en pantallas que lo admitan, ajuste escena a escena en las que no, y quitar bandas.
 4. **Mejora de la imagen.** RTX Video Super Resolution y RTX Video HDR, Intel, AMD y escaladores para cualquier tarjeta, cada uno solo si el equipo lo admite.
 
-Las opciones de cada corte entran en el grupo «Vídeo» de Rendimiento (HU-114).
+Las opciones de cada corte entran en la sección «Vídeo» de Configuración (HU-120, AD-157).
 
 **Linux y macOS.** Cada corte dice qué ofrece en los tres sistemas, según la [investigación](investigacion.md). La vía por GPU de cada uno se programa cuando haya un equipo donde observarla. En macOS GPUI ya admite superficies y vistas nativas; en Linux hay que resolver lo mismo que en Windows.
 
@@ -35,9 +36,8 @@ Las opciones de cada corte entran en el grupo «Vídeo» de Rendimiento (HU-114)
 
 ## Preguntas abiertas
 
-1. ¿Se puede mantener una copia modificada de GPUI si HU-115 demuestra que hace falta? El plan de optimización lo dejaba fuera. Hay un precedente con `vendor/librqbit` (AD-78).
-2. ¿Quién puede probar en una NVIDIA RTX, una AMD, una pantalla HDR, Linux y macOS? Sin ellos, esos criterios quedan en `blocked` y sus historias no se publican (AD-133).
-3. ¿Se actualiza libmpv? La interpolación por movimiento necesita una copia posterior al 2026-12-16, y Linux y macOS necesitan la suya. Se decide en el corte 2, con la publicación que exista entonces.
+1. ¿Quién puede probar en una NVIDIA RTX, una AMD, una pantalla HDR, Linux y macOS? Sin ellos, esos criterios quedan en `blocked` y sus historias no se publican (AD-133).
+2. ¿Se actualiza libmpv? La interpolación por movimiento necesita una copia posterior al 2026-12-16, y Linux y macOS necesitan la suya. Se decide en el corte 2, con la publicación que exista entonces.
 
 ## Fuera de esta feature
 

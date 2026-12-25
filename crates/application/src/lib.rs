@@ -48,7 +48,8 @@ pub use link::{
 pub use metadata::{MetadataSource, MetadataStore};
 pub use player::{
     AudioInfo, ExternalSubtitle, FALLBACK_ORIGIN, MediaSource, PlaybackInfo, PlaybackState, Player,
-    PlayerError, PreferredAudio, Track, VideoFrame, preferred_audio, preferred_subtitle,
+    PlayerError, PreferredAudio, Track, VideoFrame, VideoStats, preferred_audio,
+    preferred_subtitle,
 };
 pub use profiles::{MAX_PROFILES, ManageProfiles, ProfileError, ProfileStore};
 pub use progress::{ManageProgress, ProgressEntry, ProgressError, ProgressStore};
@@ -58,7 +59,7 @@ pub use search::{
 };
 pub use settings::{
     DEFAULT_TEST_COUNT, DisplayMode, MAX_TEST_COUNT, ManageSettings, NavPlace, SettingsError,
-    SettingsStore, SourcePrefs, SourceTab,
+    SettingsStore, SourcePrefs, SourceTab, VideoPath,
 };
 pub use storage::{ManageStorage, Places, Stalled, StorageError, StoragePlaces};
 pub use streams::{

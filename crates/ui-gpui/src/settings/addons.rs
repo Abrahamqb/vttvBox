@@ -48,7 +48,7 @@ pub struct AddonsPanel {
     service: Result<ManageAddons, String>,
     addons: Vec<Addon>,
     url: Entity<TextField>,
-    /// Cuántas fuentes se prueban solas (CA-121.10).
+    /// Cuántas fuentes se prueban solas (CA-122.10).
     count: Entity<TextField>,
     adding: bool,
     /// Hay que aceptar los riesgos: nunca se ha hecho en este dispositivo (CA-76.4).
@@ -353,7 +353,7 @@ impl AddonsPanel {
         }
         let url = self.url.read(cx).text().trim().to_owned();
         if url.is_empty() {
-            self.message = Some("Escribe la dirección del addon.".into());
+            self.message = Some("Introduce la URL del manifiesto.".into());
         } else if self.must_accept && !self.accepted {
             self.message = Some(crate::messages::addon(&AddonError::WarningNotAccepted).into());
         } else {
@@ -427,13 +427,13 @@ impl AddonsPanel {
         let (title, body, action) = match ask {
             Ask::Remove(addon) => (
                 format!("¿Quitar el addon «{}»?", addon.name),
-                "Sus fuentes dejarán de aparecer. Puedes volver a instalarlo cuando quieras.",
+                "Sus fuentes, catálogos y subtítulos dejan de estar disponibles. Se puede reinstalar.",
                 button("addons-confirm", "Quitar addon", theme::surface_2())
                     .text_color(theme::error()),
             ),
             Ask::Export => (
-                "¿Exportar tus addons?".into(),
-                "El archivo lleva la dirección completa de cada addon, que puede incluir tus claves. No lo compartas.",
+                "¿Exportar los addons?".into(),
+                "El archivo incluye la URL completa de cada addon, que puede contener claves. No lo compartas.",
                 confirm_button("addons-confirm", "Exportar"),
             ),
         };
@@ -515,7 +515,7 @@ impl AddonsPanel {
             .flex()
             .flex_col()
             .gap_1()
-            .child(div().text_sm().child("Dirección del addon"))
+            .child(div().text_sm().child("URL del manifiesto"))
             .child(self.url.clone());
         let body = div()
             .flex()
@@ -658,7 +658,7 @@ impl Render for AddonsPanel {
                 div()
                     .py_3()
                     .text_color(theme::text_secondary())
-                    .child("Aún no tienes addons instalados."),
+                    .child("Sin addons instalados."),
             )
         } else {
             let addons: Vec<_> = (self.addons.iter().enumerate())
@@ -802,7 +802,7 @@ mod tests {
         panel.read_with(cx, |p, _| p.message.clone())
     }
 
-    /// CA-121.1: empieza apagado, rige al momento y se guarda.
+    /// CA-122.1: empieza apagado, rige al momento y se guarda.
     #[gpui::test]
     fn testing_the_sources_is_switched_on_and_off(cx: &mut TestAppContext) {
         use crate::screens::library::LibrarySession;
@@ -824,7 +824,7 @@ mod tests {
             click("addons/test-sources", cx);
             assert_eq!(settings.test_sources(), Ok(on));
             assert_eq!(cx.update(|_, cx| TestSources::on(cx)), on);
-            // CA-121.10: cuántas se prueban solo se ve encendido.
+            // CA-122.10: cuántas se prueban solo se ve encendido.
             assert_eq!(painted("addons/test-count", cx), on);
         }
         let shown = |cx: &VisualTestContext| {
@@ -916,7 +916,7 @@ mod tests {
         assert_eq!(typed(&panel, cx), "https://otra.invalid/x");
         assert_eq!(
             message(&panel, cx).as_deref(),
-            Some("Esta dirección no es de un addon. Revisa que esté completa.")
+            Some("La URL no corresponde a un addon. Revisa que esté completa.")
         );
         // La casilla sigue marcada: corregir la dirección basta para reintentar.
         assert!(panel.read_with(cx, |p, cx| p.accepted && p.url.read(cx).invalid));

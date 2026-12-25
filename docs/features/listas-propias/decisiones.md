@@ -1,4 +1,4 @@
-> Estado: propuesta debatible, sin confirmar. No autoriza a programar
+> Estado: aprobado (el usuario aprobó todos los documentos el 2026-12-24). Programarla sigue reservado al usuario
 > Última actualización: 2026-12-24
 > Modo: new-feature
 

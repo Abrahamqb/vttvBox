@@ -13,6 +13,8 @@ Orden conjunto con [calidad de vídeo](../calidad-de-video/plan.md), porque el v
 5. HU-114: la sección Rendimiento completa, primero con lo de la interfaz. El grupo «Vídeo» crece con cada corte de calidad de vídeo.
 6. HU-113: separar la barra del contenido y reutilizar lo ya dibujado. Es la que más código toca, y en GPUI redibujar una parte también redibuja lo que la contiene, así que empieza con una prueba desechable. Necesita una decisión registrada antes de tocar el código.
 
+HU-119, el monitor de recursos en el reproductor, va después de HU-116, porque esa historia cambia de dónde sale el vídeo. Aprobada por el usuario el 2026-12-24 e implementada ese día en Windows. Para cerrarla faltan un mando (CA-119.2), un equipo con Linux o macOS (CA-119.6) y un episodio con intro conocida (CA-119.7).
+
 Fuera de esta feature: quitar animaciones. Esta feature no necesita modificar GPUI; la de vídeo quizá sí, y allí queda como pregunta.
 
 ## Autorización

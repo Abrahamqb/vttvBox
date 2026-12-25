@@ -92,7 +92,7 @@ pub(crate) struct Listing {
     slots: Vec<usize>,
     /// Se decía que ninguna es del idioma de la pestaña: esa línea también mueve filas.
     notice: bool,
-    /// Desde qué fila van las que no respondieron (CA-121.4).
+    /// Desde qué fila van las que no respondieron (CA-122.4).
     quiet: usize,
     /// Dónde estaba el puntero al abrir: quieto ahí no cuenta como haber tocado la lista.
     pointer: Option<Point<Pixels>>,
@@ -189,7 +189,7 @@ impl Listing {
                 on_screen(i)
                     .is_some_and(|row| row.bottom() > view.top() && row.top() < view.bottom())
             };
-            // La que se acaba de apartar tampoco: seguirla llevaría al final (CA-121.5).
+            // La que se acaba de apartar tampoco: seguirla llevaría al final (CA-122.5).
             let stays = |&i: &usize| {
                 let row = &self.rows[i];
                 rows[..quiet].contains(row) || (i >= was_quiet && rows.contains(row))
@@ -348,7 +348,7 @@ pub(crate) struct Table {
     pub shown: usize,
     /// Cuántas van en el primer grupo: las de la pestaña y la recordada, que puede no serlo.
     top: usize,
-    /// Desde qué fila van las que no respondieron a la prueba (CA-121.4).
+    /// Desde qué fila van las que no respondieron a la prueba (CA-122.4).
     pub quiet: usize,
     /// Todas las fuentes, se vean o no.
     pub total: usize,
@@ -405,7 +405,7 @@ impl Found {
         let known = |stream: &Stream| checks::known(&checks.states, stream);
         let mut rows = report.in_tab(&key.tab, &known);
         let shown = rows.shown.len();
-        // En cada grupo, de la más rápida a la más lenta; las demás conservan su orden (CA-121.5).
+        // En cada grupo, de la más rápida a la más lenta; las demás conservan su orden (CA-122.5).
         for group in [&mut rows.shown, &mut rows.unknown] {
             group.sort_by_key(|source| match checks.link(&source.stream) {
                 Some(Link::Alive(after)) => after,
@@ -463,7 +463,7 @@ impl Found {
     }
 }
 
-/// La respuesta más rápida, con dos o más y ninguna prueba pendiente (CA-121.3).
+/// La respuesta más rápida, con dos o más y ninguna prueba pendiente (CA-122.3).
 fn fastest(links: impl Iterator<Item = Option<Link>>) -> Option<Link> {
     let mut times = Vec::new();
     for link in links.flatten() {
@@ -549,7 +549,7 @@ pub(crate) struct Source {
     checking: bool,
     /// La etiqueta de la fuente recordada.
     last: Option<&'static str>,
-    /// Cómo va o en qué quedó la prueba de su conexión (HU-121).
+    /// Cómo va o en qué quedó la prueba de su conexión (HU-122).
     link: Option<Link>,
     /// Es la que antes respondió.
     pub(crate) fastest: bool,

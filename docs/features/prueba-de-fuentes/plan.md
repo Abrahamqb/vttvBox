@@ -6,7 +6,7 @@
 
 ## Orden
 
-1. HU-121, en un solo corte.
+1. HU-122, en un solo corte.
 
 ## Riesgos
 
@@ -16,7 +16,7 @@
 
 ## Pendiente de verificar
 
-- Los criterios `blocked` de HU-121 en `docs/04-calidad.md`: hacen falta addons con fuentes reales y el motor de torrents encendido.
+- Los criterios `blocked` de HU-122 en `docs/04-calidad.md`: hacen falta addons con fuentes reales y el motor de torrents encendido.
 
 ## Autorización
 

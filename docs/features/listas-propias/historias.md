@@ -1,4 +1,4 @@
-> Estado: propuesta debatible, sin confirmar. No autoriza a programar
+> Estado: aprobado (el usuario aprobó todos los documentos el 2026-12-24). Programarla sigue reservado al usuario
 > Última actualización: 2026-12-24
 > Modo: new-feature
 
@@ -22,7 +22,7 @@ Cubre: RF-L1, RNF-L1 y RNF-L2.
 6. CA-108.6: Una lista de internet no puede abrir direcciones IP privadas escritas en ella. Una lista de la red local sí.
 7. CA-108.7: En modo Televisión se escribe `https://ejemplo.invalid/a_b.m3u?x=1` solo con mando.
 
-**Estado.** propuesta, sin confirmar (2026-12-24). Decisión propuesta [AD-153](decisiones.md#ad-153-listas-m3u-aportadas-por-la-persona).
+**Estado.** documento aprobado (2026-12-24); hacerla está por decidir. Decisión propuesta [AD-153](decisiones.md#ad-153-listas-m3u-aportadas-por-la-persona).
 
 ## HU-109: Ver un canal en directo
 
@@ -38,4 +38,4 @@ Cubre: RF-L2.
 4. CA-109.4: Tras ver un canal 10 minutos, «Continuar viendo» no cambia.
 5. CA-109.5: Si el canal no abre o se corta, se ofrecen «Reintentar» y volver a la lista.
 
-**Estado.** propuesta, sin confirmar (2026-12-24). Decisión propuesta [AD-153](decisiones.md#ad-153-listas-m3u-aportadas-por-la-persona).
+**Estado.** documento aprobado (2026-12-24); hacerla está por decidir. Decisión propuesta [AD-153](decisiones.md#ad-153-listas-m3u-aportadas-por-la-persona).

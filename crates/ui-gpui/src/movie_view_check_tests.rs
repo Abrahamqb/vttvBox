@@ -563,7 +563,7 @@ fn the_tracks_of_a_played_torrent_are_remembered(cx: &mut TestAppContext) {
     );
 }
 
-/// Página con el motor encendido y la prueba de conexión activa (HU-121).
+/// Página con el motor encendido y la prueba de conexión activa (HU-122).
 fn testing(cx: &mut TestAppContext) -> Checks<'_> {
     let t = setup(cx, true);
     t.cx.update(|_, cx| cx.set_global(crate::screens::library::TestSources(true)));
@@ -579,7 +579,7 @@ fn twelve() -> Vec<Stream> {
         .collect()
 }
 
-/// CA-121.2 y CA-121.6: las 10 primeras, de 5 en 5; la prueba da el idioma y las comprobaciones
+/// CA-122.2 y CA-122.6: las 10 primeras, de 5 en 5; la prueba da el idioma y las comprobaciones
 /// de idioma van a las demás.
 #[gpui::test]
 fn the_first_ten_are_tested_and_their_language_is_not_asked_again(cx: &mut TestAppContext) {
@@ -597,7 +597,7 @@ fn the_first_ten_are_tested_and_their_language_is_not_asked_again(cx: &mut TestA
     assert!(!t.painted("sources-quiet"));
 }
 
-/// CA-121.10: se prueban tantas como se eligió.
+/// CA-122.10: se prueban tantas como se eligió.
 #[gpui::test]
 fn the_chosen_number_of_sources_is_tested(cx: &mut TestAppContext) {
     let mut t = testing(cx);
@@ -606,7 +606,7 @@ fn the_chosen_number_of_sources_is_tested(cx: &mut TestAppContext) {
     assert_eq!(t.tested(3), hashes("abc"));
 }
 
-/// CA-121.3: solo con todas las pruebas terminadas se sabe cuál es la más rápida.
+/// CA-122.3: solo con todas las pruebas terminadas se sabe cuál es la más rápida.
 #[gpui::test]
 fn the_fastest_is_named_when_every_test_ends(cx: &mut TestAppContext) {
     let mut t = testing(cx);
@@ -630,7 +630,7 @@ fn the_fastest_is_named_when_every_test_ends(cx: &mut TestAppContext) {
     assert_eq!(fastest(&mut t), [(0, 1)]);
 }
 
-/// CA-121.5: de la más rápida a la más lenta, luego las que no se probaron y al final las mudas.
+/// CA-122.5: de la más rápida a la más lenta, luego las que no se probaron y al final las mudas.
 #[gpui::test]
 fn sources_go_from_the_fastest_to_the_slowest(cx: &mut TestAppContext) {
     let mut t = testing(cx);
@@ -651,7 +651,7 @@ fn sources_go_from_the_fastest_to_the_slowest(cx: &mut TestAppContext) {
     assert_eq!(order, [5, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 0]);
 }
 
-/// CA-121.4 y CA-121.5: la que falla va al final sin llevarse el foco ni la lista, y si responde
+/// CA-122.4 y CA-122.5: la que falla va al final sin llevarse el foco ni la lista, y si responde
 /// después vuelve a su sitio.
 #[gpui::test]
 fn a_silent_source_goes_last_and_comes_back_when_it_answers(cx: &mut TestAppContext) {
@@ -680,7 +680,7 @@ fn a_silent_source_goes_last_and_comes_back_when_it_answers(cx: &mut TestAppCont
     above("source-0-1", "source-0-2", t.cx);
 }
 
-/// CA-121.7 y CA-121.8: apagar el motor o cerrar cancela y no cuenta como fallo.
+/// CA-122.7 y CA-122.8: apagar el motor o cerrar cancela y no cuenta como fallo.
 #[gpui::test]
 fn turning_the_engine_off_or_closing_cancels_the_tests(cx: &mut TestAppContext) {
     let mut t = testing(cx);
@@ -703,7 +703,7 @@ fn turning_the_engine_off_or_closing_cancels_the_tests(cx: &mut TestAppContext) 
     cancelled(&mut t, 10);
 }
 
-/// CA-121.2: otro idioma trae otras primeras, que se prueban al cerrar el menú.
+/// CA-122.2: otro idioma trae otras primeras, que se prueban al cerrar el menú.
 #[gpui::test]
 fn another_language_tests_its_own_first_sources(cx: &mut TestAppContext) {
     let mut t = testing(cx);
@@ -723,7 +723,7 @@ fn another_language_tests_its_own_first_sources(cx: &mut TestAppContext) {
     assert_eq!(t.tested(11), hashes("abcdefghijm"));
 }
 
-/// CA-121.9: apagado, que es como empieza, no se prueba ninguna.
+/// CA-122.9: apagado, que es como empieza, no se prueba ninguna.
 #[gpui::test]
 fn without_the_switch_no_source_is_tested(cx: &mut TestAppContext) {
     let mut t = setup(cx, true);
