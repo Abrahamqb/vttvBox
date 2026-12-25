@@ -1,4 +1,4 @@
-> Estado: aprobado, salvo las decisiones que se declaran propuestas
+> Estado: aprobado (el usuario aprobó todos los documentos el 2026-12-24)
 > Última actualización: 2026-12-24
 > Modo: new-feature
 
@@ -31,13 +31,13 @@ Los fondos generales de la interfaz serán sólidos y neutros, sin degradados de
 | Referencia | Diferencia | Resolución | Estado |
 | --- | --- | --- | --- |
 | C-1 | RF-02 y CA-01.2 requieren póster, nombre y sinopsis por título. Las tarjetas de Inicio y Catálogo de los mockups 01 y 07 no muestran la sinopsis. | Mantener el póster y el nombre en la tarjeta y mostrar la sinopsis del título al enfocarlo con teclado o mando, o al pasar el ratón. | Revertida por el usuario (2026-12-21). |
-| C-2 | Las referencias omiten la atribución que piden RF-10 y CA-01.4. AD-19 la sitúa en el pie de la interfaz principal. | Mostrar el crédito de TMDB de forma discreta y legible en el pie de Inicio. Repetirlo en Configuración → Acerca de sigue como propuesta. | Crédito en Inicio aprobado. |
+| C-2 | Las referencias omiten la atribución que piden RF-10 y CA-01.4. AD-19 la sitúa en el pie de la interfaz principal. | Mostrar el crédito de TMDB de forma discreta y legible en el pie de Inicio. Repetirlo en Configuración → Acerca de. | Aprobada (en Acerca de, el 2026-12-24). |
 | C-3 | Las referencias no ubican el control de torrents de RF-11 ni la marca de las fuentes que lo requieren (HU-07 y HU-08). | Ubicar el encendido y apagado en Configuración → Privacidad y marcar qué fuentes necesitan el motor. Mantener el motor apagado al iniciar y pedir consentimiento explícito antes de encenderlo desde Configuración o desde una fuente. | Aprobada (2026-12-21). |
-| C-4 | La barra superior del modo Televisión carece de un acceso a Configuración. | Abrir Configuración desde el menú del avatar, accesible con ratón, teclado y mando. | Propuesta. |
-| C-5 | La ficha del mockup 02 muestra 4K y HDR como atributos del título. Esos datos corresponden a una fuente concreta. | Mostrar 4K y HDR en la fila de la fuente únicamente cuando el addon o el stream los declaren para esa fuente. | Propuesta. |
-| C-6 | El mockup 11 presenta el cambio automático de modo activado y RF-23 deja pendiente la regla de detección. | Ofrecer la elección manual de Escritorio o Televisión. Dejar el cambio automático para cuando se apruebe un criterio de detección. | Propuesta. |
+| C-4 | La barra superior del modo Televisión carece de un acceso a Configuración. | Abrir Configuración desde el menú del avatar, accesible con ratón, teclado y mando. | Aprobada (2026-12-24). |
+| C-5 | La ficha del mockup 02 muestra 4K y HDR como atributos del título. Esos datos corresponden a una fuente concreta. | Mostrar 4K y HDR en la fila de la fuente únicamente cuando el addon o el stream los declaren para esa fuente. | Aprobada (2026-12-24). |
+| C-6 | El mockup 11 presenta el cambio automático de modo activado y RF-23 deja pendiente la regla de detección. | Ofrecer la elección manual de Escritorio o Televisión. Dejar el cambio automático para cuando se apruebe un criterio de detección. | Aprobada (2026-12-24). |
 
-**Estado** C-1 y el crédito en Inicio de C-2 aprobados. Las demás medidas siguen pendientes de respuesta del usuario.
+**Estado** Todas aprobadas por el usuario, las últimas el 2026-12-24, salvo C-1, que revirtió el 2026-12-21.
 
 **2026-12-21, C-1 revertida por decisión del usuario.** Tras probar la aplicación, el usuario rechaza la sinopsis superpuesta en la tarjeta de póster. La tarjeta muestra póster, nombre y «año · género», y al enfocarla o pasar el ratón solo cambia el realce. La sinopsis que piden RF-02 y CA-01.2 se lee en la ficha del título (y en el destacado de Inicio), ya no por cada elemento de las listas: esa contradicción queda registrada y aceptada por el usuario. CA-15.5 y CA-21.5 se ajustan.
 
@@ -45,9 +45,9 @@ Los fondos generales de la interfaz serán sólidos y neutros, sin degradados de
 
 **Aprobado el 2026-12-21, pendiente de interfaz.** HU-27 (Configuración → Acerca de) y HU-15 (crédito de Inicio) mostrarán el logotipo aprobado y la atribución de TMDB. [Requisitos de atribución de TMDB](https://developer.themoviedb.org/docs/faq#what-are-the-attribution-requirements)
 
-**2026-12-21, HU-27.** C-3 (torrents en Privacidad) y C-2 en Acerca de aplicadas por defecto, pendientes de aprobación del usuario ([AD-62](#ad-62-configuración-por-secciones-de-hu-27)). El logotipo de TMDB no se incluye: no se pudo leer la licencia de sus recursos.
+**2026-12-21, HU-27.** C-3 (torrents en Privacidad) y C-2 en Acerca de aplicadas por defecto y aprobadas por el usuario el 2026-12-24 ([AD-62](#ad-62-configuración-por-secciones-de-hu-27)). El logotipo de TMDB no se incluye: no se pudo leer la licencia de sus recursos.
 
-**2026-12-21, HU-10.** C-6 (solo elección manual de modo, sin cambio automático) y C-4 (Configuración desde el avatar en televisión) aplicadas por defecto, pendientes de aprobación del usuario ([AD-63](#ad-63-modo-televisión-y-selector-de-modo-de-hu-10)).
+**2026-12-21, HU-10.** C-6 (solo elección manual de modo, sin cambio automático) y C-4 (Configuración desde el avatar en televisión) aplicadas por defecto y aprobadas por el usuario el 2026-12-24 ([AD-63](#ad-63-modo-televisión-y-selector-de-modo-de-hu-10)).
 
 **2026-12-21, HU-16.** C-5 (4K y HDR solo en la fila de la fuente que los declara, nunca como atributo de la ficha) aplicada por defecto, aprobada por el usuario el 2026-12-24 ([AD-67](#ad-67-ficha-de-película-de-hu-16)).
 
@@ -968,7 +968,7 @@ Windows carga el recurso 1 del ejecutable al crear la clase de ventana de GPUI. 
 
 **Decisión.** La espera con conexión estable pasa de 10 a 45 s, la que ya había con conexión lenta. Desde HU-45 cada addon aparece al responder, así que esperar a uno lento no retrasa a los demás.
 
-**Consecuencias.** Cambia RNF-04, RNF-04.1 y CA-03.5, pendiente de que el usuario lo confirme. Si ningún addon responde, el aviso de que no hay fuentes tarda hasta 45 s. Saber si la conexión es lenta ya solo sirve para decirlo en la lista. También se espera más a los subtítulos de respaldo, que llegan con el video ya en marcha.
+**Consecuencias.** Cambia RNF-04, RNF-04.1 y CA-03.5; el usuario lo aprobó el 2026-12-24. Si ningún addon responde, el aviso de que no hay fuentes tarda hasta 45 s. Saber si la conexión es lenta ya solo sirve para decirlo en la lista. También se espera más a los subtítulos de respaldo, que llegan con el video ya en marcha.
 
 **Estado** Activa.
 

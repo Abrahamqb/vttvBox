@@ -21,4 +21,4 @@ Cubre: RF-08.1
 5. CA-06.5: Durante la reproducción de un episodio con dos pistas de audio y subtítulos, se puede cambiar de pista sin volver al inicio y mostrar, cambiar y ocultar los subtítulos, como en CA-04.2, CA-05.2 y CA-05.4.
 6. CA-06.6: Al volver desde un episodio, se muestra la lista de episodios de la misma temporada.
 
-**Estado.** en progreso (2026-12-20): implementada según AD-32 y AD-33 (propuestas). CA-06.1, CA-06.2, CA-06.3 y CA-06.6 en `pass`; CA-06.4 y CA-06.5 en `blocked` hasta que el usuario confirme el sonido de oído (ver `docs/04-calidad.md`). Falta que el usuario apruebe AD-32 y AD-33.
+**Estado.** en progreso (2026-12-20): implementada según AD-32 y AD-33 (aprobadas el 2026-12-24). CA-06.1, CA-06.2, CA-06.3 y CA-06.6 en `pass`; CA-06.4 y CA-06.5 en `blocked` hasta que el usuario confirme el sonido de oído (ver `docs/04-calidad.md`).

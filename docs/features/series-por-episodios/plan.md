@@ -10,7 +10,7 @@
 
 ## Estado (2026-12-20)
 
-- HU-06 implementada en `9976867` y observada: ver `docs/04-calidad.md`. Siguiente paso: que el usuario confirme de oído CA-06.4 y CA-06.5 con `experiments/test-addon/README.md` (MKV multipista de un episodio: tono de 440 Hz y, al elegir "Audio EN", de 880 Hz) y apruebe AD-32 y AD-33.
+- HU-06 implementada en `9976867` y observada: ver `docs/04-calidad.md`. Siguiente paso: que el usuario confirme de oído CA-06.4 y CA-06.5 con `experiments/test-addon/README.md` (MKV multipista de un episodio: tono de 440 Hz y, al elegir "Audio EN", de 880 Hz).
 - El código de `MovieView` cambió (AD-33): los criterios de HU-03, HU-04 y HU-05 deben volver a observarse.
 
 ## Dependencias

@@ -6,7 +6,7 @@
 
 ## AD-154: El tope de 1080p queda como respaldo
 Date: 2026-12-24
-Context: AD-72 subió el tope de dibujo de 960×540 (AD-42) a 1920×1080 y quedó pendiente de confirmar. El vídeo por GPU permite dibujar más, pero no todos los equipos podrán usarlo.
+Context: AD-72 subió el tope de dibujo de 960×540 (AD-42) a 1920×1080 y quedó pendiente de confirmar hasta el 2026-12-24. El vídeo por GPU permite dibujar más, pero no todos los equipos podrán usarlo.
 Options:
 - A) Quitar el tope en todos los equipos. Donde no haya vídeo por GPU, un 4K pasaría entero por la CPU, que con el tope ya gasta más de un núcleo.
 - B) Quitarlo solo con el vídeo por GPU y conservarlo en la vía actual, con un ajuste para fijarlo a mano.
@@ -29,7 +29,7 @@ Consequences:
 - Primero composición y el respaldo (HU-116, HU-118); después la ventana aparte, el selector y el reinicio (HU-120).
 - Cada cambio del reproductor se prueba en las dos vías.
 - Excepción a CA-114.7: esta opción se aplica al reiniciar. El resto, al momento.
-- El usuario pidió un apartado propio en Configuración. Se llama «Vídeo» y lleva las opciones de vídeo que HU-114 ponía como grupo dentro de Rendimiento; esa historia cambia. Que sea una sección y no un grupo es la lectura del asistente, pendiente de confirmar.
+- El usuario pidió un apartado propio en Configuración. Se llama «Vídeo» y lleva las opciones de vídeo que HU-114 ponía como grupo dentro de Rendimiento; esa historia cambia. Que sea una sección y no un grupo es la lectura del asistente, aprobada por el usuario el 2026-12-24.
 Status: active
 
 ## AD-158: Copia modificada del dibujante de GPUI para Windows

@@ -36,9 +36,8 @@ Las opciones de cada corte entran en la sección «Vídeo» de Configuración (H
 
 ## Preguntas abiertas
 
-1. ¿«Vídeo» es una sección de Configuración o un grupo dentro de Rendimiento? Se hizo como sección (AD-157), pendiente de confirmar.
-2. ¿Quién puede probar en una NVIDIA RTX, una AMD, una pantalla HDR, Linux y macOS? Sin ellos, esos criterios quedan en `blocked` y sus historias no se publican (AD-133).
-3. ¿Se actualiza libmpv? La interpolación por movimiento necesita una copia posterior al 2026-12-16, y Linux y macOS necesitan la suya. Se decide en el corte 2, con la publicación que exista entonces.
+1. ¿Quién puede probar en una NVIDIA RTX, una AMD, una pantalla HDR, Linux y macOS? Sin ellos, esos criterios quedan en `blocked` y sus historias no se publican (AD-133).
+2. ¿Se actualiza libmpv? La interpolación por movimiento necesita una copia posterior al 2026-12-16, y Linux y macOS necesitan la suya. Se decide en el corte 2, con la publicación que exista entonces.
 
 ## Fuera de esta feature
 

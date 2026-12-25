@@ -78,7 +78,7 @@ Corte `interfaz-adaptativa` (2026-12-20). El detalle, la clasificación de cada 
 
 ### RF-13: Navegación adaptativa
 
-Estado: aprobado (el cambio automático, RF-23, es propuesta).
+Estado: aprobado. El cambio automático (RF-23) sigue sin hacer.
 
 El sistema debe ofrecer dos modos de navegación que dan acceso a los mismos destinos: lateral en escritorio y superior en televisión. El usuario debe poder elegir el modo desde Configuración.
 Fuente: declaración del usuario del 2026-12-20 (navegación adaptativa, lateral en escritorio y superior en TV; pantallas 01 a 12 aprobadas).
@@ -255,7 +255,7 @@ Fuente: declaración del usuario del 2026-12-21.
 
 ### Interfaz adaptativa (RNF-06 a RNF-12)
 
-Corte `interfaz-adaptativa` (2026-12-20). Los umbrales marcados `[inferido]` los fijó el asistente para hacerlos verificables y quedan por aprobar. La característica ISO/IEC 25010:2023 la propuso el asistente.
+Corte `interfaz-adaptativa` (2026-12-20). Los umbrales marcados `[inferido]` los fijó el asistente para hacerlos verificables y los aprobó el usuario el 2026-12-24. La característica ISO/IEC 25010:2023 la propuso el asistente.
 
 ### RNF-06: Paridad de entrada
 

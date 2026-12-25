@@ -75,7 +75,7 @@ El sistema debe permitir crear, renombrar y eliminar colecciones, agregar y quit
 ### RF-19.1: Secciones de Configuración
 
 Refines: RF-19. Estado: derivado.
-El sistema debe mostrar un menú de secciones y solo las que tengan al menos un control: General (modo de navegación), Perfiles y Addons. Privacidad como ubicación del control del motor de torrents de RF-11 es una propuesta (C-3). «Acerca de», Reproducción y Audio y subtítulos del mockup son propuestas hasta que se apruebe su contenido. La atribución a TMDB aparece discretamente al final del contenido de Inicio (C-2, aprobado). [inferido: ocultar secciones vacías para no inventar contenido]
+El sistema debe mostrar un menú de secciones y solo las que tengan al menos un control: General (modo de navegación), Perfiles y Addons. Privacidad como ubicación del control del motor de torrents de RF-11 es la C-3, aprobada el 2026-12-24. «Acerca de», Reproducción y Audio y subtítulos del mockup son propuestas hasta que se apruebe su contenido. La atribución a TMDB aparece discretamente al final del contenido de Inicio (C-2, aprobado). [inferido: ocultar secciones vacías para no inventar contenido]
 
 ### RF-19.2: Preferencias de reproducción
 
@@ -136,7 +136,7 @@ Refines: RF-22. Estado: aprobado (2026-12-24), sin implementar.
 
 ### RF-23.1: Modo automático
 
-Refines: RF-23. Estado: propuesta. Sin criterio de detección definido.
+Refines: RF-23. Estado: aprobado (2026-12-24), sin hacer. Sin criterio de detección definido.
 
 ## No funcionales
 
@@ -177,7 +177,7 @@ Refines: RNF-11
 
 ### RNF-12.1: Reducir movimiento
 
-Refines: RNF-12. Estado: propuesta.
+Refines: RNF-12. Estado: aprobado (2026-12-24).
 
 ## Inventario de elementos de los mockups
 

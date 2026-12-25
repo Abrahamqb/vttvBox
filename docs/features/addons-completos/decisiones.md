@@ -19,7 +19,7 @@
 
 **Consecuencias.** Hay una carpeta más que mantener. Si el usuario aprueba una historia, se añade un plan y la decisión técnica correspondiente (por ejemplo, de dónde sale el identificador alterno de HU-38) antes de escribir código.
 
-**Estado** Propuesta.
+**Estado** Aprobada por el usuario el 2026-12-24.
 
 ## AD-46: Posible revisión de AD-28 por HU-36
 
@@ -29,7 +29,7 @@
 
 **Decisión.** No se cambia AD-28. Se anota HU-36 como posible revisión y, cuando el usuario la apruebe, se registrará una decisión nueva que reemplace o complemente AD-28. Contradicción preguntada al usuario (AGENTS.md, regla de la casa): se sigue sin esperar la respuesta.
 
-**Actualización (2026-12-24).** AD-28 y AD-29 se reconstruyeron a partir del código (HU-85). Falta que el equipo las confirme.
+**Actualización (2026-12-24).** AD-28 y AD-29 se reconstruyeron a partir del código (HU-85). El usuario las aprobó ese día.
 
 **Consecuencias.** Mientras tanto, HU-36 es solo una propuesta y el código sigue como está.
 
