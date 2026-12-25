@@ -19,7 +19,7 @@ button:focus-visible{outline:2px solid var(--text);outline-offset:2px}
 svg{display:block;flex:none}
 .ib{min-width:44px;height:44px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;gap:4px;flex:none}
 @media(hover:hover){.ib:not([aria-pressed=true]):hover,.sec:not(.on):hover{background:var(--hover)}}
-.ib[aria-pressed=true]{background:var(--ivory);color:var(--on-ivory)}
+.ib[aria-pressed=true]{background:var(--surface-2);color:var(--ivory)}
 [hidden]{display:none!important}
 
 /* Reproductor, como hoy */
@@ -40,8 +40,8 @@ svg{display:block;flex:none}
 /* El monitor: bajo la cabecera, a la izquierda; los avisos salen a la derecha */
 #monitor{position:absolute;top:84px;left:24px;width:min(360px,100% - 48px);max-height:calc(100% - 236px);overflow:auto;overscroll-behavior:contain;padding:16px;border-radius:12px;background:var(--panel);border:1px solid var(--glass-line)}
 #monitor h2{font-size:1rem;line-height:1.5;font-weight:600}
-#monitor header p{font-size:.875rem;color:var(--soft)}
-/* Un punto por segundo del último minuto; donde se perdieron fotogramas, una barra que crece */
+#monitor header p{font-size:.875rem;color:var(--soft);margin-bottom:12px}
+/* Solo si hubo pérdidas: un punto por segundo del último minuto y, donde se perdieron fotogramas, una barra que crece */
 #minute{display:flex;align-items:flex-end;justify-content:space-between;height:24px;margin:8px 0 16px}
 #minute i{width:2px;height:2px;border-radius:1px;background:var(--soft)}
 #minute i.bad{background:var(--warning);width:3px}
@@ -99,6 +99,7 @@ const settings = q.get("vista") === "ajustes", bad = q.get("estado") === "perdid
 $("#player").hidden = settings; $("#settings").hidden = !settings
 const drops = bad ? {38: 5, 39: 9, 52: 4} : {}
 $("#minute").innerHTML = Array.from({length: 60}, (_, s) => drops[s] ? `<i class="bad" style="height:${30 + 70 * drops[s] / 9}%"></i>` : "<i></i>").join("")
+$("#minute").hidden = !bad
 $("#lost").textContent = bad ? "18 fotogramas perdidos" : "Sin fotogramas perdidos"
 if (bad) { $("#how").textContent = "Intel Core i5-10300H"; $("#tech").textContent = "HEVC, sin aceleración"; $("#cpu").textContent = "71 %" }
 if (q.get("estado") === "sin-grafica") all(".gpu").forEach(e => e.hidden = true)

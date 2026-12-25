@@ -186,6 +186,8 @@ def play(app, source, served):
         if not opened:
             sys.exit("El vídeo no se abrió. Repite con --preparar y comprueba el perfil y el addon.")
         result["Vídeo en ventana"] = app.measure()
+        if not result["Vídeo en ventana"][-1]:
+            sys.exit(f"El vídeo {opened[1].decode()} se pidió pero no se ve.")
         app.key(F)
         time.sleep(3)
         result["Vídeo a pantalla completa"] = app.measure()

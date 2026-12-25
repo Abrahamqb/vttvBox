@@ -42,7 +42,8 @@ Con `scripts/medir.py` el 2026-12-24. Mismo portátil, ventana de 1600×900 en e
 
 - El mayor gasto es el vídeo: la CPU copia y convierte cada fotograma ([investigación](../calidad-de-video/investigacion.md)).
 - En reposo, lo que dibuja son los ojos del avatar: cada paso redibuja la ventana entera.
-- Minimizada no dibuja nada y aun así gasta un 7 %. La causa está sin identificar (HU-112).
+- Minimizada no dibuja nada y aun así gasta un 7 %. No lo añade la herramienta: sin ella salió entre 7 y 9 %. La causa está sin identificar (HU-112).
+- Reposo y minimizada salen más altos que en las medidas anteriores (4 a 8 % y 2 a 3 %). Aquí se mide a los 10 o 20 segundos de abrir; falta comprobar si baja con el tiempo.
 - El vídeo 1080p24 varió entre 26 y 61 % en nueve tomas: para comparar un cambio hace falta más de una medida.
 - 1080p a 60 fps no se midió con esta herramienta. La tabla de calidad de vídeo tiene una toma suelta.
 
