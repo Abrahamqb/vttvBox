@@ -51,6 +51,7 @@ const MAX_TRACK_ENTRIES: usize = 512;
 const LIBRARY_FILE: &str = "libmpv-2.dll";
 #[cfg(target_os = "macos")]
 const LIBRARY_FILE: &str = "libmpv.2.dylib";
+/// Archivo de la biblioteca en Linux.
 #[cfg(not(any(windows, target_os = "macos")))]
 const LIBRARY_FILE: &str = "libmpv.so.2";
 
@@ -869,12 +870,7 @@ fn drain_events(core: &Core, shared: &Shared, preferred: Option<Language>) -> Se
             }
             Event::FileLoaded => {
                 seen.loaded = true;
-                let paused = core.property("pause").as_deref() == Some("yes");
-                shared.set_state(if paused {
-                    PlaybackState::Paused
-                } else {
-                    PlaybackState::Playing
-                });
+                publish_loaded(shared, |name| core.property(name));
             }
             Event::Shown => seen.shown = true,
             Event::Ended => shared.set_state(PlaybackState::Ended),
@@ -885,6 +881,22 @@ fn drain_events(core: &Core, shared: &Shared, preferred: Option<Language>) -> Se
             Event::Other => {}
         }
     }
+}
+
+/// El medio ya se abrió: publica el estado y las pistas a la vez. La lista leída durante la
+/// carga puede estar a medias, y la interfaz decide el aviso de idioma con la primera que ve
+/// con el medio listo.
+fn publish_loaded(shared: &Shared, get: impl Fn(&str) -> Option<String>) {
+    let paused = get("pause").as_deref() == Some("yes");
+    let (audio_tracks, subtitle_tracks) = read_tracks(get);
+    let mut info = lock(&shared.info);
+    info.audio_tracks = audio_tracks;
+    info.subtitle_tracks = subtitle_tracks;
+    info.state = if paused {
+        PlaybackState::Paused
+    } else {
+        PlaybackState::Playing
+    };
 }
 
 /// Subtítulos externos del medio actual. mpv solo los acepta con el medio ya cargado, así
@@ -1181,6 +1193,18 @@ mod tests {
             hearing_impaired: false,
             visual_impaired: false,
         }
+    }
+
+    #[test]
+    fn a_loaded_medium_is_never_shown_with_the_partial_track_list_of_its_load() {
+        let shared = Shared::default();
+        lock(&shared.info).audio_tracks = vec![track(1, Some("eng"), None, true, false)];
+        publish_loaded(&shared, fake_property);
+        let info = lock(&shared.info).clone();
+        assert_eq!(info.state, PlaybackState::Playing);
+        let (audio, subtitles) = read_tracks(fake_property);
+        assert_eq!(info.audio_tracks, audio);
+        assert_eq!(info.subtitle_tracks, subtitles);
     }
 
     #[test]

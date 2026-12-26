@@ -11,6 +11,9 @@ use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::path::Path;
 use std::sync::Arc;
 
+/// `MPV_ERROR_OPTION_NOT_FOUND` de `client.h`.
+const OPTION_NOT_FOUND: c_int = -5;
+
 type Handle = *mut c_void;
 type Callback = Option<unsafe extern "C" fn(*mut c_void)>;
 
@@ -232,6 +235,10 @@ impl Core {
         let (n, v) = (cstring(name)?, cstring(value)?);
         // SAFETY: manejador válido y dos cadenas C que viven durante la llamada.
         let code = unsafe { (self.api.set_option_string)(self.handle, n.as_ptr(), v.as_ptr()) };
+        // Una libmpv compilada sin Lua no tiene `ytdl` ni `osc`: ya están apagados.
+        if code == OPTION_NOT_FOUND && matches!(name, "ytdl" | "osc") {
+            return Ok(());
+        }
         if code < 0 {
             return Err(format!("opción {name}: {}", self.api.error(code)));
         }

@@ -515,6 +515,7 @@ fn gamepad_pauses_seeks_and_navigates_the_track_dialog(cx: &mut TestAppContext) 
     assert!(!view.read_with(cx, |view, _| view.tracks.open));
 }
 
+#[cfg(target_os = "windows")]
 #[gpui::test]
 fn the_gamepad_chooses_the_buttons_and_volume_never_traps_it(cx: &mut TestAppContext) {
     use crate::input::gamepad::{Command as Pad, connect_for_test};
@@ -646,6 +647,7 @@ fn track_panel_lists_marks_switches_and_closes_without_pausing(cx: &mut TestAppC
     );
 }
 
+#[cfg(target_os = "windows")]
 fn one_audio_track(player: &FakePlayer) {
     let track = Track {
         id: 1,
@@ -660,10 +662,12 @@ fn one_audio_track(player: &FakePlayer) {
     player.info.lock().unwrap().audio_tracks = vec![track];
 }
 
+#[cfg(target_os = "windows")]
 fn button_focused(view: &gpui::Entity<PlayerView>, cx: &mut VisualTestContext) -> bool {
     cx.update(|window, cx| view.read(cx).tracks_focus.is_focused(window))
 }
 
+#[cfg(target_os = "windows")]
 #[gpui::test]
 fn a_lone_audio_track_still_offers_the_panel_and_the_button_gets_focus_back(
     cx: &mut TestAppContext,
@@ -711,6 +715,7 @@ fn space_picks_a_row_and_the_player_shows_no_help(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("help-Back").is_none());
 }
 
+#[cfg(target_os = "windows")]
 #[gpui::test]
 fn the_gamepad_opens_the_track_panel(cx: &mut TestAppContext) {
     use crate::input::gamepad::{Command as Pad, connect_for_test};
@@ -1460,6 +1465,7 @@ fn without_the_setting_there_is_no_resource_monitor(cx: &mut TestAppContext) {
 
 /// CA-119.2, CA-119.3 y CA-119.7: ratón, teclado y mando abren y cierran el panel, que cuenta lo
 /// perdido desde antes de abrirlo y no llega a los controles.
+#[cfg(target_os = "windows")]
 #[gpui::test]
 fn the_resource_monitor_opens_from_every_input(cx: &mut TestAppContext) {
     cx.update(|cx| Monitor::offer(true, cx));

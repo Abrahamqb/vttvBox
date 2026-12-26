@@ -81,6 +81,8 @@ impl VideoChoice {
         input::close_dialog(DIALOG, cx);
     }
 
+    // Solo los usa el mando, que hoy es de Windows.
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     #[cfg(test)]
     pub(crate) fn change(cx: &App) -> Option<Change> {
         Self::of(cx).change

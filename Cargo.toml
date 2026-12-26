@@ -20,7 +20,8 @@ infra-player = { path = "crates/infra-player" }
 infra-streaming = { path = "crates/infra-streaming" }
 
 gpui = "0.3.0"
-gpui_platform = "0.3.0"
+# En Linux, sin estas dos features la aplicación arranca sin ventana (AD-167).
+gpui_platform = { version = "0.3.0", features = ["wayland", "x11"] }
 gpui_renderer_d3d11 = "0.3.0"
 # Cliente bloqueante con TLS del sistema (schannel en Windows), ver AD-15.
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "native-tls"] }
