@@ -115,3 +115,17 @@ Options:
 Decision: A (que no haya maquetas lo decidió el usuario; no tocar el historial es propuesta del asistente, como en AD-138).
 Consequences: siguen en el historial de Git y en el equipo que las tenía. Los números 01 a 13 que citan los documentos ya no enlazan nada. Lo aprobado en una maqueta se describe con texto en su historia o en el diseño de la feature.
 Status: active
+
+## AD-169: La clave de TMDB se guarda como secreto de GitHub Actions
+
+Date: 2026-12-26
+Context: AD-168 integra la clave al compilar con `--release`. Una compilación en GitHub no tiene el `.env` local, así que saldría sin clave. AD-132 pide que los ajustes de GitHub se hagan desde el navegador, y el usuario pidió al asistente que lo hiciera.
+Alternatives considered:
+- A) Crear el secreto de repositorio `TMDB_API_KEY` con `gh`, desde la sesión de una cuenta con permiso de administración.
+- B) Crearlo a mano desde el navegador.
+Decision: A (el usuario pidió configurarlo; usar `gh` es elección del asistente). Es una excepción a AD-132 solo para este secreto.
+Consequences:
+- El secreto existe desde el 2026-12-26. Ningún workflow lo usa todavía, porque no hay uno que compile versiones publicables. El que se cree debe pasarlo como variable de entorno `TMDB_API_KEY` solo al paso de compilación.
+- GitHub no entrega los secretos a los pull requests de forks. Esas compilaciones salen sin clave.
+- Si cambia la clave, se actualizan el secreto y el `.env` local.
+Status: active

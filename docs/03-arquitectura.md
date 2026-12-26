@@ -229,3 +229,4 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-166](features/primera-prueba-de-reproduccion/decisiones.md#ad-166-el-medio-se-declara-abierto-con-sus-pistas-ya-leídas) El medio se declara abierto con sus pistas ya leídas
 - [AD-167](features/primera-prueba-de-reproduccion/decisiones.md#ad-167-gpui-se-compila-con-wayland-y-x11) GPUI se compila con Wayland y X11
 - [AD-168](features/proveedor-de-metadatos/decisiones.md#ad-168-tmdb-como-único-proveedor-con-la-clave-integrada) TMDB como único proveedor, con la clave integrada
+- [AD-169](features/gobierno-del-repositorio/decisiones.md#ad-169-la-clave-de-tmdb-se-guarda-como-secreto-de-github-actions) La clave de TMDB se guarda como secreto de GitHub Actions
