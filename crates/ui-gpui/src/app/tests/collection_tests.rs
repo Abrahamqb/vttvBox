@@ -170,6 +170,15 @@ fn collections_edit_titles_and_keep_saved_lists_and_profiles_independent(cx: &mu
     assert_eq!(collections.list(profile).unwrap()[0].name, "mar");
     cx.simulate_keystrokes("escape");
     focused("collections/1", cx);
+    // CA-70.10: la tarjeta se anuncia con su nombre.
+    cx.simulate_accessibility_activation();
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    let (nodes, _) = cx.update(|window, _| input::accessible_for_test(window));
+    assert!(
+        nodes.iter().any(|n| n == "Button mar, 0 títulos"),
+        "{nodes:?}"
+    );
 
     click("shell/home", cx);
     click("catalog/movie/0", cx);

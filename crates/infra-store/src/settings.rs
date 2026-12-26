@@ -2,7 +2,9 @@
 //! cada perfil (AD-101, AD-108).
 
 use crate::SqliteStore;
-use application::{DisplayMode, NavPlace, SettingsError, SettingsStore, SourcePrefs, SourceTab};
+use application::{
+    DisplayMode, NavPlace, SettingsError, SettingsStore, SourcePrefs, SourceTab, VideoPath,
+};
 use domain::{Language, ProfileId};
 use rusqlite::OptionalExtension;
 use rusqlite::types::ValueRef;
@@ -13,8 +15,15 @@ const NAV_PLACE: &str = "nav_place";
 const CACHE_GB: &str = "torrent_cache_gb";
 const IMAGE_MB: &str = "image_cache_mb";
 const CHECK_LANGUAGES: &str = "check_source_languages";
+const TEST_SOURCES: &str = "test_sources";
+const DISCARD_SILENT: &str = "discard_silent_sources";
+const TEST_COUNT: &str = "test_sources_count";
 const TORRENTS_ALWAYS_ON: &str = "torrents_always_on";
 const LANGUAGES: &str = "language_preferences";
+const SKIP_INTROS: &str = "skip_intros";
+const LIVE_AVATAR: &str = "live_avatar";
+const RESOURCE_MONITOR: &str = "resource_monitor";
+const VIDEO_PATH: &str = "video_path";
 
 fn error(e: impl std::fmt::Display) -> SettingsError {
     SettingsError::Storage(e.to_string())
@@ -79,6 +88,30 @@ impl SettingsStore for SqliteStore {
         self.save_setting(CHECK_LANGUAGES, if on { "1" } else { "0" })
     }
 
+    fn test_sources(&self) -> Result<Option<bool>, SettingsError> {
+        Ok(self.number(TEST_SOURCES)?.map(|value| value != 0))
+    }
+
+    fn set_test_sources(&self, on: bool) -> Result<(), SettingsError> {
+        self.save_setting(TEST_SOURCES, if on { "1" } else { "0" })
+    }
+
+    fn discard_silent(&self) -> Result<Option<bool>, SettingsError> {
+        Ok(self.number(DISCARD_SILENT)?.map(|value| value != 0))
+    }
+
+    fn set_discard_silent(&self, on: bool) -> Result<(), SettingsError> {
+        self.save_setting(DISCARD_SILENT, if on { "1" } else { "0" })
+    }
+
+    fn test_count(&self) -> Result<Option<u32>, SettingsError> {
+        self.number(TEST_COUNT)
+    }
+
+    fn set_test_count(&self, count: u32) -> Result<(), SettingsError> {
+        self.save_setting(TEST_COUNT, &count.to_string())
+    }
+
     fn torrents_always_on(&self) -> Result<Option<bool>, SettingsError> {
         // Solo lo que se guardó al aceptar cuenta como consentimiento.
         Ok(self.text(TORRENTS_ALWAYS_ON)?.map(|value| value == "1"))
@@ -94,6 +127,50 @@ impl SettingsStore for SqliteStore {
 
     fn set_languages(&self, on: bool) -> Result<(), SettingsError> {
         self.save_setting(LANGUAGES, if on { "1" } else { "0" })
+    }
+
+    fn skip_intros(&self) -> Result<Option<bool>, SettingsError> {
+        Ok(self.number(SKIP_INTROS)?.map(|value| value != 0))
+    }
+
+    fn set_skip_intros(&self, on: bool) -> Result<(), SettingsError> {
+        self.save_setting(SKIP_INTROS, if on { "1" } else { "0" })
+    }
+
+    fn live_avatar(&self) -> Result<Option<bool>, SettingsError> {
+        Ok(self.number(LIVE_AVATAR)?.map(|value| value != 0))
+    }
+
+    fn set_live_avatar(&self, on: bool) -> Result<(), SettingsError> {
+        self.save_setting(LIVE_AVATAR, if on { "1" } else { "0" })
+    }
+
+    fn resource_monitor(&self) -> Result<Option<bool>, SettingsError> {
+        Ok(self.number(RESOURCE_MONITOR)?.map(|value| value != 0))
+    }
+
+    fn set_resource_monitor(&self, on: bool) -> Result<(), SettingsError> {
+        self.save_setting(RESOURCE_MONITOR, if on { "1" } else { "0" })
+    }
+
+    fn video_path(&self) -> Result<Option<VideoPath>, SettingsError> {
+        Ok(match self.text(VIDEO_PATH)?.as_deref() {
+            Some("automatic") => Some(VideoPath::Automatic),
+            Some("composed") => Some(VideoPath::Composed),
+            Some("window") => Some(VideoPath::Window),
+            Some("compatible") => Some(VideoPath::Compatible),
+            _ => None,
+        })
+    }
+
+    fn set_video_path(&self, path: VideoPath) -> Result<(), SettingsError> {
+        let value = match path {
+            VideoPath::Automatic => "automatic",
+            VideoPath::Composed => "composed",
+            VideoPath::Window => "window",
+            VideoPath::Compatible => "compatible",
+        };
+        self.save_setting(VIDEO_PATH, value)
     }
 
     fn source_prefs(&self, profile: ProfileId) -> Result<Option<SourcePrefs>, SettingsError> {
@@ -195,6 +272,7 @@ impl SqliteStore {
         Ok(text.flatten())
     }
 
+    /// Guarda una preferencia, sustituyendo la que hubiera con esa clave.
     pub(super) fn save_setting(&self, key: &str, value: &str) -> Result<(), SettingsError> {
         self.conn()
             .map_err(error)?
@@ -229,6 +307,30 @@ mod tests {
             settings.set_image_mb(256).unwrap();
             assert_eq!(settings.torrents_always_on(), Ok(false));
             settings.set_torrents_always_on(true).unwrap();
+            assert_eq!(settings.skip_intros(), Ok(true));
+            settings.set_skip_intros(false).unwrap();
+            assert_eq!(settings.live_avatar(), Ok(true));
+            settings.set_live_avatar(false).unwrap();
+            assert_eq!(settings.test_sources(), Ok(false));
+            settings.set_test_sources(true).unwrap();
+            assert_eq!(settings.discard_silent(), Ok(true));
+            settings.set_discard_silent(false).unwrap();
+            assert_eq!(settings.test_count(), Ok(10));
+            settings.set_test_count(500).unwrap();
+            assert_eq!(settings.test_count(), Ok(99));
+            settings.set_test_count(25).unwrap();
+            assert_eq!(settings.resource_monitor(), Ok(false));
+            settings.set_resource_monitor(true).unwrap();
+            assert_eq!(settings.video_path(), Ok(VideoPath::Automatic));
+            for path in [
+                VideoPath::Automatic,
+                VideoPath::Composed,
+                VideoPath::Compatible,
+                VideoPath::Window,
+            ] {
+                settings.set_video_path(path).unwrap();
+                assert_eq!(settings.video_path(), Ok(path));
+            }
             assert_eq!(settings.nav_place(), Ok(NavPlace::Top));
             for place in [NavPlace::Left, NavPlace::Top, NavPlace::Right] {
                 settings.set_nav_place(place).unwrap();
@@ -240,6 +342,13 @@ mod tests {
             assert_eq!(settings.cache_gb(), Ok(Some(8)));
             assert_eq!(settings.image_mb(), Ok(Some(256)));
             assert_eq!(settings.torrents_always_on(), Ok(true));
+            assert_eq!(settings.skip_intros(), Ok(false));
+            assert_eq!(settings.live_avatar(), Ok(false));
+            assert_eq!(settings.test_sources(), Ok(true));
+            assert_eq!(settings.discard_silent(), Ok(false));
+            assert_eq!(settings.test_count(), Ok(25));
+            assert_eq!(settings.resource_monitor(), Ok(true));
+            assert_eq!(settings.video_path(), Ok(VideoPath::Window));
             assert_eq!(settings.nav_place(), Ok(NavPlace::Right));
         });
     }

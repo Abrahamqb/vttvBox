@@ -7,6 +7,7 @@ exclude = ["experiments", "vendor"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
+license = "PolyForm-Noncommercial-1.0.0"
 publish = false
 
 [workspace.dependencies]
@@ -19,7 +20,9 @@ infra-player = { path = "crates/infra-player" }
 infra-streaming = { path = "crates/infra-streaming" }
 
 gpui = "0.3.0"
-gpui_platform = "0.3.0"
+# En Linux, sin estas dos features la aplicación arranca sin ventana (AD-167).
+gpui_platform = { version = "0.3.0", features = ["wayland", "x11"] }
+gpui_renderer_d3d11 = "0.3.0"
 # Cliente bloqueante con TLS del sistema (schannel en Windows), ver AD-15.
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "native-tls"] }
 dotenvy = "0.15"
@@ -57,16 +60,29 @@ proptest = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 wiremock = "0.6"
 
+# Documentación obligatoria (HU-87 a HU-89, AD-140). El alcance está en clippy.toml.
+[workspace.lints.rust]
+missing_docs = "deny"
+
+[workspace.lints.rustdoc]
+all = { level = "deny", priority = -1 }
+
 [workspace.lints.clippy]
+missing_docs_in_private_items = "deny"
+missing_errors_doc = "deny"
+missing_panics_doc = "deny"
 unwrap_used = "deny"
 expect_used = "deny"
 panic = "deny"
+undocumented_unsafe_blocks = "deny"
 
 # AD-37 (temporal): librqbit-utp 0.7.0 de crates.io depende de ringbuf 0.4.8 (RUSTSEC-2026-0293).
 # Se fija el commit 06e1c53 de ikatson/librqbit-utp (PR 3, ringbuf 0.5.2). Se retira cuando se publique una versión compatible.
 [patch.crates-io]
 # AD-78: copia parcheada para acotar el disco (vendor/README.md).
 librqbit = { path = "vendor/librqbit" }
+# AD-158: copia parcheada para poner vídeo debajo de la interfaz en Windows (vendor/README.md).
+gpui_renderer_d3d11 = { path = "vendor/gpui_renderer_d3d11" }
 librqbit-utp = { git = "https://github.com/ikatson/librqbit-utp", rev = "06e1c53c8df6edb2830d6aab64a6d4bed8479908" }
 
 # Compilación de desarrollo más rápida y liviana (AD-30): sin información de depuración en
@@ -80,7 +96,7 @@ debug = false
 
 # Los decodificadores de imágenes sí se optimizan (AD-121): sin esto, una portada guardada tarda
 # 94 ms en decodificarse en vez de 5, y una foto de fondo casi un segundo.
-# Compila dentro de sí el decodificador de WebP, el formato de media MetaHub.
+# Compila dentro de sí el decodificador de WebP.
 [profile.dev.package.gpui]
 opt-level = 3
 

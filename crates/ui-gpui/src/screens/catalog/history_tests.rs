@@ -7,9 +7,9 @@ use crate::player::{
 };
 use crate::screens::library::{ActiveLibrary, LibrarySession};
 use application::{
-    AddonStore, ConnectionMonitor, FoundSubtitle, LinkProbe, ManageAddons, ManageProfiles,
-    ManageProgress, MetadataProvider, PlaybackInfo, PlaybackState, SavedTitle, SpeedSample,
-    StreamError, StreamProvider, StreamTarget, SubtitleFinder, Track,
+    AddonStore, ConnectionMonitor, FoundSubtitle, Intro, IntroFinder, LinkProbe, ManageAddons,
+    ManageProfiles, ManageProgress, MetadataProvider, PlaybackInfo, PlaybackState, SavedTitle,
+    SpeedSample, StreamError, StreamProvider, StreamTarget, SubtitleFinder, Track,
 };
 use domain::{Addon, Episode, Profile, ProfileId, Stream, StreamSource, Subtitle, TitleDetails};
 use gpui::{Modifiers, TestAppContext, VisualTestContext, size};
@@ -43,6 +43,23 @@ impl MetadataProvider for Sources {
 
     fn episodes(&self, _: u64, _: u16) -> Result<Vec<Episode>, MetadataError> {
         Ok(Vec::new())
+    }
+}
+
+/// Todo tiene intro, salvo un vídeo de más de 1000 s, con el que el servicio falla.
+#[derive(Default)]
+struct Intros(std::sync::Mutex<Vec<(StreamTarget, f64)>>);
+
+impl IntroFinder for Intros {
+    fn find(&self, target: &StreamTarget, duration: f64) -> Result<Vec<Intro>, MetadataError> {
+        self.0.lock().unwrap().push((target.clone(), duration));
+        if duration > 1000. {
+            return Err(MetadataError::Unavailable("estado HTTP 500".into()));
+        }
+        Ok(vec![Intro {
+            start_secs: 0.,
+            end_secs: 30.,
+        }])
     }
 }
 
@@ -146,6 +163,7 @@ fn services() -> (
             progress: progress.clone(),
             languages: store.clone(),
             settings,
+            storage: None,
             streams: Ok(streams),
         }),
         player: Ok(player.clone()),
@@ -206,6 +224,68 @@ fn movie(id: u64) -> Title {
     }
 }
 
+/// CA-101.2, CA-101.5 y CA-102.2: se pregunta una vez, un fallo no se nota y apagado no se pregunta.
+#[gpui::test]
+fn the_intro_is_asked_once_and_neither_a_failure_nor_the_switch_stops_the_video(
+    cx: &mut TestAppContext,
+) {
+    let (mut services, player, _, profile, _) = services();
+    let intros = Arc::new(Intros::default());
+    let store = services.store.as_mut().unwrap();
+    store.streams = store.streams.clone().map(|s| s.with_intros(intros.clone()));
+    cx.update(|cx| {
+        cx.bind_keys(input::actions::bindings());
+        cx.bind_keys(controls::bindings());
+    });
+    let (catalog, cx) = cx.add_window_view(|_, cx| CatalogView::new(services, profile, cx));
+    cx.simulate_resize(size(px(1100.), px(760.)));
+    // Película (otra cada vez, para no retomar), duración, si está encendido, si sale el botón y cuántas veces se ha preguntado.
+    for (id, duration, on, offered, asked) in [
+        (1, 600., true, true, 1),
+        (2, 6000., true, false, 2),
+        (3, 600., false, false, 2),
+    ] {
+        cx.update(|_, cx| cx.set_global(SkipIntros(on)));
+        let title = movie(id);
+        cx.update(|window, cx| catalog.update(cx, |view, cx| view.open(title, window, cx)));
+        cx.run_until_parked();
+        click("movie/play", cx);
+        click("sources/row/0-0", cx);
+        let Some(Opened::Movie(opened)) = catalog.read_with(cx, |view, _| view.opened.clone())
+        else {
+            panic!("la ficha sigue abierta");
+        };
+        let playback = opened
+            .read_with(cx, |movie, _| movie.playback().cloned())
+            .unwrap();
+        sample(&player, PlaybackState::Playing, 5., duration);
+        crate::player::view::tests::frame(&playback, &player, cx);
+        player.calls.lock().unwrap().clear();
+        cx.executor().advance_clock(Duration::from_secs(1));
+        cx.run_until_parked();
+        assert_eq!(cx.debug_bounds("player-skip-intro").is_some(), offered);
+        assert_eq!(intros.0.lock().unwrap().len(), asked);
+        playback.read_with(cx, |view, _| {
+            assert_eq!(view.info.state, PlaybackState::Playing);
+            assert_eq!(view.status(), None);
+        });
+        let calls = player.calls.lock().unwrap();
+        assert!(
+            !calls
+                .iter()
+                .any(|call| matches!(call, Call::Pause(_) | Call::Seek(_) | Call::Stop))
+        );
+        drop(calls);
+        catalog.update(cx, |view, cx| view.close(cx));
+        cx.run_until_parked();
+    }
+    let imdb_id = "tt0000001".to_owned();
+    assert_eq!(
+        intros.0.lock().unwrap()[0],
+        (StreamTarget::Movie { imdb_id }, 600.)
+    );
+}
+
 /// HU-41: el respaldo espera a conocer las pistas del medio y solo actúa si no trae ninguna.
 #[gpui::test]
 fn fallback_subtitles_are_added_only_when_the_media_has_none(cx: &mut TestAppContext) {
@@ -235,6 +315,7 @@ fn fallback_subtitles_are_added_only_when_the_media_has_none(cx: &mut TestAppCon
         external: false,
         forced: false,
         hearing_impaired: false,
+        visual_impaired: false,
     }];
     wait(cx);
     player.info.lock().unwrap().subtitle_tracks.clear();
@@ -655,6 +736,7 @@ fn the_fallback_is_asked_when_no_subtitle_is_in_the_wanted_language(cx: &mut Tes
         external: false,
         forced: false,
         hearing_impaired: false,
+        visual_impaired: false,
     };
     let play = |row: &str, cx: &mut VisualTestContext| {
         click(row, cx);

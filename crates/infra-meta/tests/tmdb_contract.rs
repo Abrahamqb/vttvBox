@@ -387,6 +387,59 @@ async fn poster_is_downloaded_from_image_base_without_credentials() {
     assert!(requests[0].headers.get("authorization").is_none());
 }
 
+/// CA-123.3 y CA-123.4: la portada que solo se conoce por el IMDb sale de TMDB, y al servidor de
+/// imágenes no le llega la clave.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cover_known_only_by_its_imdb_id_comes_from_tmdb() {
+    let server = MockServer::start().await;
+    for (id, movies, shows) in [
+        (
+            "tt0000001",
+            json!([{"id": 1, "poster_path": "/p1.jpg"}]),
+            json!([]),
+        ),
+        (
+            "tt0000002",
+            json!([]),
+            json!([{"id": 2, "poster_path": "/p1.jpg"}]),
+        ),
+        (
+            "tt0000003",
+            json!([{"id": 3, "poster_path": null}]),
+            json!([]),
+        ),
+    ] {
+        Mock::given(path(format!("/find/{id}")))
+            .and(query_param("external_source", "imdb_id"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(json!({"movie_results": movies, "tv_results": shows})),
+            )
+            .mount(&server)
+            .await;
+    }
+    Mock::given(path("/t/p/w342/p1.jpg"))
+        .and(query_param_is_missing("api_key"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(b"jpeg".to_vec()))
+        .expect(2)
+        .mount(&server)
+        .await;
+    for (poster, expected) in [
+        ("imdb:tt0000001", Ok(b"jpeg".to_vec())),
+        (
+            "https://images.metahub.space/poster/small/tt0000002/img",
+            Ok(b"jpeg".to_vec()),
+        ),
+        ("imdb:tt0000003", Err(MetadataError::NotFound)),
+    ] {
+        let found = blocking(server.uri(), image_base(&server), V3_KEY, move |c| {
+            c.poster(poster)
+        })
+        .await;
+        assert_eq!(found, expected, "{poster}");
+    }
+}
+
 /// Regresión de HU-16 y HU-20: las imágenes de la ficha (fondo, retrato y miniatura) van en
 /// sus propios tamaños, no en el de los pósters.
 #[tokio::test(flavor = "multi_thread")]
@@ -410,6 +463,29 @@ async fn sheet_images_are_downloaded_in_their_own_sizes() {
         .unwrap();
 
         assert_eq!(bytes, b"jpeg", "{size}");
+    }
+}
+
+/// CA-47.2: solo un 404 o 410 dice que la portada no existe; un 500 puede pasar.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_poster_that_does_not_exist_is_told_apart_from_a_failure() {
+    for (status, gone) in [(404, true), (410, true), (500, false)] {
+        let server = MockServer::start().await;
+        Mock::given(path("/t/p/w342/p1.jpg"))
+            .respond_with(ResponseTemplate::new(status))
+            .mount(&server)
+            .await;
+        let url = format!("{}/p1.jpg", image_base(&server));
+        let error = blocking(server.uri(), image_base(&server), V3_KEY, move |c| {
+            c.poster(&url)
+        })
+        .await
+        .unwrap_err();
+        assert_eq!(
+            error == MetadataError::NotFound,
+            gone,
+            "{status}: {error:?}"
+        );
     }
 }
 

@@ -371,6 +371,8 @@ fn abbreviation(word: &str) -> Option<Language> {
     }
 }
 
+/// Idioma que nombra una palabra del texto de una fuente. `word` conserva las mayúsculas, porque
+/// las abreviaturas solo cuentan así, y `lower` es la misma palabra en minúsculas.
 pub(crate) fn language(word: &str, lower: &str) -> Option<Language> {
     abbreviation(word).or(match lower {
         "latino" => Some(Language::SpanishLatam),

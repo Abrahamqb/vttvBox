@@ -17,11 +17,13 @@ use gpui::{
     linear_color_stop, linear_gradient, prelude::*, px, relative, rems,
 };
 
+/// Acción sobre una entrada de «Continuar viendo».
 pub(crate) type EntryAction<V> = fn(&mut V, ProgressEntry, &mut Window, &mut Context<V>);
 
 /// Imagen apaisada de una entrada.
 pub(crate) type ArtOf<'a> = &'a dyn Fn(&ProgressEntry) -> Picture;
 
+/// Fila «Continuar viendo», con una tarjeta por entrada y las acciones de seguir y quitar.
 pub(crate) fn row<V: 'static>(
     entries: &[ProgressEntry],
     scroll: &ScrollHandle,
@@ -100,6 +102,8 @@ pub(crate) fn row<V: 'static>(
                 );
             let card = input::clickable(
                 theme::pointer(div().id(("resume", index)))
+                    .role(gpui::accesskit::Role::Button)
+                    .aria_label(title(entry))
                     .w_full()
                     .p_1()
                     .rounded_lg()
@@ -185,6 +189,7 @@ pub(crate) fn row<V: 'static>(
             ),
     )
 }
+/// Título de la entrada, con temporada y número si es un episodio.
 pub(crate) fn title(entry: &ProgressEntry) -> String {
     match (entry.season, entry.episode) {
         (Some(season), Some(episode)) => format!("{} · T{season} E{episode}", entry.title.name),
@@ -192,6 +197,7 @@ pub(crate) fn title(entry: &ProgressEntry) -> String {
     }
 }
 
+/// Barra con lo que se ha visto; `None` si no se conoce la duración.
 pub(crate) fn bar(entry: &ProgressEntry) -> Option<Div> {
     Some(track(entry.position_secs, entry.duration_secs?))
 }

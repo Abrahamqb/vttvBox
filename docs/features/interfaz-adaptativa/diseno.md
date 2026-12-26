@@ -1,3 +1,7 @@
+> Estado: aprobado (el usuario aprobó todos los documentos el 2026-12-24)
+> Última actualización: 2026-12-24
+> Modo: new-feature
+
 # Diseño visual y navegación
 
 Este documento reúne las referencias visuales de la interfaz adaptativa de vttvBox y propone un sistema visual para escritorio y televisión. Los valores son propuestas para validar durante implementación. Las imágenes son referencias de composición y contenido; no fijan colores ni comportamiento que contradigan este documento. Se conserva el cristal translúcido aprobado para paneles y controles superpuestos. AD-38 exige fondos neutros y sin degradados ni halos sintéticos; la translucidez localizada de un panel no convierte el fondo general en una superficie decorativa.
@@ -6,21 +10,21 @@ Este documento reúne las referencias visuales de la interfaz adaptativa de vttv
 
 | Orden | Vista | Referencia |
 |---:|---|---|
-| 01 | Inicio | [mockups/01-inicio.png](mockups/01-inicio.png) |
-| 02 | Película | [mockups/02-pelicula.png](mockups/02-pelicula.png) |
-| 03 | Fuentes disponibles | [mockups/03-fuentes.png](mockups/03-fuentes.png) |
-| 04 | Reproductor | [mockups/04-reproductor.png](mockups/04-reproductor.png) |
-| 05 | Audio y subtítulos | [mockups/05-audio-subtitulos.png](mockups/05-audio-subtitulos.png) |
-| 06 | Serie | [mockups/06-serie.png](mockups/06-serie.png) |
-| 07 | Catálogo | [mockups/07-catalogo.png](mockups/07-catalogo.png) |
-| 08 | Búsqueda en TV | [mockups/08-busqueda-tv.png](mockups/08-busqueda-tv.png) |
-| 09 | Biblioteca | [mockups/09-biblioteca.png](mockups/09-biblioteca.png) |
-| 10 | Perfiles | [mockups/10-perfiles.png](mockups/10-perfiles.png) |
-| 11 | Configuración | [mockups/11-configuracion.png](mockups/11-configuracion.png) |
-| 12 | Addons | [mockups/12-addons.png](mockups/12-addons.png) |
-| 13 | Siguiente episodio (HU-80) | [prototipo](mockups/siguiente-episodio/index.html), con fotogramas de «Caminandes», (CC) Blender Foundation, CC BY |
+| 01 | Inicio | `01-inicio.png` |
+| 02 | Película | `02-pelicula.png` |
+| 03 | Fuentes disponibles | `03-fuentes.png` |
+| 04 | Reproductor | `04-reproductor.png` |
+| 05 | Audio y subtítulos | `05-audio-subtitulos.png` |
+| 06 | Serie | `06-serie.png` |
+| 07 | Catálogo | `07-catalogo.png` |
+| 08 | Búsqueda en TV | `08-busqueda-tv.png` |
+| 09 | Biblioteca | `09-biblioteca.png` |
+| 10 | Perfiles | `10-perfiles.png` |
+| 11 | Configuración | `11-configuracion.png` |
+| 12 | Addons | `12-addons.png` |
+| 13 | Siguiente episodio (HU-80) | prototipo, con fotogramas de «Caminandes», (CC) Blender Foundation, CC BY |
 
-Los PNG del 01 al 12 se copiaron sin edición desde `C:/Users/jesus/.codex/generated_images/01a2964f-90c3-7772-918a-ad4e7ec15b09`, en orden ascendente de `LastWriteTime`. Se conservaron sus bytes; la tabla siguiente registra SHA-256 del original y se comprobó contra cada copia.
+Los PNG del 01 al 12 se copiaron sin edición desde `~/.codex/generated_images/01a2964f-90c3-7772-918a-ad4e7ec15b09`, en orden ascendente de `LastWriteTime`. Se conservaron sus bytes; la tabla siguiente registra SHA-256 del original y se comprobó contra cada copia.
 
 | Archivo | SHA-256 |
 |---|---|
@@ -95,7 +99,7 @@ Todos los controles tienen nombre accesible, rol, valor y estado; el foco es vis
 
 ## Movimiento
 
-Los márgenes son los de AD-131: 120–180 ms para cambios de estado; 200–300 ms y 24 px como mucho para paneles, diálogos y avisos; hasta 500 ms cuando una foto pasa de una pantalla a otra. Mover el foco es inmediato y ninguna animación retrasa una acción. No animar fondos ni añadir parallax. Las filas pueden desplazarse de forma inmediata o con transición breve. Con “Reducir movimiento” activado, eliminar desplazamientos y transiciones no esenciales; mantener solo cambios instantáneos de estado y feedback de foco.
+Los márgenes son los de AD-131: 120–180 ms para cambios de estado; 200–300 ms y 24 px como mucho para paneles, diálogos y avisos; hasta 500 ms cuando una foto pasa de una pantalla a otra. Mover el foco es inmediato y ninguna animación retrasa una acción. No animar fondos ni añadir parallax. Las filas pueden desplazarse de forma inmediata o con transición breve. Con “Reducir movimiento” activado, eliminar desplazamientos y transiciones no esenciales; mantener solo cambios instantáneos de estado y feedback de foco. Excepción: los ojos del avatar de la barra se mueven siempre, salvo que se apague en Rendimiento (AD-152).
 
 ## Validación pendiente
 

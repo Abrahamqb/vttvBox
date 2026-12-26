@@ -1,19 +1,29 @@
 //! Navegación espacial pura: dado un conjunto de rectángulos y una dirección, elige el
 //! vecino. Sin GPUI, para poder probarla (HU-11).
 
+/// Dirección en que se mueve el foco.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Dir {
+    /// Arriba.
     Up,
+    /// Abajo.
     Down,
+    /// Izquierda.
     Left,
+    /// Derecha.
     Right,
 }
 
+/// Rectángulo de un elemento en la ventana, en píxeles.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rect {
+    /// Borde izquierdo.
     pub x: f32,
+    /// Borde superior.
     pub y: f32,
+    /// Ancho.
     pub w: f32,
+    /// Alto.
     pub h: f32,
 }
 
@@ -26,6 +36,8 @@ impl Rect {
 /// Peso del desvío lateral frente a la distancia en la dirección del movimiento: con 2, un
 /// vecino en la misma columna le gana a uno de otra columna que está una fila más cerca.
 const CROSS_WEIGHT: f32 = 2.;
+/// Diferencia de puntuación, en píxeles, que solo es redondeo.
+const TIE: f32 = 0.1;
 
 /// Los rangos de `a` y `b` se solapan en el eje horizontal (`x`) o en el vertical.
 fn overlaps(a: Rect, b: Rect, horizontal: bool) -> bool {
@@ -71,8 +83,11 @@ pub fn next(rects: &[Rect], from: usize, dir: Dir) -> Option<usize> {
         };
         let score = along + CROSS_WEIGHT * cross;
         let ahead = overlaps(origin, *rect, vertical);
-        // `true` gana: enfrente, y a igual condición el más cercano.
-        if best.is_none_or(|(_, b_ahead, s)| (ahead, -score) > (b_ahead, -s)) {
+        // Gana el de enfrente, y a igual condición el más cercano. Si empatan salvo por el
+        // redondeo a píxeles, el primero.
+        if best.is_none_or(|(_, b_ahead, s)| {
+            (ahead && !b_ahead) || (ahead == b_ahead && score + TIE < s)
+        }) {
             best = Some((i, ahead, score));
         }
     }
@@ -95,13 +110,17 @@ pub fn active_dialog<K>(
 /// Diálogo abierto con el elemento que lo abrió. El origen se fija una sola vez, con el foco
 /// real del primer fotograma tras abrirlo, y los clics posteriores no lo cambian.
 pub struct Dialog<K> {
+    /// Nombre con que se abre y se cierra.
     pub name: &'static str,
+    /// Elemento al que vuelve el foco al cerrar.
     pub origin: Option<K>,
+    /// Lo que tenía el foco antes de abrir, por si el origen ya no está.
     pub previous: Vec<K>,
     claimed: bool,
 }
 
 impl<K> Dialog<K> {
+    /// Diálogo recién abierto, sin origen.
     pub fn new(name: &'static str, previous: Vec<K>) -> Self {
         Self {
             name,
@@ -111,6 +130,7 @@ impl<K> Dialog<K> {
         }
     }
 
+    /// Indica a qué elemento vuelve el foco al cerrar.
     pub fn set_origin(&mut self, origin: Option<K>) {
         self.origin = origin;
         self.claimed = true;
@@ -133,11 +153,16 @@ pub fn claim<K: Clone>(stack: &mut [Dialog<K>], live: impl FnOnce() -> Option<K>
 /// primer elemento pintado, una sola vez, y a partir de ahí esperar.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Start {
+    /// En el elemento preferido, por su posición.
     Preferred(usize),
+    /// En el primero.
     First,
+    /// Todavía en ninguno.
     Wait,
 }
 
+/// Decide dónde empieza el foco: en el preferido si está; si no, en el primero, salvo que ya
+/// hubiera foco o no haya elementos.
 pub fn start(preferred: Option<usize>, pool_len: usize, landed: bool) -> Start {
     match preferred {
         Some(p) => Start::Preferred(p),
@@ -163,6 +188,17 @@ pub fn successor<K: PartialEq>(prev: &[K], gone: &K, now: &[K]) -> Option<usize>
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    /// Regresión: de un perfil hacia abajo, «Editar» y «Eliminar» quedan a la misma distancia y el
+    /// redondeo elegía «Eliminar».
+    #[test]
+    fn a_rounding_tie_goes_to_the_first() {
+        let rect = |x, y, w, h| Rect { x, y, w, h };
+        let tile = rect(563., 0., 154., 154.);
+        let edit = rect(582., 200., 55., 55.);
+        let delete = rect(642., 200., 55., 55.);
+        assert_eq!(next(&[tile, edit, delete], 0, Dir::Down), Some(1));
+    }
 
     #[test]
     fn a_dialog_origin_is_fixed_when_opened_and_clicks_do_not_change_it() {

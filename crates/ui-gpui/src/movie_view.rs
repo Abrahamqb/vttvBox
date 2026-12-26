@@ -10,7 +10,7 @@ use crate::player::loading::Cover;
 use crate::player::next::{Departure, NextUp};
 use crate::player::progress::PlaybackProgress;
 use crate::player::view::{Episodes, PlayerAction, PlayerView};
-use crate::screens::library::{ActiveLibrary, Languages};
+use crate::screens::library::{ActiveLibrary, DiscardSilent, Languages, SkipIntros};
 use crate::screens::movie::{Controls, Detail, Show, back_link};
 use crate::screens::sources::{self, StreamsState};
 use crate::torrent_panel::{Engine, TorrentPanel, category};
@@ -45,11 +45,14 @@ pub struct Back;
 /// Lo que se va a ver: una película, o un episodio de una serie (AD-33).
 #[derive(Clone)]
 pub enum Watch {
+    /// Una película.
     Movie(Title),
+    /// Un episodio, con su serie.
     Episode(Title, Episode),
 }
 
 impl Watch {
+    /// Lo que hay que reproducir para seguir una entrada del progreso.
     pub(crate) fn from_progress(entry: &ProgressEntry) -> Option<Self> {
         let title = Title {
             id: entry.title.id,
@@ -101,6 +104,14 @@ impl Watch {
         match self {
             Self::Movie(_) => "esta película",
             Self::Episode(..) => "este episodio",
+        }
+    }
+
+    /// El título y, si es una serie, su episodio.
+    fn parts(&self) -> (Title, Option<Episode>) {
+        match self {
+            Self::Movie(title) => (title.clone(), None),
+            Self::Episode(title, episode) => (title.clone(), Some(episode.clone())),
         }
     }
 
@@ -275,9 +286,11 @@ impl SubtitleSearch {
 
 impl EventEmitter<Back> for MovieView {}
 
+/// Pide abrir los addons en Configuración.
 pub(crate) struct OpenAddons;
 impl EventEmitter<OpenAddons> for MovieView {}
 
+/// Avisa de que empezó o terminó una reproducción.
 pub(crate) struct PlaybackChanged;
 
 /// Se eligió un título de «Más como esta»: la pantalla que aloja la ficha abre la suya.
@@ -308,6 +321,7 @@ struct Switch {
     unasked: bool,
 }
 
+/// Ficha de una película o de un episodio, con sus fuentes y su reproductor.
 pub struct MovieView {
     watch: Watch,
     service: Result<ListStreams, String>,
@@ -317,7 +331,9 @@ pub struct MovieView {
     query: Option<Arc<StreamsQuery>>,
     /// Addons de `query` que aún no han respondido.
     unanswered: Vec<usize>,
+    /// Lo que se ve en la lista de fuentes: pestaña, filas y selección.
     pub(crate) listing: sources::Listing,
+    /// Idiomas comprobados de las fuentes de torrent.
     pub(crate) checks: checks::Checks,
     /// En las pruebas, cuánto tarda cada addon según el reloj simulado.
     #[cfg(test)]
@@ -383,6 +399,7 @@ pub struct MovieView {
 }
 
 impl MovieView {
+    /// Crea la ficha de `watch`. Los servicios que fallaron llegan con el texto que se muestra.
     pub fn new(
         watch: Watch,
         service: Result<ListStreams, String>,
@@ -443,6 +460,7 @@ impl MovieView {
         }
     }
 
+    /// Guarda el progreso en ese perfil y busca desde dónde seguir. `None` no guarda nada.
     pub(crate) fn track_progress(&mut self, progress: Option<(ManageProgress, ProfileId)>) {
         self.progress = progress;
         self.reload_resume();
@@ -481,6 +499,7 @@ impl MovieView {
         }
     }
 
+    /// Abre las fuentes desde «Continuar viendo» o la biblioteca: al cerrar se vuelve allí.
     pub(crate) fn open_from_library(&mut self, cx: &mut Context<Self>) {
         self.from_library = true;
         self.open_sources(cx);
@@ -497,10 +516,12 @@ impl MovieView {
         }
     }
 
+    /// Desplazamiento vertical de la ficha.
     pub(crate) fn scroll_y(&self) -> Pixels {
         self.detail.scroll_y()
     }
 
+    /// Usa la imagen de fondo y el idioma original de la ficha de la serie, ya cargados.
     pub(crate) fn borrow_backdrop(&mut self, series: &Detail) {
         self.detail.borrow_backdrop(series);
         self.series_original = series.details().map(|d| d.title.original_language);
@@ -524,6 +545,7 @@ impl MovieView {
         self.detail.set_for_test(details);
     }
 
+    /// Abre el diálogo de fuentes y las busca.
     pub(crate) fn open_sources(&mut self, cx: &mut Context<Self>) {
         input::open_dialog(sources::DIALOG, cx);
         self.sources_open = true;
@@ -654,6 +676,20 @@ impl MovieView {
             })
             .ok();
         }));
+    }
+
+    /// De qué depende ahora la lista.
+    fn table_key(&self, cx: &gpui::App) -> sources::TableKey {
+        let languages = Languages::on(cx);
+        sources::TableKey {
+            tab: self.shown_tab(cx),
+            profile: self.language.filter(|_| languages),
+            original: self.title_language,
+            subtitles: self.subtitles,
+            languages,
+            last: self.last_source.clone(),
+            discard: DiscardSilent::on(cx),
+        }
     }
 
     /// Los idiomas que se ven: los guardados o el del audio del perfil.
@@ -802,6 +838,7 @@ impl MovieView {
         cx.notify();
     }
 
+    /// Cierra las fuentes y lleva a los addons.
     pub(crate) fn go_to_addons(&mut self, cx: &mut Context<Self>) {
         self.upcoming = None;
         self.close_sources(cx);
@@ -813,10 +850,13 @@ impl MovieView {
         self.torrents.update(cx, |panel, cx| panel.ask(cx));
     }
 
+    /// Cierra lo último que se abrió del diálogo de fuentes: el menú de idiomas o el diálogo
+    /// entero.
     pub(crate) fn dismiss_sources(&mut self, cx: &mut Context<Self>) {
         if self.choosing {
             self.choosing = false;
             input::refocus(sources::OPEN_TABS, cx);
+            self.auto_test(cx);
             cx.notify();
             return;
         }
@@ -836,7 +876,7 @@ impl MovieView {
         cx: &mut Context<Self>,
     ) {
         if *panel.read(cx).engine() != Engine::On {
-            self.cancel_checks();
+            self.cancel_torrent_checks(cx);
             // Apagarlo suelta lo abierto por adelantado (CA-81.5).
             if let Some(upcoming) = &mut self.upcoming {
                 upcoming.ahead = None;
@@ -867,6 +907,7 @@ impl MovieView {
         cx.notify();
     }
 
+    /// Reproduce una fuente o, si es un torrent con el motor apagado, pide encenderlo.
     pub(crate) fn play(&mut self, stream: &Stream, window: &mut Window, cx: &mut Context<Self>) {
         self.waiting = None;
         let player = match &self.player {
@@ -1002,6 +1043,7 @@ impl MovieView {
             match (action, stream) {
                 (PlayerAction::Back, _) => movie.leave_player(window, cx),
                 (PlayerAction::ChooseSource, _) => movie.choose_another(window, cx),
+                (&PlayerAction::Measured(duration), _) => movie.find_intros(duration, cx),
                 (PlayerAction::Heard, Some(stream)) => movie.remember_tracks(&stream, view, cx),
                 (&PlayerAction::Watching { ending, starved }, _) => {
                     movie.prepare_next(ending, starved, cx);
@@ -1062,6 +1104,10 @@ impl MovieView {
     }
 
     fn offer_episodes(&self, cx: &mut Context<Self>) {
+        // En una película no hay botones de episodio, ni apagados (CA-78.1).
+        if !matches!(self.watch, Watch::Episode(..)) {
+            return;
+        }
         let episodes = Episodes {
             previous: self.around.0.is_some(),
             next: self.around.1.is_some(),
@@ -1351,6 +1397,7 @@ impl MovieView {
         }
     }
 
+    /// Reproductor abierto, si hay uno.
     pub(crate) fn playback(&self) -> Option<&Entity<PlayerView>> {
         self.playing.as_ref()
     }
@@ -1505,6 +1552,33 @@ impl MovieView {
         .detach();
     }
 
+    /// Pide las intros de lo que se ve (HU-101). El vídeo no espera, y un fallo solo se registra.
+    fn find_intros(&self, duration: f64, cx: &mut Context<Self>) {
+        let Some(service) = self.service.clone().ok().filter(|_| SkipIntros::on(cx)) else {
+            return;
+        };
+        let (play_id, (title, episode)) = (self.play_id, self.watch.parts());
+        let found = cx
+            .background_executor()
+            .spawn(async move { service.intros(&title, episode.as_ref(), duration) });
+        cx.spawn(async move |this, cx| {
+            let intros = match found.await {
+                Ok(intros) => intros,
+                Err(error) => {
+                    tracing::warn!(%error, "no se pudo saber dónde está la intro");
+                    return;
+                }
+            };
+            this.update(cx, |view, cx| {
+                if let Some(playback) = view.playing.as_ref().filter(|_| play_id == view.play_id) {
+                    playback.update(cx, |playback, cx| playback.offer_intros(intros, cx));
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     fn subtitle_search(
         &self,
         service: ListStreams,
@@ -1512,10 +1586,7 @@ impl MovieView {
         connection: Connection,
         fallback: bool,
     ) -> SubtitleSearch {
-        let (title, episode) = match &self.watch {
-            Watch::Movie(title) => (title.clone(), None),
-            Watch::Episode(title, episode) => (title.clone(), Some(episode.clone())),
-        };
+        let (title, episode) = self.watch.parts();
         SubtitleSearch {
             service,
             player: self.player.clone().ok(),
@@ -1608,6 +1679,7 @@ impl MovieView {
         }
     }
 
+    /// Vuelve un paso: cierra las fuentes, detiene el vídeo o sale de la ficha.
     pub(crate) fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.sources_open {
             self.dismiss_sources(cx);
@@ -1628,22 +1700,13 @@ impl Render for MovieView {
             }
             Watch::Episode(..) => (None, None),
         };
-        let languages = Languages::on(cx);
-        let tab = self.shown_tab(cx);
-        let profile = self.language.filter(|_| languages);
-        let key = sources::TableKey {
-            tab: tab.clone(),
-            profile,
-            original: self.title_language,
-            subtitles: self.subtitles,
-            languages,
-            last: self.last_source.clone(),
-        };
+        let key = self.table_key(cx);
+        let (languages, tab, profile) = (key.languages, key.tab.clone(), key.profile);
         let searching = !self.unanswered.is_empty();
         let (table, lead) = match &mut self.streams {
             StreamsState::Ready(found) if self.sources_open => (
-                found.table(key, &self.checks.states),
-                sources::lead(&found.report),
+                found.table(key, &self.checks),
+                sources::lead(&found.report, searching),
             ),
             _ => Default::default(),
         };
@@ -1664,7 +1727,7 @@ impl Render for MovieView {
         let anchor = match &self.streams {
             StreamsState::Ready(_) if self.sources_open => self.listing.sync(
                 table.rows.iter().map(|source| source.id).collect(),
-                (table.slots(lead, notice), notice),
+                (table.slots(lead, notice), notice, table.failed()),
                 &self.streams_scroll,
                 self.choosing,
                 window,
@@ -1681,7 +1744,7 @@ impl Render for MovieView {
             } else if input::is_focused(&sources::check_key(id), window, cx) {
                 focused = Some(id);
                 // Si el resultado quitó el botón enfocado, el foco va a su fila.
-                if !(engine_on && source.checkable) {
+                if !source.has_button(engine_on) {
                     input::refocus(sources::row_key(id), cx);
                 }
             }
@@ -1748,7 +1811,6 @@ impl Render for MovieView {
             window,
             cx,
             |_, title, _, cx| cx.emit(OpenTitle(title)),
-            |view| &mut view.detail,
         );
         div()
             .size_full()

@@ -50,6 +50,7 @@ enum Tab {
     More,
 }
 
+/// Ficha de una serie, con sus temporadas y el episodio abierto.
 pub struct SeriesView {
     series: Title,
     catalog: BrowseCatalog,
@@ -83,10 +84,12 @@ pub struct SeriesView {
 }
 
 impl SeriesView {
+    /// Si hay un episodio abierto.
     pub(crate) fn has_episode(&self) -> bool {
         self.episode.is_some()
     }
 
+    /// Crea la ficha de `series` y empieza a cargarla.
     pub fn new(
         series: Title,
         catalog: BrowseCatalog,
@@ -129,11 +132,13 @@ impl SeriesView {
         }
     }
 
+    /// Guarda el progreso en ese perfil. `None` no guarda nada.
     pub(crate) fn track_progress(&mut self, progress: Option<(ManageProgress, ProfileId)>) {
         self.progress = progress;
         self.reload_progress();
     }
 
+    /// Abre después el episodio de esa entrada del progreso.
     pub(crate) fn ask_for(&mut self, entry: &ProgressEntry) {
         self.asked = entry.season.zip(entry.episode);
     }
@@ -383,7 +388,12 @@ impl SeriesView {
         }
     }
 
-    fn open_episode(&mut self, episode: Episode, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_episode(
+        &mut self,
+        episode: Episode,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         input::open_screen(window, cx);
         let before = self.source_before(&episode);
         let watch = Watch::Episode(self.series.clone(), episode);
@@ -419,6 +429,7 @@ impl SeriesView {
         cx.notify();
     }
 
+    /// Desplazamiento vertical de lo que se ve: la serie o el episodio.
     pub(crate) fn scroll_y(&self, cx: &App) -> Pixels {
         match &self.episode {
             Some(episode) => episode.read(cx).scroll_y(),
@@ -426,6 +437,7 @@ impl SeriesView {
         }
     }
 
+    /// Reproductor abierto, si hay uno.
     pub(crate) fn playback<'a>(&'a self, cx: &'a App) -> Option<&'a Entity<PlayerView>> {
         self.episode.as_ref()?.read(cx).playback()
     }
@@ -585,11 +597,7 @@ impl SeriesView {
         let tabs = [
             (Tab::Episodes, "Episodios", true),
             (Tab::Cast, "Reparto", self.detail.has_cast()),
-            (
-                Tab::More,
-                self.detail.more_heading(),
-                self.detail.has_more(),
-            ),
+            (Tab::More, "Más como esta", self.detail.has_more()),
         ];
         if !tabs[1].2 && !tabs[2].2 {
             return Vec::new();
@@ -600,6 +608,9 @@ impl SeriesView {
             .map(|(ix, (tab, label, _))| {
                 let on = self.tab == tab;
                 let el = theme::pointer(div().id(("tab", ix)))
+                    .role(gpui::accesskit::Role::Tab)
+                    .aria_label(label)
+                    .aria_selected(on)
                     .px_2()
                     .py_1()
                     .rounded_md()
@@ -698,7 +709,7 @@ impl SeriesView {
             .overflow_hidden()
             .when(!pending, |card| card.bg(theme::surface_2()))
             .children(pending.then(|| skeleton::block().size_full()))
-            // Sin miniatura (Cinemeta no la da), la tarjeta dice su número en vez de quedar vacía.
+            // Sin miniatura, la tarjeta dice su número en vez de quedar vacía.
             .when(
                 (episode.thumbnail.as_ref()).is_none_or(|url| self.failed_thumbnails.contains(url)),
                 |card| {
@@ -754,7 +765,16 @@ impl SeriesView {
                     .text_sm()
                     .child(SharedString::from(runtime(minutes)))
             }));
+        let mut name = episode_label(episode);
+        if let Some(minutes) = episode.runtime_minutes {
+            name = format!("{name}, {}", runtime(minutes));
+        }
+        if saved.is_some_and(|entry| entry.watched) {
+            name = format!("{name}, visto");
+        }
         let card = theme::pointer(div().id(("episode", i)))
+            .role(gpui::accesskit::Role::Button)
+            .aria_label(name)
             .w(rems(20.5))
             .flex_none()
             .p_1()
@@ -810,7 +830,11 @@ impl Render for SeriesView {
             )
             .into_any_element()
         });
-        let tab = self.tab;
+        // Sin portadas, «Más como esta» puede quedarse vacía y perder su pestaña.
+        let tab = match self.tab {
+            Tab::More if !self.detail.has_more() => Tab::Episodes,
+            tab => tab,
+        };
         let on_episodes = tab == Tab::Episodes;
         let bar = div()
             .w_full()
@@ -818,8 +842,6 @@ impl Render for SeriesView {
             .flex_wrap()
             .items_center()
             .gap_4()
-            // La pestaña de los relacionados llega tarde y no puede empujar los episodios.
-            .when(self.detail.suggested(), |bar| bar.min_h(rems(2.75)))
             .children(self.tabs(cx))
             .children(on_episodes.then(|| {
                 div()
@@ -851,14 +873,11 @@ impl Render for SeriesView {
                 Tab::More => Show::More,
             },
         };
-        let page = self.detail.render(
-            &self.series,
-            controls,
-            window,
-            cx,
-            |_, title, _, cx| cx.emit(OpenTitle(title)),
-            |view| &mut view.detail,
-        );
+        let page = self
+            .detail
+            .render(&self.series, controls, window, cx, |_, title, _, cx| {
+                cx.emit(OpenTitle(title))
+            });
         div()
             .size_full()
             .relative()
@@ -888,7 +907,7 @@ fn episode_blocks() -> impl IntoElement {
         }))
 }
 
-/// Nombre de la temporada según el proveedor, o "Temporada <n>" si no tiene.
+/// Nombre de la temporada según el proveedor, o «Temporada 3» si no tiene.
 fn season_label(season: &Season) -> String {
     if season.name.is_empty() {
         format!("Temporada {}", season.number)
@@ -1496,6 +1515,70 @@ mod tests {
     }
 
     #[gpui::test]
+    fn closing_the_sources_returns_to_the_episode_that_opened_them(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let (page, cx) = cx.add_window_view(series_page(Ok(vec![season(1), season(2)])));
+        cx.run_until_parked();
+        let series = page.read_with(cx, |page, _| page.series.clone());
+        for chosen in [1, 2] {
+            series.update(cx, |view, cx| view.pick_season(chosen, cx));
+            cx.run_until_parked();
+            cx.update(|window, cx| input::focus_for_test("series/episode/3", window, cx));
+            cx.simulate_keystrokes("enter");
+            cx.run_until_parked();
+            assert!(has_focus("sources/close", cx));
+            cx.simulate_keystrokes("enter");
+            cx.run_until_parked();
+            assert!(series.read_with(cx, |view, _| view.episode.is_none()));
+            assert!(has_focus("series/episode/3", cx), "temporada {chosen}");
+        }
+    }
+
+    /// CA-70.10: lo que se pulsa en la ficha tiene nodo, rol y nombre; y al cerrar las fuentes
+    /// el lector de pantalla vuelve a oír el episodio.
+    #[gpui::test]
+    fn the_sheet_controls_are_announced(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let (page, cx) = cx.add_window_view(series_page(Ok(vec![season(1)])));
+        cx.run_until_parked();
+        cx.simulate_accessibility_activation();
+        let series = page.read_with(cx, |page, _| page.series.clone());
+        series.update(cx, |view, cx| {
+            let mut details = view.detail.details().unwrap().clone();
+            details.cast = vec![domain::CastMember {
+                name: "Intérprete".into(),
+                character: None,
+                portrait: None,
+            }];
+            view.detail.set_for_test(details);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| input::focus_for_test("series/episode/0", window, cx));
+        cx.run_until_parked();
+        let (nodes, focused) = cx.update(|window, _| input::accessible_for_test(window));
+        for expected in [
+            "Button 1. Episodio 1",
+            "Button Temporada 1",
+            "Tab Episodios (elegido)",
+            "Tab Reparto",
+        ] {
+            assert!(
+                nodes.iter().any(|node| node == expected),
+                "{expected}: {nodes:?}"
+            );
+        }
+        assert_eq!(focused.as_deref(), Some("Button 1. Episodio 1"));
+
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        let (_, focused) = cx.update(|window, _| input::accessible_for_test(window));
+        assert_eq!(focused.as_deref(), Some("Button 1. Episodio 1"));
+    }
+
+    #[gpui::test]
     fn tabs_and_sections_without_data_are_not_painted(cx: &mut TestAppContext) {
         let (page, cx) = cx.add_window_view(series_page(Ok(vec![season(1)])));
         cx.run_until_parked();
@@ -1518,31 +1601,6 @@ mod tests {
         assert!(cx.update(|_, cx| input::is_painted_for_test("series/tab/1", cx)));
         assert!(cx.debug_bounds("movie-cast").is_some());
         assert!(cx.debug_bounds("movie-more").is_none());
-    }
-
-    #[gpui::test]
-    fn late_suggestions_add_their_tab_without_moving_the_episodes(cx: &mut TestAppContext) {
-        let (page, cx) = cx.add_window_view(series_page(Ok(vec![season(1)])));
-        cx.run_until_parked();
-        let series = page.read_with(cx, |page, _| page.series.clone());
-        series.update(cx, |view, cx| {
-            view.detail.suggested = true;
-            cx.notify();
-        });
-        cx.run_until_parked();
-        let at = cx.update(|_, cx| input::center_for_test("series/episode/0", cx));
-        series.update(cx, |view, cx| {
-            let mut details = view.detail.details().unwrap().clone();
-            details.recommendations = vec![view.series.clone()];
-            view.detail.set_for_test(details);
-            cx.notify();
-        });
-        cx.run_until_parked();
-        assert!(cx.update(|_, cx| input::is_painted_for_test("series/tab/1", cx)));
-        assert_eq!(
-            cx.update(|_, cx| input::center_for_test("series/episode/0", cx)),
-            at
-        );
     }
 
     #[test]

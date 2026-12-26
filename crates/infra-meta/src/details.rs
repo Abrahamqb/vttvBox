@@ -1,15 +1,18 @@
+//! Fichas y episodios de TMDB, y los títulos que solo se conocen por su IMDb.
+
 use super::{
     TmdbClient,
     browse::{Item, MovieItem, ShowItem},
     kind_path,
 };
-use crate::images::{BACKDROP_SIZE, PORTRAIT_SIZE, STILL_SIZE};
+use crate::images::{BACKDROP_SIZE, PORTRAIT_SIZE, STILL_SIZE, is_image_path};
 use application::MetadataError;
 use domain::{CastMember, Episode, Season, TitleDetails, TitleKind};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 impl TmdbClient {
+    /// Ficha completa de un título, a partir de su identificador en el catálogo.
     pub(super) fn title_details(
         &self,
         kind: TitleKind,
@@ -25,14 +28,12 @@ impl TmdbClient {
         Ok(details)
     }
 
-    /// Un título guardado con Cinemeta sin identificador de TMDB se busca por su IMDb. Solo
-    /// ocurre con TMDB elegido.
+    /// Un título guardado sin identificador de TMDB se busca por su IMDb.
     fn tmdb_id(&self, kind: TitleKind, id: u64) -> Result<u64, MetadataError> {
         let Some(imdb) = synthetic_imdb(id) else {
             return Ok(id);
         };
-        let found: Found =
-            self.api_get(&format!("find/{imdb}"), &[("external_source", "imdb_id")])?;
+        let found = self.find(&imdb)?;
         match kind {
             TitleKind::Movie => found.movie_results,
             TitleKind::Series => found.tv_results,
@@ -40,6 +41,19 @@ impl TmdbClient {
         .first()
         .map(|found| found.id)
         .ok_or_else(|| MetadataError::InvalidResponse("TMDB no conoce este título".into()))
+    }
+
+    fn find(&self, imdb: &str) -> Result<Found, MetadataError> {
+        self.api_get(&format!("find/{imdb}"), &[("external_source", "imdb_id")])
+    }
+
+    /// Ruta de la portada del título `imdb`, sea película o serie.
+    pub(super) fn poster_path(&self, imdb: &str) -> Result<String, MetadataError> {
+        let found = self.find(imdb)?;
+        (found.movie_results.into_iter())
+            .chain(found.tv_results)
+            .find_map(|item| item.poster_path.filter(|path| is_image_path(path)))
+            .ok_or(MetadataError::NotFound)
     }
 
     fn load_details<T: DeserializeOwned + Into<Item>>(
@@ -171,6 +185,7 @@ pub(super) fn synthetic_id(imdb: &str) -> u64 {
     SYNTHETIC | (digits.len() as u64) << 40 | digits.parse().unwrap_or(0)
 }
 
+/// Si el identificador es de TMDB y no uno derivado de IMDb.
 pub(super) fn is_tmdb_id(id: u64) -> bool {
     (1..SYNTHETIC).contains(&id)
 }
@@ -184,6 +199,7 @@ struct Found {
 #[derive(Deserialize)]
 struct FoundItem {
     id: u64,
+    poster_path: Option<String>,
 }
 
 #[derive(Deserialize)]

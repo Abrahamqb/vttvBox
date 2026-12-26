@@ -1,5 +1,5 @@
-> Estado: borrador, pendiente de aprobación (las entradas `propuesta` y los umbrales `[inferido]`)
-> Última actualización: 2026-12-20
+> Estado: aprobado (el usuario aprobó todos los documentos el 2026-12-24)
+> Última actualización: 2026-12-24
 > Modo: new-feature
 
 # Requisitos: interfaz adaptativa
@@ -75,7 +75,7 @@ El sistema debe permitir crear, renombrar y eliminar colecciones, agregar y quit
 ### RF-19.1: Secciones de Configuración
 
 Refines: RF-19. Estado: derivado.
-El sistema debe mostrar un menú de secciones y solo las que tengan al menos un control: General (modo de navegación), Perfiles y Addons. Privacidad como ubicación del control del motor de torrents de RF-11 es una propuesta (C-3). «Acerca de», Reproducción y Audio y subtítulos del mockup son propuestas hasta que se apruebe su contenido. La atribución a TMDB aparece discretamente al final del contenido de Inicio (C-2, aprobado). [inferido: ocultar secciones vacías para no inventar contenido]
+El sistema debe mostrar un menú de secciones y solo las que tengan al menos un control: General (modo de navegación), Perfiles y Addons. Privacidad como ubicación del control del motor de torrents de RF-11 es la C-3, aprobada el 2026-12-24. «Acerca de», Reproducción y Audio y subtítulos del mockup son propuestas hasta que se apruebe su contenido. La atribución a TMDB aparece discretamente al final del contenido de Inicio (C-2, aprobado). [inferido: ocultar secciones vacías para no inventar contenido]
 
 ### RF-19.2: Preferencias de reproducción
 
@@ -124,19 +124,19 @@ La sección Addons debe contener el campo de la dirección del manifiesto, el av
 
 ### RF-20.1: Ver el tráiler
 
-Refines: RF-20. Estado: propuesta. Sin criterios definidos.
+Refines: RF-20. Estado: aprobado (2026-12-24), sin implementar.
 
 ### RF-21.1: Ajustar subtítulos
 
-Refines: RF-21. Estado: propuesta. Sin criterios definidos.
+Refines: RF-21. Estado: aprobado (2026-12-24), sin implementar.
 
 ### RF-22.1: Búsquedas recientes y personas
 
-Refines: RF-22. Estado: propuesta. Sin criterios definidos.
+Refines: RF-22. Estado: aprobado (2026-12-24), sin implementar.
 
 ### RF-23.1: Modo automático
 
-Refines: RF-23. Estado: propuesta. Sin criterio de detección definido.
+Refines: RF-23. Estado: aprobado (2026-12-24), sin hacer. Sin criterio de detección definido.
 
 ## No funcionales
 
@@ -177,11 +177,11 @@ Refines: RNF-11
 
 ### RNF-12.1: Reducir movimiento
 
-Refines: RNF-12. Estado: propuesta.
+Refines: RNF-12. Estado: aprobado (2026-12-24).
 
 ## Inventario de elementos de los mockups
 
-Los PNG de referencia se conservan en `mockups/`, numerados por LastWriteTime ascendente: [01 Inicio](mockups/01-inicio.png), [02 película](mockups/02-pelicula.png), [03 fuentes](mockups/03-fuentes.png), [04 reproductor](mockups/04-reproductor.png), [05 audio y subtítulos](mockups/05-audio-subtitulos.png), [06 serie](mockups/06-serie.png), [07 catálogo](mockups/07-catalogo.png), [08 búsqueda TV](mockups/08-busqueda-tv.png), [09 biblioteca](mockups/09-biblioteca.png), [10 perfiles](mockups/10-perfiles.png), [11 configuración](mockups/11-configuracion.png), [12 addons](mockups/12-addons.png). Clases: A aprobado, D derivado, P propuesta, O `opcional-datos`, N no adoptado (referencia visual que no se copia).
+Los PNG de referencia no están en el repositorio (AD-156). Van numerados por LastWriteTime ascendente: 01 Inicio, 02 película, 03 fuentes, 04 reproductor, 05 audio y subtítulos, 06 serie, 07 catálogo, 08 búsqueda TV, 09 biblioteca, 10 perfiles, 11 configuración, 12 addons. Clases: A aprobado, D derivado, P propuesta, O `opcional-datos`, N no adoptado (referencia visual que no se copia).
 
 | Mockup | Elemento | Clase | Requisito |
 | ------ | -------- | ----- | --------- |

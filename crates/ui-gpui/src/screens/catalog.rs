@@ -9,20 +9,24 @@ use self::browse::Browse;
 use crate::compose::Services;
 use crate::input::{self, actions::GoBack};
 use crate::movie_view::{Back, MovieView, OpenAddons, OpenTitle, PlaybackChanged, Watch};
-use crate::screens::library::{self, Languages, Library};
+use crate::player::controls::{NextEpisode, PreviousEpisode, Step};
+use crate::player::monitor::Monitor;
+use crate::screens::library::{self, Languages, Library, SkipIntros};
 use crate::screens::search::Search;
 use crate::screens::series::SeriesView;
 use crate::screens::sources;
 use crate::settings::addons::{self, AddonsPanel};
+use crate::settings::video::VideoChoice;
 use crate::settings::{self, Section};
 use crate::shell::{self, Destination};
 use crate::theme;
 use crate::torrent_panel::{self, Engine, TorrentPanel};
 use crate::widgets::add_to_panel::AddToPanel;
+use crate::widgets::avatar::LiveAvatar;
 use application::ProgressEntry;
 use application::{
     BrowseCatalog, Catalog, DiscoverCatalog, DisplayMode, Home, ListStreams, ManageSettings,
-    MetadataError, NavPlace, Player,
+    MetadataError, NavPlace, Player, VideoPath,
 };
 use domain::{Profile, Title, TitleKind};
 use gpui::{
@@ -52,6 +56,7 @@ pub struct SwitchProfile;
 
 impl EventEmitter<SwitchProfile> for CatalogView {}
 
+/// Aplicación de un perfil: la navegación y la pantalla que se está viendo.
 pub struct CatalogView {
     profile: Profile,
     service: Option<BrowseCatalog>,
@@ -86,7 +91,9 @@ pub struct CatalogView {
     series: Browse,
     discover: Result<DiscoverCatalog, String>,
     addons: Entity<AddonsPanel>,
+    /// Panel del proveedor de metadatos, en Configuración.
     pub(crate) metadata: Entity<settings::metadata::MetadataPanel>,
+    storage: Entity<settings::storage::StoragePanel>,
     home_scroll: ScrollHandle,
     /// Fichas de los títulos de Inicio; se piden después de medir la conexión (`art_ready`).
     art: home::Art,
@@ -129,6 +136,7 @@ enum Opened {
 }
 
 impl CatalogView {
+    /// Crea la vista del perfil y empieza a cargar Inicio.
     pub fn new(services: Services, profile: Profile, cx: &mut Context<Self>) -> Self {
         let Services {
             catalog: service,
@@ -139,6 +147,9 @@ impl CatalogView {
             torrents,
         } = services;
         let setup = store.as_ref().ok().and_then(|s| s.setup.clone());
+        let storage = store.as_ref().ok().and_then(|store| store.storage.clone());
+        let images = setup.as_ref().and_then(|setup| setup.images.clone());
+        let storage = cx.new(|_| settings::storage::StoragePanel::new(storage).with_images(images));
         let metadata = cx.new(|cx| settings::metadata::MetadataPanel::new(setup, cx));
         let (addons, streams, settings, progress) = match store {
             Ok(store) => (
@@ -204,6 +215,7 @@ impl CatalogView {
             discover,
             addons,
             metadata,
+            storage,
             home_scroll: ScrollHandle::new(),
             art: home::Art::new(),
             art_ready: false,
@@ -313,6 +325,58 @@ impl CatalogView {
         cx.notify();
     }
 
+    /// Como `set_mode`: rige al instante aunque no se pueda guardar (CA-102.2).
+    fn set_skip_intros(&mut self, on: bool, cx: &mut Context<Self>) {
+        cx.set_global(SkipIntros(on));
+        if let Err(error) = self
+            .settings
+            .as_ref()
+            .map_err(Clone::clone)
+            .and_then(|s| s.set_skip_intros(on).map_err(|error| error.to_string()))
+        {
+            tracing::warn!(%error, "no se pudo guardar si se omiten las intros");
+        }
+        cx.notify();
+    }
+
+    /// Como `set_mode`: rige al instante aunque no se pueda guardar (CA-107.3).
+    fn set_live_avatar(&mut self, on: bool, cx: &mut Context<Self>) {
+        cx.set_global(LiveAvatar(on));
+        if let Err(error) = self
+            .settings
+            .as_ref()
+            .map_err(Clone::clone)
+            .and_then(|s| s.set_live_avatar(on).map_err(|error| error.to_string()))
+        {
+            tracing::warn!(%error, "no se pudo guardar si se anima el avatar");
+        }
+        cx.notify();
+    }
+
+    /// Se usa al reiniciar, así que solo cuenta si se pudo guardar (CA-120.3).
+    /// Igual (CA-119.1).
+    fn set_resource_monitor(&mut self, on: bool, cx: &mut Context<Self>) {
+        Monitor::offer(on, cx);
+        if let Err(error) = self.settings.as_ref().map_err(Clone::clone).and_then(|s| {
+            s.set_resource_monitor(on)
+                .map_err(|error| error.to_string())
+        }) {
+            tracing::warn!(%error, "no se pudo guardar si se ofrece el monitor de recursos");
+        }
+        cx.notify();
+    }
+
+    fn set_video_path(&mut self, path: VideoPath, cx: &mut Context<Self>) {
+        let saved = self
+            .settings
+            .as_ref()
+            .map_err(Clone::clone)
+            .and_then(|s| s.set_video_path(path).map_err(|error| error.to_string()))
+            .inspect_err(|error| tracing::warn!(%error, "no se pudo guardar la opción de vídeo"));
+        VideoChoice::choose(path, saved.is_ok(), cx);
+        cx.notify();
+    }
+
     #[cfg(test)]
     pub(crate) fn featured_names(&self) -> Vec<String> {
         self.featured
@@ -321,10 +385,12 @@ impl CatalogView {
             .collect()
     }
 
+    /// Pantalla y sección de Configuración en que se está.
     pub(crate) fn place(&self) -> (Destination, Section) {
         (self.destination, self.section)
     }
 
+    /// Vuelve a una pantalla y sección, tras recrear la vista.
     pub(crate) fn restore(
         &mut self,
         (to, section): (Destination, Section),
@@ -337,6 +403,10 @@ impl CatalogView {
     /// Elegir un destino de la barra cierra la ficha abierta (CA-09.3). El foco se queda en el
     /// elemento de la barra que se eligió: el origen de la ficha ya no tiene a dónde volver.
     fn go(&mut self, to: Destination, cx: &mut Context<Self>) {
+        // Un episodio abierto también dejó su ficha en la pila de foco.
+        if matches!(&self.opened, Some(Opened::Series(series)) if series.read(cx).has_episode()) {
+            input::forget_screen(cx);
+        }
         if self.opened.take().is_some() {
             input::forget_screen(cx);
         }
@@ -358,6 +428,15 @@ impl CatalogView {
             Destination::Settings => {}
         }
         cx.notify();
+    }
+
+    /// Los botones laterales del mando cambian de sección si nada tapa la pantalla (CA-121.2).
+    fn go_beside(&mut self, step: Step, cx: &mut Context<Self>) {
+        if input::top_dialog(cx).is_some() {
+            return;
+        }
+        self.go(self.destination.beside(step), cx);
+        input::focus_initial(cx);
     }
 
     /// Abre una película (HU-03) o una serie (HU-06) en lugar de las listas.
@@ -481,6 +560,10 @@ impl CatalogView {
             Some(library::REMOVE) => self.library.dismiss(cx),
             Some(addons::DIALOG) => self.addons.update(cx, |panel, cx| panel.dismiss(cx)),
             Some(torrent_panel::DIALOG) => self.torrents.update(cx, |panel, cx| panel.reject(cx)),
+            Some(settings::video::DIALOG) => {
+                VideoChoice::later(cx);
+                cx.notify();
+            }
             Some(sources::DIALOG) | None => match self.opened.clone() {
                 Some(Opened::Movie(movie)) => movie.update(cx, |view, cx| view.back(window, cx)),
                 Some(Opened::Series(series)) => {
@@ -495,10 +578,6 @@ impl CatalogView {
     }
 
     fn open_addons(&mut self, cx: &mut Context<Self>) {
-        // Si venimos de un episodio, también queda su ficha en la pila de foco.
-        if matches!(&self.opened, Some(Opened::Series(series)) if series.read(cx).has_episode()) {
-            input::forget_screen(cx);
-        }
         self.section = Section::Sources;
         self.go(Destination::Settings, cx);
         input::focus_initial(cx);
@@ -640,23 +719,45 @@ impl Render for CatalogView {
             (None, Destination::Settings) => vec![
                 fill().child(settings::screen(
                     self.section,
-                    gpui::div()
-                        .flex()
-                        .flex_col()
-                        .gap_6()
-                        .child(settings::general::general(
-                            self.mode,
-                            cx,
-                            |this, mode, _, cx| this.set_mode(mode, cx),
-                        ))
-                        .child(settings::general::nav_place(cx, Self::set_nav_place))
-                        .child(settings::general::languages(
-                            Languages::on(cx),
-                            cx,
-                            Self::set_languages,
-                        )),
+                    (
+                        gpui::div()
+                            .flex()
+                            .flex_col()
+                            .gap_6()
+                            .child(settings::general::general(
+                                self.mode,
+                                cx,
+                                |this, mode, _, cx| this.set_mode(mode, cx),
+                            ))
+                            .child(settings::general::nav_place(cx, Self::set_nav_place))
+                            .child(settings::general::languages(
+                                Languages::on(cx),
+                                cx,
+                                Self::set_languages,
+                            ))
+                            .child(settings::general::skip_intros(
+                                SkipIntros::on(cx),
+                                cx,
+                                Self::set_skip_intros,
+                            )),
+                        settings::video::path(window, cx, Self::set_video_path, |_, cx| {
+                            cx.restart()
+                        }),
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_6()
+                            .child(settings::performance::live_avatar(
+                                cx,
+                                Self::set_live_avatar,
+                            ))
+                            .child(settings::performance::resource_monitor(
+                                cx,
+                                Self::set_resource_monitor,
+                            )),
+                    ),
                     (&self.addons, &self.metadata),
-                    &self.torrents,
+                    (&self.torrents, &self.storage),
                     cx,
                     |this, section, _, cx| {
                         this.section = section;
@@ -688,6 +789,12 @@ impl Render for CatalogView {
         let root = div()
             .size_full()
             .on_action(cx.listener(|this, _: &GoBack, window, cx| this.back(window, cx)))
+            .on_action(cx.listener(|this, _: &PreviousEpisode, _, cx| {
+                this.go_beside(Step::Previous, cx);
+            }))
+            .on_action(cx.listener(|this, _: &NextEpisode, _, cx| {
+                this.go_beside(Step::Next, cx);
+            }))
             .relative()
             .flex()
             .bg(theme::bg())
@@ -841,6 +948,40 @@ mod tests {
         assert_eq!(destination(cx), Destination::Settings);
     }
 
+    #[cfg(target_os = "windows")]
+    #[gpui::test]
+    fn the_shoulder_buttons_change_section_and_wrap_around(cx: &mut TestAppContext) {
+        use crate::input::gamepad::{Command::*, connect_for_test};
+        let (catalog, cx) = cx.add_window_view(catalog(1));
+        let at =
+            |cx: &mut gpui::VisualTestContext| catalog.read_with(cx, |view, _| view.destination);
+        assert!(cx.debug_bounds("section-help-0").is_none(), "sin mando");
+        let mut send = connect_for_test(cx);
+        for to in Destination::ALL
+            .into_iter()
+            .skip(1)
+            .chain([Destination::Home])
+        {
+            send(Next, cx);
+            assert_eq!(at(cx), to);
+        }
+        assert!(cx.debug_bounds("section-help-1").is_some());
+        send(Previous, cx);
+        assert_eq!(at(cx), Destination::Settings);
+        send(Next, cx);
+
+        // Desde una ficha también; con un panel abierto, no.
+        send(Activate, cx);
+        assert!(catalog.read_with(cx, |view, _| view.opened.is_some()));
+        cx.update(|_, cx| input::open_dialog("prueba", cx));
+        send(Next, cx);
+        assert_eq!(at(cx), Destination::Home);
+        cx.update(|_, cx| input::close_dialog("prueba", cx));
+        send(Next, cx);
+        assert_eq!(at(cx), Destination::Search);
+        assert!(catalog.read_with(cx, |view, _| view.opened.is_none()));
+    }
+
     #[gpui::test]
     fn the_bar_is_hidden_while_a_video_plays(cx: &mut TestAppContext) {
         use crate::player::view::{PlayerView, tests::FakePlayer};
@@ -965,7 +1106,7 @@ mod tests {
         });
         cx.run_until_parked();
 
-        click("movie/more/1", cx);
+        click("movie/more/11", cx);
 
         let Some(Opened::Movie(second)) = catalog.read_with(cx, |view, _| view.opened.clone())
         else {
@@ -980,7 +1121,7 @@ mod tests {
             panic!("no volvió a la ficha anterior");
         };
         assert_eq!(back.entity_id(), first.entity_id());
-        focused("movie/more/1", cx);
+        focused("movie/more/11", cx);
 
         cx.simulate_keystrokes("escape");
 
@@ -1089,6 +1230,7 @@ mod tests {
                 collections: application::ManageCollections::new(database.clone()),
                 progress: application::ManageProgress::new(database.clone()),
                 settings,
+                storage: None,
                 languages: database.clone(),
                 streams: Ok(ListStreams::new(
                     fake::Fake::new(0),
@@ -1194,6 +1336,114 @@ mod tests {
             assert_eq!(settings.languages(), Ok(on));
             assert_eq!(cx.update(|_, cx| Languages::on(cx)), on);
         }
+    }
+
+    /// CA-102.1 y CA-102.2: encendido por defecto, se apaga en General y se recuerda.
+    #[gpui::test]
+    fn skipping_intros_is_turned_off_in_general_and_it_is_remembered(cx: &mut TestAppContext) {
+        let database =
+            Arc::new(infra_store::SqliteStore::open(std::path::Path::new(":memory:")).unwrap());
+        let settings = ManageSettings::new(database);
+        assert_eq!(settings.skip_intros(), Ok(true));
+        let (catalog, cx) = cx.add_window_view(catalog_with(&settings));
+        catalog.update(cx, |view, cx| view.go(Destination::Settings, cx));
+        cx.run_until_parked();
+        for on in [false, true] {
+            let at = cx.update(|_, cx| input::center_for_test("settings/skip-intros", cx));
+            cx.simulate_click(at, gpui::Modifiers::default());
+            cx.run_until_parked();
+            assert_eq!(settings.skip_intros(), Ok(on));
+            assert_eq!(cx.update(|_, cx| SkipIntros::on(cx)), on);
+        }
+    }
+
+    /// CA-119.1: apagado por defecto, se enciende en Rendimiento y se recuerda.
+    #[gpui::test]
+    fn the_resource_monitor_is_offered_from_performance(cx: &mut TestAppContext) {
+        let database =
+            Arc::new(infra_store::SqliteStore::open(std::path::Path::new(":memory:")).unwrap());
+        let settings = ManageSettings::new(database);
+        let (catalog, cx) = cx.add_window_view(catalog_with(&settings));
+        catalog.update(cx, |view, cx| view.go(Destination::Settings, cx));
+        cx.run_until_parked();
+        assert!(!cx.update(|_, cx| Monitor::offered(cx)));
+        click("settings/performance", cx);
+        for on in [true, false] {
+            click("settings/resource-monitor", cx);
+            assert_eq!(settings.resource_monitor(), Ok(on));
+            assert_eq!(cx.update(|_, cx| Monitor::offered(cx)), on);
+        }
+    }
+
+    /// CA-107.1 a CA-107.3: encendido por defecto, se apaga en Rendimiento, se recuerda y el
+    /// avatar deja de pedir fotogramas.
+    #[gpui::test]
+    fn the_avatar_of_the_bar_is_stopped_in_performance(cx: &mut TestAppContext) {
+        let database =
+            Arc::new(infra_store::SqliteStore::open(std::path::Path::new(":memory:")).unwrap());
+        let settings = ManageSettings::new(database);
+        let (catalog, cx) = cx.add_window_view(catalog_with(&settings));
+        catalog.update(cx, |view, cx| view.go(Destination::Settings, cx));
+        cx.run_until_parked();
+        assert!(cx.update(|_, cx| crate::widgets::avatar::watching_for_test(cx)));
+        click("settings/performance", cx);
+        for on in [false, true] {
+            click("settings/live-avatar", cx);
+            assert_eq!(settings.live_avatar(), Ok(on));
+            assert_eq!(
+                cx.update(|_, cx| crate::widgets::avatar::watching_for_test(cx)),
+                on
+            );
+        }
+        // El sistema manda sobre el interruptor (CA-107.4).
+        cx.update(|_, cx| cx.set_reduce_motion(true));
+        cx.run_until_parked();
+        assert!(!cx.update(|_, cx| crate::widgets::avatar::watching_for_test(cx)));
+    }
+
+    /// CA-120.1 y CA-120.3: se elige, se recuerda, pide reiniciar y volver a la opción en uso
+    /// quita el aviso.
+    #[cfg(target_os = "windows")]
+    #[gpui::test]
+    fn the_video_option_is_remembered_and_asks_to_restart(cx: &mut TestAppContext) {
+        use settings::video::Change;
+        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
+        let database =
+            Arc::new(infra_store::SqliteStore::open(std::path::Path::new(":memory:")).unwrap());
+        let settings = ManageSettings::new(database);
+        let (_, cx) = cx.add_window_view(catalog_with(&settings));
+        cx.simulate_resize(gpui::size(px(960.), px(600.)));
+        click("shell/settings", cx);
+        click("settings/video", cx);
+        let change = |cx: &mut gpui::VisualTestContext| cx.update(|_, cx| VideoChoice::change(cx));
+        assert_eq!(settings.video_path(), Ok(VideoPath::Automatic));
+        assert_eq!(change(cx), None);
+
+        cx.simulate_keystrokes("right");
+        let at = cx.update(|window, cx| input::focused(window, cx)).unwrap();
+        assert!(at.starts_with("settings/video-"), "{at}");
+        cx.update(|window, cx| input::focus_for_test("settings/video-automatic", window, cx));
+        cx.simulate_keystrokes("down down enter");
+        assert_eq!(settings.video_path(), Ok(VideoPath::Window));
+        assert_eq!(change(cx), Some(Change::Asking));
+        // El diálogo empieza en «Más tarde»; las flechas llegan a «Reiniciar ahora» y Escape cierra.
+        focused("settings/video-later", cx);
+        cx.simulate_keystrokes("right");
+        focused("settings/video-restart", cx);
+        cx.simulate_keystrokes("escape");
+        assert_eq!(change(cx), None);
+        focused("settings/video-window", cx);
+        // La opción pendiente vuelve a preguntar.
+        cx.simulate_keystrokes("enter");
+        assert_eq!(change(cx), Some(Change::Asking));
+        cx.simulate_keystrokes("enter");
+        assert_eq!(change(cx), None);
+        assert_eq!(settings.video_path(), Ok(VideoPath::Window));
+
+        cx.update(|window, cx| input::focus_for_test("settings/video-automatic", window, cx));
+        cx.simulate_keystrokes("enter");
+        assert_eq!(settings.video_path(), Ok(VideoPath::Automatic));
+        assert_eq!(change(cx), None);
     }
 
     #[gpui::test]
@@ -1332,7 +1582,7 @@ mod tests {
         cx.update(|cx| cx.bind_keys(input::actions::bindings()));
         let (catalog, cx) = cx.add_window_view(catalog(1));
         click("shell/settings", cx);
-        for s in Section::ALL {
+        for s in Section::shown() {
             cx.update(|_, cx| {
                 assert!(input::is_painted_for_test(
                     &format!("settings/{}", s.key()),
@@ -1349,34 +1599,31 @@ mod tests {
         // Flechas y Enter recorren el menú igual que el mando.
         cx.update(|window, cx| input::focus_for_test("settings/sources", window, cx));
         cx.simulate_keystrokes("down enter");
-        focused("settings/profiles", cx);
-        assert_eq!(section(&catalog, cx), Section::Profiles);
-        cx.simulate_keystrokes("down enter");
-        assert_eq!(section(&catalog, cx), Section::About);
-        cx.simulate_keystrokes("up up up enter");
+        focused("settings/storage", cx);
+        assert_eq!(section(&catalog, cx), Section::Storage);
+        for s in Section::shown()
+            .skip_while(|&s| s != Section::Storage)
+            .skip(1)
+        {
+            cx.simulate_keystrokes("down enter");
+            focused(&format!("settings/{}", s.key()), cx);
+            assert_eq!(section(&catalog, cx), s);
+        }
+        let between = Section::shown().count() - 2;
+        cx.simulate_keystrokes(&format!("{}enter", "up ".repeat(between)));
         assert_eq!(section(&catalog, cx), Section::Metadata);
-        cx.update(|_, cx| assert!(input::is_painted_for_test("settings/tmdb", cx)));
-        cx.simulate_keystrokes("down down down enter");
+        cx.update(|_, cx| assert!(input::is_painted_for_test("settings/change-key", cx)));
+        cx.simulate_keystrokes(&format!("{}enter", "down ".repeat(between)));
         assert_eq!(section(&catalog, cx), Section::About);
     }
 
-    /// La atribución que piden los términos de cada proveedor vive en «Acerca de» (CA-01.4).
+    /// La atribución que piden los términos de TMDB vive en «Acerca de» (CA-01.4, CA-123.7).
     #[gpui::test]
-    fn about_credits_the_chosen_metadata_source(cx: &mut TestAppContext) {
-        let (catalog, cx) = cx.add_window_view(catalog(1));
+    fn about_credits_tmdb_with_its_logo(cx: &mut TestAppContext) {
+        let (_, cx) = cx.add_window_view(catalog(1));
         click("shell/settings", cx);
         click("settings/about", cx);
-        for (source, selector) in [
-            (application::MetadataSource::Cinemeta, "cinemeta-credit"),
-            (application::MetadataSource::Tmdb, "tmdb-credit"),
-        ] {
-            let metadata = catalog.read_with(cx, |view, _| view.metadata.clone());
-            metadata.update(cx, |panel, cx| {
-                panel.source = source;
-                cx.notify();
-            });
-            catalog.update(cx, |_, cx| cx.notify());
-            cx.run_until_parked();
+        for selector in ["tmdb-logo", "tmdb-credit"] {
             assert!(cx.debug_bounds(selector).is_some(), "{selector}");
         }
     }
@@ -1502,6 +1749,50 @@ mod tests {
         fn episodes(&self, _: u64, _: u16) -> Result<Vec<domain::Episode>, MetadataError> {
             Ok(Vec::new())
         }
+    }
+
+    /// Salir de un episodio por la barra o con el mando no deja guardado a dónde volver.
+    #[cfg(target_os = "windows")]
+    #[gpui::test]
+    fn changing_section_from_an_episode_forgets_both_screens(cx: &mut TestAppContext) {
+        use crate::input::gamepad::{Command, connect_for_test};
+        let (view, cx) = cx.add_window_view(catalog(1));
+        view.update(cx, |view, _| {
+            view.service = Some(BrowseCatalog::new(Arc::new(Covers(Default::default()))));
+        });
+        let series = Title {
+            kind: TitleKind::Series,
+            ..title(2)
+        };
+        cx.update(|window, cx| view.update(cx, |view, cx| view.open(series, window, cx)));
+        cx.run_until_parked();
+        let Some(Opened::Series(series)) = view.read_with(cx, |view, _| view.opened.clone()) else {
+            panic!("la serie no se abrió");
+        };
+        let episode = domain::Episode {
+            season: 1,
+            number: 1,
+            name: "Uno".into(),
+            runtime_minutes: None,
+            thumbnail: None,
+            aired: true,
+        };
+        cx.update(|window, cx| {
+            series.update(cx, |series, cx| series.open_episode(episode, window, cx));
+        });
+        cx.run_until_parked();
+        assert_eq!(cx.update(|_, cx| input::origins_for_test(cx)), 2);
+        let mut send = connect_for_test(cx);
+        let mut next = |cx: &mut gpui::VisualTestContext| {
+            send(Command::Next, cx);
+            view.read_with(cx, |view, _| view.destination)
+        };
+        // El episodio abre «Elegir fuente», que es un diálogo.
+        assert_eq!(cx.update(|_, cx| input::top_dialog(cx)), Some("sources"));
+        assert_eq!(next(cx), Destination::Home);
+        cx.update(|_, cx| input::close_dialog("sources", cx));
+        assert_eq!(next(cx), Destination::Search);
+        assert_eq!(cx.update(|_, cx| input::origins_for_test(cx)), 0);
     }
 
     #[gpui::test]

@@ -20,11 +20,18 @@ use nav::Rect;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+// Solo los usa el mando, que hoy es de Windows.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 /// Familia del mando: decide qué botones muestran las ayudas (AD-94).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Family {
+    /// Mando de Xbox: A, B, X e Y.
     Xbox,
+    /// Mando de PlayStation, con sus símbolos.
     PlayStation,
+    /// Mando de Nintendo Switch: A a la derecha y B abajo.
+    Nintendo,
+    /// Cualquier otro.
     Generic,
 }
 
@@ -453,6 +460,7 @@ impl Spot {
         self
     }
 
+    /// Lo marca como opción de un menú; `current` es la elegida ahora.
     pub fn in_menu(mut self, current: bool) -> Self {
         self.menu = Some(current);
         self
@@ -492,31 +500,79 @@ impl Spot {
 /// Grosor del anillo de foco (AD-125). GPUI lo recorta a píxeles enteros de la pantalla: 2 al
 /// 100 % y 3 al 125 %. Con 1,5 quedaba en uno solo.
 pub(crate) const RING: Pixels = px(2.5);
+/// Con el mando se mira desde lejos (CA-121.7).
+const PAD_RING: Pixels = px(4.);
+/// Línea oscura por dentro del anillo del mando, para que se vea sobre algo claro.
+const PAD_RING_EDGE: Pixels = px(2.);
 
 /// Anillo sólido por dentro del elemento y con su forma: no mueve el diseño ni lo
 /// recorta el contenedor con desplazamiento. Usa el color del texto principal, distinto del acento de la
 /// selección; `theme` ya prueba que `text()` supera 4,5:1 sobre las cuatro superficies.
 fn ring(mut style: StyleRefinement, width: Pixels, color: Rgba) -> StyleRefinement {
-    style.box_shadow = Some(vec![BoxShadow {
+    style.box_shadow = Some(vec![inner_line(width, color)]);
+    style
+}
+
+fn inner_line(width: Pixels, color: Rgba) -> BoxShadow {
+    BoxShadow {
         color: color.into(),
         offset: point(px(0.), px(0.)),
         blur_radius: px(0.),
         spread_radius: width,
         inset: true,
-    }]);
+    }
+}
+
+/// El anillo de lo elegido con el mando.
+fn pad_ring(mut style: StyleRefinement, border: Pixels) -> StyleRefinement {
+    style.box_shadow = Some(vec![
+        inner_line(PAD_RING + PAD_RING_EDGE + border, crate::theme::video_bg()),
+        inner_line(PAD_RING + border, crate::theme::text()),
+    ]);
     style
+}
+
+/// El mismo, siempre puesto: para lo que se elige sin tomar el foco.
+pub(crate) fn chosen_ring(mut el: Stateful<Div>, chosen: bool) -> Stateful<Div> {
+    if chosen {
+        let style = std::mem::take(el.style());
+        *el.style() = pad_ring(style, px(0.));
+    }
+    el
+}
+
+/// Con qué se ve el anillo de foco; con el ratón no se ve.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Ring {
+    /// Tras usar el ratón.
+    Hidden,
+    /// Con el teclado.
+    Thin,
+    /// Con el mando.
+    Thick,
+}
+
+/// El anillo que toca según lo último que se usó.
+pub(crate) fn ring_now(cx: &mut App) -> Ring {
+    match help_state(cx) {
+        (_, false) => Ring::Hidden,
+        (None, true) => Ring::Thin,
+        (Some(_), true) => Ring::Thick,
+    }
 }
 
 /// El anillo mientras tiene el foco, si toca verlo. El borde propio del elemento se pinta
 /// encima, así que el anillo le suma su grosor para que asome entero por dentro.
-pub(crate) fn focus_ring(mut el: Stateful<Div>, shown: bool) -> Stateful<Div> {
+pub(crate) fn focus_ring(mut el: Stateful<Div>, shown: Ring) -> Stateful<Div> {
     let border = match el.style().border_widths.left {
         Some(AbsoluteLength::Pixels(width)) => width,
         _ => px(0.),
     };
-    el.when(shown, |el| {
-        el.focus(move |style| ring(style, RING + border, crate::theme::text()))
-    })
+    match shown {
+        Ring::Hidden => el,
+        Ring::Thin => el.focus(move |style| ring(style, RING + border, crate::theme::text())),
+        Ring::Thick => el.focus(move |style| pad_ring(style, border)),
+    }
 }
 
 /// El mismo anillo, apagado, bajo el puntero: para lo que es una imagen y no puede cambiar de
@@ -544,6 +600,8 @@ fn set_keyboard(keyboard: bool, window: &mut Window, cx: &mut App) {
     }
 }
 
+// Solo los usa el mando, que hoy es de Windows.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 /// Se llama antes de despachar la acción de un mando: la anota y evita que la captura de la
 /// acción la tome por una tecla. La marca dura hasta que termina el despacho, que es diferido.
 pub(crate) fn pad_used(family: Family, window: &mut Window, cx: &mut App) {
@@ -551,6 +609,8 @@ pub(crate) fn pad_used(family: Family, window: &mut Window, cx: &mut App) {
     set_keyboard(true, window, cx);
 }
 
+// Solo los usa el mando, que hoy es de Windows.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 /// Se llama después de `dispatch_action`, que encola el despacho antes que este cierre.
 pub(crate) fn pad_done(cx: &mut App) {
     cx.defer(|cx| cx.default_global::<Nav>().from_pad = None);
@@ -567,7 +627,7 @@ pub(crate) fn help_state(cx: &mut App) -> (Option<Family>, bool) {
 /// mando solo envía acciones: por eso se escuchan las dos cosas.
 fn watch_keys(el: Div) -> Div {
     use crate::player::controls::{
-        ChooseTracks, Fullscreen, Mute, NextEpisode, PreviousEpisode, TogglePause,
+        ChooseTracks, Fullscreen, Mute, NextEpisode, PreviousEpisode, ToggleMonitor, TogglePause,
     };
     fn action<A: gpui::Action>(el: Div) -> Div {
         el.capture_action(|_: &A, window, cx| set_keyboard(true, window, cx))
@@ -577,7 +637,7 @@ fn watch_keys(el: Div) -> Div {
         el,
     ))));
     let el = action::<Activate>(action::<actions::GoBack>(el));
-    let el = action::<TogglePause>(el);
+    let el = action::<TogglePause>(action::<ToggleMonitor>(el));
     let el = action::<PreviousEpisode>(action::<NextEpisode>(el));
     action::<ChooseTracks>(action::<Mute>(action::<Fullscreen>(el)))
 }
@@ -612,7 +672,7 @@ fn register(
     spot: Spot,
     handle: FocusHandle,
     activate: Option<Listener>,
-    ring_shown: bool,
+    ring_shown: Ring,
 ) -> Stateful<Div> {
     let tracked = handle.clone();
     let probe = canvas(
@@ -686,7 +746,7 @@ pub fn clickable<V: 'static>(
     let listener: Listener = Rc::new(cx.listener(f));
     let on_click = listener.clone();
     let dialog = spot.dialog;
-    let ring_shown = ring_visible(cx);
+    let ring_shown = ring_now(cx);
     register(
         el.on_click(move |event, window, cx| {
             if cx.default_global::<Nav>().active_dialog() == dialog {
@@ -706,7 +766,7 @@ pub fn field(el: Stateful<Div>, spot: Spot, handle: &FocusHandle, cx: &mut App) 
     cx.default_global::<Nav>()
         .handles
         .insert(spot.key.clone(), handle.clone());
-    let ring_shown = ring_visible(cx);
+    let ring_shown = ring_now(cx);
     register(
         el.key_context(actions::TEXT_FIELD),
         spot,
@@ -869,6 +929,14 @@ pub fn forget_screen(cx: &mut App) {
     cx.default_global::<Nav>().origins.pop();
 }
 
+// Solo los usa el mando, que hoy es de Windows.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+/// Cuántas pantallas abiertas guardan a dónde volver.
+#[cfg(test)]
+pub(crate) fn origins_for_test(cx: &mut App) -> usize {
+    cx.default_global::<Nav>().origins.len()
+}
+
 /// Cambio de pantalla raíz (perfiles a catálogo y al revés): olvida diálogos y orígenes, y pide
 /// el foco de partida de la pantalla nueva.
 pub fn reset(cx: &mut App) {
@@ -973,6 +1041,27 @@ pub fn is_focused(key: &str, window: &Window, cx: &mut App) -> bool {
         .handles
         .get(key)
         .is_some_and(|handle| handle.is_focused(window))
+}
+
+/// Árbol de accesibilidad del último fotograma: rol, nombre y estado de cada nodo, y el que
+/// tiene el foco. Antes hay que llamar a `simulate_accessibility_activation`.
+#[cfg(test)]
+pub(crate) fn accessible_for_test(window: &Window) -> (Vec<String>, Option<String>) {
+    let json = window.debug_a11y_tree_json().unwrap_or_default();
+    let tree: serde_json::Value = serde_json::from_str(&json).unwrap_or_default();
+    let describe = |node: &serde_json::Value| {
+        let aria = &node["aria"];
+        let text = |key: &str| aria[key].as_str().unwrap_or_default().to_owned();
+        let state = match (&aria["selected"], &aria["toggled"]) {
+            (serde_json::Value::Bool(true), _) => " (elegido)",
+            _ => "",
+        };
+        format!("{} {}{state}", text("role"), text("label"))
+    };
+    let nodes = &tree["nodes"];
+    let focused = (tree["gpui_focus"].as_str()).map(|id| describe(&nodes[id]));
+    let all = nodes.as_object().into_iter().flatten();
+    (all.map(|(_, node)| describe(node)).collect(), focused)
 }
 
 #[cfg(test)]

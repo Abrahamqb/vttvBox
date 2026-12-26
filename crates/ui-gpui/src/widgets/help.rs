@@ -6,10 +6,14 @@ use crate::theme;
 use crate::widgets::icon::{self, glyph, line_icon};
 use gpui::{App, Div, Stateful, accesskit::Role, div, prelude::*, rems};
 
+/// Botón del mando que se explica al pie.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Button {
+    /// Mover el foco.
     Navigate,
+    /// Elegir.
     Choose,
+    /// Volver.
     Back,
 }
 
@@ -30,7 +34,7 @@ enum Look {
 /// Cómo se dibuja y cómo lo dice un lector de pantalla.
 fn look(pad: Option<Family>, button: Button) -> (Look, &'static str) {
     use Button::*;
-    use Family::{Generic, PlayStation, Xbox};
+    use Family::{Generic, Nintendo, PlayStation, Xbox};
     let Some(family) = pad else {
         return match button {
             Navigate => (Look::Key("↑ ↓"), "Flechas arriba y abajo"),
@@ -40,8 +44,8 @@ fn look(pad: Option<Family>, button: Button) -> (Look, &'static str) {
     };
     match (family, button) {
         (_, Navigate) => (Look::Dpad, "Cruceta"),
-        (Xbox, Choose) => (Look::Round("A"), "Botón A"),
-        (Xbox, Back) => (Look::Round("B"), "Botón B"),
+        (Xbox | Nintendo, Choose) => (Look::Round("A"), "Botón A"),
+        (Xbox | Nintendo, Back) => (Look::Round("B"), "Botón B"),
         (PlayStation, Choose) => (Look::Icon(CROSS), "Botón cruz"),
         (PlayStation, Back) => (Look::Icon(CIRCLE), "Botón círculo"),
         (Generic, Choose) => (Look::Round("1"), "Botón 1"),
@@ -89,6 +93,36 @@ pub(crate) fn help(button: Button, cx: &mut App) -> Stateful<Div> {
         .child(drawing)
 }
 
+/// Los botones del mando que cambian de sección, el anterior y el siguiente, para los extremos de
+/// la barra (CA-121.3). Sin mando no hay nada que enseñar.
+pub(crate) fn section_help(cx: &mut App) -> Option<[Stateful<Div>; 2]> {
+    let (pad, shown) = input::help_state(cx);
+    let marks = match pad? {
+        Family::Xbox => ["LB", "RB"],
+        Family::PlayStation => ["L1", "R1"],
+        Family::Nintendo => ["L", "R"],
+        Family::Generic => ["5", "6"],
+    };
+    let names = ["Sección anterior", "Sección siguiente"];
+    Some([0, 1].map(|i| {
+        div()
+            .id(("section-help", i))
+            .debug_selector(move || format!("section-help-{i}"))
+            .role(Role::Label)
+            .aria_label(format!("{}: botón {}", names[i], marks[i]))
+            .flex_none()
+            .px_1p5()
+            .rounded_sm()
+            .bg(theme::surface_color())
+            .border_1()
+            .border_color(theme::border())
+            .text_xs()
+            .text_color(theme::text_secondary())
+            .when(!shown, |el| el.invisible())
+            .child(marks[i])
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -118,5 +152,7 @@ mod tests {
             ["Botón cruz", "Botón círculo"]
         );
         assert_eq!(names(Some(Family::Generic)), ["Botón 1", "Botón 2"]);
+        // Las mismas letras que Xbox, en otro sitio del mando.
+        assert_eq!(names(Some(Family::Nintendo)), ["Botón A", "Botón B"]);
     }
 }

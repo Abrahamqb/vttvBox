@@ -51,6 +51,7 @@ impl Index {
 }
 
 impl DiskImages {
+    /// Usa la carpeta `dir`, que debe ser solo para esto: lo que no reconoce se borra.
     pub fn new(dir: PathBuf) -> Self {
         Self {
             dir,
@@ -76,14 +77,7 @@ impl DiskImages {
         let mut index = self.index();
         let index = index.get_or_insert_with(|| self.trim(self.limit()));
         let key = key(url);
-        if let Some(&len) = index.files.get(&key) {
-            return Some((key, len));
-        }
-        // Guardada por una versión anterior, sin el título en el nombre: se renombra.
-        let old = hashed(url);
-        let len = index.remove(&old)?;
-        fs::rename(self.path(&old, len), self.path(&key, len)).ok()?;
-        index.add(key.clone(), len);
+        let len = *index.files.get(&key)?;
         Some((key, len))
     }
 
@@ -203,33 +197,6 @@ impl ImageCache for DiskImages {
 
 /// Con qué nombre se guarda la imagen de `url`, sin el peso.
 fn key(url: &str) -> String {
-    title_key(url).unwrap_or_else(|| hashed(url))
-}
-
-/// `tt0133093_poster-small` para las de MetaHub, que llevan el ID de IMDb y el tamaño en la
-/// dirección. Las demás (TMDB) no lo dicen. La dirección viene de fuera: al nombre del archivo
-/// solo llegan letras minúsculas y cifras.
-fn title_key(url: &str) -> Option<String> {
-    let (host, path) = url
-        .strip_prefix("https://")?
-        .split_once(".metahub.space/")?;
-    // Los dos servidores dan imágenes distintas del mismo título.
-    let host = match host {
-        "images" => "",
-        "live" => "live-",
-        _ => return None,
-    };
-    let mut parts = path.split('/');
-    let (kind, size, id) = (parts.next()?, parts.next()?, parts.next()?);
-    let word =
-        |word: &str| (1..=20).contains(&word.len()) && word.bytes().all(|b| b.is_ascii_lowercase());
-    let digits = id.strip_prefix("tt")?;
-    let is_id = (1..=12).contains(&digits.len()) && digits.bytes().all(|b| b.is_ascii_digit());
-    (parts.eq(["img"]) && word(kind) && word(size) && is_id)
-        .then(|| format!("{id}_{host}{kind}-{size}"))
-}
-
-fn hashed(url: &str) -> String {
     // Si otra versión de Rust cambia el hash, lo viejo se borra solo por desuso.
     let mut hasher = DefaultHasher::new();
     url.hash(&mut hasher);
@@ -263,6 +230,16 @@ mod tests {
             let images = DiskImages::new(self.0.clone());
             images.set_limit(limit);
             images
+        }
+
+        fn names(&self) -> Vec<String> {
+            let mut names: Vec<_> = (fs::read_dir(&self.0).unwrap())
+                .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+                // Copias que un antivirus como Kaspersky deja un momento al borrar o renombrar.
+                .filter(|name| !(name.ends_with(".tmp") && name.contains(".IMG")))
+                .collect();
+            names.sort();
+            names
         }
     }
 
@@ -310,55 +287,28 @@ mod tests {
 
     /// CA-49.8.
     #[test]
-    fn the_file_is_named_after_the_title_the_size_and_the_weight() {
-        const POSTER: &str = "https://images.metahub.space/poster/small/tt0133093/img";
+    fn the_file_name_says_the_weight() {
         let folder = Folder::new("names");
-        let names = || {
-            let mut names: Vec<_> = (fs::read_dir(&folder.0).unwrap())
-                .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-                .collect();
-            names.sort();
-            names
-        };
-        // Lo que dejó la versión anterior sirve y se renombra, sin descargarlo otra vez.
+        // Lo que dejó una versión anterior, sin el peso, sirve y se renombra sin descargarlo.
         fs::create_dir_all(&folder.0).unwrap();
-        fs::write(folder.0.join(format!("{}.img", hashed(POSTER))), jpeg(50)).unwrap();
+        fs::write(folder.0.join(format!("{}.img", key("a"))), jpeg(50)).unwrap();
         let images = folder.open(LIMIT);
-        assert!(images.has(POSTER) && !images.has("https://otra"));
-        assert_eq!(images.get(POSTER), Some(jpeg(50)));
-        assert_eq!(names(), ["tt0133093_poster-small_50.img"]);
+        assert!(images.has("a") && !images.has("b"));
+        assert_eq!(images.get("a"), Some(jpeg(50)));
+        assert_eq!(folder.names(), [format!("{}_50.img", key("a"))]);
 
-        // Otro peso reemplaza al anterior; el otro servidor da otra imagen.
-        images.put(POSTER, &jpeg(60));
-        images.put(&POSTER.replace("images.", "live."), &jpeg(70));
-        let both = [
-            "tt0133093_live-poster-small_70.img",
-            "tt0133093_poster-small_60.img",
-        ];
-        assert_eq!(names(), both);
-        assert_eq!(images.index().as_ref().unwrap().used, 130);
+        // Otro peso reemplaza al anterior.
+        images.put("a", &jpeg(60));
+        let named = format!("{}_60.img", key("a"));
+        assert_eq!(folder.names(), std::slice::from_ref(&named));
+        assert_eq!(images.index().as_ref().unwrap().used, 60);
 
         // Un archivo que no pesa lo que dice su nombre no se usa.
-        fs::write(folder.0.join(both[1]), jpeg(20)).unwrap();
-        assert_eq!(images.get(POSTER), None);
-        assert!(!images.has(POSTER));
-        assert!(!folder.open(LIMIT).has(POSTER));
-        assert_eq!(names(), both[..1]);
-    }
-
-    #[test]
-    fn only_a_plain_metahub_address_names_the_file() {
-        for url in [
-            "https://images.metahub.space/poster/small/tt1/../img",
-            "https://images.metahub.space/poster/../tt1/img",
-            "https://images.metahub.space/poster/small/tt1/img?x=1",
-            "https://images.metahub.space/poster/small/tt/img",
-            "https://images.metahub.space/poster/SMALL/tt1/img",
-            "https://otro.metahub.space/poster/small/tt1/img",
-            "https://image.tmdb.org/t/p/w342/tt1.jpg",
-        ] {
-            assert_eq!(title_key(url), None, "{url}");
-        }
+        fs::write(folder.0.join(named), jpeg(20)).unwrap();
+        assert_eq!(images.get("a"), None);
+        assert!(!images.has("a"));
+        assert!(!folder.open(LIMIT).has("a"));
+        assert!(folder.names().is_empty());
     }
 
     #[test]
@@ -396,7 +346,7 @@ mod tests {
         let reopened = folder.open(LIMIT);
         assert_eq!(reopened.get("old"), None);
         assert!(reopened.get("new").is_some());
-        assert_eq!(fs::read_dir(&folder.0).unwrap().count(), 1);
+        assert_eq!(folder.names().len(), 1);
     }
 
     #[test]

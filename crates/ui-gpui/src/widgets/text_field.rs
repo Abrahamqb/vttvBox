@@ -28,6 +28,7 @@ fn one_line(text: &str) -> String {
 /// Enter dentro del campo.
 pub struct Submit;
 
+/// Campo de texto de una línea.
 pub struct TextField {
     focus: FocusHandle,
     spot: &'static str,
@@ -52,6 +53,8 @@ pub struct TextField {
 impl EventEmitter<Submit> for TextField {}
 
 impl TextField {
+    /// Campo vacío. `spot` es su clave de foco y `placeholder`, el texto que se ve mientras está
+    /// vacío.
     pub fn new(spot: &'static str, placeholder: &'static str, cx: &mut Context<Self>) -> Self {
         Self {
             focus: cx.focus_handle(),
@@ -72,6 +75,7 @@ impl TextField {
         }
     }
 
+    /// Como `new`, pero oculta lo que se escribe.
     pub fn secret(spot: &'static str, placeholder: &'static str, cx: &mut Context<Self>) -> Self {
         Self {
             masked: true,
@@ -87,10 +91,12 @@ impl TextField {
         }
     }
 
+    /// Texto escrito.
     pub fn text(&self) -> &str {
         &self.content
     }
 
+    /// Cambia el texto y pone el cursor al final.
     pub fn set_text(&mut self, text: &str, cx: &mut Context<Self>) {
         self.content = text.to_owned();
         self.selection = self.content.len()..self.content.len();
@@ -112,6 +118,7 @@ impl TextField {
         self.replace("", cx);
     }
 
+    /// Pone el foco del teclado en el campo.
     pub fn focus(&self, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus, cx);
     }

@@ -1,5 +1,5 @@
-> Estado: borrador, pendiente de aprobación (HU-29 a HU-34 son propuestas)
-> Última actualización: 2026-12-20
+> Estado: aprobado (el usuario aprobó todos los documentos el 2026-12-24)
+> Última actualización: 2026-12-24
 > Modo: new-feature
 
 # Historias de usuario: interfaz adaptativa
@@ -10,22 +10,22 @@ Las historias son pequeñas y se pueden terminar en pocos días. Cuando una hist
 
 ## Mapa de mockups
 
-Los archivos de referencia están en `mockups/`, por LastWriteTime ascendente.
+Los archivos de referencia no están en el repositorio (AD-156): cada equipo los guarda en `mockups/`, que Git ignora.
 
 | N.º | Archivo | Pantalla | Historias principales | Historias secundarias |
 | --- | ------- | -------- | --------------------- | --------------------- |
-| 01 | [mockups/01-inicio.png](mockups/01-inicio.png) | Inicio | HU-15 | HU-09, HU-14, HU-25 |
-| 02 | [mockups/02-pelicula.png](mockups/02-pelicula.png) | Ficha de película | HU-16 | HU-24, HU-26, HU-30 |
-| 03 | [mockups/03-fuentes.png](mockups/03-fuentes.png) | Elegir fuente | HU-17 | HU-14 |
-| 04 | [mockups/04-reproductor.png](mockups/04-reproductor.png) | Reproductor | HU-18 | HU-11, HU-12, HU-13 |
-| 05 | [mockups/05-audio-subtitulos.png](mockups/05-audio-subtitulos.png) | Audio y subtítulos | HU-19 | HU-32 |
-| 06 | [mockups/06-serie.png](mockups/06-serie.png) | Serie con episodios | HU-20 | HU-25, HU-30 |
-| 07 | [mockups/07-catalogo.png](mockups/07-catalogo.png) | Catálogo | HU-21 | |
-| 08 | [mockups/08-busqueda-tv.png](mockups/08-busqueda-tv.png) | Búsqueda para televisión | HU-22 | HU-31 |
-| 09 | [mockups/09-biblioteca.png](mockups/09-biblioteca.png) | Biblioteca y colecciones | HU-24, HU-25, HU-26 | |
-| 10 | [mockups/10-perfiles.png](mockups/10-perfiles.png) | Perfiles locales | HU-23 | |
-| 11 | [mockups/11-configuracion.png](mockups/11-configuracion.png) | Configuración | HU-27, HU-10 | HU-29, HU-33, HU-34 |
-| 12 | [mockups/12-addons.png](mockups/12-addons.png) | Addons con aviso previo | HU-28 | |
+| 01 | `01-inicio.png` | Inicio | HU-15 | HU-09, HU-14, HU-25 |
+| 02 | `02-pelicula.png` | Ficha de película | HU-16 | HU-24, HU-26, HU-30 |
+| 03 | `03-fuentes.png` | Elegir fuente | HU-17 | HU-14 |
+| 04 | `04-reproductor.png` | Reproductor | HU-18 | HU-11, HU-12, HU-13 |
+| 05 | `05-audio-subtitulos.png` | Audio y subtítulos | HU-19 | HU-32 |
+| 06 | `06-serie.png` | Serie con episodios | HU-20 | HU-25, HU-30 |
+| 07 | `07-catalogo.png` | Catálogo | HU-21 | |
+| 08 | `08-busqueda-tv.png` | Búsqueda para televisión | HU-22 | HU-31 |
+| 09 | `09-biblioteca.png` | Biblioteca y colecciones | HU-24, HU-25, HU-26 | |
+| 10 | `10-perfiles.png` | Perfiles locales | HU-23 | |
+| 11 | `11-configuracion.png` | Configuración | HU-27, HU-10 | HU-29, HU-33, HU-34 |
+| 12 | `12-addons.png` | Addons con aviso previo | HU-28 | |
 
 Transversales a las 12 pantallas: HU-09 y HU-10 (navegación), HU-11, HU-12 y HU-13 (entrada), HU-14 (aspecto).
 
@@ -37,7 +37,7 @@ Cubre: RF-13.1, RNF-06.1. Mockups: 01 a 09, 11 y 12.
 
 **Criterios de aceptación.**
 
-1. CA-09.1: En modo escritorio y con un perfil elegido, se muestra una barra lateral con Inicio, Buscar, Películas, Series, Biblioteca y Configuración, en ese orden, cada uno con icono y nombre accesible.
+1. CA-09.1: En modo escritorio y con un perfil elegido, se muestra una barra lateral con Inicio, Buscar, Películas, Series, Biblioteca y Configuración, en ese orden, cada uno con icono y nombre accesible. Sustituido por CA-72.1 (2026-12-24).
 2. CA-09.2: El destino activo se distingue de los demás por un relleno sólido, no solo por el color del icono.
 3. CA-09.3: Al elegir un destino se muestra su pantalla y la barra sigue visible. Películas y Series abren el catálogo de HU-21.
 4. CA-09.4: El avatar del perfil activo aparece arriba a la derecha y abre el cambio de perfil de HU-23.
@@ -48,21 +48,22 @@ Cubre: RF-13.1, RNF-06.1. Mockups: 01 a 09, 11 y 12.
 
 ## HU-10: Navegación superior en televisión y selector de modo
 
-Cubre: RF-13.2, RF-13.3. Mockups: 11 (vista previa y barra superior).
+Cubre: RF-13.2, RF-13.3, RNF-10.1. Mockups: 11 (vista previa y barra superior).
 
 **Historia.** Como espectador en televisión, quiero una barra superior y poder elegir el modo para usar la aplicación a distancia.
 
 **Criterios de aceptación.**
 
 1. CA-10.1: En Configuración, sección General, hay un selector con las opciones Escritorio y Televisión, cada una con una vista previa, y la activa está marcada.
-2. CA-10.2: Al elegir Televisión, sin reiniciar, la barra lateral deja de mostrarse y aparece una barra superior con Inicio, Películas, Series, Biblioteca, Buscar y el avatar.
+2. CA-10.2: Al elegir Televisión, sin reiniciar, la barra lateral deja de mostrarse y aparece una barra superior con Inicio, Películas, Series, Biblioteca, Buscar y el avatar. Sustituido por CA-72.1 (2026-12-24).
 3. CA-10.3: En modo televisión, "Biblioteca" abre la Biblioteca y Buscar abre la búsqueda con teclado en pantalla (HU-22).
-4. CA-10.4: [propuesta C-4] En modo televisión, Configuración se alcanza desde el avatar.
+4. CA-10.4: [propuesta C-4] En modo televisión, Configuración se alcanza desde el avatar. Sustituido por CA-72.1 (2026-12-24).
 5. CA-10.5: Tras cerrar y volver a abrir la aplicación, el modo elegido se conserva.
 6. CA-10.6: Cada destino muestra las mismas pantallas y datos en los dos modos.
 7. CA-10.7: El destino activo de la barra superior va en marfil, y el anillo de foco se ve alrededor de él.
+8. CA-10.8: En los dos modos, los controles de cada pantalla quedan enteros y legibles a 1280×720, 1920×1080 y 3840×2160 (RNF-10.1). Añadido el 2026-12-24: el requisito no tenía historia.
 
-**Estado.** Implementada (2026-12-21), cerrada tras la revisión cruzada (2026-12-21). Decisión [AD-63](decisiones.md#ad-63-modo-televisión-y-selector-de-modo-de-hu-10). Capturas `evidencia/hu10-0N-*.png`. CA-10.3 cerrado con HU-22: «Buscar» abre la búsqueda con teclado en pantalla.
+**Estado.** Implementada (2026-12-21), cerrada tras la revisión cruzada (2026-12-21). Decisión [AD-63](decisiones.md#ad-63-modo-televisión-y-selector-de-modo-de-hu-10). Capturas `evidencia/hu10-0N-*.png`. CA-10.3 cerrado con HU-22: «Buscar» abre la búsqueda con teclado en pantalla. CA-10.8 sin observar.
 
 ## HU-11: Foco y navegación con teclado
 
@@ -105,10 +106,12 @@ Cubre: RF-14.3, RNF-06.1. Mockups: todos, y 08 en especial.
 **Criterios de aceptación.** Se observan con un mando de disposición estándar conectado. Sin mando físico, los criterios se registran `blocked`, no `pass`.
 
 1. CA-13.1: La cruceta y el stick izquierdo mueven el foco como las flechas, el botón principal activa y el secundario vuelve o cierra.
-2. CA-13.2: En el reproductor, el botón principal pausa y reanuda, y izquierda y derecha saltan 10 segundos.
+2. CA-13.2: En el reproductor, con la línea de tiempo elegida, el botón principal pausa y reanuda, y izquierda y derecha saltan 10 segundos.
 3. CA-13.3: Conectar un mando con la aplicación abierta lo habilita sin reiniciarla; desconectarlo no cierra la aplicación.
 4. CA-13.4: Las acciones de las pantallas se pueden completar solo con mando. Al editar un campo de texto con mando, en cualquiera de los dos modos, se puede recorrer y activar el teclado en pantalla de HU-22.
 5. CA-13.5: Con un mando, las 12 pantallas completan su tarea principal (RNF-06.1).
+6. CA-13.6: En Windows y sin ningún mando conectado, los identificadores abiertos de la aplicación no crecen con el tiempo mientras reproduce un vídeo.
+7. CA-13.7: En Windows y con un mando WinMM conectado, los identificadores abiertos tampoco crecen con el tiempo.
 
 **Estado.** Implementada en las pantallas existentes (2026-12-21), pendiente de revisión cruzada y de M1 con mando físico. CA-13.2 se observa con HU-18, el teclado de CA-13.4 con HU-22 y CA-13.5 en la fase Z.
 
@@ -165,11 +168,11 @@ Cubre: RF-01.2, RF-10.1. Mockup: 02.
 4. CA-16.4: Elegir un título de "Más como esta" abre su ficha; Volver regresa a la ficha anterior.
 5. CA-16.5: [propuesta C-5] La ficha reserva las etiquetas 4K y HDR a las filas de fuentes que las declaran (CA-17.3).
 6. CA-16.6: "+" abre el panel "Agregar a" de HU-24 y HU-26.
-7. CA-16.7: La atribución discreta a TMDB se muestra en Inicio (CA-15.7); no se requiere repetirla en cada ficha.
+7. CA-16.7: La atribución discreta a TMDB se muestra en Inicio (CA-15.7); no se requiere repetirla en cada ficha. Sustituido por AD-91 (2026-12-24).
 8. CA-16.8: La foto de fondo cumple CA-14.3.
 9. CA-16.9: La sinopsis de la ficha ocupa como mucho cuatro líneas; si se corta, "Leer más" la muestra entera y "Leer menos" la recoge.
 
-**Estado.** implementada (2026-12-21), pendiente de revisión ([AD-67](decisiones.md#ad-67-ficha-de-película-de-hu-16), sustituido en parte por [AD-70](decisiones.md#ad-70-fichas-con-la-foto-a-sangre-completa): foto a sangre completa). C-5 aplicada por defecto, pendiente de aprobación. Captura con TMDB real y arte pixelado: `evidencia/hu16-03-ficha-a-sangre.png`.
+**Estado.** implementada (2026-12-21), pendiente de revisión ([AD-67](decisiones.md#ad-67-ficha-de-película-de-hu-16), sustituido en parte por [AD-70](decisiones.md#ad-70-fichas-con-la-foto-a-sangre-completa): foto a sangre completa). C-5 aprobada el 2026-12-24. Captura con TMDB real y arte pixelado: `evidencia/hu16-03-ficha-a-sangre.png`.
 
 ## HU-17: Elegir fuente
 
@@ -301,16 +304,16 @@ Cubre: RF-09.1, RNF-11.1. Mockup: 10.
 **Criterios de aceptación.**
 
 1. CA-23.1: En una instalación nueva, la aplicación pide crear el primer perfil con solo un nombre, antes de mostrar el Inicio.
-2. CA-23.2: Al abrirse con perfiles, se muestra "¿Quién está viendo?" con cada perfil, "Agregar perfil" y "Editar perfiles", sin barra de navegación.
+2. CA-23.2: Al abrirse con perfiles, se muestra "¿Quién está viendo?" con cada perfil, "Agregar perfil" (salvo con 10, HU-104) y "Administrar perfiles", sin barra de navegación.
 3. CA-23.3: Crear un perfil no pide usuario, contraseña ni ningún dato de autenticación, y el perfil aparece en la lista.
-4. CA-23.4: En "Editar perfiles" se puede renombrar y eliminar un perfil. Eliminar pide confirmación y borra sus datos locales (lista, progreso, historial, colecciones).
+4. CA-23.4: En "Administrar perfiles" se puede renombrar y eliminar un perfil. Eliminar pide confirmación y borra sus datos locales (lista, progreso, historial, colecciones).
 5. CA-23.5: Elegir un perfil abre su Inicio; desde el avatar se cambia de perfil sin reiniciar.
 6. CA-23.6: Lo agregado a la lista, el progreso y las colecciones de un perfil no aparecen en otro.
-7. CA-23.7: Un perfil nuevo tiene un avatar sólido con su inicial.
+7. CA-23.7: Un perfil nuevo tiene un avatar propio, sin inicial (cambiado por AD-114 y HU-105).
 8. CA-23.8: El perfil enfocado se marca con un borde sólido (CA-14.4).
 9. CA-23.9: Tras cerrar y volver a abrir, los perfiles siguen. Al eliminar el último, la aplicación pide crear uno.
 
-**Estado.** Cerrada (2026-12-21) tras la revisión cruzada. Pendiente de observación en la fase B. CA-23.6 depende de las listas por perfil (B7 y siguientes) y CA-23.5 lo cubre el avatar de la barra de HU-09. Decisión [AD-53](decisiones.md#ad-53-selector-de-perfiles-de-hu-23-raíz-de-la-ventana-avatares-y-flujo).
+**Estado.** verificada en Windows (2026-12-24), tras la revisión cruzada del 2026-12-21. Decisión [AD-53](decisiones.md#ad-53-selector-de-perfiles-de-hu-23-raíz-de-la-ventana-avatares-y-flujo).
 
 ## HU-24: Favoritos y pendientes
 
@@ -386,7 +389,7 @@ Cubre: RF-19.1, RNF-06.1. Mockup: 11.
 3. CA-27.3: General contiene el selector de modo de HU-10.
 4. CA-27.4: Perfiles lleva a la gestión de HU-23.
 5. CA-27.5: (C-3, aprobada el 2026-12-21; cambiada por HU-76) Fuentes contiene el control del motor de torrents de HU-07, y ninguna otra pantalla lo muestra. El aviso de consentimiento aparece en cualquier pantalla que pida encenderlo. CA-07.1 a CA-07.5 siguen vigentes con independencia de la ubicación del control.
-6. CA-27.6: La sección “Acerca de” no se implementa hasta aprobarse como propuesta. La atribución a TMDB se muestra discretamente en Inicio (CA-15.7).
+6. CA-27.6: La sección “Acerca de” no se implementa hasta aprobarse como propuesta. La atribución a TMDB se muestra discretamente en Inicio (CA-15.7). Sustituido por AD-91 (2026-12-24).
 7. CA-27.7: La sección elegida se conserva al volver desde otra pantalla dentro de la misma sesión.
 
 **Estado.** Implementada (2026-12-21), cerrada tras la revisión cruzada (2026-12-21). Decisión [AD-62](decisiones.md#ad-62-configuración-por-secciones-de-hu-27). Capturas `evidencia/hu27-0N-*.png`.
@@ -405,7 +408,7 @@ Cubre: RF-03.2, RF-12.1, RNF-02.2. Mockup: 12.
 4. CA-28.4: Con una dirección válida y la casilla marcada, el addon aparece en la lista con su nombre, sin recompilar (CA-02.3).
 5. CA-28.5: Con una dirección inválida, se muestra un error y la lista no cambia (CA-02.4).
 6. CA-28.6: Cerrar «Agregar addon» vacía el campo y desmarca la casilla.
-7. CA-28.7: Sin addons, la lista muestra "Aún no tienes addons instalados."
+7. CA-28.7: Sin addons, la lista muestra "Sin addons instalados."
 8. CA-28.8: Cada addon instalado tiene un control para quitarlo (CA-02.6).
 9. CA-28.9: El ejemplo del campo es un dominio reservado `.invalid` y ninguna dirección real está en el código ni en la configuración por defecto (CA-02.2, con su excepción de AD-74).
 10. CA-28.10: Funciona con teclado, ratón y mando, y en televisión se escribe la dirección con el teclado en pantalla.
@@ -413,65 +416,82 @@ Cubre: RF-03.2, RF-12.1, RNF-02.2. Mockup: 12.
 
 **Estado.** Implementada (2026-12-21), cerrada tras la revisión cruzada (2026-12-21). Reubica la gestión de HU-02; se mantienen CA-02.1, CA-02.5 y CA-02.9. Decisión [AD-64](decisiones.md#ad-64-addons-con-aviso-previo-y-campo-de-texto-de-hu-28). Capturas `evidencia/hu28-0N-*.png`.
 
-## HU-29: Cambio automático de modo (propuesta)
+## HU-29: Cambio automático de modo
 
-Cubre: RF-23.1. Mockup: 11. **Sin aprobar. No planificar.**
+Cubre: RF-23.1. Mockup: 11. Aprobada el 2026-12-24.
 
 **Historia.** Como espectador, quiero que la aplicación elija el modo según mi pantalla para no configurarlo.
 
-**Criterios de aceptación.** No definidos: falta el criterio de detección (pregunta abierta). Con el interruptor apagado, el modo elegido en HU-10 manda.
+**Criterios de aceptación.** Redactados por el asistente y aprobados el 2026-12-24. Falta decidir cómo se detecta la pantalla.
 
-**Estado.** propuesta.
+1. CA-29.1: Con el interruptor apagado, la aplicación abre en el modo elegido en HU-10.
+2. CA-29.2: Con el interruptor encendido, la aplicación abre en Televisión cuando se cumple la regla de detección que se apruebe, y en Escritorio cuando no.
 
-## HU-30: Ver el tráiler (propuesta)
+**Estado.** aprobada (2026-12-24), sin implementar.
 
-Cubre: RF-20.1. Mockups: 02 y 06. **Sin aprobar. No planificar.**
+## HU-30: Ver el tráiler
+
+Cubre: RF-20.1. Mockups: 02 y 06. Aprobada el 2026-12-24.
 
 **Historia.** Como espectador, quiero ver el tráiler de un título desde su ficha.
 
-**Criterios de aceptación.** No definidos: falta decidir de dónde sale y cómo se muestra. El tráiler no es un stream de addon.
+**Criterios de aceptación.** Redactados por el asistente y aprobados el 2026-12-24. Falta decidir de dónde sale y cómo se muestra. El tráiler no es un stream de addon.
 
-**Estado.** propuesta.
+1. CA-30.1: La ficha de un título con tráiler ofrece verlo, y al elegirlo se muestra.
+2. CA-30.2: La ficha de un título sin tráiler no ofrece verlo.
 
-## HU-31: Búsquedas recientes y personas (propuesta)
+**Estado.** aprobada (2026-12-24), sin implementar.
 
-Cubre: RF-22.1, RNF-11.1. Mockup: 08. **Sin aprobar. No planificar.**
+## HU-31: Búsquedas recientes y personas
+
+Cubre: RF-22.1, RNF-11.1. Mockup: 08. Aprobada el 2026-12-24.
 
 **Historia.** Como espectador, quiero ver mis últimas búsquedas y buscar personas del reparto.
 
-**Criterios de aceptación.** Provisionales: las búsquedas recientes son del perfil y se pueden borrar (RNF-11.1); "Personas" lista nombres y fotos de TMDB.
+**Criterios de aceptación.** Redactados por el asistente y aprobados el 2026-12-24.
 
-**Estado.** propuesta.
+1. CA-31.1: Buscar muestra las últimas búsquedas del perfil activo y no las de otro perfil.
+2. CA-31.2: Las búsquedas recientes se pueden borrar, y siguen borradas al reiniciar.
+3. CA-31.3: El chip "Personas" lista nombres y fotos de TMDB que coinciden con el texto.
 
-## HU-32: Ajustar subtítulos (propuesta)
+**Estado.** aprobada (2026-12-24), sin implementar.
 
-Cubre: RF-21.1. Mockup: 05. **Sin aprobar. No planificar.**
+## HU-32: Ajustar subtítulos
+
+Cubre: RF-21.1. Mockup: 05. Aprobada el 2026-12-24.
 
 **Historia.** Como espectador, quiero ajustar los subtítulos para leerlos mejor.
 
-**Criterios de aceptación.** No definidos: falta decidir qué se ajusta (tamaño, color, retardo).
+**Criterios de aceptación.** Redactados por el asistente y aprobados el 2026-12-24. Falta decidir qué se ajusta (tamaño, color, retardo).
 
-**Estado.** propuesta.
+1. CA-32.1: Al cambiar un ajuste durante la reproducción, el subtítulo visible cambia sin reiniciar el vídeo.
+2. CA-32.2: El ajuste elegido sigue al abrir otro vídeo.
 
-## HU-33: Preferencias de reproducción, audio y subtítulos (propuesta)
+**Estado.** aprobada (2026-12-24), sin implementar.
 
-Cubre: RF-19.2. Mockup: 11. **Sin aprobar. No planificar.**
+## HU-33: Preferencias de reproducción, audio y subtítulos
+
+Cubre: RF-19.2. Mockup: 11. Aprobada el 2026-12-24.
 
 **Historia.** Como espectador, quiero fijar el idioma de audio y de subtítulos por defecto. La parte de audio se aprobó el 2026-12-22 y está en HU-58 y HU-59; quedan los subtítulos. El de audio lo cubre HU-64 desde el 2026-12-22.
 
-**Criterios de aceptación.** No definidos. Las secciones Reproducción y Audio y subtítulos no aparecen en Configuración hasta aprobarse (CA-27.2).
+**Criterios de aceptación.** Redactados por el asistente y aprobados el 2026-12-24. HU-60 ya cubre los subtítulos por perfil, así que esta historia podría retirarse. Las secciones Reproducción y Audio y subtítulos no aparecen en Configuración hasta aprobarse (CA-27.2).
 
-**Estado.** propuesta.
+1. CA-33.1: El idioma de audio y el de subtítulos elegidos se activan solos al empezar un vídeo que los trae.
 
-## HU-34: Reducir movimiento (propuesta)
+**Estado.** aprobada (2026-12-24), sin implementar.
 
-Cubre: RNF-12.1. Mockup: 11. **Sin aprobar. No planificar.**
+## HU-34: Reducir movimiento
+
+Cubre: RNF-12.1. Mockup: 11. Aprobada el 2026-12-24.
 
 **Historia.** Como espectador sensible al movimiento, quiero desactivar las animaciones.
 
-**Criterios de aceptación.** Provisional: con el ajuste activo, ninguna animación cambia posición, tamaño ni opacidad.
+**Criterios de aceptación.** Redactados por el asistente y aprobados el 2026-12-24.
 
-**Estado.** propuesta.
+1. CA-34.1: Con el ajuste activo, ninguna animación cambia posición, tamaño ni opacidad.
+
+**Estado.** aprobada (2026-12-24), sin implementar.
 
 ## Defectos pendientes de corregir
 
@@ -504,7 +524,7 @@ Cubre: RF-04.2, RNF-04.1. Petición del usuario del 2026-12-21.
 4. CA-45.4: Elegir una fuente o cerrar el diálogo cancela lo pendiente; al volver del reproductor a la lista se pide otra vez lo que faltaba.
 5. CA-45.5: Los addons que fallan no aparecen, y «no hay fuentes» o «los addons no respondieron» sale solo cuando han terminado todos.
 
-**Estado.** implementada (2026-12-21); pendiente de revisión cruzada y de observar en la app.
+**Estado.** implementada (2026-12-21) y observada en Windows (2026-12-24); pendiente de revisión cruzada.
 
 ## HU-50: Reconocer los controles por su icono
 
@@ -518,7 +538,7 @@ Cubre: RNF-06.1. Petición del usuario del 2026-12-22: el texto de los controles
 2. CA-50.2: En el resto de la aplicación son iconos, sin texto, cerrar un diálogo, borrar la búsqueda, las flechas de las filas, «Agregar a», borrar en el teclado en pantalla y quitar un elemento de una lista. «Volver» de las fichas conserva su texto con icono, y las marcas de selección usan el mismo juego de iconos.
 3. CA-50.3: Las acciones que confirman un borrado conservan su texto.
 4. CA-50.4: Todo control sin texto tiene nombre accesible, y su nombre se ve al pasar el ratón y al enfocarlo con teclado o mando, sin mover nada. La X de cerrar de un panel es la excepción: su nombre, justo debajo, parecía otro botón de cerrar (petición del usuario, 2026-12-22); un lector de pantalla lo sigue recibiendo.
-5. CA-50.5: Silenciar y volumen son un solo control: en reposo se ve el icono, y la barra aparece con el ratón encima o al cambiar el volumen, sin mover nada. El icono refleja el silencio, y subir el volumen lo quita. No se muestra un porcentaje.
+5. CA-50.5: Silenciar y volumen son un solo control: en reposo se ve el icono, y la barra aparece con el ratón encima, al elegirlo con el mando o al cambiar el volumen, sin mover nada. El icono refleja el silencio, y subir el volumen lo quita. No se muestra un porcentaje.
 6. CA-50.6: Con el mando, Y silencia y Menú (Start) alterna la pantalla completa en el reproductor; fuera de él no hacen nada.
 7. CA-50.7: Los botones de solo icono no tienen caja: el fondo y el borde son transparentes, y al pasar el ratón aparece un fondo suave.
 8. CA-50.8: El foco se marca con una línea de 2,5 px (AD-125), con contraste mínimo de 3:1, solo mientras se usa el teclado o el mando. Al mover el ratón o hacer clic se oculta sin perder el foco, y vuelve con la siguiente tecla o botón.
@@ -604,12 +624,12 @@ Cubre: RNF-06.1. Petición del usuario del 2026-12-22.
 **Criterios de aceptación.**
 
 1. CA-55.1: Las ayudas cambian con lo último que se usó: teclas con el teclado y botones con el mando. Con el ratón no se ven, y nada se mueve al aparecer.
-2. CA-55.2: Con un mando de Xbox se ven A y B. Con un DualShock 4 o un DualSense se ven cruz y círculo. Con un mando genérico se ven símbolos neutros: un círculo con el número del botón (1 y 2).
-3. CA-55.3: El botón que se muestra es el que hace la acción. En un mando de PlayStation, cruz acepta y círculo vuelve, también conectado sin programas intermedios.
-4. CA-55.4: «Elegir fuente» muestra navegar, elegir y cerrar. El reproductor no muestra ninguna ayuda; sus teclas y botones siguen funcionando.
+2. CA-55.2: Con un mando de Xbox se ven A y B. Con un DualShock 4 o un DualSense se ven cruz y círculo. Con un mando genérico se ven símbolos neutros: un círculo con el número del botón (1 y 2). Con el mando Pro o el de SNES de Nintendo Switch se ven A y B.
+3. CA-55.3: El botón que se muestra es el que hace la acción. En un mando de PlayStation, cruz acepta y círculo vuelve, también conectado sin programas intermedios. En los de Nintendo, A acepta y B vuelve, como en sus consolas, aunque A esté a la derecha.
+4. CA-55.4: «Elegir fuente» muestra navegar, elegir y cerrar. El reproductor no muestra ninguna ayuda con teclado ni ratón; con el mando, solo el nombre de lo elegido (CA-121.6). Sus teclas y botones siguen funcionando.
 5. CA-55.5: Cambiar de mando con la aplicación abierta cambia las ayudas sin reiniciar. Un lector de pantalla recibe el nombre del botón, no el dibujo.
 
-**Estado.** implementada (2026-12-22), revisada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-94](decisiones.md#ad-94-ayudas-según-teclado-xbox-o-playstation). Los criterios con mando quedan `blocked` hasta probarlos con uno físico de cada tipo.
+**Estado.** implementada (2026-12-22), revisada; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisiones [AD-94](decisiones.md#ad-94-ayudas-según-teclado-xbox-o-playstation) y [AD-163](decisiones.md#ad-163-los-mandos-de-nintendo-switch-tienen-su-propio-mapa) (Nintendo, 2026-12-24). Los criterios con mando quedan `blocked` hasta probarlos con uno físico de cada tipo.
 
 ## HU-56: Elegir temporada y lista en un panel lateral
 
@@ -660,14 +680,14 @@ Cubre: RF-04.2, RF-19.2. Petición del usuario del 2026-12-22. Amplía el orden 
 
 **Criterios de aceptación.**
 
-1. CA-58.1: La primera vez que entra cada perfil se le pregunta su idioma preferente, con «Sin preferencia» como opción. Al elegir no se le vuelve a preguntar; volver sin elegir regresa a los perfiles.
-2. CA-58.2: Configuración, General, permite cambiarlo.
-3. CA-58.3: En «Elegir fuente», las que declaran el idioma preferente van primero, aunque tengan menos semillas; detrás, las «multi audio», que no dicen si lo traen. Dentro de cada grupo se mantiene el orden de CA-17.10. El español latino y el de España son opciones distintas; la otra variante va detrás de la elegida y antes que los demás idiomas.
-4. CA-58.4: Un control cambia entre más y menos semillas primero. Otro abre un filtro donde se eligen uno o varios idiomas.
-5. CA-58.5: El idioma, el orden y el filtro son de cada perfil. Se conservan entre títulos y tras cerrar la aplicación, y se borran con el perfil.
+1. CA-58.1: La primera vez que entra cada perfil se le pregunta su idioma preferente, con «Sin preferencia» como opción. Al elegir no se le vuelve a preguntar; volver sin elegir regresa a los perfiles. Sustituido por CA-66.7 (2026-12-24).
+2. CA-58.2: Configuración, General, permite cambiarlo. Sustituido por CA-66.7 (2026-12-24).
+3. CA-58.3: En «Elegir fuente», las que declaran el idioma preferente van primero, aunque tengan menos semillas; detrás, las «multi audio», que no dicen si lo traen. Dentro de cada grupo se mantiene el orden de CA-17.10. El español latino y el de España son opciones distintas; la otra variante va detrás de la elegida y antes que los demás idiomas. Sustituido por CA-66.3 y CA-66.4 (2026-12-24).
+4. CA-58.4: Un control cambia entre más y menos semillas primero. Otro abre un filtro donde se eligen uno o varios idiomas. Sustituido por CA-66.1 (2026-12-24).
+5. CA-58.5: El idioma, el orden y el filtro son de cada perfil. Se conservan entre títulos y tras cerrar la aplicación, y se borran con el perfil. Sustituido por CA-66.6 (2026-12-24).
 6. CA-58.6: La fila muestra los idiomas de audio que la fuente declara, y nada si no los declara.
-7. CA-58.7: Si el filtro no deja ninguna fuente, se dice y se ofrece ver todos los idiomas.
-8. CA-58.8: Cambiar el orden o el filtro no quita el foco del control. Volver desde el filtro regresa a la lista sin cerrar el panel.
+7. CA-58.7: Si el filtro no deja ninguna fuente, se dice y se ofrece ver todos los idiomas. Sustituido por CA-66.4 (2026-12-24).
+8. CA-58.8: Cambiar el orden o el filtro no quita el foco del control. Volver desde el filtro regresa a la lista sin cerrar el panel. Sustituido por CA-66.1 (2026-12-24).
 
 **Estado.** implementada (2026-12-22); pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-99](decisiones.md#ad-99-idioma-preferente-y-filtro-de-las-fuentes) y [AD-101](decisiones.md#ad-101-las-preferencias-de-fuentes-son-de-cada-perfil).
 
@@ -713,7 +733,7 @@ Cubre: RNF-06.1. Revisión de la interfaz del 2026-12-22, con sus diez puntos ac
 **Criterios de aceptación.**
 
 1. CA-70.1: Lo elegido se marca siempre con marfil: relleno en navegación, filtros y opciones cortas; texto y marca en las filas de una lista y en el menú de Configuración; borde en las tarjetas de modo. Ningún botón sin elegir lleva ese aspecto. El azul queda para el campo de texto activo, los enlaces y el avance del reproductor.
-2. CA-70.2: La acción que confirma un formulario o un diálogo es marfil; los demás botones, gris neutro. Botones y filtros tienen forma de píldora, y los filtros la misma separación en todas las pantallas.
+2. CA-70.2: La acción que confirma un formulario o un diálogo es marfil, salvo la que elimina, que es gris con el texto en rojo (AD-150); los demás botones, gris neutro. Botones y filtros tienen forma de píldora, y los filtros la misma separación en todas las pantallas.
 3. CA-70.3: Las pistas de audio o subtítulos con el mismo texto se numeran.
 4. CA-70.4: «Continuar viendo» usa la misma foto y el mismo ancho en Inicio y en Biblioteca, y su barra de avance se distingue sobre una foto clara.
 5. CA-70.5: En «Elegir fuente», el nombre de la fuente va primero y destaca; sus datos y el addon van debajo. «No dicen su idioma» se lee como título de grupo. Sustituye el orden de líneas de CA-52.2 y conserva CA-52.3.
@@ -735,7 +755,7 @@ Cubre: RNF-06.1. Aprobada por el usuario el 2026-12-22, también en lo que contr
 
 1. CA-71.1: Toda la interfaz usa Inter, incluida en la aplicación, sin depender de lo instalado.
 2. CA-71.2: Los iconos son de un solo juego, con el trazo de 1,5 de AD-86.
-3. CA-71.3: Cada perfil tiene un avatar tramado de dos tonos según su id. Sustituye la inicial de CA-23.7. Su nombre se lee al lado, en el aviso del avatar y con un lector de pantalla.
+3. CA-71.3: Cada perfil tiene un avatar tramado de dos tonos según su id. Sustituye la inicial de CA-23.7. Su nombre se lee al lado, en el aviso del avatar y con un lector de pantalla. Sustituido por CA-105.1 (2026-12-24).
 4. CA-71.4: Fondos, bordes y textos son grises neutros, y conservan 4,5:1.
 5. CA-71.5: La marca no aparece en la cabecera ni en el selector de perfiles. Está en Configuración, Acerca de, con el icono, el nombre y la versión.
 6. CA-71.6: Pulsar ese icono, con ratón, teclado o mando, cambia su cara entre las cuatro de la serie mango. Es un guiño: no cambia el icono de la ventana ni se guarda.
@@ -798,7 +818,7 @@ Cubre: RNF-06.1. Petición del usuario del 2026-12-23: entrar y salir de pantall
 1. CA-74.1: F11 entra en pantalla completa y, al repetirlo, vuelve a la ventana. Funciona al elegir perfil, en el catálogo, con un diálogo abierto, al escribir en un campo y en el reproductor.
 2. CA-74.2: Si se entró antes de reproducir, al salir del reproductor sigue a pantalla completa. Si se entró en el reproductor, con F o F11, al salir vuelve a la ventana.
 
-**Estado.** implementada (2026-12-23), pendiente de observar en la aplicación.
+**Estado.** verificada en Windows (2026-12-24).
 
 ## HU-75: Recordar la última fuente usada
 
@@ -846,9 +866,9 @@ Cubre: RNF-06.1, RF-16. Petición del usuario del 2026-12-23, probando con un ma
 
 1. CA-77.1: El avatar de la barra lleva el mismo anillo de foco que los demás destinos, con la barra arriba o a un lado, y la imagen no lo tapa.
 2. CA-77.2: En «¿Quién está viendo?» el elegido lleva el anillo de foco, separado del círculo, y su nombre en negrita; los demás nombres se apagan. Vale también para «Agregar perfil».
-3. CA-77.3: Al mover el foco o pasar el ratón nada cambia de sitio.
+3. CA-77.3: Al mover el foco o pasar el ratón nada cambia de sitio, salvo los iconos de un perfil al administrarlo (CA-104.4).
 
-**Estado.** implementada (2026-12-23), pendiente de los criterios `blocked` de `docs/04-calidad.md`.
+**Estado.** verificada en Windows (2026-12-24).
 
 ## HU-78: Pasar al episodio anterior o al siguiente
 
@@ -885,7 +905,7 @@ Cubre: RF-17.1. Petición del usuario del 2026-12-23: que elegir algo en «Conti
 
 ## HU-80: Pasar solo al siguiente episodio al terminar
 
-Cubre: RF-17.1. Petición del usuario del 2026-12-23: que al terminar un episodio empiece el siguiente, como en otros servicios, sin que el aviso moleste durante el final. Diseño: [prototipo](mockups/siguiente-episodio/index.html).
+Cubre: RF-17.1. Petición del usuario del 2026-12-23: que al terminar un episodio empiece el siguiente, como en otros servicios, sin que el aviso moleste durante el final. Diseño: prototipo.
 
 **Historia.** Como espectador de una serie, quiero que el siguiente episodio empiece solo, y poder quedarme a ver los créditos.
 
@@ -916,3 +936,22 @@ Cubre: RF-17.1. Petición del usuario del 2026-12-23: que el siguiente episodio 
 5. CA-81.5: Al salir, cambiar de fuente o ir a otro episodio se suelta lo preparado, y con ello los datos de ese torrent.
 
 **Estado.** implementada (2026-12-23), revisión cruzada el 2026-12-24; pendiente de los criterios `blocked` de `docs/04-calidad.md`. Decisión [AD-130](decisiones.md#ad-130-el-siguiente-episodio-empieza-al-terminar-el-vídeo).
+
+## HU-121: Manejar todo con el mando y ver qué está elegido
+
+Cubre: RF-14.3, RNF-06.1. Petición del usuario del 2026-12-24, tras probar un DualShock 4.
+
+**Historia.** Como espectador con mando, quiero cambiar de sección con un botón y ver siempre qué tengo elegido, también en el reproductor, sin que la ayuda estorbe.
+
+**Criterios de aceptación.**
+
+1. CA-121.1: Fuera del reproductor, R1 pasa a la siguiente sección de la barra y L1 a la anterior, en su orden: Inicio, Buscar, Películas, Series, Biblioteca y Configuración. Desde la última, R1 vuelve a la primera, y L1 al revés. Son LB y RB en Xbox, L y R en Nintendo y los botones 5 y 6 en un mando genérico. En la ficha de un título también cambian de sección.
+2. CA-121.2: Con un diálogo o un panel abierto, L1 y R1 no cambian de sección. En el reproductor siguen siendo el episodio anterior y el siguiente.
+3. CA-121.3: Mientras se usa el mando, a los lados de la barra de secciones se ven los nombres de esos dos botones, pequeños y en color secundario. Con el teclado no salen, y con el ratón se ocultan sin mover nada.
+4. CA-121.4: En el reproductor, con el mando, abajo entra en la fila de botones por la pausa, izquierda y derecha la recorren, arriba vuelve a la línea de tiempo y el botón principal pulsa lo elegido. En la línea de tiempo, izquierda y derecha saltan 10 segundos y el botón principal pausa. Lo elegido manda sobre el aviso del siguiente episodio y sobre «Omitir intro», que el botón principal pulsa desde la línea de tiempo. La pantalla del final y la de fallo conservan sus propios botones.
+5. CA-121.5: Con el mando, arriba y abajo solo cambian el volumen si está elegido el altavoz; izquierda y derecha salen de él. El teclado no cambia (CA-18.8).
+6. CA-121.6: En el reproductor siempre se ve qué está elegido con el mando: el botón lleva un anillo y su nombre sale entre los dos tiempos, sin tapar nada; la línea de tiempo se engrosa y agranda su punto. Al usar el ratón o el teclado, o al ocultarse los controles, la elección se quita.
+7. CA-121.7: Con el mando, el anillo de lo elegido es más grueso que con el teclado y lleva una línea oscura por dentro, para que se vea sobre carteles claros y botones marfil.
+8. CA-121.8: Todo se ve entero a 960×600, en Escritorio y en Televisión, con la barra arriba y a un lado.
+
+**Estado.** implementada (2026-12-24), sin revisión cruzada; pendiente de los criterios `blocked` de `docs/04-calidad.md`, que necesitan un mando físico. Decisión [AD-162](decisiones.md#ad-162-el-mando-elige-en-el-reproductor-y-cambia-de-sección).

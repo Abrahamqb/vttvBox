@@ -1,36 +1,69 @@
+//! Metadatos de los títulos: el puerto del proveedor, las fichas y los episodios.
+
 use crate::browse::{BrowseCatalog, has_card_metadata};
 use domain::{Episode, Season, Title, TitleDetails, TitleKind};
 
 /// Error de un proveedor de metadatos, sin detalles del proveedor concreto.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum MetadataError {
+    /// La clave no vale o falta.
     #[error("el proveedor de metadatos rechazó la clave de acceso")]
     Unauthorized,
+    /// No hay conexión con el proveedor. Lleva el motivo.
     #[error("sin conexión con el proveedor de metadatos: {0}")]
     Offline(String),
+    /// El proveedor respondió con un error o no se pudo completar la consulta. Lleva el motivo.
     #[error("no se pudo contactar al proveedor de metadatos: {0}")]
     Unavailable(String),
+    /// La respuesta no tiene la forma esperada. Lleva el motivo.
     #[error("respuesta inválida del proveedor de metadatos: {0}")]
     InvalidResponse(String),
+    /// Lo pedido no existe (404 o 410): repetirlo no sirve. Solo lo dan las imágenes.
+    #[error("el proveedor de metadatos ya no tiene lo pedido")]
+    NotFound,
 }
 
 /// Puerto de metadatos de películas y series (AD-07).
 pub trait MetadataProvider: Send + Sync {
     /// Títulos que llenan la lista de `kind`.
+    ///
+    /// # Errors
+    ///
+    /// [`MetadataError`] si no se puede consultar al proveedor o su respuesta no se entiende.
     fn list(&self, kind: TitleKind) -> Result<Vec<Title>, MetadataError>;
     /// Bytes de la imagen de un póster, a partir de `Title::poster`.
+    ///
+    /// # Errors
+    ///
+    /// [`MetadataError`] si no se puede consultar al proveedor o su respuesta no se entiende.
     fn poster(&self, poster: &str) -> Result<Vec<u8>, MetadataError>;
     /// Identificador de IMDb del título `kind` con `tmdb_id`, que es el que entienden los
     /// addons (AD-23, AD-32). `None` si el proveedor no lo tiene.
+    ///
+    /// # Errors
+    ///
+    /// [`MetadataError`] si no se puede consultar al proveedor o su respuesta no se entiende.
     fn imdb_id(&self, kind: TitleKind, tmdb_id: u64) -> Result<Option<String>, MetadataError>;
     /// Ficha del título. Las secciones que faltan se devuelven vacías.
+    ///
+    /// # Errors
+    ///
+    /// [`MetadataError`] si no se puede consultar al proveedor o su respuesta no se entiende.
     fn details(&self, kind: TitleKind, id: u64) -> Result<TitleDetails, MetadataError>;
     /// Episodios de la temporada `season` de la serie `series_id` (AD-32).
+    ///
+    /// # Errors
+    ///
+    /// [`MetadataError`] si no se puede consultar al proveedor o su respuesta no se entiende.
     fn episodes(&self, series_id: u64, season: u16) -> Result<Vec<Episode>, MetadataError>;
 }
 
 impl BrowseCatalog {
     /// Carga una ficha con las temporadas disponibles y las recomendaciones con tarjeta.
+    ///
+    /// # Errors
+    ///
+    /// [`MetadataError`] si no se puede consultar al proveedor o su respuesta no se entiende.
     pub fn details(&self, kind: TitleKind, id: u64) -> Result<TitleDetails, MetadataError> {
         let mut details = self.provider.details(kind, id)?;
         prepare_seasons(&mut details.seasons);
@@ -39,7 +72,11 @@ impl BrowseCatalog {
     }
 
     /// Episodios de una temporada, por número. Un episodio sin nombre se llama
-    /// "Episodio <n>" (AD-32).
+    /// «Episodio 3», con su número (AD-32).
+    ///
+    /// # Errors
+    ///
+    /// [`MetadataError`] si no se puede consultar al proveedor o su respuesta no se entiende.
     pub fn episodes(&self, series: &Title, season: u16) -> Result<Vec<Episode>, MetadataError> {
         let mut episodes = self.provider.episodes(series.id, season)?;
         for episode in &mut episodes {
@@ -56,6 +93,11 @@ impl BrowseCatalog {
 
     /// Los episodios anterior y siguiente a ese, si ya se emitieron. Pasan de una temporada
     /// regular a otra; los especiales (temporada 0) no salen de la suya.
+    ///
+    /// # Errors
+    ///
+    /// [`MetadataError`] si no se pueden leer los episodios de esa temporada. Un fallo al leer otra
+    /// no es un error: falta ese vecino.
     pub fn around(
         &self,
         series: &Title,

@@ -240,6 +240,8 @@ fn number(text: &str) -> Option<(u32, usize)> {
     Some((value.parse().unwrap_or(u32::MAX), text.len() - rest.len()))
 }
 
+/// Líneas verticales de la mayor resolución que menciona `text` (1080 para «1080p» o «FHD»), o 0 si
+/// no menciona ninguna.
 pub(crate) fn resolution(text: &str) -> u16 {
     text.split(|c: char| !c.is_alphanumeric())
         .filter_map(|word| match word.to_ascii_lowercase().as_str() {

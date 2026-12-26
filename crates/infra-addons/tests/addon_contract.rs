@@ -10,7 +10,7 @@ use domain::Addon;
 use infra_addons::{FallbackSubtitles, StremioAddons};
 use serde_json::json;
 use std::time::{Duration, Instant};
-use wiremock::matchers::{method, path};
+use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 const MANIFEST: &str = "/secreto-del-usuario/manifest.json";
@@ -568,4 +568,48 @@ async fn the_real_fallback_service_answers_and_its_files_are_readable() {
     .await
     .unwrap();
     assert!(text.contains("-->"));
+}
+
+/// HU-122: basta el principio, y se pide solo eso.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_direct_source_answers_with_the_start_of_its_video() {
+    let server = MockServer::start().await;
+    let video =
+        |status, kind: &str, body: Vec<u8>| ResponseTemplate::new(status).set_body_raw(body, kind);
+    for (at, response) in [
+        // Más que el límite de las respuestas de addons: aquí no se lee entero.
+        ("/entero", video(200, "video/mp4", vec![7; 3 << 20])),
+        ("/vacio", video(200, "video/mp4", vec![])),
+        (
+            "/pagina",
+            video(200, "text/html; charset=utf-8", b"<p>".to_vec()),
+        ),
+        ("/no-esta", video(404, "video/mp4", vec![7])),
+        (
+            "/lento",
+            video(200, "video/mp4", vec![7]).set_delay(Duration::from_secs(5)),
+        ),
+    ] {
+        Mock::given(method("GET"))
+            .and(path(at))
+            .and(header("range", "bytes=0-65535"))
+            .respond_with(response)
+            .mount(&server)
+            .await;
+    }
+    let answers = async |url: String| {
+        let wait = Duration::from_secs(1);
+        tokio::task::spawn_blocking(move || StremioAddons.answers(&url, wait))
+            .await
+            .unwrap()
+    };
+    assert_eq!(answers(format!("{}/entero", server.uri())).await, Ok(()));
+    for at in ["/vacio", "/pagina", "/no-esta"] {
+        let result = answers(format!("{}{at}", server.uri())).await;
+        assert!(matches!(result, Err(StreamError::Unavailable(_))), "{at}");
+    }
+    let slow = answers(format!("{}/lento", server.uri())).await;
+    assert_eq!(slow, Err(StreamError::TimedOut));
+    let file = answers("file:///C:/video.mp4".into()).await;
+    assert!(matches!(file, Err(StreamError::InvalidResponse(_))));
 }

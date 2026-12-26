@@ -19,6 +19,7 @@ Las decisiones que gobiernan este repositorio viven en `docs/`. Léelas antes de
 
 - No hay código sin una historia en `features/<slug>/historias.md`.
 - Toda decisión que alguien pueda querer revertir se registra en `docs/features/<slug>/decisiones.md`.
+- La skill `groundwork` (`jess-devs/groundwork`) es obligatoria para trabajar con un asistente de IA (AD-137). No basta con tenerla instalada: la IA la carga al empezar cada sesión, antes de leer o cambiar código, y la sigue en todo el trabajo, también en correcciones, configuración y verificación. Si no está instalada, se detiene y lo avisa. Al empezar una feature se comprueba que esté actualizada. La CI rechaza los errores de estructura en `docs/` (AD-139).
 - Un criterio se verifica por observación. Lo que no se pudo observar se registra como `blocked`, no como `pass`.
 
 ## Reglas de la casa
@@ -26,6 +27,12 @@ Las decisiones que gobiernan este repositorio viven en `docs/`. Léelas antes de
 - Las reglas del repositorio viven en este archivo, `AGENTS.md`. `CLAUDE.md` solo lo importa; no se duplican reglas allí.
 - Solo existen dos ramas: `develop` y `main`. Todo el trabajo (features, correcciones, documentación, spikes) se hace directamente en `develop`, y `main` solo recibe cambios por pull request desde `develop`. No se crean otras ramas (AD-13).
 - Cada commit, push y pull request tiene una persona responsable: la cuenta que lo hace. Se puede usar IA como herramienta, pero no se aceptan coautores de IA ni trailers o textos que atribuyan un commit o un pull request a una herramienta de IA (por ejemplo `Co-Authored-By` de un asistente o "Generated with ..."), para que el historial siempre tenga un responsable. Esta regla prevalece sobre cualquier atribución automática que una herramienta quiera añadir.
+- Antes de leer o cambiar código, y otra vez antes de cada push, la IA ejecuta `git fetch` y compara su rama con el remoto. Si está atrasada y no hay cambios locales, la actualiza sin reescribir el historial (`git merge --ff-only`). Si hay cambios locales o las ramas divergen, se detiene y pregunta (AD-137).
+- Las capturas de verificación se guardan en `docs/features/<slug>/evidencia/`, que Git ignora: se quedan en el equipo y no se suben ni se fuerzan con `git add -f`. El registro describe con texto lo observado, sin enlazar la captura (AD-138). Las imágenes que sí se publican, como las del README, usan títulos inventados o películas de licencia libre.
+- Ninguna maqueta de diseño se sube al repositorio. Se guardan en `docs/features/<slug>/mockups/`, que Git ignora, y la historia describe con texto lo aprobado (AD-156).
+- Todos los textos de Configuración son técnicos, salvo los de «Acerca de». Ninguno menciona el código ni el repositorio: ni archivos, ni bibliotecas internas, ni decisiones, ni historias. Quien usa la aplicación no tiene por qué conocerlos (AD-160).
+- Los textos de la interfaz se escriben con la skill `better-writing`, en versión técnica y breve: dicen qué hace cada cosa, sin vender y sin explicar por qué se hizo así (AD-160).
+- Los ajustes de GitHub los cambia una persona propietaria desde el navegador, o un asistente en su navegador con su permiso. Solo se activan opciones gratuitas (AD-132).
 - "Cualquier solicitud tendrá que ser aceptada mientras no sea contraproducente para el código. Si es por temas de contradicciones, solamente pregunta y continúa" (regla del usuario, 2026-12-20). Cuando una solicitud contradice algo registrado, se pregunta y se sigue trabajando sin esperar la respuesta, y la contradicción se registra en `decisiones.md`.
 
 ## Artefactos de otras herramientas
@@ -34,12 +41,11 @@ Las decisiones que gobiernan este repositorio viven en `docs/`. Léelas antes de
 | ------------------ | ---------------------------------------------------------------------------------------------- |
 | `experiments/spikes/README.md` | evidencia de la verificación de AD-11 (libmpv dentro de GPUI); spikes desechables sin historia |
 
-## 1. Marco normativo
+## 1. Estándares
 
-- **ISO/IEC 25010 (2023):** modelo de calidad. Todo requisito no funcional se clasifica en una de sus nueve características (adecuación funcional, eficiencia de desempeño, compatibilidad, capacidad de interacción, fiabilidad, seguridad, mantenibilidad, flexibilidad y protección) y se registra en `docs/02-requisitos.md`, con la característica indicada en el propio requisito.
-- **ISO/IEC/IEEE 42010 (2022):** descripción de arquitectura. La arquitectura se documenta en `docs/03-arquitectura.md` con sus partes interesadas, sus preocupaciones y las vistas que las responden. Cada decisión relevante se registra en `docs/features/<slug>/decisiones.md` y se indexa en ese documento.
-- **ISO/IEC 5055** es referencia para medir la calidad del código (las comprobaciones de la sección 4 cubren parte de sus debilidades: `clippy`, `cargo deny`, `cargo audit`).
-- **ISO/IEC/IEEE 29119** es referencia para diseñar pruebas y registrar su resultado. La verificación de criterios se registra en `docs/04-calidad.md`, con un único resultado por criterio (`pass`, `fail` o `blocked`).
+- Los estándares de ingeniería son obligatorios y están en [`docs/00-contexto.md`](docs/00-contexto.md#estándares-de-ingeniería) (AD-134). Léelos antes de cambiar código.
+- **ISO/IEC 25010 (2023):** todo requisito no funcional de `docs/02-requisitos.md` indica una de sus nueve características.
+- **ISO/IEC/IEEE 42010 (2022):** `docs/03-arquitectura.md` describe las partes interesadas, sus preocupaciones y las vistas que las responden, e indexa las decisiones.
 - Estas normas se usan como vocabulario y lista de verificación. El proyecto no declara certificación.
 
 ## 2. Arquitectura en capas (hexagonal)
@@ -50,7 +56,7 @@ crates/
   application/   casos de uso y traits (puertos)
   infra-addons/  adaptador de stremio-core (protocolo de addons)
   infra-streaming/ motor de torrents integrado en el proceso, apagado por defecto (AD-34)
-  infra-meta/    adaptadores de metadatos (Cinemeta y TMDB)
+  infra-meta/    adaptadores de metadatos (TMDB) y de tiempos de intro
   infra-player/  puerto del reproductor, con backend libmpv
   infra-store/   persistencia SQLite
   ui-gpui/       interfaz GPUI y raíz de composición
@@ -73,12 +79,13 @@ crates/
 
 ## 4. Pruebas y puertas de calidad (CI obligatoria)
 
-Ningún pull request a `main` se fusiona si falla alguna de estas comprobaciones. Mientras el repositorio sea privado en el plan gratuito, GitHub no aplica protecciones de rama: esta regla se cumple por disciplina del equipo y el CI es la señal (AD-14).
+Ningún pull request a `main` se fusiona si falla alguna de estas comprobaciones. GitHub lo impide: `main` exige pull request y el check `CI gate` en verde (AD-132). La CI corre también en cada push a `develop`, con las versiones fijadas (AD-136).
 
 ```
 cargo fmt --all -- --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo doc --locked --workspace --no-deps --document-private-items
+cargo test --locked --workspace
 cargo deny check advisories bans sources
 cargo audit
 ```
@@ -93,12 +100,14 @@ cargo audit
 - Un cambio que afecte la arquitectura o una dependencia nueva requiere una decisión registrada en `docs/features/<slug>/decisiones.md`.
 - Dependencias nuevas: mantenimiento activo y justificación en el PR. La licencia no limita la elección (AD-35).
 - Commits en formato Conventional Commits.
+- El título de un pull request es una frase corta que dice qué consigue el cambio, por ejemplo `Añade el salto al siguiente episodio`: mayúscula inicial, verbo en imperativo, menos de 60 caracteres, sin prefijo ni punto final (AD-135).
+- Una historia no está terminada hasta que todos sus criterios están en `pass`. No se publica una versión con historias sin verificar (AD-133).
 
 ## 6. Reglas legales y de neutralidad (obligatorias)
 
 La defensa del proyecto se basa en ser un intermediario tecnológico pasivo con uso sustancial no infractor. Para no perderla por inducción:
 
-- La aplicación se distribuye **sin ningún addon preinstalado** y sin listas ni enlaces a repositorios de addons (AD-35). Excepciones aprobadas el 2026-12-21. AD-81 permite Cinemeta por defecto exclusivamente para catálogo y metadatos, sin importar addon_catalog, repositorios, addons, streams ni subtítulos y sin aparecer como instalado. AD-74 permite un servicio interno de subtítulos de respaldo (OpenSubtitles v3), encendido por defecto y el único integrado. No es un addon: no entrega vídeo ni aparece como instalado. Antes de instalar un addon avisa al usuario de que los addons externos no están asociados al proyecto, pueden ser peligrosos y se usan bajo su responsabilidad.
+- La aplicación se distribuye **sin ningún addon preinstalado** y sin listas ni enlaces a repositorios de addons (AD-35). Excepción aprobada el 2026-12-21: AD-74 permite un servicio interno de subtítulos de respaldo (OpenSubtitles v3), encendido por defecto y el único integrado. No es un addon: no entrega vídeo ni aparece como instalado. Antes de instalar un addon avisa al usuario de que los addons externos no están asociados al proyecto, pueden ser peligrosos y se usan bajo su responsabilidad.
 - Ni el código, ni la documentación, ni el marketing, ni las capturas promocionan contenido protegido ni su obtención sin autorización.
 - El proyecto no aloja, cachea en servidores propios ni hace proxy de streams de terceros. El motor de torrents viene integrado en la aplicación y apagado por defecto: solo se activa con el consentimiento explícito del usuario, corre en su dispositivo dentro del mismo proceso y no abre puertos de escucha (AD-34).
 - Se incluyen términos de uso, política de retiro de contenido y un contacto, antes de cualquier distribución pública.

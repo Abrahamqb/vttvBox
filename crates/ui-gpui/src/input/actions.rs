@@ -22,8 +22,10 @@ actions!(
 /// Contexto de toda la interfaz. Los campos de texto añaden `TextField` y conservan para sí
 /// Enter y las flechas horizontales, que son edición.
 pub const CONTEXT: &str = "Nav";
+/// Contexto de un campo de texto: las letras y las flechas laterales son suyas.
 pub const TEXT_FIELD: &str = "Nav TextField";
 
+/// Teclas de navegación de toda la aplicación.
 pub fn bindings() -> Vec<KeyBinding> {
     let outside_fields = Some("Nav && !TextField");
     vec![

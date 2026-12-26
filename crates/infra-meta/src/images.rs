@@ -1,81 +1,46 @@
-use super::TmdbClient;
+//! Descarga de imágenes, solo de servidores conocidos, y medida de la velocidad.
+
+use super::{TmdbClient, details::is_imdb_id};
 use application::{LinkProbe, MetadataError, SAMPLE_BYTES, SpeedSample};
-use reqwest::{Url, blocking::Client, header::RANGE, redirect::Policy};
+use reqwest::{blocking::Client, header::RANGE};
 use std::io::Read;
 use std::time::{Duration, Instant};
 
 /// Tamaños de las imágenes de una ficha: foto de fondo, retrato del reparto y miniatura de
 /// episodio.
 pub(super) const BACKDROP_SIZE: &str = "w1280";
+/// Tamaño de las fotos del reparto.
 pub(super) const PORTRAIT_SIZE: &str = "w185";
+/// Tamaño de las miniaturas de episodio.
 pub(super) const STILL_SIZE: &str = "w300";
 
-/// Listas cerradas de Cinemeta (AD-81). Las miniaturas de `episodes.metahub.space` no están:
-/// redirigen a las imágenes de TMDB.
-const API_HOSTS: [&str; 3] = [
-    "v3-cinemeta.strem.io",
-    "cinemeta-catalogs.strem.io",
-    "cinemeta-live.strem.io",
-];
-const IMAGE_HOSTS: [&str; 2] = ["images.metahub.space", "live.metahub.space"];
-/// Wikidata y Commons (AD-83).
-const WIKIMEDIA_API_HOSTS: [&str; 2] = ["query-next.wikidata.org", "commons.wikimedia.org"];
-const WIKIMEDIA_IMAGE_HOSTS: [&str; 2] = ["thumb.wikimedia.org", "upload.wikimedia.org"];
-const MAX_REDIRECTS: usize = 3;
-
-fn listed(url: &Url, hosts: &[&str]) -> bool {
-    url.scheme() == "https"
-        && url.username().is_empty()
-        && url.password().is_none()
-        && url.port().is_none()
-        && url.host_str().is_some_and(|host| hosts.contains(&host))
-}
-
-pub(super) fn is_metahub_image(url: &str) -> bool {
-    Url::parse(url).is_ok_and(|url| {
-        listed(&url, &IMAGE_HOSTS) && url.query().is_none() && url.fragment().is_none()
-    })
-}
-
-pub(super) fn is_wikimedia_image(url: &str) -> bool {
-    Url::parse(url).is_ok_and(|url| {
-        listed(&url, &WIKIMEDIA_IMAGE_HOSTS) && url.query().is_none() && url.fragment().is_none()
-    })
-}
-
-/// Un salto solo se sigue si no sale de la lista en la que empezó la petición.
-fn follows(chain: &[Url], next: &Url) -> bool {
-    chain.len() <= MAX_REDIRECTS
-        && [
-            &API_HOSTS[..],
-            &IMAGE_HOSTS[..],
-            &WIKIMEDIA_API_HOSTS[..],
-            &WIKIMEDIA_IMAGE_HOSTS[..],
-        ]
-        .iter()
-        .any(|hosts| chain.iter().chain([next]).all(|url| listed(url, hosts)))
-}
-
-pub(super) fn closed_redirects() -> Policy {
-    Policy::custom(|attempt| {
-        if follows(attempt.previous(), attempt.url()) {
-            attempt.follow()
-        } else {
-            attempt.stop()
+/// IMDb de una portada que no trae la dirección de TMDB: la de un catálogo de addon (`imdb:tt…`) o
+/// una guardada con la dirección del proveedor anterior (AD-168).
+fn imdb_poster(poster: &str) -> Option<&str> {
+    let id = match poster.strip_prefix("imdb:") {
+        Some(id) => id,
+        None => {
+            let (_, path) = poster.split_once(".metahub.space/poster/")?;
+            path.split('/').nth(1)?
         }
-    })
+    };
+    is_imdb_id(id).then_some(id)
 }
 
 impl TmdbClient {
+    /// Dirección de una imagen de TMDB en el tamaño `size`; `None` si `path` no tiene la forma
+    /// esperada.
     pub(super) fn sized_image_url(&self, path: Option<String>, size: &str) -> Option<String> {
         path.filter(|path| is_image_path(path))
             .map(|path| format!("{}/{size}{path}", self.image_root))
     }
 
+    /// Descarga una imagen. Rechaza las que no son de un servidor conocido y nunca envía la clave.
     pub(super) fn poster_bytes(&self, poster: &str) -> Result<Vec<u8>, MetadataError> {
-        // Una portada guardada con Cinemeta sigue viéndose al pasar a TMDB (AD-81).
-        if is_metahub_image(poster) {
-            return crate::http::get_with_retries(|| self.http.get(poster)).map_err(Into::into);
+        if let Some(imdb) = imdb_poster(poster) {
+            let path = self.poster_path(imdb)?;
+            let url = format!("{}{path}", self.image_base);
+            return crate::http::get_image(|| self.http.get(&url));
         }
         // Solo se descargan imágenes del servidor de TMDB, y sin enviarle la clave.
         // Los pósters usan `image_base`; las imágenes de la ficha, sus tamaños (AD-70).
@@ -89,7 +54,7 @@ impl TmdbClient {
                 MetadataError::InvalidResponse("dirección de póster no reconocida".into())
             })?;
         let url = format!("{}{path}", &poster[..poster.len() - path.len()]);
-        crate::http::get_with_retries(|| self.http.get(&url)).map_err(Into::into)
+        crate::http::get_image(|| self.http.get(&url))
     }
 }
 
@@ -114,6 +79,7 @@ impl LinkProbe for TmdbClient {
     }
 }
 
+/// La muestra más rápida de varias descargas de `url`, con un tope de tiempo (AD-25).
 pub(super) fn fastest_sample(http: &Client, url: &str) -> Result<SpeedSample, MetadataError> {
     let started = Instant::now();
     let mut best = download_sample(http, url)?;
@@ -186,44 +152,22 @@ mod tests {
     }
 
     #[test]
-    fn redirects_stay_inside_the_closed_list_they_started_in() {
-        let url = |text: &str| Url::parse(text).unwrap();
-        let api = [url("https://v3-cinemeta.strem.io/catalog/movie/top.json")];
-        let image = [url("https://images.metahub.space/poster/small/tt1/img")];
-        assert!(follows(
-            &api,
-            &url("https://cinemeta-catalogs.strem.io/top.json")
-        ));
-        assert!(follows(
-            &api,
-            &url("https://cinemeta-live.strem.io/meta.json")
-        ));
-        assert!(follows(
-            &image,
-            &url("https://live.metahub.space/poster/small/tt1/img")
-        ));
-        for bad in [
-            "http://cinemeta-catalogs.strem.io/top.json",
-            "https://images.metahub.space/x",
-            "https://user@cinemeta-live.strem.io/x",
-            "https://cinemeta-live.strem.io:8443/x",
-            "https://cinemeta-live.strem.io.example.com/x",
+    fn covers_without_a_tmdb_address_are_known_by_their_imdb_id() {
+        for poster in [
+            "imdb:tt0133093",
+            "https://images.metahub.space/poster/small/tt0133093/img",
+            "https://live.metahub.space/poster/medium/tt0133093/img",
         ] {
-            assert!(!follows(&api, &url(bad)), "{bad}");
+            assert_eq!(imdb_poster(poster), Some("tt0133093"), "{poster}");
         }
-        assert!(!follows(
-            &image,
-            &url("https://image.tmdb.org/t/p/w780/a.jpg")
-        ));
-        let wiki = [url("https://commons.wikimedia.org/w/api.php")];
-        assert!(follows(
-            &wiki,
-            &url("https://query-next.wikidata.org/sparql")
-        ));
-        assert!(!follows(&wiki, &url("https://thumb.wikimedia.org/a.jpg")));
-        assert!(!follows(&api, &wiki[0]));
-        let long = vec![api[0].clone(); MAX_REDIRECTS + 1];
-        assert!(!follows(&long, &api[0]));
+        for poster in [
+            "imdb:tt1/../x",
+            "imdb:",
+            "https://images.metahub.space/poster/small",
+            "https://image.tmdb.org/t/p/w342/a.jpg",
+        ] {
+            assert_eq!(imdb_poster(poster), None, "{poster}");
+        }
     }
 
     proptest! {

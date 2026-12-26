@@ -27,6 +27,7 @@ pub(crate) struct Pieces {
 }
 
 impl Pieces {
+    /// Sin piezas rechazadas. `piece_len` es el tamaño de una pieza en bytes.
     pub(crate) fn new(piece_len: u64) -> Self {
         Self {
             piece_len: piece_len.max(1),
@@ -35,6 +36,7 @@ impl Pieces {
         }
     }
 
+    /// Anota que la pieza llegó dañada.
     pub(crate) fn rejected(&self, piece: u64) {
         lock(&self.rejected).insert(piece);
         self.damaged.store(true, Ordering::Relaxed);
@@ -53,16 +55,23 @@ impl Pieces {
 /// Archivo del torrent que entrega ceros en lugar de una pieza dañada que no llega bien a
 /// tiempo. Los datos rechazados no se entregan nunca.
 pub(crate) struct SkipDamaged<S> {
+    /// Flujo del que se lee.
     pub(crate) inner: S,
+    /// Piezas rechazadas del torrent.
     pub(crate) pieces: Arc<Pieces>,
     /// Posición del archivo dentro del torrent.
     pub(crate) file_start: u64,
+    /// Tamaño del archivo en bytes.
     pub(crate) size: u64,
+    /// Cuánto se espera a una pieza rechazada antes de saltarla.
     pub(crate) wait: Duration,
+    /// Bytes del principio y del final que no se saltan.
     pub(crate) keep_edges: u64,
+    /// Posición de lectura dentro del archivo.
     pub(crate) position: u64,
     /// Hasta dónde se entregan ceros.
     pub(crate) skip_to: u64,
+    /// Espera en curso por una pieza rechazada.
     pub(crate) timer: Option<Pin<Box<Sleep>>>,
 }
 

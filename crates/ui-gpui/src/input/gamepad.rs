@@ -8,48 +8,73 @@ use gpui::{Action, App, Window};
 use std::mem::size_of;
 use std::thread;
 use std::time::{Duration, Instant};
+use windows_sys::Win32::Devices::HumanInterfaceDevice::{
+    HID_USAGE_GENERIC_GAMEPAD, HID_USAGE_GENERIC_JOYSTICK, HID_USAGE_PAGE_GENERIC,
+};
 use windows_sys::Win32::Foundation::ERROR_SUCCESS;
 use windows_sys::Win32::Media::Multimedia::{
     JOY_RETURNBUTTONS, JOY_RETURNPOV, JOY_RETURNPOVCTS, JOY_RETURNX, JOY_RETURNY, JOYCAPS_HASPOV,
     JOYCAPS_POVCTS, JOYCAPSW, JOYINFOEX, joyGetDevCapsW, joyGetNumDevs, joyGetPosEx,
 };
 use windows_sys::Win32::UI::Input::XboxController::{
-    XINPUT_GAMEPAD, XINPUT_GAMEPAD_A, XINPUT_GAMEPAD_B, XINPUT_GAMEPAD_DPAD_DOWN,
-    XINPUT_GAMEPAD_DPAD_LEFT, XINPUT_GAMEPAD_DPAD_RIGHT, XINPUT_GAMEPAD_DPAD_UP,
-    XINPUT_GAMEPAD_LEFT_SHOULDER, XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE,
+    XINPUT_GAMEPAD, XINPUT_GAMEPAD_A, XINPUT_GAMEPAD_B, XINPUT_GAMEPAD_BACK,
+    XINPUT_GAMEPAD_DPAD_DOWN, XINPUT_GAMEPAD_DPAD_LEFT, XINPUT_GAMEPAD_DPAD_RIGHT,
+    XINPUT_GAMEPAD_DPAD_UP, XINPUT_GAMEPAD_LEFT_SHOULDER, XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE,
     XINPUT_GAMEPAD_RIGHT_SHOULDER, XINPUT_GAMEPAD_START, XINPUT_GAMEPAD_X, XINPUT_GAMEPAD_Y,
     XINPUT_STATE, XInputGetState, XUSER_MAX_COUNT,
+};
+use windows_sys::Win32::UI::Input::{
+    GetRawInputDeviceInfoW, GetRawInputDeviceList, RAWINPUTDEVICELIST, RID_DEVICE_INFO,
+    RIDI_DEVICEINFO, RIM_TYPEHID,
 };
 
 const POLL: Duration = Duration::from_millis(8);
 const SEARCH: Duration = Duration::from_millis(250);
 const REPEAT_DELAY: Duration = Duration::from_millis(320);
 const REPEAT_INTERVAL: Duration = Duration::from_millis(120);
-/// A, B, X, Y, Menú, LB y RB en WinMM. Aceptar y volver están verificados con un mando (AD-41); Y,
-/// Menú, LB y RB suponen el orden más común (A, B, X, Y, LB, RB, Atrás, Menú), sin verificar.
-const WINMM_BUTTONS: [u32; 7] = [1, 2, 4, 8, 128, 16, 32];
+/// A, B, X, Y, Menú, LB, RB y Atrás en WinMM. Aceptar y volver están verificados con un mando (AD-41); Y,
+/// Menú, LB, RB y Atrás suponen el orden más común (A, B, X, Y, LB, RB, Atrás, Menú), sin verificar.
+const WINMM_BUTTONS: [u32; 8] = [1, 2, 4, 8, 128, 16, 32, 64];
 /// Fabricante de Sony en `JOYCAPSW::wMid`.
 const SONY: u16 = 0x054C;
-/// Los mismos en un DualShock o DualSense: cruz, círculo, cuadrado, triángulo, Options, L1 y R1.
-/// Sale del orden conocido de sus botones, sin verificar con un mando (AD-94).
-const SONY_BUTTONS: [u32; 7] = [2, 4, 1, 8, 512, 16, 32];
+/// Los mismos en un DualShock o DualSense: cruz, círculo, cuadrado, triángulo, Options, L1, R1 y
+/// Share.
+/// Comprobado con un DualShock 4 (AD-94).
+const SONY_BUTTONS: [u32; 8] = [2, 4, 1, 8, 512, 16, 32, 256];
 
+/// Fabricante de Nintendo, y sus mandos Pro y de SNES para Switch, que comparten orden (AD-163).
+const NINTENDO: u16 = 0x057E;
+const SWITCH_PADS: [u16; 2] = [0x2009, 0x2017];
+/// A, B, Y, X, +, L, R y −. Orden de la base de datos de SDL.
+const SWITCH_BUTTONS: [u32; 8] = [2, 1, 4, 8, 512, 16, 32, 256];
+
+/// Lo que pide un botón o una palanca del mando.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Command {
+    /// Mover el foco arriba.
     Up,
+    /// Mover el foco abajo.
     Down,
+    /// Mover el foco a la izquierda.
     Left,
+    /// Mover el foco a la derecha.
     Right,
+    /// Activar lo que tiene el foco.
     Activate,
+    /// Volver.
     Back,
     /// Abre el panel de pistas del reproductor (HU-19); fuera de él no hace nada.
     Tracks,
     /// Silenciar y pantalla completa del reproductor (CA-50.6); fuera de él no hacen nada.
     Mute,
+    /// Entrar o salir de pantalla completa.
     Fullscreen,
-    /// Episodio anterior y siguiente (CA-78.5); fuera del reproductor no hacen nada.
+    /// Episodio anterior y siguiente (CA-78.5); fuera del reproductor, la sección (CA-121.1).
     Previous,
+    /// Ir al episodio siguiente.
     Next,
+    /// Abre o cierra el monitor de recursos (CA-119.2); fuera del reproductor no hace nada.
+    Monitor,
 }
 
 impl Command {
@@ -66,22 +91,26 @@ impl Command {
             Self::Fullscreen => Box::new(crate::player::controls::Fullscreen),
             Self::Previous => Box::new(crate::player::controls::PreviousEpisode),
             Self::Next => Box::new(crate::player::controls::NextEpisode),
+            Self::Monitor => Box::new(crate::player::controls::ToggleMonitor),
         }
     }
 }
 
-type Commands = [Option<Command>; 8];
+type Commands = [Option<Command>; 9];
 /// Una muestra viaja con la familia del mando que la dio.
 type Sample = (Family, Commands);
 
 fn winmm_family(caps: &JOYCAPSW) -> Family {
     if caps.wMid == SONY {
         Family::PlayStation
+    } else if caps.wMid == NINTENDO && SWITCH_PADS.contains(&{ caps.wPid }) {
+        Family::Nintendo
     } else {
         Family::Generic
     }
 }
 
+/// Empieza a leer los mandos en un hilo aparte y lleva sus órdenes a la ventana.
 pub(crate) fn start(window: &Window, cx: &App) {
     // Un único emisor tiene una ranura reservada. Cada muestra viaja como un lote.
     let (sender, receiver) = mpsc::channel(0);
@@ -132,7 +161,7 @@ pub(crate) fn connect_for_test(
         listen(window, cx, receiver);
     });
     move |command, cx| {
-        let mut sample = [None; 8];
+        let mut sample = [None; 9];
         sample[0] = Some(command);
         sender.try_send((Family::Xbox, sample)).unwrap();
         cx.run_until_parked();
@@ -142,7 +171,7 @@ pub(crate) fn connect_for_test(
 fn poll(mut sender: mpsc::Sender<Sample>) {
     let mut input = Input::default();
     let mut winmm = WinMm::default();
-    let mut pending = [None; 8];
+    let mut pending = [None; 9];
     while !sender.is_closed() {
         let commands = input.sample(Instant::now(), winmm_slots, |slot| match slot {
             Slot::XInput(id) => xinput(id),
@@ -170,7 +199,7 @@ fn send_sample(
     {
         return error.into_inner().1;
     }
-    [None; 8]
+    [None; 9]
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -252,6 +281,7 @@ impl Input {
             (pressed & XINPUT_GAMEPAD_START != 0).then_some(Command::Fullscreen),
             (pressed & XINPUT_GAMEPAD_LEFT_SHOULDER != 0).then_some(Command::Previous),
             (pressed & XINPUT_GAMEPAD_RIGHT_SHOULDER != 0).then_some(Command::Next),
+            (pressed & XINPUT_GAMEPAD_BACK != 0).then_some(Command::Monitor),
         ]
     }
 }
@@ -294,9 +324,54 @@ fn xinput(slot: u32) -> Option<XINPUT_GAMEPAD> {
     read_if_ok(status, state.Gamepad)
 }
 
+/// Cuántas posiciones de WinMM mirar: ninguna si Windows no ve un mando. Sin mando, cada consulta
+/// de WinMM a la primera posición deja abiertas varias claves del registro que nadie cierra.
 fn winmm_slots() -> u32 {
+    if !raw_devices().into_iter().any(is_pad) {
+        return 0;
+    }
     // SAFETY: la consulta no recibe argumentos ni usa memoria del llamador.
     unsafe { joyGetNumDevs() }
+}
+
+fn raw_devices() -> Vec<RAWINPUTDEVICELIST> {
+    let size = size_of::<RAWINPUTDEVICELIST>() as u32;
+    let mut count = 0;
+    // SAFETY: sin lista, la llamada solo escribe en count cuántos dispositivos hay.
+    unsafe { GetRawInputDeviceList(std::ptr::null_mut(), &mut count, size) };
+    let mut devices = vec![RAWINPUTDEVICELIST::default(); count as usize];
+    // SAFETY: devices tiene sitio para count elementos y size es el tamaño de cada uno.
+    let read = unsafe { GetRawInputDeviceList(devices.as_mut_ptr(), &mut count, size) };
+    // Si falla porque acaba de conectarse otro dispositivo, la próxima búsqueda lo ve.
+    devices.truncate(if read == u32::MAX { 0 } else { read as usize });
+    devices
+}
+
+fn is_pad(device: RAWINPUTDEVICELIST) -> bool {
+    if device.dwType != RIM_TYPEHID {
+        return false;
+    }
+    let mut size = size_of::<RID_DEVICE_INFO>() as u32;
+    let mut info = RID_DEVICE_INFO {
+        cbSize: size,
+        ..Default::default()
+    };
+    // SAFETY: info es escribible, está alineado y size es su tamaño real.
+    let read = unsafe {
+        GetRawInputDeviceInfoW(
+            device.hDevice,
+            RIDI_DEVICEINFO,
+            (&raw mut info).cast(),
+            &mut size,
+        )
+    };
+    if read == u32::MAX || info.dwType != RIM_TYPEHID {
+        return false;
+    }
+    // SAFETY: con el tipo RIM_TYPEHID, el campo que rellena Windows es hid.
+    let hid = unsafe { info.Anonymous.hid };
+    hid.usUsagePage == HID_USAGE_PAGE_GENERIC
+        && [HID_USAGE_GENERIC_JOYSTICK, HID_USAGE_GENERIC_GAMEPAD].contains(&hid.usUsage)
 }
 
 #[derive(Default)]
@@ -340,9 +415,19 @@ impl WinMm {
 fn winmm_pad(caps: &JOYCAPSW, state: JOYINFOEX) -> XINPUT_GAMEPAD {
     let map = match winmm_family(caps) {
         Family::PlayStation => SONY_BUTTONS,
+        Family::Nintendo => SWITCH_BUTTONS,
         _ => WINMM_BUTTONS,
     };
-    let [activate, back, tracks, mute, fullscreen, previous, next] = map;
+    let [
+        activate,
+        back,
+        tracks,
+        mute,
+        fullscreen,
+        previous,
+        next,
+        monitor,
+    ] = map;
     let mut buttons = 0;
     if state.dwButtons & activate != 0 {
         buttons |= XINPUT_GAMEPAD_A;
@@ -364,6 +449,9 @@ fn winmm_pad(caps: &JOYCAPSW, state: JOYINFOEX) -> XINPUT_GAMEPAD {
     }
     if state.dwButtons & next != 0 {
         buttons |= XINPUT_GAMEPAD_RIGHT_SHOULDER;
+    }
+    if state.dwButtons & monitor != 0 {
+        buttons |= XINPUT_GAMEPAD_BACK;
     }
     if caps.wCaps & JOYCAPS_HASPOV != 0 {
         // El empate exacto de los dos ejes favorece la horizontal, igual que en XInput.
@@ -402,6 +490,32 @@ mod tests {
     use windows_sys::Win32::Media::{MMSYSERR_INVALPARAM, MMSYSERR_NODRIVER};
 
     #[test]
+    fn searching_for_a_pad_does_not_leak_handles() {
+        use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessHandleCount};
+        let handles = || {
+            let mut count = 0;
+            // SAFETY: el proceso actual siempre es válido y count es escribible.
+            unsafe { GetProcessHandleCount(GetCurrentProcess(), &mut count) };
+            count
+        };
+        let mut winmm = WinMm::default();
+        let mut search = || {
+            Input::default().read(winmm_slots, |slot| match slot {
+                Slot::XInput(id) => xinput(id),
+                Slot::WinMm(id) => winmm.read(id),
+            })
+        };
+        search();
+        let before = handles();
+        for _ in 0..200 {
+            search();
+        }
+        // La fuga sumaba 11 por búsqueda; el margen es para las pruebas que corren a la vez.
+        let leaked = handles().saturating_sub(before);
+        assert!(leaked < 1000, "{leaked} identificadores sin cerrar");
+    }
+
+    #[test]
     fn stick_filters_the_circular_dead_zone_and_dpad_takes_priority() {
         let mut pad = XINPUT_GAMEPAD {
             sThumbLX: XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE as i16,
@@ -416,7 +530,17 @@ mod tests {
         pad.wButtons = XINPUT_GAMEPAD_DPAD_UP;
         assert_eq!(
             Input::default().commands(pad, Instant::now()),
-            [Some(Command::Up), None, None, None, None, None, None, None]
+            [
+                Some(Command::Up),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None
+            ]
         );
     }
 
@@ -485,6 +609,7 @@ mod tests {
                 None,
                 None,
                 None,
+                None,
                 None
             ]
         );
@@ -502,7 +627,8 @@ mod tests {
             wButtons: XINPUT_GAMEPAD_Y
                 | XINPUT_GAMEPAD_START
                 | XINPUT_GAMEPAD_LEFT_SHOULDER
-                | XINPUT_GAMEPAD_RIGHT_SHOULDER,
+                | XINPUT_GAMEPAD_RIGHT_SHOULDER
+                | XINPUT_GAMEPAD_BACK,
             ..Default::default()
         };
         let mut input = Input::default();
@@ -516,9 +642,10 @@ mod tests {
             Some(Command::Fullscreen),
             Some(Command::Previous),
             Some(Command::Next),
+            Some(Command::Monitor),
         ];
         assert_eq!(input.commands(pad, now), both);
-        assert_eq!(input.commands(pad, now + REPEAT_DELAY * 2), [None; 8]);
+        assert_eq!(input.commands(pad, now + REPEAT_DELAY * 2), [None; 9]);
         let state = JOYINFOEX {
             dwButtons: WINMM_BUTTONS[3..].iter().sum(),
             ..Default::default()
@@ -560,10 +687,12 @@ mod tests {
             None,
             None,
             None,
+            None,
         ];
         let activate = [
             None,
             Some(Command::Activate),
+            None,
             None,
             None,
             None,
@@ -580,15 +709,16 @@ mod tests {
             None,
             None,
             None,
+            None,
         ];
         let pad = Family::Xbox;
-        assert_eq!(send_sample(&mut sender, pad, right, [None; 8]), [None; 8]);
-        let pending = send_sample(&mut sender, pad, activate, [None; 8]);
+        assert_eq!(send_sample(&mut sender, pad, right, [None; 9]), [None; 9]);
+        let pending = send_sample(&mut sender, pad, activate, [None; 9]);
         assert_eq!(pending, activate);
         assert_eq!(receiver.try_recv(), Ok((pad, right)));
         assert_eq!(
             send_sample(&mut sender, pad, left_and_back, pending),
-            [None; 8]
+            [None; 9]
         );
         assert_eq!(
             receiver.try_recv(),
@@ -598,6 +728,7 @@ mod tests {
                     Some(Command::Left),
                     Some(Command::Activate),
                     Some(Command::Back),
+                    None,
                     None,
                     None,
                     None,
@@ -625,6 +756,7 @@ mod tests {
             None,
             None,
             None,
+            None,
         ];
         assert_eq!(
             input.commands(pad, start),
@@ -636,18 +768,19 @@ mod tests {
                 None,
                 None,
                 None,
+                None,
                 None
             ]
         );
-        assert_eq!(input.commands(pad, start + REPEAT_DELAY - POLL), [None; 8]);
+        assert_eq!(input.commands(pad, start + REPEAT_DELAY - POLL), [None; 9]);
         assert_eq!(input.commands(pad, start + REPEAT_DELAY), right);
         assert_eq!(
             input.commands(pad, start + REPEAT_DELAY + REPEAT_INTERVAL - POLL),
-            [None; 8]
+            [None; 9]
         );
         let late = start + REPEAT_DELAY + REPEAT_INTERVAL * 4;
         assert_eq!(input.commands(pad, late), right);
-        assert_eq!(input.commands(pad, late + POLL), [None; 8]);
+        assert_eq!(input.commands(pad, late + POLL), [None; 9]);
         assert_eq!(input.commands(pad, late + REPEAT_INTERVAL), right);
     }
 
@@ -664,8 +797,8 @@ mod tests {
             reads.push(slot);
             Some(pad)
         };
-        assert_eq!(input.sample(start, || 1, &mut read), [None; 8]);
-        assert_eq!(input.sample(start + POLL, || 1, read), [None; 8]);
+        assert_eq!(input.sample(start, || 1, &mut read), [None; 9]);
+        assert_eq!(input.sample(start + POLL, || 1, read), [None; 9]);
         assert_eq!(reads, [Slot::XInput(0), Slot::XInput(0)]);
     }
 
@@ -695,19 +828,20 @@ mod tests {
                 None,
                 None,
                 None,
+                None,
             ];
             assert_eq!(input.sample(start, || 1, &mut read), actions);
             assert_eq!(input.slot, Some(Slot::WinMm(0)));
             assert_eq!(
                 input.sample(start + POLL, || 1, |_| read_if_ok(status, pad)),
-                [None; 8]
+                [None; 9]
             );
             assert_eq!(input.slot, None);
-            assert_eq!(input.sample(start + SEARCH, || 1, |_| None), [None; 8]);
+            assert_eq!(input.sample(start + SEARCH, || 1, |_| None), [None; 9]);
             assert_eq!(input.sample(start + SEARCH * 2, || 1, read), actions);
             assert_eq!(
                 input.sample(start + SEARCH * 2 + POLL, || 1, read),
-                [None; 8]
+                [None; 9]
             );
         }
     }
@@ -723,7 +857,7 @@ mod tests {
         };
         input.sample(now, || 0, |_| Some(released));
         input.sample(now + POLL, || 0, |_| None);
-        assert_eq!(input.sample(now + SEARCH, || 0, |_| Some(held)), [None; 8]);
+        assert_eq!(input.sample(now + SEARCH, || 0, |_| Some(held)), [None; 9]);
         input.sample(now + SEARCH + POLL, || 0, |_| Some(released));
         assert_eq!(
             input.sample(now + SEARCH + POLL * 2, || 0, |_| Some(held)),
@@ -731,6 +865,7 @@ mod tests {
                 None,
                 Some(Command::Activate),
                 Some(Command::Back),
+                None,
                 None,
                 None,
                 None,
@@ -804,6 +939,7 @@ mod tests {
             None,
             None,
             None,
+            None,
         ];
         sender.try_send((Family::Xbox, right)).unwrap();
         cx.run_until_parked();
@@ -848,6 +984,37 @@ mod tests {
         }
     }
 
+    /// CA-55.3: en un mando de Switch manda la letra; otro de Nintendo sigue como genérico.
+    #[test]
+    fn a_nintendo_pad_accepts_with_a_and_goes_back_with_b() {
+        let pad = |product| JOYCAPSW {
+            wMid: NINTENDO,
+            wPid: product,
+            ..Default::default()
+        };
+        for id in SWITCH_PADS {
+            assert_eq!(winmm_family(&pad(id)), Family::Nintendo);
+        }
+        assert_eq!(winmm_family(&pad(0x2069)), Family::Generic, "Switch 2");
+        for (bit, expected) in [
+            (1, XINPUT_GAMEPAD_B),
+            (2, XINPUT_GAMEPAD_A),
+            (4, XINPUT_GAMEPAD_X),
+            (8, XINPUT_GAMEPAD_Y),
+            (16, XINPUT_GAMEPAD_LEFT_SHOULDER),
+            (32, XINPUT_GAMEPAD_RIGHT_SHOULDER),
+            (256, XINPUT_GAMEPAD_BACK),
+            (512, XINPUT_GAMEPAD_START),
+        ] {
+            let state = JOYINFOEX {
+                dwButtons: bit,
+                ..Default::default()
+            };
+            let pressed = winmm_pad(&pad(SWITCH_PADS[0]), state).wButtons;
+            assert_eq!(pressed, expected, "{bit}");
+        }
+    }
+
     /// CA-55.1 y CA-55.5: las ayudas siguen a lo último que se usó, aunque mando y teclado
     /// den las mismas acciones.
     #[gpui::test]
@@ -862,6 +1029,7 @@ mod tests {
         let mut pad = |family, cx: &mut gpui::VisualTestContext| {
             let right = [
                 Some(Command::Right),
+                None,
                 None,
                 None,
                 None,

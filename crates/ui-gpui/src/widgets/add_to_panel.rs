@@ -21,6 +21,7 @@ use gpui::{
 const DIALOG: &str = "add-to";
 const NAME_DIALOG: &str = "add-to-collection-name";
 const NEW: &str = "add-to/new-collection";
+/// Botón que lo abre, al que vuelve el foco.
 pub(crate) const TRIGGER: &str = "add-to/open";
 
 /// Fila del panel: el hueco de la marca deja todos los textos en la misma línea.
@@ -65,6 +66,7 @@ fn checkbox(key: String, label: String, marked: bool) -> Stateful<Div> {
         .child(div().min_w_0().truncate().child(label))
 }
 
+/// Panel para añadir un título a favoritos, pendientes o una colección.
 #[derive(Default)]
 pub(crate) struct AddToPanel {
     panel: Option<Panel>,
@@ -127,6 +129,8 @@ impl DestinationKind {
 }
 
 impl AddToPanel {
+    /// Dibuja el botón y, si está abierto, el panel. `state` da este panel dentro de la vista que
+    /// lo contiene.
     pub(crate) fn render<V: 'static>(
         &self,
         title: &Title,

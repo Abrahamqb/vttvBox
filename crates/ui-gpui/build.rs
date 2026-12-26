@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::{env, fs};
 
+/// De dónde se descargan las compilaciones de libmpv.
 const RELEASES: &str = "https://github.com/flow-vid/flowvid-libmpv-desktop/releases/download";
 
 /// Biblioteca, archivo que la trae y su SHA-256. Las publicaciones de origen son inmutables.
@@ -15,6 +16,7 @@ const WINDOWS: [&str; 3] = [
     "2026-12-07-afd386480c/mpv-dev-lgpl-x86_64-20261207-git-b0841e8c4d.7z",
     "d0b465799a7c9a4837a57159065bf79031e592fda043213c53554a07341e4286",
 ];
+/// Lo mismo para Linux.
 const LINUX: [&str; 3] = [
     "libmpv.so.2",
     "linux-lgpl-mpv-v0.42.0-ffmpeg-n9.0.2-r2/libmpv-linux-lgpl-amd64.tar.gz",
@@ -61,6 +63,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+/// Descarga la biblioteca, comprueba su SHA-256 y la deja en `to`. `out` es la carpeta de trabajo.
 fn install([name, asset, sha256]: [&str; 3], out: &Path, to: &Path) -> Result<(), Box<dyn Error>> {
     let archive = out.join("libmpv-archive");
     run(Command::new("curl")
@@ -92,6 +95,7 @@ fn install([name, asset, sha256]: [&str; 3], out: &Path, to: &Path) -> Result<()
     Ok(())
 }
 
+/// Ejecuta un programa y devuelve lo que escribió como error si falla.
 fn run(command: &mut Command) -> Result<(), Box<dyn Error>> {
     let output = command.output()?;
     if output.status.success() {

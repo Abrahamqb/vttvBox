@@ -1,15 +1,16 @@
 //! Streams de una película (HU-03) o de un episodio (HU-06): puerto de los addons y caso de uso.
 
 use crate::{
-    AddonError, AddonStore, ConnectionMonitor, MetadataError, MetadataProvider, SourceTab,
+    AddonError, AddonStore, ConnectionMonitor, Intro, IntroFinder, MetadataError, MetadataProvider,
+    SourceTab,
 };
 use domain::{Addon, Episode, Language, Stream, StreamSource, Subtitle, Title, TitleKind, is_sdh};
 use std::cmp::Reverse;
 use std::collections::HashSet;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-/// Calidad de la conexión, de la que depende cuánto se espera a un addon (RNF-04.1).
+/// Calidad de la conexión (RNF-04.1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Connection {
     /// Más de 15 Mbps y sin caídas.
@@ -31,10 +32,13 @@ impl Connection {
 /// Error al pedir streams a un addon, sin detalles del adaptador concreto.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum StreamError {
+    /// Agotó la espera.
     #[error("no respondió a tiempo")]
     TimedOut,
+    /// Falló la red o el servidor. Lleva el motivo, sin la dirección.
     #[error("no se pudo contactar: {0}")]
     Unavailable(String),
+    /// La respuesta no tiene la forma esperada. Lleva el motivo.
     #[error("respuesta inválida: {0}")]
     InvalidResponse(String),
 }
@@ -42,13 +46,18 @@ pub enum StreamError {
 /// Qué se le pide a un addon (AD-23, AD-32), con el id de IMDb que entienden los addons.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StreamTarget {
+    /// Una película.
     Movie {
+        /// Identificador de IMDb.
         imdb_id: String,
     },
     /// Episodio `episode` de la temporada `season` de la serie `imdb_id`.
     Episode {
+        /// Identificador de IMDb de la serie.
         imdb_id: String,
+        /// Número de la temporada.
         season: u16,
+        /// Número del episodio.
         episode: u16,
     },
 }
@@ -56,6 +65,10 @@ pub enum StreamTarget {
 /// Puerto del protocolo de addons para el recurso `stream` (AD-23).
 pub trait StreamProvider: Send + Sync {
     /// Streams reproducibles de `target` en `addon`. Espera como máximo `wait`.
+    ///
+    /// # Errors
+    ///
+    /// [`StreamError`] si no responde a tiempo, falla la red o la respuesta no se entiende.
     fn streams(
         &self,
         addon: &Addon,
@@ -65,27 +78,52 @@ pub trait StreamProvider: Send + Sync {
 
     /// Descarga el archivo de un subtítulo que ofrece un addon (AD-28), como texto en UTF-8.
     /// Espera como máximo `wait`.
+    ///
+    /// # Errors
+    ///
+    /// [`StreamError`] si no responde a tiempo, falla la red o la respuesta no se entiende.
     fn subtitle(&self, subtitle: &Subtitle, wait: Duration) -> Result<String, StreamError>;
 
     /// Subtítulos de `target` que ofrece `addon` (HU-36). Espera como máximo `wait`.
+    ///
+    /// # Errors
+    ///
+    /// [`StreamError`] si no responde a tiempo, falla la red o la respuesta no se entiende.
     fn subtitles(
         &self,
         addon: &Addon,
         target: &StreamTarget,
         wait: Duration,
     ) -> Result<Vec<FoundSubtitle>, StreamError>;
+
+    /// Comprueba que una dirección directa entrega el principio de su vídeo, sin descargar el
+    /// resto (HU-122). Espera como máximo `wait`.
+    ///
+    /// # Errors
+    ///
+    /// [`StreamError`] si no entrega nada a tiempo o lo que entrega no es un vídeo. Un proveedor
+    /// que no sabe probar devuelve siempre [`StreamError::Unavailable`].
+    fn answers(&self, _url: &str, _wait: Duration) -> Result<(), StreamError> {
+        Err(StreamError::Unavailable("no se puede probar".into()))
+    }
 }
 
 /// Subtítulo de un addon o del servicio de respaldo, con el nombre de su archivo (puede venir vacío).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FoundSubtitle {
+    /// Nombre del archivo, que suele decir para qué versión del vídeo es.
     pub file_name: String,
+    /// Dirección e idioma.
     pub subtitle: Subtitle,
 }
 
 /// Puerto del servicio de subtítulos de respaldo (HU-41, AD-74).
 pub trait SubtitleFinder: Send + Sync {
     /// Subtítulos que conoce para `target`. Espera como máximo `wait`.
+    ///
+    /// # Errors
+    ///
+    /// [`StreamError`] si no responde a tiempo, falla la red o la respuesta no se entiende.
     fn find(
         &self,
         target: &StreamTarget,
@@ -96,9 +134,14 @@ pub trait SubtitleFinder: Send + Sync {
 /// Lo que se espera a los subtítulos de un addon: retrasan al respaldo, no al video.
 const SUBTITLES_WAIT: Duration = Duration::from_secs(15);
 
+/// Lo que se espera a los primeros datos de una fuente directa al probarla (CA-122.4).
+const ANSWER_WAIT: Duration = Duration::from_secs(30);
+
 /// Lo que respondió un addon al pedirle subtítulos, listo para ofrecer.
 pub struct AddonSubtitles {
+    /// Nombre del addon.
     pub addon: String,
+    /// Sus subtítulos elegidos y ordenados, o por qué falló.
     pub result: Result<Vec<Subtitle>, StreamError>,
 }
 
@@ -199,12 +242,16 @@ fn pick_fallback(
 /// concreto va en `StreamsReport`, no aquí.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum StreamsError {
+    /// El proveedor no conoce el id de IMDb del título.
     #[error("el título no tiene identificador de IMDb, así que los addons no lo reconocen")]
     NoImdbId,
+    /// Falló el proveedor de metadatos.
     #[error("no se pudo obtener el identificador de la película: {0}")]
     Metadata(#[from] MetadataError),
+    /// No se pudo leer la lista de addons.
     #[error(transparent)]
     Addons(#[from] AddonError),
+    /// Falló el servicio de subtítulos de respaldo.
     #[error("el servicio de subtítulos falló: {0}")]
     Subtitles(#[from] StreamError),
 }
@@ -212,7 +259,9 @@ pub enum StreamsError {
 /// Resultado de un addon.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AddonStreams {
+    /// Nombre del addon.
     pub addon: String,
+    /// Sus streams, en su orden, o por qué falló.
     pub result: Result<Vec<Stream>, StreamError>,
 }
 
@@ -235,19 +284,26 @@ pub struct StreamsReport {
 pub struct ReadSource {
     /// La posición del addon y la del stream dentro de su respuesta, como en `ranked`.
     pub id: (usize, usize),
+    /// El stream tal como llegó del addon.
     pub stream: Stream,
     /// Idiomas de audio que declara.
     pub audio: Vec<Language>,
     /// Idiomas de subtítulos que declara.
     pub subtitles: Vec<Language>,
+    /// Dice que trae varios audios sin decir todos cuáles.
     pub many_dubs: bool,
+    /// Semillas que declara, si las declara.
     pub seeders: Option<u32>,
+    /// Tamaño en bytes, si se conoce.
     pub size: Option<u64>,
+    /// Líneas verticales de la imagen, o 0 si no lo dice.
     pub resolution: u16,
+    /// Nombre de la versión que se lee de su texto.
     pub version: String,
 }
 
 impl ReadSource {
+    /// Lee el texto de `stream` y lo guarda con su posición `id`.
     pub fn new(id: (usize, usize), stream: &Stream) -> Self {
         Self {
             id,
@@ -404,6 +460,8 @@ impl StreamsReport {
         all.into_iter()
     }
 
+    /// Lee el texto de todas las fuentes. Es lo caro de una lista larga: conviene hacerlo una vez
+    /// por informe.
     pub fn read(&self) -> ReadSources {
         ReadSources(
             self.ranked()
@@ -421,10 +479,12 @@ impl StreamsReport {
 }
 
 impl ReadSources {
+    /// Cuántas fuentes hay.
     pub fn len(&self) -> usize {
         self.0.len()
     }
 
+    /// Si no hay ninguna fuente.
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
@@ -542,10 +602,13 @@ fn offers_subtitles(addon: &Addon, kind: TitleKind) -> bool {
         && declares(&addon.types, type_name(kind))
 }
 
+/// Si `list`, los recursos o tipos de un manifiesto, incluye `wanted`. Una lista vacía cuenta como
+/// que sí: es de un addon guardado sin esos datos.
 pub(crate) fn declares(list: &[String], wanted: &str) -> bool {
     list.is_empty() || list.iter().any(|x| x == wanted)
 }
 
+/// Nombre de `kind` en el protocolo de addons.
 pub(crate) const fn type_name(kind: TitleKind) -> &'static str {
     match kind {
         TitleKind::Movie => "movie",
@@ -569,6 +632,7 @@ impl StreamsQuery {
         self.addons.len()
     }
 
+    /// Si no hay ningún addon al que preguntar.
     pub fn is_empty(&self) -> bool {
         self.addons.is_empty()
     }
@@ -601,9 +665,12 @@ pub struct ListStreams {
     provider: Arc<dyn StreamProvider>,
     monitor: Arc<ConnectionMonitor>,
     subtitles: Option<Arc<dyn SubtitleFinder>>,
+    intros: Option<Arc<dyn IntroFinder>>,
 }
 
 impl ListStreams {
+    /// Crea el caso de uso: `metadata` da el id de IMDb, `addons` los instalados, `provider` sus
+    /// respuestas y `monitor` la calidad de la conexión.
     pub fn new(
         metadata: Arc<dyn MetadataProvider>,
         addons: Arc<dyn AddonStore>,
@@ -616,6 +683,7 @@ impl ListStreams {
             provider,
             monitor,
             subtitles: None,
+            intros: None,
         }
     }
 
@@ -624,6 +692,34 @@ impl ListStreams {
     pub fn with_fallback_subtitles(mut self, finder: Arc<dyn SubtitleFinder>) -> Self {
         self.subtitles = Some(finder);
         self
+    }
+
+    /// Añade el servicio que da los tiempos de las intros (AD-145).
+    #[must_use]
+    pub fn with_intros(mut self, finder: Arc<dyn IntroFinder>) -> Self {
+        self.intros = Some(finder);
+        self
+    }
+
+    /// Intros de `title`, o de `episode` si es una serie, en un vídeo que dura `duration_secs`
+    /// (HU-101). Vacío si no hay servicio, no se conocen o el título no tiene id de IMDb.
+    ///
+    /// # Errors
+    ///
+    /// [`MetadataError`] si no se puede obtener el id de IMDb o falla el servicio.
+    pub fn intros(
+        &self,
+        title: &Title,
+        episode: Option<&Episode>,
+        duration_secs: f64,
+    ) -> Result<Vec<Intro>, MetadataError> {
+        let Some(finder) = &self.intros else {
+            return Ok(vec![]);
+        };
+        match self.target(title, episode)? {
+            Some(target) => finder.find(&target, duration_secs),
+            None => Ok(vec![]),
+        }
     }
 
     /// El idioma original de `title` o, si llegó sin él (biblioteca, progreso), el de su
@@ -637,6 +733,11 @@ impl ListStreams {
 
     /// Subtítulos del servicio de respaldo para `title`, o para `episode` si es una serie
     /// (HU-41), con los más parecidos a la fuente `release` primero. Vacío si no hay servicio o el título no tiene id de IMDb.
+    ///
+    /// # Errors
+    ///
+    /// [`StreamsError::Metadata`] si no se puede obtener el id de IMDb y
+    /// [`StreamsError::Subtitles`] si falla el servicio.
     pub fn fallback_subtitles(
         &self,
         title: &Title,
@@ -674,6 +775,11 @@ impl ListStreams {
 
     /// Pide subtítulos a la vez a los addons instalados que los declaran (HU-36), elegidos como
     /// los del respaldo. `each` recibe cada respuesta al llegar, para no esperar al más lento.
+    ///
+    /// # Errors
+    ///
+    /// [`StreamsError::Addons`] si no se puede leer la lista de addons y [`StreamsError::Metadata`]
+    /// si no se puede obtener el id de IMDb. El fallo de un addon llega a `each`.
     pub fn addon_subtitles(
         &self,
         title: &Title,
@@ -712,6 +818,10 @@ impl ListStreams {
     }
 
     /// Descarga un subtítulo de un addon, con la espera de `connection` (AD-28).
+    ///
+    /// # Errors
+    ///
+    /// [`StreamError`] si no responde a tiempo, falla la red o la respuesta no se entiende.
     pub fn subtitle(
         &self,
         subtitle: &Subtitle,
@@ -720,14 +830,33 @@ impl ListStreams {
         self.provider.subtitle(subtitle, connection.addon_wait())
     }
 
+    /// Lo que tarda una fuente directa en entregar sus primeros datos (HU-122). Bloquea.
+    ///
+    /// # Errors
+    ///
+    /// Los de [`StreamProvider::answers`].
+    pub fn answers(&self, url: &str) -> Result<Duration, StreamError> {
+        let start = Instant::now();
+        self.provider.answers(url, ANSWER_WAIT)?;
+        Ok(start.elapsed())
+    }
+
     /// Mide la conexión y consulta después a todos los addons a la vez, para que uno lento
     /// no sume su espera a la de los demás, sin dejar que el fallo de uno oculte los
-    /// streams de otro. Si un addon agota su espera, la siguiente consulta espera más.
+    /// streams de otro.
+    ///
+    /// # Errors
+    ///
+    /// Los de [`ListStreams::prepare`]. El fallo de un addon va en el informe.
     pub fn for_movie(&self, movie: &Title) -> Result<StreamsReport, StreamsError> {
         self.query(movie, None)
     }
 
     /// Lo mismo que `for_movie`, para el episodio `episode` de `series` (HU-06, AD-32).
+    ///
+    /// # Errors
+    ///
+    /// Los de [`ListStreams::prepare`]. El fallo de un addon va en el informe.
     pub fn for_episode(
         &self,
         series: &Title,
@@ -739,6 +868,11 @@ impl ListStreams {
     /// Mide la conexión, elige a quién preguntar y busca el id de IMDb. `episode` es `None`
     /// para una película. Junto a `ask` y `record`, permite mostrar cada respuesta según
     /// llega (AD-80).
+    ///
+    /// # Errors
+    ///
+    /// [`StreamsError::Addons`] si no se puede leer la lista de addons, [`StreamsError::Metadata`]
+    /// si falla el proveedor de metadatos y [`StreamsError::NoImdbId`] si no conoce el id de IMDb.
     pub fn prepare(
         &self,
         title: &Title,
@@ -774,6 +908,10 @@ impl ListStreams {
     }
 
     /// Pregunta al addon número `addon` de `query`. Bloquea como mucho la espera de la conexión.
+    ///
+    /// # Errors
+    ///
+    /// [`StreamError`] si no responde a tiempo, falla la red o la respuesta no se entiende.
     pub fn ask(&self, query: &StreamsQuery, addon: usize) -> Result<Vec<Stream>, StreamError> {
         let (Some(addon), Some(target)) = (query.addons.get(addon), &query.target) else {
             return Ok(vec![]);
@@ -785,7 +923,7 @@ impl ListStreams {
         .unwrap_or_else(|_| Err(StreamError::Unavailable("falló la consulta".into())))
     }
 
-    /// Anota el informe completo: si alguno agotó su espera, la siguiente espera más.
+    /// Anota el informe completo: si alguno agotó su espera, la conexión cuenta como lenta.
     pub fn record(&self, report: &StreamsReport) {
         self.monitor.record(report);
     }
@@ -1205,6 +1343,39 @@ mod tests {
             none
         );
         assert!(finder.0.lock().unwrap().is_empty());
+    }
+
+    /// Anota lo que se le pide y responde siempre lo mismo.
+    #[derive(Default)]
+    struct FakeIntros(Mutex<Vec<(StreamTarget, f64)>>);
+
+    const INTRO: Intro = Intro {
+        start_secs: 10.,
+        end_secs: 40.,
+    };
+
+    impl IntroFinder for FakeIntros {
+        fn find(&self, target: &StreamTarget, secs: f64) -> Result<Vec<Intro>, MetadataError> {
+            self.0.lock().unwrap().push((target.clone(), secs));
+            Ok(vec![INTRO])
+        }
+    }
+
+    #[test]
+    fn intros_are_asked_by_imdb_id_and_only_if_there_is_a_service_and_an_id() {
+        let finder = Arc::new(FakeIntros::default());
+        let (plain, _) = service(Some("tt1"), &[], FakeProvider::default());
+        assert_eq!(plain.intros(&movie(), None, 600.), Ok(vec![]));
+        let (unknown, _) = service(None, &[], FakeProvider::default());
+        let unknown = unknown.with_intros(finder.clone());
+        assert_eq!(unknown.intros(&movie(), None, 600.), Ok(vec![]));
+        assert!(finder.0.lock().unwrap().is_empty());
+
+        let known = plain.with_intros(finder.clone());
+        assert_eq!(known.intros(&movie(), None, 600.), Ok(vec![INTRO]));
+        let imdb_id = "tt1".into();
+        let asked = [(StreamTarget::Movie { imdb_id }, 600.)];
+        assert_eq!(*finder.0.lock().unwrap(), asked);
     }
 
     #[test]

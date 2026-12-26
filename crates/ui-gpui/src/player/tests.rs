@@ -1,4 +1,5 @@
 use super::*;
+use crate::player::monitor::Monitor;
 use application::Track;
 use application::{ExternalSubtitle, MediaSource, PlayerError, VideoFrame};
 use gpui::{Modifiers, Pixels, TestAppContext, VisualTestContext, point, px, size};
@@ -25,6 +26,12 @@ pub(crate) struct FakePlayer {
     /// Aparte de `calls`: cada idioma preferido y cuántas llamadas llevaba el reproductor.
     pub(crate) preferred: Mutex<Vec<(Option<domain::Language>, usize)>>,
     frame: Mutex<Option<VideoFrame>>,
+    /// Pone la imagen debajo de la ventana, sin dar fotogramas.
+    itself: std::sync::atomic::AtomicBool,
+    size: Mutex<Option<(u32, u32)>>,
+    /// Se pidieron los datos del monitor de recursos.
+    watched: std::sync::atomic::AtomicBool,
+    stats: Mutex<Option<application::VideoStats>>,
 }
 
 impl Default for FakePlayer {
@@ -33,6 +40,10 @@ impl Default for FakePlayer {
             calls: Mutex::default(),
             preferred: Mutex::default(),
             frame: Mutex::default(),
+            itself: false.into(),
+            size: Mutex::default(),
+            watched: false.into(),
+            stats: Mutex::default(),
             info: Mutex::new(PlaybackInfo {
                 state: PlaybackState::Playing,
                 position_secs: Some(20.),
@@ -116,6 +127,22 @@ impl Player for FakePlayer {
     }
 
     fn on_frame(&self, _: Box<dyn Fn() + Send + Sync>) {}
+
+    fn watch_stats(&self, on: bool) {
+        self.watched.store(on, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    fn stats(&self) -> Option<application::VideoStats> {
+        self.stats.lock().unwrap().clone()
+    }
+
+    fn shows_itself(&self) -> bool {
+        self.itself.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    fn resize(&self, width: u32, height: u32) {
+        *self.size.lock().unwrap() = Some((width, height));
+    }
 }
 
 /// Llega un fotograma.
@@ -162,6 +189,43 @@ fn opening(
     let (view, cx) = cx
         .add_window_view(|window, cx| PlayerView::new("Prueba".into(), player.clone(), window, cx));
     (view, player, cx)
+}
+
+/// HU-118: en una ventana que no tiene la forma del vídeo, el fotograma no se sale por abajo.
+#[gpui::test]
+fn the_frame_stays_inside_a_window_of_another_shape(cx: &mut TestAppContext) {
+    let (view, player, cx) = opening(cx);
+    cx.simulate_resize(size(px(1000.), px(600.)));
+    // Mide 1×1: con el ancho de la ventana, a su proporción tendría 1000 de alto.
+    frame(&view, &player, cx);
+    let bounds = cx.debug_bounds("player-frame").expect("fotograma");
+    assert_eq!(bounds.size, size(px(1000.), px(600.)));
+}
+
+/// HU-116: sin fotogramas que dibujar, el aviso del reproductor quita la pantalla de apertura.
+#[gpui::test]
+fn a_player_that_shows_itself_ends_the_opening_without_frames(cx: &mut TestAppContext) {
+    let (view, player, cx) = opening(cx);
+    cx.simulate_resize(size(px(1000.), px(600.)));
+    let scale = cx.update(|window, _| window.scale_factor());
+    assert_eq!(
+        *player.size.lock().unwrap(),
+        Some(((1000. * scale) as u32, (600. * scale) as u32))
+    );
+
+    // Un aviso suelto, sin imagen todavía, no la quita.
+    view.update_in(cx, |view, window, cx| view.show_frame(window, cx));
+    assert!(view.read_with(cx, |view, _| view.loading()));
+
+    player
+        .itself
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    view.update_in(cx, |view, window, cx| view.show_frame(window, cx));
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(!view.loading());
+        assert!(view.frame.is_none());
+    });
 }
 
 #[gpui::test]
@@ -305,6 +369,7 @@ fn with_tracks(player: &FakePlayer) {
         external: false,
         forced: false,
         hearing_impaired: false,
+        visual_impaired: false,
     };
     player.info.lock().unwrap().audio_tracks = vec![track(1), track(2)];
 }
@@ -426,7 +491,7 @@ fn holding_left_or_right_jumps_once_per_cooldown_but_the_track_dialog_still_move
 
 #[cfg(target_os = "windows")]
 #[gpui::test]
-fn gamepad_pauses_seeks_changes_volume_and_navigates_the_track_dialog(cx: &mut TestAppContext) {
+fn gamepad_pauses_seeks_and_navigates_the_track_dialog(cx: &mut TestAppContext) {
     use crate::input::gamepad::{Command as Pad, connect_for_test};
     let (view, player, cx) = open(cx);
     with_tracks(&player);
@@ -435,16 +500,9 @@ fn gamepad_pauses_seeks_changes_volume_and_navigates_the_track_dialog(cx: &mut T
     send(Pad::Activate, cx);
     send(Pad::Right, cx);
     send(Pad::Right, cx); // repetición al mantener: no salta otra vez
-    send(Pad::Up, cx);
-    send(Pad::Down, cx);
     assert_eq!(
         *player.calls.lock().unwrap(),
-        [
-            Call::Pause(true),
-            Call::Jump(10.),
-            Call::Volume(85.),
-            Call::Volume(80.)
-        ]
+        [Call::Pause(true), Call::Jump(10.)]
     );
     player.calls.lock().unwrap().clear();
     cx.simulate_keystrokes("t");
@@ -455,6 +513,74 @@ fn gamepad_pauses_seeks_changes_volume_and_navigates_the_track_dialog(cx: &mut T
     assert!(view.read_with(cx, |view, _| view.tracks.open));
     send(Pad::Back, cx);
     assert!(!view.read_with(cx, |view, _| view.tracks.open));
+}
+
+#[cfg(target_os = "windows")]
+#[gpui::test]
+fn the_gamepad_chooses_the_buttons_and_volume_never_traps_it(cx: &mut TestAppContext) {
+    use crate::input::gamepad::{Command as Pad, connect_for_test};
+    let (view, player, cx) = open(cx);
+    with_tracks(&player);
+    cx.executor().advance_clock(REFRESH_INFO);
+    let mut send = connect_for_test(cx);
+    let chosen = |cx: &mut VisualTestContext| view.read_with(cx, |view, _| view.chosen);
+    let calls = |player: &FakePlayer| std::mem::take(&mut *player.calls.lock().unwrap());
+
+    // En la línea de tiempo, arriba no hace nada y abajo entra por la pausa.
+    send(Pad::Up, cx);
+    assert_eq!(chosen(cx), None);
+    send(Pad::Down, cx);
+    assert_eq!(chosen(cx), Some(controls::PAUSE));
+    assert!(shown("player-chosen", cx), "se dice qué está elegido");
+    send(Pad::Down, cx);
+    assert_eq!(chosen(cx), Some(controls::PAUSE));
+    assert_eq!(calls(&player), []);
+    send(Pad::Activate, cx);
+    assert_eq!(calls(&player), [Call::Pause(true)]);
+
+    // Los lados recorren la fila sin saltar, y en el altavoz arriba y abajo son el volumen.
+    send(Pad::Left, cx);
+    assert_eq!(chosen(cx), Some("player-back-10"));
+    send(Pad::Activate, cx);
+    send(Pad::Left, cx);
+    send(Pad::Left, cx);
+    assert_eq!(chosen(cx), Some(controls::MUTE));
+    assert!(view.read_with(cx, |view, _| view.volume_shown()));
+    send(Pad::Up, cx);
+    send(Pad::Down, cx);
+    send(Pad::Activate, cx);
+    assert_eq!(
+        calls(&player),
+        [
+            Call::Jump(-10.),
+            Call::Volume(85.),
+            Call::Volume(80.),
+            Call::Mute(true)
+        ]
+    );
+    send(Pad::Right, cx);
+    assert_eq!(chosen(cx), Some("player-back-10"));
+    send(Pad::Up, cx);
+    assert_eq!(chosen(cx), None);
+
+    // El panel de pistas se abre desde su botón y la elección sigue ahí al cerrarlo.
+    send(Pad::Down, cx);
+    send(Pad::Right, cx);
+    send(Pad::Right, cx);
+    assert_eq!(chosen(cx), Some("player-tracks"));
+    send(Pad::Activate, cx);
+    assert!(view.read_with(cx, |view, _| view.tracks.open));
+    send(Pad::Back, cx);
+    assert_eq!(chosen(cx), Some("player-tracks"));
+
+    // El teclado conserva lo suyo y quita la elección; ocultar la banda también.
+    cx.simulate_keystrokes("up");
+    assert_eq!(calls(&player), [Call::Mute(false), Call::Volume(85.)]);
+    assert_eq!(chosen(cx), None);
+    send(Pad::Down, cx);
+    cx.executor().advance_clock(HIDE_AFTER);
+    cx.run_until_parked();
+    assert_eq!(chosen(cx), None);
 }
 
 #[gpui::test]
@@ -469,6 +595,7 @@ fn track_panel_lists_marks_switches_and_closes_without_pausing(cx: &mut TestAppC
         external: false,
         forced: false,
         hearing_impaired: false,
+        visual_impaired: false,
     };
     player.info.lock().unwrap().subtitle_tracks = vec![sub(10, false), sub(11, true)];
     cx.executor().advance_clock(REFRESH_INFO);
@@ -520,6 +647,7 @@ fn track_panel_lists_marks_switches_and_closes_without_pausing(cx: &mut TestAppC
     );
 }
 
+#[cfg(target_os = "windows")]
 fn one_audio_track(player: &FakePlayer) {
     let track = Track {
         id: 1,
@@ -529,14 +657,17 @@ fn one_audio_track(player: &FakePlayer) {
         external: false,
         forced: false,
         hearing_impaired: false,
+        visual_impaired: false,
     };
     player.info.lock().unwrap().audio_tracks = vec![track];
 }
 
+#[cfg(target_os = "windows")]
 fn button_focused(view: &gpui::Entity<PlayerView>, cx: &mut VisualTestContext) -> bool {
     cx.update(|window, cx| view.read(cx).tracks_focus.is_focused(window))
 }
 
+#[cfg(target_os = "windows")]
 #[gpui::test]
 fn a_lone_audio_track_still_offers_the_panel_and_the_button_gets_focus_back(
     cx: &mut TestAppContext,
@@ -584,6 +715,7 @@ fn space_picks_a_row_and_the_player_shows_no_help(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("help-Back").is_none());
 }
 
+#[cfg(target_os = "windows")]
 #[gpui::test]
 fn the_gamepad_opens_the_track_panel(cx: &mut TestAppContext) {
     use crate::input::gamepad::{Command as Pad, connect_for_test};
@@ -743,6 +875,39 @@ fn a_late_source_offers_another_one_until_data_arrives(cx: &mut TestAppContext) 
     assert!(!shown("player-choose", cx));
     cx.run_until_parked();
     assert!(view.update_in(cx, |view, window, _| view.focus.is_focused(window)));
+    assert!(player.calls.lock().unwrap().is_empty());
+}
+
+/// CA-44.1: un fallo ofrece elegir otra fuente, con el foco puesto.
+#[gpui::test]
+fn a_failed_source_offers_to_choose_another(cx: &mut TestAppContext) {
+    let (view, player, cx) = open(cx);
+    let chosen = std::rc::Rc::new(std::cell::Cell::new(0));
+    let count = chosen.clone();
+    cx.update(|_, cx| {
+        cx.subscribe(&view, move |_, action, _| {
+            if matches!(action, PlayerAction::ChooseSource) {
+                count.set(count.get() + 1);
+            }
+        })
+        .detach();
+    });
+    cx.simulate_accessibility_activation();
+    assert!(!shown("player-failed-choose", cx));
+    player.info.lock().unwrap().state = PlaybackState::Failed("sin red".into());
+    cx.executor().advance_clock(REFRESH_INFO);
+    assert!(shown("player-failed-choose", cx));
+    let (_, focused) = cx.update(|window, _| input::accessible_for_test(window));
+    assert_eq!(focused.as_deref(), Some("Button Elegir otra fuente"));
+
+    cx.simulate_keystrokes("enter");
+    assert_eq!(chosen.get(), 1);
+    // El botón principal del mando.
+    cx.dispatch_action(Activate);
+    assert_eq!(chosen.get(), 2);
+    let at = cx.debug_bounds("player-failed-choose").unwrap().center();
+    cx.simulate_click(at, gpui::Modifiers::default());
+    assert_eq!(chosen.get(), 3);
     assert!(player.calls.lock().unwrap().is_empty());
 }
 
@@ -977,6 +1142,7 @@ fn subtitle(id: u32, lang: &str, forced: bool, external: bool) -> Track {
         external,
         forced,
         hearing_impaired: false,
+        visual_impaired: false,
     }
 }
 
@@ -1144,4 +1310,247 @@ fn with_the_notice_the_tracks_button_and_panel_keep_their_keys(cx: &mut TestAppC
         shown("player-next-go", cx),
         "Esc cerró el panel, no el aviso"
     );
+}
+
+/// El reproductor con una intro de 10 a 30 s en un vídeo de 600, y la posición en `at`.
+fn with_intro(
+    at: f64,
+    cx: &mut TestAppContext,
+) -> (
+    gpui::Entity<PlayerView>,
+    Arc<FakePlayer>,
+    &mut VisualTestContext,
+) {
+    let (view, player, cx) = open(cx);
+    player.info.lock().unwrap().duration_secs = Some(600.);
+    let intro = application::Intro {
+        start_secs: 10.,
+        end_secs: 30.,
+    };
+    view.update(cx, |view, cx| view.offer_intros(vec![intro], cx));
+    move_to(&player, at, cx);
+    (view, player, cx)
+}
+
+fn move_to(player: &FakePlayer, at: f64, cx: &mut VisualTestContext) {
+    player.info.lock().unwrap().position_secs = Some(at);
+    cx.executor().advance_clock(REFRESH_INFO);
+    cx.run_until_parked();
+}
+
+/// CA-101.1: solo durante la intro, también con los controles ocultos, y el clic la salta.
+#[gpui::test]
+fn the_intro_button_shows_only_during_the_intro_and_jumps_to_its_end(cx: &mut TestAppContext) {
+    let (view, player, cx) = with_intro(5., cx);
+    cx.executor().advance_clock(HIDE_AFTER);
+    cx.run_until_parked();
+    assert!(!visible(&view, cx));
+    for (at, on) in [(5., false), (10., true), (29.9, true), (30., false)] {
+        move_to(&player, at, cx);
+        assert_eq!(shown("player-skip-intro", cx), on, "{at}");
+    }
+    move_to(&player, 12., cx);
+    assert!(!visible(&view, cx), "sale sin traer los controles");
+    let place = cx.debug_bounds("player-skip-intro").unwrap();
+    cx.simulate_click(place.center(), Modifiers::default());
+    assert_eq!(*player.calls.lock().unwrap(), [Call::Seek(30.)]);
+    assert!(visible(&view, cx));
+}
+
+/// Deja pasar `ms` y pinta: el paso de un sitio a otro va por fotogramas.
+fn settle(ms: u64, cx: &mut VisualTestContext) {
+    cx.executor().advance_clock(Duration::from_millis(ms));
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+}
+
+/// CA-101.1: en la esquina sin controles y encima de la banda con ellos; el clic donde estaba
+/// sigue valiendo aunque el ratón los haga salir.
+#[gpui::test]
+fn the_intro_button_follows_the_band_and_a_click_on_the_way_still_counts(cx: &mut TestAppContext) {
+    let (view, player, cx) = with_intro(12., cx);
+    let edge = cx.update(|window, _| window.rem_size() * super::super::next::EDGE);
+    let bottom = cx.update(|window, _| window.viewport_size().height);
+    let place = |cx: &mut VisualTestContext| cx.debug_bounds("player-skip-intro").unwrap();
+    settle(300, cx);
+    let band = cx.debug_bounds("player-band").unwrap();
+    assert_eq!(place(cx).bottom(), band.top() - edge);
+    settle(4000, cx);
+    settle(300, cx);
+    assert!(!visible(&view, cx));
+    let low = place(cx);
+    assert_eq!(low.bottom(), bottom - edge);
+
+    cx.simulate_event(MouseMoveEvent {
+        position: low.center(),
+        pressed_button: None,
+        modifiers: Modifiers::default(),
+    });
+    settle(300, cx);
+    assert_eq!(place(cx).bottom(), band.top() - edge);
+    assert!(player.calls.lock().unwrap().is_empty());
+    cx.simulate_click(low.center(), Modifiers::default());
+    assert_eq!(*player.calls.lock().unwrap(), [Call::Seek(30.)]);
+}
+
+/// CA-101.3.
+#[gpui::test]
+fn enter_skips_the_intro_space_pauses_and_escape_only_removes_the_button(cx: &mut TestAppContext) {
+    let (view, player, cx) = with_intro(12., cx);
+    let left = std::rc::Rc::new(std::cell::Cell::new(false));
+    let leaving = left.clone();
+    cx.update(|_, cx| {
+        cx.subscribe(&view, move |_, action, _| {
+            if matches!(action, PlayerAction::Back) {
+                leaving.set(true);
+            }
+        })
+        .detach();
+    });
+    cx.simulate_keystrokes("space space enter");
+    assert_eq!(
+        *player.calls.lock().unwrap(),
+        [Call::Pause(true), Call::Pause(false), Call::Seek(30.)]
+    );
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(!shown("player-skip-intro", cx) && !left.get());
+    cx.simulate_keystrokes("enter escape");
+    assert_eq!(
+        player.calls.lock().unwrap().last(),
+        Some(&Call::Pause(true))
+    );
+    assert!(left.get(), "sin el botón, Esc sale como siempre");
+}
+
+/// CA-101.3 y CA-101.6.
+#[gpui::test]
+fn the_track_panel_hides_the_intro_button_and_another_media_forgets_it(cx: &mut TestAppContext) {
+    let (view, player, cx) = with_intro(12., cx);
+    with_tracks(&player);
+    cx.executor().advance_clock(REFRESH_INFO);
+    cx.simulate_keystrokes("t");
+    cx.run_until_parked();
+    assert!(!shown("player-skip-intro", cx));
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(shown("player-skip-intro", cx));
+    view.update_in(cx, |view, window, cx| view.restart(window, cx));
+    frame(&view, &player, cx);
+    move_to(&player, 13., cx);
+    assert!(!shown("player-skip-intro", cx));
+}
+
+/// Una intro de una versión más larga llevaría al final del vídeo.
+#[gpui::test]
+fn an_intro_that_ends_after_the_video_is_not_offered(cx: &mut TestAppContext) {
+    let (_, player, cx) = with_intro(12., cx);
+    player.info.lock().unwrap().duration_secs = Some(29.);
+    move_to(&player, 13., cx);
+    assert!(!shown("player-skip-intro", cx));
+}
+
+/// CA-119.1: apagado en Configuración, ni botón, ni panel, ni medida.
+#[gpui::test]
+fn without_the_setting_there_is_no_resource_monitor(cx: &mut TestAppContext) {
+    let (_, player, cx) = open(cx);
+    cx.simulate_resize(size(px(960.), px(600.)));
+    cx.simulate_keystrokes("i");
+    cx.run_until_parked();
+    assert!(!player.watched.load(std::sync::atomic::Ordering::Relaxed));
+    for place in ["player-monitor", "player-monitor-panel"] {
+        assert!(cx.debug_bounds(place).is_none(), "{place}");
+    }
+}
+
+/// CA-119.2, CA-119.3 y CA-119.7: ratón, teclado y mando abren y cierran el panel, que cuenta lo
+/// perdido desde antes de abrirlo y no llega a los controles.
+#[cfg(target_os = "windows")]
+#[gpui::test]
+fn the_resource_monitor_opens_from_every_input(cx: &mut TestAppContext) {
+    cx.update(|cx| Monitor::offer(true, cx));
+    let (view, player, cx) = open(cx);
+    cx.simulate_resize(size(px(960.), px(600.)));
+    assert!(player.watched.load(std::sync::atomic::Ordering::Relaxed));
+    *player.stats.lock().unwrap() = Some(application::VideoStats {
+        width: 1920,
+        height: 1080,
+        lost: 4,
+        ..Default::default()
+    });
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("player-monitor-panel").is_none());
+
+    let button = cx.debug_bounds("player-monitor").expect("el botón");
+    cx.simulate_click(button.center(), Modifiers::default());
+    let panel = cx.debug_bounds("player-monitor-panel").expect("el panel");
+    assert!(cx.debug_bounds("player-monitor-strip").is_some());
+    assert!(panel.bottom() < button.top());
+
+    let shown = |cx: &mut VisualTestContext| cx.debug_bounds("player-monitor-panel").is_some();
+    cx.simulate_keystrokes("i");
+    assert!(!shown(cx));
+    let mut send = crate::input::gamepad::connect_for_test(cx);
+    send(crate::input::gamepad::Command::Monitor, cx);
+    assert!(shown(cx));
+
+    // Enter pulsa el botón enfocado en lugar de pausar.
+    view.update_in(cx, |view, window, cx| {
+        window.focus(&view.monitor_focus, cx);
+    });
+    cx.simulate_keystrokes("enter");
+    assert!(!shown(cx));
+    assert!(player.calls.lock().unwrap().is_empty());
+}
+
+/// CA-119.4 y CA-119.7: con pérdidas y un nombre de dos líneas, el panel no llega a la banda ni a
+/// la columna de los avisos, tampoco en Televisión con la ventana más pequeña.
+#[gpui::test]
+fn the_resource_monitor_leaves_the_controls_and_notices_clear(cx: &mut TestAppContext) {
+    cx.update(|cx| Monitor::offer(true, cx));
+    let (view, player, cx) = open(cx);
+    for mode in [
+        application::DisplayMode::Desktop,
+        application::DisplayMode::Television,
+    ] {
+        let rem = crate::theme::BASE_REM * crate::theme::scale(mode);
+        cx.update(|window, _| window.set_rem_size(px(rem)));
+        cx.simulate_resize(size(px(960.), px(600.)));
+        *player.stats.lock().unwrap() = Some(application::VideoStats {
+            width: 3840,
+            height: 2160,
+            decoder: Some("d3d11va".into()),
+            lost: 4,
+            ..Default::default()
+        });
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(1));
+        cx.run_until_parked();
+        view.update(cx, |view, cx| {
+            view.readings.usage = crate::system::Usage {
+                cpu: Some(100.),
+                gpu: Some(100.),
+                memory: Some(1 << 31),
+                processor: None,
+                video_adapter: Some("NVIDIA GeForce GTX 1650 Ti".into()),
+            };
+            cx.notify();
+        });
+        if cx.debug_bounds("player-monitor-panel").is_none() {
+            cx.simulate_keystrokes("i");
+        }
+        let panel = cx.debug_bounds("player-monitor-panel").expect("el panel");
+        let band = cx.debug_bounds("player-band").expect("la banda");
+        assert!(panel.bottom() <= band.top(), "{mode:?}: {panel:?} {band:?}");
+        // La tarjeta del siguiente episodio, abajo a la derecha, es lo que más se acerca.
+        use super::super::next::{EDGE, Shape};
+        let card = Shape::card(
+            size(960. / rem, 600. / rem),
+            f32::from(band.size.height) / rem,
+        );
+        let card = px(960. - (EDGE + card.width) * rem);
+        assert!(panel.right() <= card, "{mode:?}: {panel:?} {card:?}");
+    }
 }

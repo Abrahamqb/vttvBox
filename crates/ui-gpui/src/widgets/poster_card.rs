@@ -24,6 +24,7 @@ pub const HEIGHT: f32 = height(WIDTH);
 pub const fn poster_height(width: f32) -> f32 {
     width * 1.5
 }
+/// Alto de la tarjeta para un ancho dado, en rem.
 pub const fn height(width: f32) -> f32 {
     poster_height(width) + CAPTION_HEIGHT + 0.75
 }
@@ -31,22 +32,30 @@ pub const fn height(width: f32) -> f32 {
 /// Imagen de una tarjeta: lista, por llegar o sin ella (no la hay o falló).
 #[derive(Clone)]
 pub enum Picture {
+    /// Lista para mostrarse.
     Ready(Arc<Image>),
+    /// Se está descargando.
     Pending,
+    /// No hay o no se pudo descargar.
     Missing,
 }
 
 /// Lo que muestra una tarjeta. Mientras su póster llega es un bloque sin nombre (CA-54.3) y
 /// `focused` dice si tiene el foco real (`input::is_focused`), que la realza como el puntero.
 pub struct Card<'a> {
+    /// Título que representa.
     pub title: &'a Title,
+    /// Género que se muestra bajo el nombre.
     pub genre: Option<&'a str>,
+    /// Póster.
     pub image: Picture,
+    /// Tiene el foco.
     pub focused: bool,
     /// Ancho de la tarjeta en rem, `WIDTH` salvo en las rejillas.
     pub width: f32,
 }
 
+/// Tarjeta de un título. `on_open` se llama al pulsarla.
 pub fn poster_card<V: 'static>(
     id: impl Into<gpui::ElementId>,
     card: Card,

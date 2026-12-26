@@ -1,5 +1,5 @@
 > Estado: aprobado
-> Última actualización: 2026-12-20
+> Última actualización: 2026-12-24
 > Modo: new-project
 
 # Requisitos
@@ -8,10 +8,10 @@ Cada requisito cita su fuente. Lo que no vino de una declaración directa del us
 
 ## Funcionales
 
-### RF-01: Metadatos de títulos desde el proveedor elegido
+### RF-01: Metadatos de títulos desde TMDB
 
-El sistema debe obtener de Cinemeta por defecto o de TMDB con clave propia el nombre, año, sinopsis y póster de películas y series.
-Fuente: declaración del usuario (AD-81 revisa la elección de TMDB).
+El sistema debe obtener de TMDB, con la clave integrada o una propia, el nombre, año, sinopsis y póster de películas y series.
+Fuente: declaración del usuario (AD-168 revisa AD-81).
 
 ### RF-02: Listas de películas y series
 
@@ -78,7 +78,7 @@ Corte `interfaz-adaptativa` (2026-12-20). El detalle, la clasificación de cada 
 
 ### RF-13: Navegación adaptativa
 
-Estado: aprobado (el cambio automático, RF-23, es propuesta).
+Estado: aprobado. El cambio automático (RF-23) sigue sin hacer.
 
 El sistema debe ofrecer dos modos de navegación que dan acceso a los mismos destinos: lateral en escritorio y superior en televisión. El usuario debe poder elegir el modo desde Configuración.
 Fuente: declaración del usuario del 2026-12-20 (navegación adaptativa, lateral en escritorio y superior en TV; pantallas 01 a 12 aprobadas).
@@ -122,40 +122,40 @@ Fuente: declaración del usuario del 2026-12-20 (biblioteca y colecciones aproba
 
 Estado: derivado (pantallas 11 y 12).
 
-El sistema debe agrupar los ajustes disponibles en secciones de Configuración como General, Perfiles y Fuentes. Configuración permite elegir el proveedor y gestionar la credencial personal de TMDB (HU-46). General contiene el selector de modo y Fuentes mantiene el aviso previo de RF-12. El control del motor de torrents (RF-11) está solo en Fuentes (HU-76, AD-123); el consentimiento se pide desde cualquier pantalla que intente encenderlo. «Acerca de» sigue como propuesta. La atribución a TMDB se muestra de forma discreta al final del contenido de Inicio (RF-10). [inferido: organización de secciones]
+El sistema debe agrupar los ajustes disponibles en secciones de Configuración como General, Perfiles y Fuentes. Configuración permite gestionar la credencial personal de TMDB (HU-123). General contiene el selector de modo y Fuentes mantiene el aviso previo de RF-12. El control del motor de torrents (RF-11) está solo en Fuentes (HU-76, AD-123); el consentimiento se pide desde cualquier pantalla que intente encenderlo. «Acerca de» sigue como propuesta. La atribución a TMDB se muestra de forma discreta al final del contenido de Inicio (RF-10). [inferido: organización de secciones]
 Fuente: declaración del usuario del 2026-12-20 (configuración y addons aprobados); ubicación de atribución resuelta en C-2.
 
 ### RF-20: Tráiler
 
-Estado: propuesta (pantallas 02 y 06).
+Estado: aprobado (2026-12-24), sin implementar (pantallas 02 y 06).
 
 Ver el tráiler de un título desde su ficha. No es un stream de addon.
 Fuente: elemento de los mockups, sin declaración del usuario.
 
 ### RF-21: Ajuste de subtítulos
 
-Estado: propuesta (pantalla 05).
+Estado: aprobado (2026-12-24), sin implementar (pantalla 05).
 
 Ajustar la apariencia o el retardo de los subtítulos durante la reproducción.
 Fuente: elemento de los mockups, sin declaración del usuario.
 
 ### RF-22: Búsquedas recientes y búsqueda de personas
 
-Estado: propuesta (pantalla 08).
+Estado: aprobado (2026-12-24), sin implementar (pantalla 08).
 
 Recordar por perfil las últimas búsquedas y permitir buscar personas del reparto.
 Fuente: elementos de los mockups, sin declaración del usuario.
 
 ### RF-23: Cambio automático del modo de navegación
 
-Estado: propuesta (pantalla 11).
+Estado: aprobado (2026-12-24), sin implementar (pantalla 11).
 
 Cambiar de modo según el dispositivo o la pantalla, con un interruptor para desactivarlo. El criterio de detección no está definido.
 Fuente: interruptor del mockup y la palabra "adaptativa" de la declaración del usuario; el criterio es una pregunta abierta.
 
 ### Addons completos (RF-24 a RF-28)
 
-Corte propuesto `addons-completos` (2026-12-21). Son `propuesta` salvo que digan otra cosa: no se planifican ni se implementan sin aprobación. El detalle y las preguntas abiertas están en `docs/features/addons-completos/requisitos.md`.
+Corte propuesto `addons-completos` (2026-12-21). El usuario las aprobó el 2026-12-24. El detalle y las preguntas abiertas están en `docs/features/addons-completos/requisitos.md`.
 
 ### RF-24: Catálogos de los addons
 
@@ -173,24 +173,44 @@ Fuente: RF-07 y la prueba del 2026-12-21.
 
 ### RF-26: Pedir a cada addon solo lo que declara
 
-Estado: propuesta.
+Estado: aprobado (2026-12-24), sin implementar.
 
 Enviar a cada addon solo las peticiones de los recursos y tipos que declara su manifiesto.
 Fuente: hallazgo de la prueba del 2026-12-21.
 
 ### RF-27: Identificadores que no son de IMDb
 
-Estado: propuesta.
+Estado: aprobado (2026-12-24), sin implementar.
 
 Usar en metadatos y streams los prefijos de identificador que declaran los addons, además del de IMDb.
 Fuente: hallazgo de la prueba del 2026-12-21.
 
 ### RF-28: Avisar de los streams descartados
 
-Estado: propuesta.
+Estado: aprobado (2026-12-24), sin implementar.
 
 Avisar o registrar los streams que se descartan por no traer `url` http(s) ni `infoHash`.
 Fuente: hallazgo de la prueba del 2026-12-21.
+
+### RF-32: Omitir intros
+
+La aplicación debe permitir omitir la intro de películas y episodios.
+Fuente: declaración del usuario (2026-12-24).
+
+### RF-33: Ver el vídeo con la mejor calidad del equipo
+
+La aplicación debe mostrar el vídeo con la mejor calidad que permitan el sistema, la tarjeta y la pantalla, y dejar que la persona cambie cada mejora.
+Fuente: petición del usuario (2026-12-24).
+
+### RF-34: Elegir cuánto trabaja el equipo
+
+La persona debe poder elegir en la sección Rendimiento cuánto trabaja el equipo, con un nivel general y con cada opción por separado.
+Fuente: petición del usuario (2026-12-24): «lograr poner todo configurable». El nivel general es propuesta del asistente.
+
+### RF-35: Saber qué fuentes funcionan
+
+La aplicación debe poder probar las primeras fuentes de la lista y separar las que no entregan nada, si la persona lo activa. La persona debe poder elegir si van al final de toda la lista o tras las probadas.
+Fuente: petición del usuario (2026-12-24 y 2026-12-26).
 
 ## No funcionales
 
@@ -207,7 +227,7 @@ Fuente: declaración del usuario (compatible con cualquier sistema operativo, ha
 
 Característica ISO/IEC 25010: adecuación funcional (corrección). Es una restricción legal sin característica directa en la norma; se clasifica por el comportamiento observable de una instalación nueva (aprobado por el usuario el 2026-12-18).
 
-Una instalación nueva debe tener 0 addons instalados, 0 direcciones de addons preconfiguradas en el código y en la configuración por defecto, y el motor de torrents apagado: sin conexiones a redes de torrents ni datos de torrents en disco. Excepciones aprobadas el 2026-12-21. AD-81 permite Cinemeta solo para catálogo y metadatos sin instalar ni importar addons. AD-74 permite la dirección del servicio interno de subtítulos de respaldo, encendido por defecto, que no es un addon instalado ni entrega video.
+Una instalación nueva debe tener 0 addons instalados, 0 direcciones de addons preconfiguradas en el código y en la configuración por defecto, y el motor de torrents apagado: sin conexiones a redes de torrents ni datos de torrents en disco. Excepción aprobada el 2026-12-21: AD-74 permite la dirección del servicio interno de subtítulos de respaldo, encendido por defecto, que no es un addon instalado ni entrega video.
 Fuente: declaración del usuario (agregador neutral, contenido solo por extensiones externas) y regla legal de `AGENTS.md`.
 
 ### RNF-03: Mantenibilidad verificable
@@ -240,7 +260,7 @@ Fuente: declaración del usuario del 2026-12-21.
 
 ### Interfaz adaptativa (RNF-06 a RNF-12)
 
-Corte `interfaz-adaptativa` (2026-12-20). Los umbrales marcados `[inferido]` los fijó el asistente para hacerlos verificables y quedan por aprobar. La característica ISO/IEC 25010:2023 la propuso el asistente.
+Corte `interfaz-adaptativa` (2026-12-20). Los umbrales marcados `[inferido]` los fijó el asistente para hacerlos verificables y los aprobó el usuario el 2026-12-24. La característica ISO/IEC 25010:2023 la propuso el asistente.
 
 ### RNF-06: Paridad de entrada
 
@@ -288,21 +308,21 @@ Fuente: declaración del usuario (perfiles locales, sin cuentas) y `AGENTS.md` (
 
 Característica ISO/IEC 25010: capacidad de interacción (inclusividad).
 
-Estado: propuesta (pantalla 11). Con el ajuste activo, la interfaz no debe animar posición, tamaño ni opacidad.
+Estado: aprobado (2026-12-24), sin implementar (pantalla 11). Con el ajuste activo, la interfaz no debe animar posición, tamaño ni opacidad.
 Fuente: ajuste del mockup, sin declaración del usuario.
 
 ### RNF-13: Los descartes son observables
 
 Característica ISO/IEC 25010: mantenibilidad (analizabilidad).
 
-Estado: propuesta. Lo que la aplicación descarta de la respuesta de un addon deja constancia verificable.
+Estado: aprobado (2026-12-24), sin implementar. Lo que la aplicación descarta de la respuesta de un addon deja constancia verificable.
 Fuente: RF-28.
 
 ### RNF-14: Sin peticiones a recursos no declarados
 
 Característica ISO/IEC 25010: eficiencia de desempeño (utilización de recursos).
 
-Estado: propuesta. La aplicación no envía a un addon peticiones de un recurso o tipo que su manifiesto no declara.
+Estado: aprobado (2026-12-24), sin implementar. La aplicación no envía a un addon peticiones de un recurso o tipo que su manifiesto no declara.
 Fuente: RF-26.
 
 ### RNF-16: Protección de la credencial
@@ -311,6 +331,37 @@ Característica ISO/IEC 25010: seguridad (confidencialidad).
 
 La aplicación solo persiste la clave de TMDB en el almacén seguro del sistema, la enmascara y la excluye de registros, errores y SQLite.
 Fuente: AD-81.
+
+### RNF-18: Un servicio opcional caído no interrumpe la reproducción
+
+Característica ISO/IEC 25010: fiabilidad (tolerancia a fallos).
+
+Si falla el servicio que da los tiempos de las intros, la reproducción debe continuar con 0 pausas y 0 avisos en pantalla, y el fallo debe quedar en el terminal.
+Fuente: declaración del usuario (2026-12-24).
+
+### RNF-19: Dibujar solo lo necesario
+
+Característica ISO/IEC 25010: eficiencia de desempeño (utilización de recursos).
+La aplicación no debe dibujar cuando nada cambia, ni animar un adorno a más de 60 fotogramas por segundo. Desplazarse y responder a la entrada siguen al ritmo del monitor. [inferido: el límite de 60 es del asistente]
+Fuente: petición del usuario (2026-12-24).
+
+### RNF-20: Vídeo sin copias por la CPU
+
+Característica ISO/IEC 25010: eficiencia de desempeño (utilización de recursos).
+En Windows, con decodificación por hardware disponible, el fotograma no debe pasar por la memoria principal. En el equipo de desarrollo, un vídeo de 1080p a 60 fps debe costar como mucho un 40 % de un núcleo (por la vía compatible, 136 %) y uno 4K a 24 fps, como mucho un 30 % (123 %). [inferido: los límites son del asistente]
+Fuente: petición del usuario de optimizar el reproductor (2026-12-24).
+
+### RNF-21: Una mejora nunca deja sin vídeo
+
+Característica ISO/IEC 25010: fiabilidad (tolerancia a fallos).
+Si una mejora no se puede usar o falla, el vídeo debe seguir viéndose sin ella, con los colores correctos y sin que la persona haga nada.
+Fuente: propuesta del asistente, a partir de los fallos observados en la investigación.
+
+### RNF-22: Cada plataforma ofrece lo suyo
+
+Característica ISO/IEC 25010: flexibilidad (adaptabilidad).
+La parte común (puerto del reproductor, ajustes e interfaz) no debe nombrar marcas ni sistemas concretos: cada plataforma declara qué mejoras admite y la interfaz muestra esas. Donde no haya nada propio del sistema se usan las de mpv, que sirven para cualquier tarjeta.
+Fuente: petición del usuario (2026-12-24); la forma de cumplirla es propuesta del asistente.
 
 ## Sin requisito todavía
 

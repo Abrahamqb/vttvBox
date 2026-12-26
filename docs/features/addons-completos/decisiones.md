@@ -1,5 +1,5 @@
-> Estado: borrador
-> Última actualización: 2026-12-21
+> Estado: aprobado (el usuario aprobó todos los documentos el 2026-12-24)
+> Última actualización: 2026-12-24
 > Modo: new-feature
 
 # Decisiones: addons completos
@@ -19,7 +19,7 @@
 
 **Consecuencias.** Hay una carpeta más que mantener. Si el usuario aprueba una historia, se añade un plan y la decisión técnica correspondiente (por ejemplo, de dónde sale el identificador alterno de HU-38) antes de escribir código.
 
-**Estado** Propuesta.
+**Estado** Aprobada por el usuario el 2026-12-24.
 
 ## AD-46: Posible revisión de AD-28 por HU-36
 
@@ -29,7 +29,7 @@
 
 **Decisión.** No se cambia AD-28. Se anota HU-36 como posible revisión y, cuando el usuario la apruebe, se registrará una decisión nueva que reemplace o complemente AD-28. Contradicción preguntada al usuario (AGENTS.md, regla de la casa): se sigue sin esperar la respuesta.
 
-**Pregunta abierta.** Recuperar o reconstruir el texto de AD-28 en `decisiones.md` para que el índice no tenga el hueco AD-27 a AD-29.
+**Actualización (2026-12-24).** AD-28 y AD-29 se reconstruyeron a partir del código (HU-85). El usuario las aprobó ese día.
 
 **Consecuencias.** Mientras tanto, HU-36 es solo una propuesta y el código sigue como está.
 
@@ -124,7 +124,7 @@ Configuración → Privacidad explica cuándo se consulta OpenSubtitles y qué d
 - Van en Películas y Series, tras un botón que abre la lista, y no como filas de Inicio: 70 filas taparían lo demás. Usan la misma rejilla, con su paginación.
 - El elegido no se recuerda al cerrar la aplicación.
 - Un título se abre por su identificador de IMDb, que el addon da como id, en `imdb_id` o en el enlace a su página. Los que no lo dicen se descartan y se anota cuántos (HU-38 sigue como propuesta).
-- La portada se pide a MetaHub por ese identificador, no a la dirección que dé el addon: así ningún servidor ajeno a la lista ya aprobada recibe la IP por mostrar una rejilla. Un título que MetaHub no tenga sale sin portada.
+- (Desde AD-168, a TMDB en vez de MetaHub.) La portada se pide a MetaHub por ese identificador, no a la dirección que dé el addon: así ningún servidor ajeno a la lista ya aprobada recibe la IP por mostrar una rejilla. Un título que MetaHub no tenga sale sin portada.
 - El manifiesto se lee una vez por sesión, al entrar en la pantalla. No se guarda en la base.
 - Los filtros propios de cada catálogo (`extra`) no se ofrecen, salvo la paginación.
 

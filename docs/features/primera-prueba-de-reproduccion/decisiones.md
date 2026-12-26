@@ -196,7 +196,7 @@ Alternatives considered:
 - B) Ramas de feature con pull request a `develop` (la redacción original). No elegida por el usuario.
 Decision: A (decisión del usuario).
 Consequences:
-- La única revisión es el pull request de `develop` a `main`. Un error en `develop` no se detiene antes de llegar allí, y el CI solo corre en ese pull request.
+- La única revisión es el pull request de `develop` a `main`. Un error en `develop` no se detiene antes de llegar allí, y el CI solo corre en ese pull request (desde AD-136 corre también en cada push a `develop`).
 - Con dos personas en `develop` a la vez, los conflictos se resuelven con `git pull --rebase` antes de cada push.
 - El job `Branch policy` del CI rechaza pull requests que no sean de `develop` a `main`.
 Status: active
@@ -213,7 +213,7 @@ Decision: A (decisión del usuario).
 Consequences:
 - Hoy nada impide técnicamente un push directo a `main` ni fusionar con el CI en rojo. `AGENTS.md` lo declara como regla de disciplina.
 - Al hacer público el repositorio, o con un plan que los aplique, se recrean los rulesets (protección de `main` con pull request y el check `CI gate`, protección de `develop` contra borrado y force push, bloqueo de otras ramas) y esta decisión pasa a `superseded`. El contenido anterior queda en el historial de git (commit `2683673`).
-Status: active
+Status: superseded by AD-132
 
 ## AD-15: Dependencias del workspace para HU-01, con cliente HTTP bloqueante y TLS del sistema
 
@@ -436,7 +436,34 @@ Alternatives considered:
 - B) Recortarlas o taparlas para que no se vean títulos comerciales. Propuesta del asistente, no elegida por el usuario.
 Decision: A (decisión del usuario, 2026-12-19).
 Consequences: el repositorio es privado y la documentación es interna. Antes de hacerlo público o de usar capturas fuera del repositorio (marketing, README), se revisan contra `AGENTS.md` §6, porque una captura con un título comercial junto a "Reproducir" puede leerse como promoción aunque el stream sea sintético.
-Status: active
+Status: superseded by AD-138
+
+## AD-27: Número sin decisión registrada
+
+Date: 2026-12-24
+Context: la numeración salta de AD-26 a AD-30. Ningún documento, commit ni comentario del código dice qué decidía AD-27.
+Alternatives considered: no se conocen.
+Decision: el número queda reservado y no se reutiliza.
+Consequences: ninguna sobre el código.
+Status: sin contenido
+
+## AD-28: Subtítulos que ofrece cada stream (reconstruida)
+
+Date: 2026-12-24 (reconstrucción; el código es del 2026-12-19)
+Context: el código cita AD-28 y su texto nunca se registró. Esto se deduce de `c0860f6`, `ffcf423` y `crates/infra-addons/src/lib.rs`. Un subtítulo externo que tardaba 8 s impedía a mpv mostrar el vídeo.
+Alternatives considered: no se registraron.
+Decision: [inferido] se ofrecen los subtítulos que trae cada stream, 30 como máximo. La aplicación los descarga con tiempo de espera, límite de 1 MiB y reintentos mientras el vídeo ya se reproduce, y los entrega a mpv como texto.
+Consequences: [inferido] un addon no puede llenar la interfaz ni retener la reproducción. AD-126 la complementa con los subtítulos que se piden a los addons.
+Status: active (reconstruida; confirmada por el usuario el 2026-12-24)
+
+## AD-29: Servidor de imágenes configurable para medir la conexión (reconstruida)
+
+Date: 2026-12-24 (reconstrucción; el código es del 2026-12-19)
+Context: el código cita AD-29 junto a AD-25 y su texto nunca se registró. Esto se deduce del comentario de `IMAGE_BASE_VAR` en `crates/infra-meta/src/lib.rs`.
+Alternatives considered: no se registraron.
+Decision: [inferido] la variable `TMDB_IMAGE_BASE` cambia el servidor de imágenes, para observar la medición de la conexión contra un servidor local de ancho de banda limitado.
+Consequences: [inferido] sin la variable se usa el servidor de TMDB.
+Status: active (reconstruida; confirmada por el usuario el 2026-12-24)
 
 ## AD-30: Compilación de desarrollo sin información de depuración completa y con el enlazador LLD
 
@@ -481,4 +508,47 @@ Consequences:
 - Si el proyecto de origen desaparece, hay que fijar otro en `build.rs`. `VTTVBOX_LIBMPV` sigue sirviendo.
 - Otras arquitecturas y macOS siguen a mano. No se probó en Linux, por indicación del usuario.
 - El instalador sigue pendiente: tendrá que llevar la biblioteca y su aviso de licencia (AD-24).
+Status: active
+
+## AD-165: Una libmpv sin Lua se acepta
+
+Date: 2026-12-25
+Context: la libmpv que descarga la compilación en Linux (AD-85) está compilada sin Lua. No conoce las opciones `ytdl` ni `osc`, y al fijarlas el reproductor no arrancaba (CA-03.7).
+Alternatives considered:
+- A) Ignorar «opción desconocida» solo en `ytdl` y `osc`, que sin Lua no existen.
+- B) Quitar las dos opciones. Rechazada: con una libmpv con Lua quedarían activas.
+- C) Usar la libmpv del sistema. Rechazada en AD-85: no se puede instalar sola.
+Decision: A.
+Consequences:
+- Cualquier otro error, y «opción desconocida» en cualquier otra opción, sigue impidiendo arrancar.
+- Las pruebas que manejan el mando se compilan solo en Windows, como el mando. En Linux se pierde también lo que algunas de ellas comprobaban con teclado y ratón.
+- Pendiente de respuesta del usuario: un cambio local, sin confirmar, busca la libmpv del sistema en Linux cuando no hay una junto al ejecutable. Contradice la alternativa D de AD-85.
+Status: active
+
+## AD-166: El medio se declara abierto con sus pistas ya leídas
+
+Date: 2026-12-25
+Context: las pistas leídas durante la carga podían estar a medias, y `FileLoaded` cambiaba el estado antes de volver a leerlas. La interfaz decide una sola vez el aviso de idioma (CA-64.7) y podía hacerlo sin la pista que faltaba. En Linux, `starts_in_the_language_of_the_profile` falló 7 de 40 veces con la libmpv descargada y 2 de 40 con la del sistema.
+Alternatives considered:
+- A) Publicar el estado y las pistas juntos al recibir `FileLoaded`.
+- B) Que la interfaz espere a la segunda lectura. Rechazada: deja el fallo en el puerto y depende del intervalo de lectura.
+- C) Cambiar la prueba para que espere las tres pistas. Rechazada: oculta el fallo.
+Decision: A.
+Consequences:
+- Vale para todos los sistemas, también Windows.
+- Con A, la misma prueba pasó 60 de 60 veces con cada biblioteca.
+Status: active
+
+## AD-167: GPUI se compila con Wayland y X11
+
+Date: 2026-12-25
+Context: `gpui_platform` no activa ningún sistema de ventanas en Linux por defecto. La aplicación compilaba y el proceso quedaba en marcha sin ventana ni error.
+Alternatives considered:
+- A) Activar las features `wayland` y `x11`.
+- B) Solo `wayland`. Rechazada: dejaría sin ventana las sesiones de X11.
+Decision: A.
+Consequences:
+- Las dos features solo llegan a `gpui_platform_linux`: Windows y macOS compilan lo mismo que antes.
+- `Cargo.lock` suma las bibliotecas de Wayland, X11 y accesibilidad de Linux.
+- Observado en niri (Wayland). X11 sin observar.
 Status: active

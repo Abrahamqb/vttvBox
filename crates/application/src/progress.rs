@@ -4,12 +4,18 @@ use crate::SavedTitle;
 use domain::{ProfileId, TitleKind};
 use std::sync::Arc;
 
+/// Hasta dónde vio un perfil una película o un episodio.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProgressEntry {
+    /// Datos de su tarjeta.
     pub title: SavedTitle,
+    /// Temporada del episodio; `None` en una película.
     pub season: Option<u16>,
+    /// Número del episodio; `None` en una película.
     pub episode: Option<u16>,
+    /// Posición guardada, en segundos.
     pub position_secs: f64,
+    /// Duración total en segundos, si se conocía.
     pub duration_secs: Option<f64>,
     /// Fecha de la posición guardada, en milisegundos desde el epoch Unix.
     pub updated_at_ms: i64,
@@ -20,29 +26,47 @@ pub struct ProgressEntry {
 }
 
 impl ProgressEntry {
+    /// Si la posición guardada llega al 90 % de la duración. A diferencia de `watched`, mira solo
+    /// la última posición.
     pub fn is_watched(&self) -> bool {
         self.duration_secs
             .is_some_and(|duration| self.position_secs >= duration * 0.90)
     }
 }
 
+/// Error del progreso de reproducción.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ProgressError {
+    /// La posición o la duración no son números válidos.
     #[error("la posición o la duración de reproducción no es válida")]
     InvalidTiming,
+    /// Falló el almacenamiento del dispositivo. Lleva el motivo.
     #[error("no se pudo leer o guardar el progreso: {0}")]
     Storage(String),
 }
 
+/// Puerto de almacenamiento del progreso.
 pub trait ProgressStore: Send + Sync {
     /// Guarda una sola entrada por perfil, tipo, título, temporada y episodio.
     /// Una actualización con fecha anterior conserva la entrada más reciente.
+    ///
+    /// # Errors
+    ///
+    /// [`ProgressError::Storage`] si falla el almacenamiento.
     fn save(&self, profile: ProfileId, entry: &ProgressEntry) -> Result<(), ProgressError>;
 
     /// Entradas del perfil, de la fecha más reciente a la más antigua.
+    ///
+    /// # Errors
+    ///
+    /// [`ProgressError::Storage`] si falla el almacenamiento.
     fn list(&self, profile: ProfileId) -> Result<Vec<ProgressEntry>, ProgressError>;
 
     /// Quitar una entrada ausente deja el perfil como está.
+    ///
+    /// # Errors
+    ///
+    /// [`ProgressError::Storage`] si falla el almacenamiento.
     fn remove(
         &self,
         profile: ProfileId,
@@ -53,14 +77,22 @@ pub trait ProgressStore: Send + Sync {
     ) -> Result<(), ProgressError>;
 }
 
+/// Caso de uso del progreso y del historial (HU-25).
 #[derive(Clone)]
 pub struct ManageProgress(Arc<dyn ProgressStore>);
 
 impl ManageProgress {
+    /// Crea el caso de uso sobre `store`.
     pub fn new(store: Arc<dyn ProgressStore>) -> Self {
         Self(store)
     }
 
+    /// Guarda la entrada y la marca como vista si llega al 90 %.
+    ///
+    /// # Errors
+    ///
+    /// [`ProgressError::InvalidTiming`] si la posición es negativa o no finita, o la duración no es
+    /// positiva y finita, y [`ProgressError::Storage`] si falla el almacenamiento.
     pub fn save(&self, profile: ProfileId, entry: &ProgressEntry) -> Result<(), ProgressError> {
         if !entry.position_secs.is_finite()
             || entry.position_secs < 0.0
@@ -80,6 +112,11 @@ impl ManageProgress {
         )
     }
 
+    /// Entradas a medias, de la más reciente a la más antigua.
+    ///
+    /// # Errors
+    ///
+    /// [`ProgressError::Storage`] si falla el almacenamiento.
     pub fn continue_watching(
         &self,
         profile: ProfileId,
@@ -89,12 +126,22 @@ impl ManageProgress {
         Ok(entries)
     }
 
+    /// Entradas que se llegaron a ver, de la más reciente a la más antigua.
+    ///
+    /// # Errors
+    ///
+    /// [`ProgressError::Storage`] si falla el almacenamiento.
     pub fn history(&self, profile: ProfileId) -> Result<Vec<ProgressEntry>, ProgressError> {
         let mut entries = self.0.list(profile)?;
         entries.retain(|entry| entry.watched);
         Ok(entries)
     }
 
+    /// Entradas de un título: la de la película o las de sus episodios.
+    ///
+    /// # Errors
+    ///
+    /// [`ProgressError::Storage`] si falla el almacenamiento.
     pub fn for_title(
         &self,
         profile: ProfileId,
@@ -106,6 +153,11 @@ impl ManageProgress {
         Ok(entries)
     }
 
+    /// Quita una entrada. Si no estaba, no cambia nada.
+    ///
+    /// # Errors
+    ///
+    /// [`ProgressError::Storage`] si falla el almacenamiento.
     pub fn remove(
         &self,
         profile: ProfileId,

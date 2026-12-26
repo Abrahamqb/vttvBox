@@ -183,6 +183,7 @@ impl Library {
         input::clickable(
             theme::pointer(div().id(("collection", index)))
                 .role(Role::Button)
+                .aria_label(format!("{}, {count}", collection.name))
                 .w(rems(10.))
                 .p_2()
                 .flex()
@@ -336,6 +337,7 @@ impl Library {
         let card = input::clickable(
             theme::pointer(div().id(("collection-title", index)))
                 .role(Role::Button)
+                .aria_label(title.name.clone())
                 .flex()
                 .flex_col()
                 .gap_2()

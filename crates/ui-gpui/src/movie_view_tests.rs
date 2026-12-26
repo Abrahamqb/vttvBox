@@ -686,15 +686,18 @@ mod lookup;
 #[path = "movie_view_check_tests.rs"]
 mod check;
 
-/// Proveedor de una ficha sin recomendaciones propias, como Cinemeta.
-struct Sheet(usize);
+/// Proveedor de una ficha con tantas personas y con recomendaciones de esas portadas.
+struct Sheet(usize, &'static [&'static str]);
 
 impl application::MetadataProvider for Sheet {
     fn list(&self, _: domain::TitleKind) -> Result<Vec<Title>, application::MetadataError> {
         Ok(vec![])
     }
-    fn poster(&self, _: &str) -> Result<Vec<u8>, application::MetadataError> {
-        Err(application::MetadataError::Unavailable("prueba".into()))
+    fn poster(&self, url: &str) -> Result<Vec<u8>, application::MetadataError> {
+        Err(match url {
+            "no-existe" => application::MetadataError::NotFound,
+            _ => application::MetadataError::Unavailable("prueba".into()),
+        })
     }
     fn imdb_id(
         &self,
@@ -708,228 +711,65 @@ impl application::MetadataProvider for Sheet {
         _: domain::TitleKind,
         _: u64,
     ) -> Result<domain::TitleDetails, application::MetadataError> {
-        Ok(sample_details(self.0, 0))
+        let mut details = sample_details(self.0, self.1.len() as u64);
+        for (title, poster) in details.recommendations.iter_mut().zip(self.1) {
+            title.poster = Some((*poster).into());
+        }
+        Ok(details)
     }
     fn episodes(&self, _: u64, _: u16) -> Result<Vec<Episode>, application::MetadataError> {
         Ok(vec![])
     }
 }
 
-/// Dos relacionados con tarjeta completa.
-struct TwoRelated;
+/// CA-47.2: la que no existe sale de la fila; con un fallo pasajero el título se queda.
+#[gpui::test]
+fn a_related_title_whose_cover_does_not_exist_leaves_the_row(cx: &mut TestAppContext) {
+    let (page, cx, _) = movie_page(cx);
+    let movie = page.read_with(cx, |page, _| page.movie.clone());
+    let catalog = BrowseCatalog::new(Arc::new(Sheet(0, &["no-existe", "portada"])));
+    movie.update(cx, |movie, cx| movie.load_details(catalog, cx));
+    cx.run_until_parked();
+    let shown = movie.read_with(cx, |movie, _| {
+        let details = movie.detail.details().unwrap();
+        details
+            .recommendations
+            .iter()
+            .map(|t| t.id)
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(shown, [11]);
 
-impl application::RelatedProvider for TwoRelated {
-    fn related(&self, _: &domain::TitleDetails) -> Result<Vec<Title>, application::MetadataError> {
-        let mut titles = sample_details(0, 2).recommendations;
-        for title in &mut titles {
-            title.poster = Some("portada".into());
+    // Con el foco en otro de la fila, se queda en él.
+    movie.update(cx, |movie, cx| {
+        let mut details = sample_details(0, 3);
+        for title in &mut details.recommendations {
+            title.poster = Some(title.id.to_string());
         }
-        Ok(titles)
-    }
-}
-
-fn suggesting(cast: usize) -> BrowseCatalog {
-    BrowseCatalog::new(Arc::new(Sheet(cast))).with_related(Arc::new(TwoRelated))
-}
-
-#[gpui::test]
-fn related_titles_arrive_after_the_sheet_without_moving_focus_or_content(cx: &mut TestAppContext) {
-    let (page, cx, _) = movie_page(cx);
-    let movie = page.read_with(cx, |page, _| page.movie.clone());
-    movie.update(cx, |movie, cx| movie.load_details(suggesting(3), cx));
-    cx.run_until_parked();
-    assert!(painted_section("movie-more", cx));
-    assert_eq!(
-        movie.read_with(cx, |movie, _| movie.detail.more_heading()),
-        "También te puede gustar"
-    );
-    focus_is(sources::TRIGGER, cx);
-
-    // La persona está en «Volver» cuando llega la lista: ni el foco ni lo pintado se mueven.
-    cx.simulate_keystrokes("up");
-    cx.run_until_parked();
-    movie.update(cx, |movie, cx| {
-        movie.set_details_for_test(sample_details(3, 0));
+        movie.set_details_for_test(details);
         cx.notify();
     });
     cx.run_until_parked();
-    let cast = cx.debug_bounds("movie-cast");
-    assert!(!painted_section("movie-more", cx));
+    cx.update(|window, cx| input::focus_for_test("movie/more/11", window, cx));
     movie.update(cx, |movie, cx| {
-        let titles = sample_details(0, 2).recommendations;
-        // La de una carga anterior no entra.
-        assert!(
-            !movie
-                .detail
-                .suggest(movie.detail.generation - 1, titles.clone())
-        );
-        assert!(movie.detail.details().unwrap().recommendations.is_empty());
-        assert!(movie.detail.suggest(movie.detail.generation, titles));
+        let gone = application::MetadataError::NotFound;
+        movie.detail.picture_failed("10".into(), &gone);
         cx.notify();
     });
     cx.run_until_parked();
-    assert!(painted_section("movie-more", cx));
-    assert_eq!(cx.debug_bounds("movie-cast"), cast);
-    focus_is("movie/back", cx);
+    assert!(!cx.update(|_, cx| input::is_painted_for_test("movie/more/10", cx)));
+    focus_is("movie/more/11", cx);
 }
 
 #[gpui::test]
-fn a_sheet_without_suggestions_keeps_its_heading_and_has_no_empty_row(cx: &mut TestAppContext) {
+fn a_sheet_without_recommendations_has_no_empty_row(cx: &mut TestAppContext) {
     let (page, cx, _) = movie_page(cx);
     let movie = page.read_with(cx, |page, _| page.movie.clone());
-    let catalog = BrowseCatalog::new(Arc::new(Sheet(1)));
+    let catalog = BrowseCatalog::new(Arc::new(Sheet(1, &[])));
     movie.update(cx, |movie, cx| movie.load_details(catalog, cx));
     cx.run_until_parked();
     assert!(painted_section("movie-cast", cx));
     assert!(!painted_section("movie-more", cx));
-    assert_eq!(
-        movie.read_with(cx, |movie, _| movie.detail.more_heading()),
-        "Más como esta"
-    );
-}
-
-/// Foto para «Actor 0» y para una persona que solo conoce la fuente; `Err` si está caída.
-struct Faces(bool);
-
-impl application::PortraitProvider for Faces {
-    fn performers(
-        &self,
-        _: &str,
-    ) -> Result<Vec<application::Performer>, application::MetadataError> {
-        if !self.0 {
-            return Err(application::MetadataError::Unavailable("prueba".into()));
-        }
-        Ok(["Actor 0", "Otra Persona"]
-            .map(|name| application::Performer {
-                name: name.into(),
-                file: Some(name.into()),
-                prominence: 1,
-            })
-            .into())
-    }
-    fn portraits(
-        &self,
-        files: &[String],
-    ) -> Result<Vec<Option<application::Portrait>>, application::MetadataError> {
-        Ok(files
-            .iter()
-            .map(|file| {
-                Some(application::Portrait {
-                    url: file.clone(),
-                    credit: application::PhotoCredit {
-                        author: "Autora".into(),
-                        license: "CC BY 4.0".into(),
-                        license_url: format!("https://creativecommons.org/{}", file.len()),
-                        source_url: format!("https://commons.wikimedia.org/{}", file.len()),
-                    },
-                })
-            })
-            .collect())
-    }
-    fn photo(&self, _: &str) -> Result<Vec<u8>, application::MetadataError> {
-        Ok(Vec::new())
-    }
-}
-
-fn cast_names(movie: &Entity<MovieView>, cx: &mut VisualTestContext) -> Vec<String> {
-    movie.read_with(cx, |movie, _| {
-        let details = movie.detail.details().unwrap();
-        details.cast.iter().map(|m| m.name.clone()).collect()
-    })
-}
-
-#[gpui::test]
-fn photo_credits_open_and_close_with_keyboard_mouse_and_gamepad(cx: &mut TestAppContext) {
-    use crate::input::gamepad::{Command as Pad, connect_for_test};
-    let (page, cx, _) = movie_page(cx);
-    let movie = page.read_with(cx, |page, _| page.movie.clone());
-    let catalog = suggesting(1).with_portraits(Arc::new(Faces(true)));
-    movie.update(cx, |movie, cx| movie.load_details(catalog, cx));
-    cx.run_until_parked();
-    assert_eq!(cast_names(&movie, cx), ["Actor 0", "Otra Persona"]);
-    assert!(painted_section("movie-more", cx));
-    focus_is(sources::TRIGGER, cx);
-
-    // Teclado: bajar hasta la acción, abrir, abrir la licencia y cerrar con Esc.
-    cx.simulate_keystrokes("down");
-    focus_is("sheet/photo-credits", cx);
-    cx.simulate_keystrokes("enter");
-    cx.run_until_parked();
-    focus_is("credits/license/0", cx);
-    cx.simulate_keystrokes("enter");
-    assert_eq!(
-        cx.opened_url().as_deref(),
-        Some("https://creativecommons.org/7")
-    );
-    cx.simulate_keystrokes("escape");
-    cx.run_until_parked();
-    cx.update(|_, cx| assert_eq!(input::top_dialog(cx), None));
-    focus_is("sheet/photo-credits", cx);
-    assert!(!page.read_with(cx, |page, _| page.went_back));
-
-    // Ratón.
-    click("sheet/photo-credits", cx);
-    cx.run_until_parked();
-    click("credits/source/1", cx);
-    assert_eq!(
-        cx.opened_url().as_deref(),
-        Some("https://commons.wikimedia.org/12")
-    );
-    click("credits/close", cx);
-    cx.run_until_parked();
-    cx.update(|_, cx| assert_eq!(input::top_dialog(cx), None));
-
-    // Mando.
-    let mut send = connect_for_test(cx);
-    cx.update(|window, cx| input::focus_for_test("sheet/photo-credits", window, cx));
-    send(Pad::Activate, cx);
-    cx.run_until_parked();
-    focus_is("credits/license/0", cx);
-    send(Pad::Back, cx);
-    cx.run_until_parked();
-    cx.update(|_, cx| assert_eq!(input::top_dialog(cx), None));
-    focus_is("sheet/photo-credits", cx);
-}
-
-#[gpui::test]
-fn a_failing_photo_source_leaves_the_sheet_as_it_was(cx: &mut TestAppContext) {
-    let (page, cx, _) = movie_page(cx);
-    let movie = page.read_with(cx, |page, _| page.movie.clone());
-    let catalog = suggesting(1).with_portraits(Arc::new(Faces(false)));
-    movie.update(cx, |movie, cx| movie.load_details(catalog, cx));
-    cx.run_until_parked();
-
-    assert_eq!(cast_names(&movie, cx), ["Actor 0"]);
-    assert!(!cx.update(|_, cx| input::is_painted_for_test("sheet/photo-credits", cx)));
-    assert!(painted_section("movie-more", cx));
-    focus_is(sources::TRIGGER, cx);
-}
-
-#[gpui::test]
-fn a_late_cast_is_dropped_and_a_current_one_keeps_the_focus(cx: &mut TestAppContext) {
-    let (page, cx, _) = movie_page(cx);
-    let movie = page.read_with(cx, |page, _| page.movie.clone());
-    movie.update(cx, |movie, cx| {
-        movie.load_details(BrowseCatalog::new(Arc::new(Sheet(1))), cx)
-    });
-    cx.run_until_parked();
-    let photos = suggesting(1)
-        .with_portraits(Arc::new(Faces(true)))
-        .cast_photos(&sample_details(1, 0), 6)
-        .unwrap()
-        .unwrap();
-    let synopsis = cx.debug_bounds("sheet-title");
-    movie.update(cx, |movie, cx| {
-        let generation = movie.detail.generation;
-        assert!(!movie.detail.portray(generation - 1, photos.clone()));
-        assert_eq!(movie.detail.details().unwrap().cast.len(), 1);
-        assert!(movie.detail.portray(generation, photos));
-        cx.notify();
-    });
-    cx.run_until_parked();
-    assert_eq!(cast_names(&movie, cx).len(), 2);
-    assert_eq!(cx.debug_bounds("sheet-title"), synopsis);
-    focus_is(sources::TRIGGER, cx);
 }
 
 /// Sesión de un perfil con idioma de audio (HU-64); se lee al abrir las fuentes.
@@ -1311,6 +1151,7 @@ fn audio_track(id: u32, lang: &str, selected: bool) -> application::Track {
         external: false,
         forced: false,
         hearing_impaired: false,
+        visual_impaired: false,
     }
 }
 

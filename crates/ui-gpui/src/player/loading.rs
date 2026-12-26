@@ -26,11 +26,13 @@ const TITLE: f32 = 2.25;
 
 /// Lo que se sabe de lo que se va a ver.
 pub(crate) struct Cover {
+    /// Nombre que se muestra.
     pub title: SharedString,
     /// «Temporada 1 · Episodio 1», o el año de una película.
     pub detail: Option<SharedString>,
     /// La foto que ya tenía la ficha; no se pide ninguna.
     pub art: Option<Arc<Image>>,
+    /// Es un episodio y no una película.
     pub episode: bool,
 }
 

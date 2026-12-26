@@ -29,12 +29,17 @@ use std::{collections::HashMap, sync::Arc};
 /// Servicio y perfil de la ventana activa, compartidos por la biblioteca y las fichas.
 pub(crate) struct ActiveLibrary(pub Option<LibrarySession>);
 
+/// Lo que las pantallas necesitan del perfil activo.
 pub(crate) struct LibrarySession {
+    /// Perfil activo.
     pub profile: ProfileId,
     /// Audio y subtítulos del perfil (HU-64, HU-60).
     pub preferences: Preferences,
+    /// Favoritos y pendientes.
     pub service: Result<ManageLibrary, String>,
+    /// Colecciones.
     pub collections: Result<ManageCollections, String>,
+    /// Catálogo, para las imágenes de las tarjetas.
     pub catalog: Option<BrowseCatalog>,
     /// Donde se guarda lo que el perfil eligió en «Elegir fuente» (HU-66).
     pub settings: Option<ManageSettings>,
@@ -49,24 +54,77 @@ pub(crate) struct Languages(pub bool);
 impl Global for Languages {}
 
 impl Languages {
+    /// Si se usa todo lo del idioma de audio y subtítulos (HU-61).
     pub(crate) fn on(cx: &App) -> bool {
         cx.try_global::<Self>().is_none_or(|languages| languages.0)
     }
 }
 
+/// Si se ofrece omitir las intros (HU-102).
+pub(crate) struct SkipIntros(pub bool);
+
+impl Global for SkipIntros {}
+
+impl SkipIntros {
+    /// Encendido mientras no se apague.
+    pub(crate) fn on(cx: &App) -> bool {
+        cx.try_global::<Self>().is_none_or(|skip| skip.0)
+    }
+}
+
+/// Si se prueban solas las primeras fuentes al abrir la lista (HU-122).
+pub(crate) struct TestSources(pub bool);
+
+impl Global for TestSources {}
+
+impl TestSources {
+    /// Apagado mientras no se encienda.
+    pub(crate) fn on(cx: &App) -> bool {
+        cx.try_global::<Self>().is_some_and(|test| test.0)
+    }
+}
+
+/// Si las que no cargan van al final de la lista (HU-124).
+pub(crate) struct DiscardSilent(pub bool);
+
+impl Global for DiscardSilent {}
+
+impl DiscardSilent {
+    /// Encendido mientras no se apague.
+    pub(crate) fn on(cx: &App) -> bool {
+        cx.try_global::<Self>().is_none_or(|discard| discard.0)
+    }
+}
+
+/// Cuántas fuentes se prueban solas (CA-122.10).
+pub(crate) struct TestCount(pub u32);
+
+impl Global for TestCount {}
+
+impl TestCount {
+    /// Las de partida mientras no se elija otra cosa.
+    pub(crate) fn get(cx: &App) -> u32 {
+        cx.try_global::<Self>()
+            .map_or(application::DEFAULT_TEST_COUNT, |count| count.0)
+    }
+}
+
 impl ActiveLibrary {
+    /// Perfil activo y su biblioteca, o el texto que explica por qué no hay.
     pub(crate) fn get(cx: &App) -> Result<(ProfileId, ManageLibrary), String> {
         let session =
             Self::session(cx).ok_or_else(|| "Elige un perfil para guardar títulos.".to_owned())?;
         Ok((session.profile, session.service.clone()?))
     }
 
+    /// Perfil activo y sus colecciones, o el texto que explica por qué no hay.
     pub(crate) fn collections(cx: &App) -> Result<(ProfileId, ManageCollections), String> {
         let session =
             Self::session(cx).ok_or_else(|| "Elige un perfil para guardar títulos.".to_owned())?;
         Ok((session.profile, session.collections.clone()?))
     }
 
+    /// Idiomas del perfil activo; sin preferencia si esa función está apagada.
     pub(crate) fn preferences(cx: &App) -> Preferences {
         Self::session(cx)
             .filter(|_| Languages::on(cx))
@@ -95,20 +153,55 @@ impl ActiveLibrary {
         }
     }
 
+    /// Rige al instante aunque no se pueda guardar (CA-122.1).
+    pub(crate) fn set_test_sources(on: bool, cx: &mut App) {
+        cx.set_global(TestSources(on));
+        if let Some(settings) = Self::session(cx).and_then(|session| session.settings.as_ref())
+            && let Err(error) = settings.set_test_sources(on)
+        {
+            tracing::warn!(%error, "no se pudo guardar si se prueban las fuentes");
+        }
+    }
+
+    /// Como `set_test_sources`.
+    pub(crate) fn set_discard_silent(on: bool, cx: &mut App) {
+        cx.set_global(DiscardSilent(on));
+        if let Some(settings) = Self::session(cx).and_then(|session| session.settings.as_ref())
+            && let Err(error) = settings.set_discard_silent(on)
+        {
+            tracing::warn!(%error, "no se pudo guardar si se descartan las fuentes");
+        }
+    }
+
+    /// Como `set_test_sources`.
+    pub(crate) fn set_test_count(count: u32, cx: &mut App) {
+        cx.set_global(TestCount(count));
+        if let Some(settings) = Self::session(cx).and_then(|session| session.settings.as_ref())
+            && let Err(error) = settings.set_test_count(count)
+        {
+            tracing::warn!(%error, "no se pudo guardar cuántas fuentes se prueban");
+        }
+    }
+
     fn session(cx: &App) -> Option<&LibrarySession> {
         cx.try_global::<Self>()?.0.as_ref()
     }
 }
 
+/// Listas fijas de la biblioteca.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SavedList {
+    /// Favoritos.
     Favorites,
+    /// Pendientes.
     Watchlist,
 }
 
 impl SavedList {
+    /// Todas, en el orden en que se muestran.
     pub(crate) const ALL: [Self; 2] = [Self::Favorites, Self::Watchlist];
 
+    /// La lista correspondiente de los casos de uso.
     pub(crate) fn kind(self) -> LibraryList {
         match self {
             Self::Favorites => LibraryList::Favorites,
@@ -116,6 +209,7 @@ impl SavedList {
         }
     }
 
+    /// Identificador para el foco y los elementos.
     pub(crate) fn key(self) -> &'static str {
         match self {
             Self::Favorites => "favorites",
@@ -123,6 +217,7 @@ impl SavedList {
         }
     }
 
+    /// Nombre que se muestra.
     pub(crate) fn label(self) -> &'static str {
         match self {
             Self::Favorites => "Favoritos",
@@ -515,6 +610,8 @@ impl Library {
         let chosen = openable(title);
         let card = input::clickable(
             theme::pointer(div().id(("saved-title", index)))
+                .role(Role::Button)
+                .aria_label(title.name.clone())
                 .flex()
                 .items_center()
                 .flex_1()

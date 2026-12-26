@@ -14,6 +14,7 @@ use std::sync::Arc;
 /// Inter (OFL), incrustada para que la interfaz se vea igual en todos los sistemas (AD-114). Va en
 /// tres archivos porque DirectWrite no encontró la versión variable por su nombre.
 const FONT: &str = "Inter";
+/// Archivos de la tipografía, incluidos en el ejecutable.
 pub fn font_files() -> Vec<std::borrow::Cow<'static, [u8]>> {
     [
         include_bytes!("../assets/Inter-Regular.ttf").as_slice(),
@@ -26,13 +27,23 @@ pub fn font_files() -> Vec<std::borrow::Cow<'static, [u8]>> {
 /// Pone la tipografía de la aplicación, con la «a» de un solo piso y las comillas redondas de Inter.
 pub fn typeface(el: Div) -> Div {
     el.font(gpui::Font {
-        features: gpui::FontFeatures(Arc::new(vec![("cv11".into(), 1), ("ss03".into(), 1)])),
+        features: features(false),
         ..gpui::font(FONT)
     })
+}
+/// Las variantes de Inter de la aplicación. Con `figures`, todas las cifras miden lo mismo y un
+/// número que cambia no mueve lo de al lado.
+pub fn features(figures: bool) -> gpui::FontFeatures {
+    let mut all = vec![("cv11".into(), 1), ("ss03".into(), 1)];
+    if figures {
+        all.push(("tnum".into(), 1));
+    }
+    gpui::FontFeatures(Arc::new(all))
 }
 
 /// Tamaño base del rem y factor del modo televisión (HU-10).
 pub const BASE_REM: f32 = 16.;
+/// Cuánto se amplía la interfaz en cada modo.
 pub fn scale(mode: application::DisplayMode) -> f32 {
     match mode {
         application::DisplayMode::Desktop => 1.,
@@ -41,12 +52,15 @@ pub fn scale(mode: application::DisplayMode) -> f32 {
 }
 
 // Superficies.
+/// Fondo de la aplicación.
 pub fn bg() -> Rgba {
     rgb(0x121212)
 }
+/// Superficie de tarjetas y paneles.
 pub fn surface_color() -> Rgba {
     rgb(0x1C1C1C)
 }
+/// Superficie sobre otra superficie.
 pub fn surface_2() -> Rgba {
     rgb(0x262626)
 }
@@ -163,6 +177,7 @@ pub struct Nav(pub NavPlace);
 
 impl Global for Nav {}
 
+/// Dónde va la barra de navegación.
 pub fn nav(cx: &App) -> NavPlace {
     cx.try_global::<Nav>().map_or(NavPlace::Top, |nav| nav.0)
 }
@@ -347,6 +362,7 @@ pub fn glass_panel() -> Rgba {
 pub fn video_glass() -> Rgba {
     Rgba { a: 0.72, ..bg() }
 }
+/// Borde de los controles.
 pub fn border() -> Rgba {
     rgb(0x404040)
 }
@@ -364,6 +380,7 @@ pub fn progress_track() -> Rgba {
 pub fn ivory() -> Rgba {
     rgb(0xF8F1DE)
 }
+/// Marfil bajo el puntero.
 pub fn ivory_hover() -> Rgba {
     rgb(0xE8DFC6)
 }
@@ -377,23 +394,29 @@ pub fn on_ivory() -> Rgba {
 }
 
 // Texto.
+/// Texto principal.
 pub fn text() -> Rgba {
     rgb(0xF2F2F2)
 }
+/// Texto secundario.
 pub fn text_secondary() -> Rgba {
     rgb(0xBDBDBD)
 }
+/// Texto de un control desactivado.
 pub fn text_disabled() -> Rgba {
     rgb(0x808080)
 }
 
 // Color semántico.
+/// Color de acento.
 pub fn accent() -> Rgba {
     rgb(0x8AB4F8)
 }
+/// Color de error.
 pub fn error() -> Rgba {
     rgb(0xFF8178)
 }
+/// Color de aviso.
 pub fn warning() -> Rgba {
     rgb(0xF2C66D)
 }

@@ -1,0 +1,5 @@
+# Misma versión en local y en la CI (AD-136).
+[toolchain]
+channel = "1.100.0"
+profile = "minimal"
+components = ["rustfmt", "clippy"]

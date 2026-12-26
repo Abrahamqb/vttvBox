@@ -1,5 +1,5 @@
 > Estado: aprobado
-> Última actualización: 2026-12-21
+> Última actualización: 2026-12-24
 > Modo: new-project
 
 # Arquitectura
@@ -34,7 +34,7 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 ## Vistas
 
 - **Lógica:** el diagrama de la visión general y la sección Límites. Muestra las capas, los puertos y qué adaptador implementa cada uno.
-- **Ejecución:** la interfaz y el núcleo corren en un solo proceso con flujo unidireccional (acciones hacia el núcleo, estado hacia la interfaz). libmpv corre dentro de ese proceso y dibuja en una textura de GPUI (AD-11). El motor de torrents, si el usuario lo activa, corre en el mismo proceso y entrega los datos a libmpv por llamadas de lectura, sin HTTP ni puertos (AD-34).
+- **Ejecución:** la interfaz y el núcleo corren en un solo proceso con flujo unidireccional (acciones hacia el núcleo, estado hacia la interfaz). libmpv corre dentro de ese proceso. En Windows dibuja con la tarjeta gráfica en una superficie que se compone debajo de la interfaz, sin pasar por la CPU (AD-157, AD-158), o en una ventana propia debajo de la principal si la persona lo elige (HU-120); si no se puede, y en los demás sistemas, dibuja en una textura de GPUI (AD-11). El motor de torrents, si el usuario lo activa, corre en el mismo proceso y entrega los datos a libmpv por llamadas de lectura, sin HTTP ni puertos (AD-34).
 - **Despliegue:** primer objetivo, Windows x86_64. Se distribuye el binario de la aplicación y `libmpv-2.dll` enlazada dinámicamente (AD-11). Ningún addon viene en la instalación, y el motor de torrents viene apagado (RNF-02, AD-34).
 
 ## Límites
@@ -43,7 +43,7 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - **`application`:** casos de uso y puertos (`MetadataProvider`, `Player`, almacenamiento, acceso a addons y motor de torrents). No conoce ninguna implementación concreta.
 - **`infra-addons`:** adaptador de `stremio-core`; implementa `Env` para cada plataforma.
 - **`infra-streaming`:** motor de torrents con `librqbit` dentro del proceso (AD-34): lo enciende y apaga, abre el archivo de un torrent y lo entrega como fuente de lectura con salto. Sin servidor HTTP ni puertos de escucha.
-- **`infra-meta`:** adaptadores de Cinemeta y TMDB.
+- **`infra-meta`:** adaptadores de TMDB y TheIntroDB.
 - **`infra-player`:** puerto del reproductor con backend libmpv. Único lugar, junto con las integraciones nativas de la interfaz, donde se permite `unsafe`.
 - **`infra-store`:** persistencia local de perfiles, addons, preferencias del dispositivo y listas por perfil.
 - **`ui-gpui`:** interfaz y raíz de composición. No contiene lógica de negocio.
@@ -72,7 +72,7 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-11](features/primera-prueba-de-reproduccion/decisiones.md#ad-11-reproductor-basado-en-libmpv-compilado-con-licencia-lgpl) Reproductor basado en libmpv, compilado con licencia LGPL (la condición LGPL la retira AD-35)
 - [AD-12](features/primera-prueba-de-reproduccion/decisiones.md#ad-12-stremio-core-embebido-y-stream-server-como-módulo-opcional) `stremio-core` embebido y `stream-server` como módulo opcional (reemplazada por AD-34)
 - [AD-13](features/primera-prueba-de-reproduccion/decisiones.md#ad-13-solo-dos-ramas-trabajo-directo-en-develop-y-pull-request-a-main) Solo dos ramas: trabajo directo en `develop` y pull request a `main`
-- [AD-14](features/primera-prueba-de-reproduccion/decisiones.md#ad-14-retirar-los-rulesets-de-github-mientras-el-repositorio-sea-privado) Retirar los rulesets de GitHub mientras el repositorio sea privado
+- [AD-14](features/primera-prueba-de-reproduccion/decisiones.md#ad-14-retirar-los-rulesets-de-github-mientras-el-repositorio-sea-privado) Retirar los rulesets de GitHub mientras el repositorio sea privado (reemplazada por AD-132)
 - [AD-15](features/primera-prueba-de-reproduccion/decisiones.md#ad-15-dependencias-del-workspace-para-hu-01-con-cliente-http-bloqueante-y-tls-del-sistema) Dependencias del workspace para HU-01, con cliente HTTP bloqueante y TLS del sistema (aprobada)
 - [AD-16](features/primera-prueba-de-reproduccion/decisiones.md#ad-16-las-listas-salen-de-las-populares-de-tmdb-primera-página-en-español-de-españa) Las listas salen de las populares de TMDB, primera página, en español de España (aprobada)
 - [AD-17](features/primera-prueba-de-reproduccion/decisiones.md#ad-17-se-descartan-los-títulos-sin-póster-nombre-o-sinopsis) Se descartan los títulos sin póster, nombre o sinopsis (aprobada)
@@ -84,7 +84,10 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-23](features/primera-prueba-de-reproduccion/decisiones.md#ad-23-streams-de-una-película-con-el-id-de-imdb-de-tmdb-y-una-petición-propia-sin-resource-de-stremio-core) Streams de una película con el id de IMDb de TMDB y una petición propia, sin `resource()` de `stremio-core`
 - [AD-24](features/primera-prueba-de-reproduccion/decisiones.md#ad-24-reproductor-sobre-libmpv-cargado-en-ejecución-con-dibujo-por-software-sincronizado-con-mpv) Reproductor sobre libmpv cargado en ejecución, con dibujo por software sincronizado con mpv
 - [AD-25](features/primera-prueba-de-reproduccion/decisiones.md#ad-25-distinguir-una-conexión-lenta-de-una-estable-para-la-espera-a-un-addon) Distinguir una conexión lenta de una estable para la espera a un addon (aprobada e implementada; CA-03.5/CA-03.6 pendientes de observación)
-- [AD-26](features/primera-prueba-de-reproduccion/decisiones.md#ad-26-las-capturas-de-evidencia-se-versionan-sin-recortar) Las capturas de evidencia se versionan sin recortar
+- [AD-26](features/primera-prueba-de-reproduccion/decisiones.md#ad-26-las-capturas-de-evidencia-se-versionan-sin-recortar) Las capturas de evidencia se versionan sin recortar (reemplazada por AD-138)
+- [AD-27](features/primera-prueba-de-reproduccion/decisiones.md#ad-27-número-sin-decisión-registrada) Número sin decisión registrada
+- [AD-28](features/primera-prueba-de-reproduccion/decisiones.md#ad-28-subtítulos-que-ofrece-cada-stream-reconstruida) Subtítulos que ofrece cada stream (reconstruida, por confirmar)
+- [AD-29](features/primera-prueba-de-reproduccion/decisiones.md#ad-29-servidor-de-imágenes-configurable-para-medir-la-conexión-reconstruida) Servidor de imágenes configurable para medir la conexión (reconstruida, por confirmar)
 - [AD-30](features/primera-prueba-de-reproduccion/decisiones.md#ad-30-compilación-de-desarrollo-sin-información-de-depuración-completa-y-con-el-enlazador-lld) Compilación de desarrollo sin información de depuración completa y con el enlazador LLD
 - [AD-31](features/streams-por-torrent/decisiones.md#ad-31-el-módulo-de-torrents-es-stream-server-en-rust-para-uso-personal) El módulo de torrents es `stream-server` en Rust, para uso personal (reemplazada por AD-34)
 - [AD-32](features/series-por-episodios/decisiones.md#ad-32-temporadas-episodios-e-id-de-imdb-de-una-serie-desde-tmdb-y-streams-con-el-id-de-episodio-del-protocolo) Temporadas, episodios e id de IMDb de una serie desde TMDB, y streams con el id de episodio del protocolo (propuesta)
@@ -101,7 +104,7 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-43](features/interfaz-adaptativa/decisiones.md#ad-43-vistas-existentes-en-la-raíz-de-ui-gpui-y-revisores-de-hu-11-y-hu-14) Vistas existentes en la raíz de ui-gpui y revisores de HU-11 y HU-14
 - [AD-44](features/interfaz-adaptativa/decisiones.md#ad-44-acciones-de-navegación-de-hu-11-cuatro-move-sin-tab-una-ventana-foco-inicial) Acciones de navegación de HU-11: cuatro `Move*`, sin Tab, una ventana, foco inicial
 - [AD-45](features/addons-completos/decisiones.md#ad-45-las-capacidades-que-faltan-de-los-addons-van-en-una-feature-nueva-como-propuestas) Las capacidades que faltan de los addons van en una feature nueva, como propuestas
-- [AD-46](features/addons-completos/decisiones.md#ad-46-posible-revisión-de-ad-28-por-hu-36) Posible revisión de AD-28 por HU-36 (propuesta; el texto de AD-28 no está registrado)
+- [AD-46](features/addons-completos/decisiones.md#ad-46-posible-revisión-de-ad-28-por-hu-36) Posible revisión de AD-28 por HU-36 (propuesta)
 - [AD-47](features/interfaz-adaptativa/decisiones.md#ad-47-el-plan-se-reorganiza-en-una-pista-de-backend-previa-y-una-de-frontend) El plan se reorganiza en una pista de backend previa y una de frontend
 - [AD-48](features/interfaz-adaptativa/decisiones.md#ad-48-soporte-de-pruebas-de-gpui-para-la-navegación) Soporte de pruebas de GPUI para la navegación
 - [AD-49](features/interfaz-adaptativa/decisiones.md#ad-49-perfiles-locales-y-migraciones-sqlite) Perfiles locales y migraciones SQLite
@@ -138,9 +141,9 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-79](features/interfaz-adaptativa/decisiones.md#ad-79-vocabulario-y-avisos-de-la-interfaz) Vocabulario y avisos de la interfaz
 - [AD-80](features/interfaz-adaptativa/decisiones.md#ad-80-las-fuentes-llegan-addon-a-addon-sin-mover-la-fila) Las fuentes llegan addon a addon sin mover la fila
 
-- [AD-81](features/proveedor-de-metadatos/decisiones.md) Cinemeta por defecto y TMDB opcional con credencial personal.
-- [AD-82](features/proveedor-de-metadatos/decisiones.md#ad-82-relacionados-calculados-con-cinemeta) Relacionados calculados con Cinemeta
-- [AD-83](features/proveedor-de-metadatos/decisiones.md#ad-83-fotos-del-reparto-desde-wikidata-y-wikimedia-commons) Fotos del reparto desde Wikidata y Wikimedia Commons
+- [AD-81](features/proveedor-de-metadatos/decisiones.md) Cinemeta por defecto y TMDB opcional con credencial personal (sustituida por AD-168)
+- [AD-82](features/proveedor-de-metadatos/decisiones.md#ad-82-relacionados-calculados-con-cinemeta) Relacionados calculados con Cinemeta (retirada por AD-168)
+- [AD-83](features/proveedor-de-metadatos/decisiones.md#ad-83-fotos-del-reparto-desde-wikidata-y-wikimedia-commons) Fotos del reparto desde Wikidata y Wikimedia Commons (retirada por AD-168)
 - [AD-84](features/proveedor-de-metadatos/decisiones.md#ad-84-imágenes-de-catálogo-guardadas-en-disco) Imágenes de catálogo guardadas en disco
 - [AD-85](features/primera-prueba-de-reproduccion/decisiones.md#ad-85-la-compilación-descarga-libmpv-si-falta) La compilación descarga libmpv si falta
 - [AD-86](features/interfaz-adaptativa/decisiones.md#ad-86-controles-habituales-solo-con-icono) Controles habituales solo con icono
@@ -189,3 +192,42 @@ Según ISO/IEC/IEEE 42010. La lista la propuso el asistente a partir de `00-cont
 - [AD-129](features/interfaz-adaptativa/decisiones.md#ad-129-continuar-viendo-reproduce-la-última-fuente) «Continuar viendo» reproduce la última fuente
 - [AD-130](features/interfaz-adaptativa/decisiones.md#ad-130-el-siguiente-episodio-empieza-al-terminar-el-vídeo) El siguiente episodio empieza al terminar el vídeo
 - [AD-131](features/interfaz-adaptativa/decisiones.md#ad-131-transiciones-más-largas-donde-ayudan-a-orientarse) Transiciones más largas donde ayudan a orientarse
+- [AD-132](features/gobierno-del-repositorio/decisiones.md#ad-132-protecciones-de-github-activas-con-el-repositorio-público) Protecciones de GitHub activas con el repositorio público
+- [AD-133](features/gobierno-del-repositorio/decisiones.md#ad-133-flujo-continuo-basado-en-kanban-sin-límite-de-historias-en-curso) Flujo continuo basado en Kanban, sin límite de historias en curso
+- [AD-134](features/gobierno-del-repositorio/decisiones.md#ad-134-estándares-de-ingeniería-en-una-tabla-con-uso-concreto) Estándares de ingeniería en una tabla con uso concreto
+- [AD-135](features/gobierno-del-repositorio/decisiones.md#ad-135-títulos-de-pull-request-como-frase-sin-prefijo) Títulos de pull request como frase, sin prefijo
+- [AD-136](features/gobierno-del-repositorio/decisiones.md#ad-136-ci-en-cada-push-a-develop-y-herramientas-fijadas) CI en cada push a `develop` y herramientas fijadas
+- [AD-137](features/gobierno-del-repositorio/decisiones.md#ad-137-skill-groundwork-obligatoria-y-repositorio-al-día-antes-de-trabajar) Skill `groundwork` obligatoria y repositorio al día antes de trabajar
+- [AD-138](features/gobierno-del-repositorio/decisiones.md#ad-138-retirar-las-capturas-con-títulos-comerciales) Retirar las capturas con títulos comerciales
+- [AD-139](features/orden-en-la-documentacion/decisiones.md#ad-139-la-ci-descarga-el-comprobador-de-groundwork-en-un-commit-fijo) La CI descarga el comprobador de groundwork en un commit fijo
+- [AD-140](features/documentacion-del-codigo/decisiones.md#ad-140-documentación-obligatoria-en-lo-que-se-usa-fuera-de-su-módulo) Documentación obligatoria en lo que se usa fuera de su módulo
+- [AD-141](features/carpetas-de-cada-sistema/decisiones.md#ad-141-separar-los-datos-de-la-caché-en-linux-y-macos) Separar los datos de la caché en Linux y macOS
+- [AD-142](features/modo-portable/decisiones.md#ad-142-una-carpeta-junto-al-ejecutable-activa-el-modo-portable) Una carpeta junto al ejecutable activa el modo portable
+- [AD-143](features/ubicacion-de-los-archivos/decisiones.md#ad-143-lo-descargado-va-siempre-en-una-subcarpeta-propia-y-marcada) Lo descargado va siempre en una subcarpeta propia y marcada
+- [AD-144](features/modo-portable/decisiones.md#ad-144-un-cambio-de-carpeta-se-termina-solo-en-el-equipo-donde-se-pidió) Un cambio de carpeta se termina solo en el equipo donde se pidió
+- [AD-145](features/omitir-intros/decisiones.md#ad-145-theintrodb-da-los-tiempos-de-las-intros) TheIntroDB da los tiempos de las intros
+- [AD-146](features/ubicacion-de-los-archivos/decisiones.md#ad-146-el-espacio-para-imágenes-se-elige-en-almacenamiento) El espacio para imágenes se elige en Almacenamiento
+- [AD-147](features/perfiles-de-la-casa/decisiones.md#ad-147-diez-perfiles-como-máximo-comprobados-al-crear) Diez perfiles como máximo, comprobados al crear
+- [AD-148](features/perfiles-de-la-casa/decisiones.md#ad-148-avatares-de-blobatar-dibujados-por-la-aplicación) Avatares de blobatar dibujados por la aplicación
+- [AD-149](features/proveedor-de-metadatos/decisiones.md#ad-149-tarjetas-de-proveedor-y-qué-otros-proveedores-sirven) Tarjetas de proveedor y qué otros proveedores sirven
+- [AD-150](features/interfaz-adaptativa/decisiones.md#ad-150-la-acción-que-elimina-no-es-marfil) La acción que elimina no es marfil
+- [AD-151](features/gobierno-del-repositorio/decisiones.md#ad-151-licencia-polyform-noncommercial-100) Licencia PolyForm Noncommercial 1.0.0
+- [AD-152](features/perfiles-de-la-casa/decisiones.md#ad-152-el-avatar-de-la-barra-solo-mueve-los-ojos-y-se-apaga-en-rendimiento) El avatar de la barra solo mueve los ojos, y se apaga en Rendimiento
+- [AD-153](features/listas-propias/decisiones.md#ad-153-listas-m3u-aportadas-por-la-persona) Listas M3U aportadas por la persona (propuesta, sin decidir)
+- [AD-154](features/calidad-de-video/decisiones.md#ad-154-el-tope-de-1080p-queda-como-respaldo) El tope de 1080p queda como respaldo cuando no hay vídeo por GPU
+- [AD-155](features/optimizacion-del-dibujo/decisiones.md#ad-155-la-medida-sale-de-un-script-y-de-un-contador-en-la-aplicación) La medida sale de un script y de un contador en la aplicación
+- [AD-156](features/gobierno-del-repositorio/decisiones.md#ad-156-las-maquetas-no-se-suben-al-repositorio) Las maquetas no se suben al repositorio
+- [AD-157](features/calidad-de-video/decisiones.md#ad-157-el-vídeo-por-gpu-usa-composición-y-la-vía-se-elige-en-configuración) El vídeo por GPU usa composición, y la vía se elige en Configuración
+- [AD-158](features/calidad-de-video/decisiones.md#ad-158-copia-modificada-del-dibujante-de-gpui-para-windows) Copia modificada del dibujante de GPUI para Windows
+- [AD-159](features/calidad-de-video/decisiones.md#ad-159-raw-window-handle-como-dependencia-directa-en-windows) `raw-window-handle` como dependencia directa en Windows
+- [AD-160](features/calidad-de-video/decisiones.md#ad-160-los-textos-de-configuración-son-técnicos-y-no-mencionan-el-código) Los textos de Configuración son técnicos y no mencionan el código
+- [AD-161](features/optimizacion-del-dibujo/decisiones.md#ad-161-el-uso-del-equipo-se-lee-con-las-api-de-windows-desde-la-interfaz) El uso del equipo se lee con las API de Windows, desde la interfaz
+- [AD-162](features/interfaz-adaptativa/decisiones.md#ad-162-el-mando-elige-en-el-reproductor-y-cambia-de-sección) El mando elige en el reproductor y cambia de sección
+- [AD-163](features/interfaz-adaptativa/decisiones.md#ad-163-los-mandos-de-nintendo-switch-tienen-su-propio-mapa) Los mandos de Nintendo Switch tienen su propio mapa
+- [AD-164](features/prueba-de-fuentes/decisiones.md#ad-164-probar-una-fuente-es-recibir-su-principio) Probar una fuente es recibir su principio
+- [AD-165](features/primera-prueba-de-reproduccion/decisiones.md#ad-165-una-libmpv-sin-lua-se-acepta) Una libmpv sin Lua se acepta
+- [AD-166](features/primera-prueba-de-reproduccion/decisiones.md#ad-166-el-medio-se-declara-abierto-con-sus-pistas-ya-leídas) El medio se declara abierto con sus pistas ya leídas
+- [AD-167](features/primera-prueba-de-reproduccion/decisiones.md#ad-167-gpui-se-compila-con-wayland-y-x11) GPUI se compila con Wayland y X11
+- [AD-168](features/proveedor-de-metadatos/decisiones.md#ad-168-tmdb-como-único-proveedor-con-la-clave-integrada) TMDB como único proveedor, con la clave integrada
+- [AD-169](features/gobierno-del-repositorio/decisiones.md#ad-169-la-clave-de-tmdb-se-guarda-como-secreto-de-github-actions) La clave de TMDB se guarda como secreto de GitHub Actions
+- [AD-170](features/prueba-de-fuentes/decisiones.md#ad-170-las-que-no-cargan-se-pueden-quedar-tras-las-probadas) Las que no cargan se pueden quedar tras las probadas

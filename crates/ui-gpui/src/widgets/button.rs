@@ -141,6 +141,8 @@ pub(crate) fn icon_text_button(
 /// Botón que abre una lista y dice qué hay elegido.
 pub(crate) fn dropdown(id: impl Into<ElementId>, label: String) -> Stateful<Div> {
     theme::pointer(div().id(id))
+        .role(Role::Button)
+        .aria_label(label.clone())
         .max_w_full()
         .px_4()
         .py_1()
@@ -205,6 +207,7 @@ impl Render for Hint {
     }
 }
 
+/// Aviso con el nombre de un botón, bajo el puntero.
 pub(crate) fn hint(name: SharedString) -> Div {
     // El aviso del ratón se pinta fuera de la raíz, que es quien pone la fuente.
     theme::typeface(div())
@@ -313,6 +316,7 @@ fn ringed(id: impl Into<ElementId>, name: SharedString, face: Div) -> Stateful<D
         .child(face)
 }
 
+/// Botón con texto, con el cursor de enlace.
 pub(crate) fn button(
     id: impl Into<gpui::ElementId>,
     label: impl Into<gpui::SharedString>,

@@ -3,21 +3,45 @@
 use domain::{Language, Preferences, Profile, ProfileId};
 use std::sync::Arc;
 
+/// Fuentes que se prueban solas mientras no se elija otra cosa (HU-122).
+pub const DEFAULT_TEST_COUNT: u32 = 10;
+/// Cuántas se pueden probar solas como mucho (CA-122.10).
+pub const MAX_TEST_COUNT: u32 = 99;
+
 /// Modo de pantalla: en televisión todo es más grande (AD-116).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum DisplayMode {
+    /// Escritorio.
     #[default]
     Desktop,
+    /// Televisión.
     Television,
 }
 
 /// Dónde va la barra de navegación (HU-73). A los lados es vertical y solo de iconos.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum NavPlace {
+    /// Arriba.
     #[default]
     Top,
+    /// A la izquierda.
     Left,
+    /// A la derecha.
     Right,
+}
+
+/// Cómo llega el vídeo a la pantalla (HU-120).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum VideoPath {
+    /// La mejor que admita el equipo.
+    #[default]
+    Automatic,
+    /// Lo dibuja la tarjeta gráfica debajo de la interfaz, en la misma ventana.
+    Composed,
+    /// Lo dibuja la tarjeta gráfica en otra ventana, debajo de la de la aplicación.
+    Window,
+    /// Lo dibuja la interfaz, fotograma a fotograma.
+    Compatible,
 }
 
 /// Los idiomas que se ven en «Elegir fuente».
@@ -30,6 +54,7 @@ pub enum SourceTab {
 }
 
 impl SourceTab {
+    /// La pestaña de un solo idioma.
     pub fn language(language: Language) -> Self {
         Self::Languages(vec![language])
     }
@@ -92,113 +117,477 @@ impl SourcePrefs {
     }
 }
 
+/// Error de las preferencias del dispositivo.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum SettingsError {
+    /// Falló el almacenamiento del dispositivo. Lleva el motivo.
     #[error("no se pudo leer o guardar la preferencia: {0}")]
     Storage(String),
 }
 
+/// Puerto de almacenamiento de las preferencias. Devuelve lo guardado tal cual; los valores por
+/// defecto los pone [`ManageSettings`].
 pub trait SettingsStore: Send + Sync {
     /// `None` si no hay preferencia guardada o su valor no se reconoce.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn display_mode(&self) -> Result<Option<DisplayMode>, SettingsError>;
+    /// Guarda el modo de pantalla.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn set_display_mode(&self, mode: DisplayMode) -> Result<(), SettingsError>;
     /// `None` si no se ha elegido o su valor no se reconoce.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn nav_place(&self) -> Result<Option<NavPlace>, SettingsError>;
+    /// Guarda dónde va la barra de navegación.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn set_nav_place(&self, place: NavPlace) -> Result<(), SettingsError>;
     /// Disco para ver torrents, en GB; `None` si no se ha elegido (HU-43).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn cache_gb(&self) -> Result<Option<u32>, SettingsError>;
+    /// Guarda el disco para ver torrents, en GB.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn set_cache_gb(&self, gb: u32) -> Result<(), SettingsError>;
     /// Disco para las imágenes de catálogo, en MB; `None` si no se ha elegido (HU-49).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn image_mb(&self) -> Result<Option<u32>, SettingsError>;
+    /// Guarda el disco para las imágenes de catálogo, en MB.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn set_image_mb(&self, mb: u32) -> Result<(), SettingsError>;
     /// Comprobar solo el idioma de las fuentes; `None` si no se ha elegido (HU-65).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn check_languages(&self) -> Result<Option<bool>, SettingsError>;
+    /// Guarda si se comprueba solo el idioma de las fuentes.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn set_check_languages(&self, on: bool) -> Result<(), SettingsError>;
+    /// Probar solas las primeras fuentes; `None` si no se ha elegido (HU-122).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    fn test_sources(&self) -> Result<Option<bool>, SettingsError>;
+    /// Guarda si se prueban solas las primeras fuentes.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    fn set_test_sources(&self, on: bool) -> Result<(), SettingsError>;
+    /// Dejar al final de la lista las que no cargan; `None` si no se ha elegido (HU-124).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    fn discard_silent(&self) -> Result<Option<bool>, SettingsError>;
+    /// Guarda si las que no cargan van al final de la lista.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    fn set_discard_silent(&self, on: bool) -> Result<(), SettingsError>;
+    /// Cuántas fuentes se prueban solas; `None` si no se ha elegido (CA-122.10).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    fn test_count(&self) -> Result<Option<u32>, SettingsError>;
+    /// Guarda cuántas fuentes se prueban solas.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    fn set_test_count(&self, count: u32) -> Result<(), SettingsError>;
     /// Encender solo el motor de torrents al abrir; `None` si no se ha elegido (CA-07.6).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn torrents_always_on(&self) -> Result<Option<bool>, SettingsError>;
+    /// Guarda si el motor de torrents se enciende solo al abrir.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn set_torrents_always_on(&self, on: bool) -> Result<(), SettingsError>;
     /// Todo lo del idioma de audio y subtítulos; `None` si no se ha elegido (HU-61).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn languages(&self) -> Result<Option<bool>, SettingsError>;
+    /// Guarda si se usa todo lo del idioma de audio y subtítulos.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn set_languages(&self, on: bool) -> Result<(), SettingsError>;
+    /// Ofrecer omitir las intros; `None` si no se ha elegido (HU-102).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    fn skip_intros(&self) -> Result<Option<bool>, SettingsError>;
+    /// Guarda si se ofrece omitir las intros.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    fn set_skip_intros(&self, on: bool) -> Result<(), SettingsError>;
+    /// Animar el avatar de la barra; `None` si no se ha elegido (HU-107).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    fn live_avatar(&self) -> Result<Option<bool>, SettingsError>;
+    /// Guarda si se anima el avatar de la barra.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    fn set_live_avatar(&self, on: bool) -> Result<(), SettingsError>;
+    /// Si el reproductor ofrece el monitor de recursos; `None` si no se ha elegido (HU-119).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    fn resource_monitor(&self) -> Result<Option<bool>, SettingsError>;
+    /// Guarda si el reproductor ofrece el monitor de recursos.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    fn set_resource_monitor(&self, on: bool) -> Result<(), SettingsError>;
+    /// Cómo se muestra el vídeo; `None` si no se ha elegido (HU-120).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    fn video_path(&self) -> Result<Option<VideoPath>, SettingsError>;
+    /// Guarda cómo se muestra el vídeo.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    fn set_video_path(&self, path: VideoPath) -> Result<(), SettingsError>;
     /// `None` si el perfil no ha guardado nada aquí.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn source_prefs(&self, profile: ProfileId) -> Result<Option<SourcePrefs>, SettingsError>;
+    /// Guarda lo que el perfil eligió en «Elegir fuente».
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn set_source_prefs(&self, profile: ProfileId, prefs: SourcePrefs)
     -> Result<(), SettingsError>;
 }
 
+/// Caso de uso de las preferencias, con sus valores por defecto.
 #[derive(Clone)]
 pub struct ManageSettings(Arc<dyn SettingsStore>);
 
 impl ManageSettings {
+    /// Crea el caso de uso sobre `store`.
     pub fn new(store: Arc<dyn SettingsStore>) -> Self {
         Self(store)
     }
 
     /// Modo guardado, o escritorio si no hay ninguno.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn display_mode(&self) -> Result<DisplayMode, SettingsError> {
         Ok(self.0.display_mode()?.unwrap_or_default())
     }
 
+    /// Guarda el modo de pantalla.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn set_display_mode(&self, mode: DisplayMode) -> Result<(), SettingsError> {
         self.0.set_display_mode(mode)
     }
 
     /// Arriba mientras no se elija otro sitio.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn nav_place(&self) -> Result<NavPlace, SettingsError> {
         Ok(self.0.nav_place()?.unwrap_or_default())
     }
 
+    /// Guarda dónde va la barra de navegación.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn set_nav_place(&self, place: NavPlace) -> Result<(), SettingsError> {
         self.0.set_nav_place(place)
     }
 
+    /// Disco para ver torrents, en GB; `None` si no se ha elegido.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn cache_gb(&self) -> Result<Option<u32>, SettingsError> {
         self.0.cache_gb()
     }
 
+    /// Guarda el disco para ver torrents, en GB.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn set_cache_gb(&self, gb: u32) -> Result<(), SettingsError> {
         self.0.set_cache_gb(gb)
     }
 
+    /// Disco para las imágenes de catálogo, en MB; `None` si no se ha elegido.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn image_mb(&self) -> Result<Option<u32>, SettingsError> {
         self.0.image_mb()
     }
 
+    /// Guarda el disco para las imágenes de catálogo, en MB.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn set_image_mb(&self, mb: u32) -> Result<(), SettingsError> {
         self.0.set_image_mb(mb)
     }
 
     /// Encendida mientras no se apague (CA-65.8).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn check_languages(&self) -> Result<bool, SettingsError> {
         Ok(self.0.check_languages()?.unwrap_or(true))
     }
 
+    /// Guarda si se comprueba solo el idioma de las fuentes.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn set_check_languages(&self, on: bool) -> Result<(), SettingsError> {
         self.0.set_check_languages(on)
     }
 
+    /// Si se prueban solas las primeras fuentes. Apagado mientras no se pida (CA-122.1).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    pub fn test_sources(&self) -> Result<bool, SettingsError> {
+        Ok(self.0.test_sources()?.unwrap_or(false))
+    }
+
+    /// Guarda si se prueban solas las primeras fuentes.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    pub fn set_test_sources(&self, on: bool) -> Result<(), SettingsError> {
+        self.0.set_test_sources(on)
+    }
+
+    /// Si las que no cargan van al final de la lista. Encendido mientras no se apague (CA-124.1).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    pub fn discard_silent(&self) -> Result<bool, SettingsError> {
+        Ok(self.0.discard_silent()?.unwrap_or(true))
+    }
+
+    /// Guarda si las que no cargan van al final de la lista.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    pub fn set_discard_silent(&self, on: bool) -> Result<(), SettingsError> {
+        self.0.set_discard_silent(on)
+    }
+
+    /// Cuántas fuentes se prueban solas, de 1 a [`MAX_TEST_COUNT`] (CA-122.10).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    pub fn test_count(&self) -> Result<u32, SettingsError> {
+        let count = self.0.test_count()?.unwrap_or(DEFAULT_TEST_COUNT);
+        Ok(count.clamp(1, MAX_TEST_COUNT))
+    }
+
+    /// Guarda cuántas fuentes se prueban solas.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    pub fn set_test_count(&self, count: u32) -> Result<(), SettingsError> {
+        self.0.set_test_count(count.clamp(1, MAX_TEST_COUNT))
+    }
+
     /// Apagado mientras la persona no lo pida (CA-07.5).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn torrents_always_on(&self) -> Result<bool, SettingsError> {
         Ok(self.0.torrents_always_on()?.unwrap_or(false))
     }
 
+    /// Guarda si el motor de torrents se enciende solo al abrir.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn set_torrents_always_on(&self, on: bool) -> Result<(), SettingsError> {
         self.0.set_torrents_always_on(on)
     }
 
     /// Encendido mientras no se apague (CA-61.1).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn languages(&self) -> Result<bool, SettingsError> {
         Ok(self.0.languages()?.unwrap_or(true))
     }
 
+    /// Guarda si se usa todo lo del idioma de audio y subtítulos.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn set_languages(&self, on: bool) -> Result<(), SettingsError> {
         self.0.set_languages(on)
     }
 
+    /// Encendido mientras no se apague (CA-102.1).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    pub fn skip_intros(&self) -> Result<bool, SettingsError> {
+        Ok(self.0.skip_intros()?.unwrap_or(true))
+    }
+
+    /// Guarda si se ofrece omitir las intros.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    pub fn set_skip_intros(&self, on: bool) -> Result<(), SettingsError> {
+        self.0.set_skip_intros(on)
+    }
+
+    /// Encendido mientras no se apague (CA-107.2).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    pub fn live_avatar(&self) -> Result<bool, SettingsError> {
+        Ok(self.0.live_avatar()?.unwrap_or(true))
+    }
+
+    /// Guarda si se anima el avatar de la barra.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    pub fn set_live_avatar(&self, on: bool) -> Result<(), SettingsError> {
+        self.0.set_live_avatar(on)
+    }
+
+    /// Si el reproductor ofrece el monitor de recursos (HU-119). Apagado mientras no se encienda.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    pub fn resource_monitor(&self) -> Result<bool, SettingsError> {
+        Ok(self.0.resource_monitor()?.unwrap_or(false))
+    }
+
+    /// Guarda si el reproductor ofrece el monitor de recursos.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    pub fn set_resource_monitor(&self, on: bool) -> Result<(), SettingsError> {
+        self.0.set_resource_monitor(on)
+    }
+
+    /// Cómo se muestra el vídeo desde que se abra la aplicación (HU-120).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    pub fn video_path(&self) -> Result<VideoPath, SettingsError> {
+        Ok(self.0.video_path()?.unwrap_or_default())
+    }
+
+    /// Guarda cómo se muestra el vídeo.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    pub fn set_video_path(&self, path: VideoPath) -> Result<(), SettingsError> {
+        self.0.set_video_path(path)
+    }
+
+    /// Lo que el perfil eligió en «Elegir fuente»; `None` si no ha guardado nada.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn source_prefs(&self, profile: ProfileId) -> Result<Option<SourcePrefs>, SettingsError> {
         self.0.source_prefs(profile)
     }
 
+    /// Guarda lo que el perfil eligió en «Elegir fuente».
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn set_source_prefs(
         &self,
         profile: ProfileId,
@@ -210,6 +599,10 @@ impl ManageSettings {
     /// Si a `profile` hay que preguntarle su idioma (CA-66.7): no tiene audio ni subtítulos y no
     /// ha guardado nada de las fuentes. Quien conteste «Sin preferencia» queda anotado con
     /// `set_source_prefs`.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn never_chose(&self, profile: &Profile) -> Result<bool, SettingsError> {
         Ok(profile.preferences == Preferences::default()
             && self.0.source_prefs(profile.id)?.is_none())
@@ -217,12 +610,12 @@ impl ManageSettings {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::sync::Mutex;
 
     #[derive(Default)]
-    struct MemoryStore {
+    pub(crate) struct MemoryStore {
         mode: Mutex<Option<DisplayMode>>,
         cache_gb: Mutex<Option<u32>>,
         image_mb: Mutex<Option<u32>>,
@@ -309,6 +702,69 @@ mod tests {
 
         fn set_languages(&self, on: bool) -> Result<(), SettingsError> {
             *self.languages.lock().unwrap() = Some(on);
+            Ok(())
+        }
+
+        // Lo prueba el adaptador, en `infra-store`.
+        fn skip_intros(&self) -> Result<Option<bool>, SettingsError> {
+            Ok(None)
+        }
+
+        fn set_skip_intros(&self, _: bool) -> Result<(), SettingsError> {
+            Ok(())
+        }
+
+        // También.
+        fn test_sources(&self) -> Result<Option<bool>, SettingsError> {
+            Ok(None)
+        }
+
+        fn set_test_sources(&self, _: bool) -> Result<(), SettingsError> {
+            Ok(())
+        }
+
+        // También.
+        fn discard_silent(&self) -> Result<Option<bool>, SettingsError> {
+            Ok(None)
+        }
+
+        fn set_discard_silent(&self, _: bool) -> Result<(), SettingsError> {
+            Ok(())
+        }
+
+        // También.
+        fn test_count(&self) -> Result<Option<u32>, SettingsError> {
+            Ok(None)
+        }
+
+        fn set_test_count(&self, _: u32) -> Result<(), SettingsError> {
+            Ok(())
+        }
+
+        // También.
+        fn live_avatar(&self) -> Result<Option<bool>, SettingsError> {
+            Ok(None)
+        }
+
+        fn set_live_avatar(&self, _: bool) -> Result<(), SettingsError> {
+            Ok(())
+        }
+
+        // También.
+        fn resource_monitor(&self) -> Result<Option<bool>, SettingsError> {
+            Ok(None)
+        }
+
+        fn set_resource_monitor(&self, _: bool) -> Result<(), SettingsError> {
+            Ok(())
+        }
+
+        // También.
+        fn video_path(&self) -> Result<Option<VideoPath>, SettingsError> {
+            Ok(None)
+        }
+
+        fn set_video_path(&self, _: VideoPath) -> Result<(), SettingsError> {
             Ok(())
         }
 

@@ -14,6 +14,8 @@ struct Checker {
     on: AtomicBool,
     /// Hashes por los que se ha preguntado, en orden.
     asked: Mutex<Vec<String>>,
+    /// Como `asked`, de las pruebas de conexión.
+    tested: Mutex<Vec<String>>,
     cancelled: AtomicUsize,
     finished: AtomicUsize,
     /// Sin respuesta para un hash, se espera hasta que se dé o se cancele.
@@ -38,6 +40,28 @@ impl TorrentEngine for Checker {
     }
     fn tracks(&self, file: &TorrentFile, cancelled: &AtomicBool) -> Result<Tracks, TorrentError> {
         self.asked.lock().unwrap().push(file.info_hash.clone());
+        self.wait(file, cancelled)
+    }
+    fn answers(
+        &self,
+        file: &TorrentFile,
+        read_tracks: bool,
+        cancelled: &AtomicBool,
+    ) -> Result<(Duration, Option<Tracks>), TorrentError> {
+        self.tested.lock().unwrap().push(file.info_hash.clone());
+        let tracks = self.wait(file, cancelled)?;
+        let after = Duration::from_millis(match &file.info_hash[..1] {
+            "f" => 100,
+            "b" => 300,
+            _ => 1200,
+        });
+        Ok((after, read_tracks.then_some(tracks)))
+    }
+}
+
+impl Checker {
+    /// Espera la respuesta que dé la prueba, o la cancelación.
+    fn wait(&self, file: &TorrentFile, cancelled: &AtomicBool) -> Result<Tracks, TorrentError> {
         let result = loop {
             if cancelled.load(Ordering::SeqCst) && !self.deaf.load(Ordering::SeqCst) {
                 self.cancelled.fetch_add(1, Ordering::SeqCst);
@@ -149,9 +173,26 @@ impl Checks<'_> {
         self.engine.answers.lock().unwrap().insert(hash(of), tracks);
         self.until("el resultado", |this| {
             this.movie.read_with(this.cx, |movie, _| {
-                movie.checks.states.get(&(hash(of), None)) != Some(&checks::Check::Checking)
+                let key = (hash(of), None);
+                movie.checks.states.get(&key) != Some(&checks::Check::Checking)
+                    && !matches!(
+                        movie.checks.links.get(&checks::LinkKey::File(key)),
+                        Some(checks::Link::Testing { .. })
+                    )
             })
         });
+    }
+
+    /// Los hashes cuya conexión se probó, cuando ya son `count`.
+    fn tested(&mut self, count: usize) -> Vec<String> {
+        self.until("las pruebas", |this| {
+            this.engine.tested.lock().unwrap().len() >= count
+        });
+        std::thread::sleep(Duration::from_millis(20));
+        self.cx.run_until_parked();
+        let mut tested = self.engine.tested.lock().unwrap().clone();
+        tested.sort();
+        tested
     }
 
     fn painted(&mut self, selector: &'static str) -> bool {
@@ -520,4 +561,251 @@ fn the_tracks_of_a_played_torrent_are_remembered(cx: &mut TestAppContext) {
             subtitles: Some(vec!["spa".into()]),
         })]
     );
+}
+
+/// Página con el motor encendido y la prueba de conexión activa (HU-122).
+fn testing(cx: &mut TestAppContext) -> Checks<'_> {
+    let t = setup(cx, true);
+    t.cx.update(|_, cx| cx.set_global(crate::screens::library::TestSources(true)));
+    t
+}
+
+/// Doce, de más a menos semillas: a (120) … l (10).
+fn twelve() -> Vec<Stream> {
+    "abcdefghijkl"
+        .chars()
+        .zip((1..=12).rev())
+        .map(|(of, n)| source(of, &format!("👤 {n}0")))
+        .collect()
+}
+
+/// CA-122.2 y CA-122.6: las 10 primeras, de 5 en 5; la prueba da el idioma y las comprobaciones
+/// de idioma van a las demás.
+#[gpui::test]
+fn the_first_ten_are_tested_and_their_language_is_not_asked_again(cx: &mut TestAppContext) {
+    let mut t = testing(cx);
+    t.open(None, twelve());
+    assert_eq!(t.tested(5), hashes("abcde"));
+    assert!(t.engine.asked.lock().unwrap().is_empty());
+    for of in "abcdefghij".chars() {
+        t.answer(of, Ok(&["eng"]));
+    }
+    assert_eq!(t.tested(10), hashes("abcdefghij"));
+    assert_eq!(t.asked(2), hashes("kl"));
+    assert!(t.painted("source-audio-0-0"));
+    assert!(t.painted("source-link-0-0"));
+    assert!(!t.painted("sources-quiet"));
+}
+
+/// CA-122.10: se prueban tantas como se eligió.
+#[gpui::test]
+fn the_chosen_number_of_sources_is_tested(cx: &mut TestAppContext) {
+    let mut t = testing(cx);
+    t.cx.update(|_, cx| cx.set_global(crate::screens::library::TestCount(3)));
+    t.open(None, twelve());
+    assert_eq!(t.tested(3), hashes("abc"));
+}
+
+/// CA-122.3: solo con todas las pruebas terminadas se sabe cuál es la más rápida.
+#[gpui::test]
+fn the_fastest_is_named_when_every_test_ends(cx: &mut TestAppContext) {
+    let mut t = testing(cx);
+    t.open(None, twelve().into_iter().take(3).collect());
+    let fastest = |t: &mut Checks<'_>| {
+        t.movie.update(t.cx, |movie, cx| {
+            let key = movie.table_key(cx);
+            let StreamsState::Ready(found) = &mut movie.streams else {
+                panic!("sin fuentes");
+            };
+            let table = found.table(key, &movie.checks);
+            let rows = table.rows.iter().filter(|row| row.fastest);
+            rows.map(|row| row.id).collect::<Vec<_>>()
+        })
+    };
+    t.tested(3);
+    t.answer('a', Ok(&["eng"]));
+    t.answer('b', Ok(&["eng"]));
+    assert!(fastest(&mut t).is_empty());
+    t.answer('c', Err(TorrentError::NotFound));
+    assert_eq!(fastest(&mut t), [(0, 1)]);
+}
+
+/// CA-122.5: de la más rápida a la más lenta, luego las que no se probaron y al final las mudas.
+#[gpui::test]
+fn sources_go_from_the_fastest_to_the_slowest(cx: &mut TestAppContext) {
+    let mut t = testing(cx);
+    t.open(None, twelve());
+    t.answer('a', Err(TorrentError::NotFound));
+    for of in "bcdefghij".chars() {
+        t.answer(of, Ok(&["eng"]));
+    }
+    let order = t.movie.update(t.cx, |movie, cx| {
+        let key = movie.table_key(cx);
+        let StreamsState::Ready(found) = &mut movie.streams else {
+            panic!("sin fuentes");
+        };
+        let table = found.table(key, &movie.checks);
+        table.rows.iter().map(|row| row.id.1).collect::<Vec<_>>()
+    });
+    // «f» tarda 100 ms; «b», 300; las demás, 1200 y conservan su orden. Sin probar: «k» y «l».
+    assert_eq!(order, [5, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 0]);
+}
+
+/// CA-124.3 y CA-124.4: sin descartarlas, las que fallan van tras las probadas y antes que las
+/// demás, aunque sea la última que se usó, y el foco no las sigue.
+#[gpui::test]
+fn silent_sources_kept_go_right_after_the_tested_ones(cx: &mut TestAppContext) {
+    let mut t = testing(cx);
+    t.cx.update(|_, cx| cx.set_global(crate::screens::library::DiscardSilent(false)));
+    t.open(None, twelve());
+    t.tested(5);
+    let order = |t: &mut Checks<'_>| {
+        t.movie.update(t.cx, |movie, cx| {
+            let key = movie.table_key(cx);
+            let StreamsState::Ready(found) = &mut movie.streams else {
+                panic!("sin fuentes");
+            };
+            let table = found.table(key, &movie.checks);
+            table.rows.iter().map(|row| row.id.1).collect::<Vec<_>>()
+        })
+    };
+    t.cx.simulate_keystrokes("down");
+    focus_is("sources/row/0-1", t.cx);
+    // Con las demás a medio probar, ya va detrás de ellas y delante de «k» y «l».
+    t.answer('b', Err(TorrentError::NotFound));
+    t.cx.run_until_parked();
+    assert_eq!(order(&mut t), [0, 2, 3, 4, 5, 6, 7, 8, 9, 1, 10, 11]);
+    focus_is("sources/row/0-2", t.cx);
+    t.answer('a', Err(TorrentError::NotFound));
+    for of in "cdefghij".chars() {
+        t.answer(of, Ok(&["eng"]));
+    }
+    assert_eq!(order(&mut t), [5, 2, 3, 4, 6, 7, 8, 9, 0, 1, 10, 11]);
+    assert!(!t.painted("sources-quiet"));
+
+    // La última que se usó no va la primera si no responde.
+    let print = t.movie.update(t.cx, |movie, _| {
+        let StreamsState::Ready(found) = &movie.streams else {
+            panic!("sin fuentes");
+        };
+        let read = found.report.read();
+        read.in_tab(&SourceTab::All, &|_| None).shown[0]
+            .fingerprint()
+            .unwrap()
+    });
+    t.movie.update(t.cx, |movie, _| {
+        movie.last_source = Some(sources::Remembered::Last(print));
+    });
+    assert_eq!(order(&mut t), [5, 2, 3, 4, 6, 7, 8, 9, 0, 1, 10, 11]);
+
+    // Al encenderlo vuelven al final, con su título.
+    t.cx.update(|_, cx| cx.set_global(crate::screens::library::DiscardSilent(true)));
+    assert_eq!(order(&mut t)[..10], [5, 2, 3, 4, 6, 7, 8, 9, 10, 11]);
+}
+
+/// CA-124.3: la que falla no sale de su grupo de idioma.
+#[gpui::test]
+fn a_silent_source_kept_stays_in_its_language_group(cx: &mut TestAppContext) {
+    let mut t = testing(cx);
+    t.cx.update(|_, cx| {
+        cx.set_global(crate::screens::library::DiscardSilent(false));
+        cx.set_global(crate::screens::library::TestCount(2));
+    });
+    t.open(
+        LATINO,
+        vec![
+            source('a', "👤 90 Latino"),
+            source('b', "👤 80 Latino"),
+            source('c', "👤 70 Latino"),
+            source('d', "👤 60"),
+        ],
+    );
+    t.answer('a', Err(TorrentError::NotFound));
+    t.answer('b', Ok(&["spa"]));
+    t.cx.run_until_parked();
+    above("source-0-1", "source-0-0", t.cx);
+    above("source-0-0", "source-0-2", t.cx);
+    above("source-0-2", "source-0-3", t.cx);
+}
+
+/// CA-122.4 y CA-122.5: la que falla va al final sin llevarse el foco ni la lista, y si responde
+/// después vuelve a su sitio.
+#[gpui::test]
+fn a_silent_source_goes_last_and_comes_back_when_it_answers(cx: &mut TestAppContext) {
+    let mut t = testing(cx);
+    t.open(None, twelve().into_iter().take(4).collect());
+    t.tested(4);
+    t.cx.simulate_keystrokes("down");
+    focus_is("sources/row/0-1", t.cx);
+    t.answer('b', Err(TorrentError::NotFound));
+    t.cx.run_until_parked();
+    focus_is("sources/row/0-2", t.cx);
+    assert!(t.painted("sources-quiet"));
+    above("source-0-3", "source-0-1", t.cx);
+    above("source-0-0", "source-0-2", t.cx);
+
+    // Mientras se repite no se mueve.
+    t.engine.answers.lock().unwrap().remove(&hash('b'));
+    t.cx.executor().advance_clock(Duration::from_secs(1));
+    click("sources/check/0-1", t.cx);
+    assert_eq!(t.tested(5).len(), 5);
+    assert!(!t.played());
+    above("source-0-3", "source-0-1", t.cx);
+    t.answer('b', Ok(&["eng"]));
+    t.cx.run_until_parked();
+    assert!(!t.painted("sources-quiet"));
+    above("source-0-1", "source-0-2", t.cx);
+}
+
+/// CA-122.7 y CA-122.8: apagar el motor o cerrar cancela y no cuenta como fallo.
+#[gpui::test]
+fn turning_the_engine_off_or_closing_cancels_the_tests(cx: &mut TestAppContext) {
+    let mut t = testing(cx);
+    t.open(None, twelve());
+    t.tested(5);
+    let torrents = t.movie.read_with(t.cx, |movie, _| movie.torrents.clone());
+    torrents.update(t.cx, |panel, cx| panel.turn_off(|_| {}, cx));
+    let cancelled = |t: &mut Checks<'_>, count| {
+        t.until("la cancelación", |t| {
+            t.engine.cancelled.load(Ordering::SeqCst) == count
+        });
+        let left = |movie: &MovieView, _: &gpui::App| movie.checks.links.len();
+        assert_eq!(t.movie.read_with(t.cx, left), 0);
+    };
+    cancelled(&mut t, 5);
+    // Al encenderlo se prueban las mismas.
+    t.turn_on();
+    t.tested(10);
+    t.cx.simulate_keystrokes("escape");
+    cancelled(&mut t, 10);
+}
+
+/// CA-122.2: otro idioma trae otras primeras, que se prueban al cerrar el menú.
+#[gpui::test]
+fn another_language_tests_its_own_first_sources(cx: &mut TestAppContext) {
+    let mut t = testing(cx);
+    let mut streams: Vec<_> = twelve().into_iter().take(10).collect();
+    streams.push(source('m', "👤 1 English"));
+    t.open(None, streams);
+    for of in "abcdefghijm".chars() {
+        t.answer(of, Ok(&["spa"]));
+    }
+    assert_eq!(t.tested(10), hashes("abcdefghij"));
+    t.movie.update(t.cx, |movie, cx| {
+        movie.choose_languages(cx);
+        movie.choose_tab(Some(Language::English), cx);
+    });
+    assert_eq!(t.tested(10).len(), 10);
+    t.movie.update(t.cx, |movie, cx| movie.dismiss_sources(cx));
+    assert_eq!(t.tested(11), hashes("abcdefghijm"));
+}
+
+/// CA-122.9: apagado, que es como empieza, no se prueba ninguna.
+#[gpui::test]
+fn without_the_switch_no_source_is_tested(cx: &mut TestAppContext) {
+    let mut t = setup(cx, true);
+    t.open(None, twelve());
+    t.asked(5);
+    assert!(t.engine.tested.lock().unwrap().is_empty());
+    assert!(!t.painted("source-link-0-0"));
 }

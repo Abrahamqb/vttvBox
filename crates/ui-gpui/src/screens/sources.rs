@@ -3,7 +3,7 @@
 
 use crate::input::{self, Spot, nav::Dir};
 use crate::movie_view::MovieView;
-use crate::movie_view::checks::{self, Check, FileKey};
+use crate::movie_view::checks::{self, Check, Checks, Link};
 use crate::movie_view::labels::{self, Label};
 use crate::theme;
 use crate::torrent_panel::Engine;
@@ -19,14 +19,16 @@ use gpui::{
     Window, canvas, div, point, prelude::*, px, rems,
 };
 use std::cell::Cell;
-use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+/// Nombre del diálogo de fuentes.
 pub(crate) const DIALOG: &str = "sources";
+/// Botón que lo abre, al que vuelve el foco.
 pub(crate) const TRIGGER: &str = "movie/play";
 /// Idiomas de la lista (CA-66.1) y el botón que los abre.
 const TABS: &str = "sources/tab/";
+/// Botón que abre el menú de idiomas.
 pub(crate) const OPEN_TABS: &str = "sources/tab/open";
 /// Alto de una fila y separación entre ellas, en rem.
 const ROW: f32 = 3.5;
@@ -41,6 +43,7 @@ pub(crate) const CLICK_GRACE: Duration = Duration::from_millis(500);
 /// Posición del addon y del stream dentro de su respuesta: identifica una fila aunque se mueva.
 pub(crate) type RowId = (usize, usize);
 
+/// Clave de foco de una fila.
 pub(crate) fn row_key((addon, stream): RowId) -> String {
     format!("sources/row/{addon}-{stream}")
 }
@@ -89,6 +92,8 @@ pub(crate) struct Listing {
     slots: Vec<usize>,
     /// Se decía que ninguna es del idioma de la pestaña: esa línea también mueve filas.
     notice: bool,
+    /// Las que no habían respondido.
+    failed: Vec<RowId>,
     /// Dónde estaba el puntero al abrir: quieto ahí no cuenta como haber tocado la lista.
     pointer: Option<Point<Pixels>>,
     moves: u64,
@@ -120,12 +125,13 @@ impl Listing {
     }
 
     /// Se llama antes de pintar `rows`, con las medidas del fotograma anterior todavía en
-    /// `scroll`; `slots` es el hijo de la lista que ocupa cada una. Con `covered`, los idiomas
+    /// `scroll`; `slots` es el hijo de la lista que ocupa cada una, y `failed`, las que no
+    /// respondieron. Con `covered`, los idiomas
     /// están en su lugar y el foco no se toca.
     pub(crate) fn sync(
         &mut self,
         rows: Vec<RowId>,
-        (slots, notice): (Vec<usize>, bool),
+        (slots, notice, failed): (Vec<usize>, bool, Vec<RowId>),
         scroll: &ScrollHandle,
         covered: bool,
         window: &Window,
@@ -138,6 +144,7 @@ impl Listing {
         }
         let same_notice = self.notice == notice;
         self.notice = notice;
+        let had_failed = std::mem::replace(&mut self.failed, failed);
         // Con el consentimiento del motor encima, o en una pestaña, no se quita el foco.
         let on_top = !covered
             && input::last_dialog(cx) == Some(DIALOG)
@@ -182,7 +189,17 @@ impl Listing {
                 on_screen(i)
                     .is_some_and(|row| row.bottom() > view.top() && row.top() < view.bottom())
             };
-            let stays = |&i: &usize| rows.contains(&self.rows[i]);
+            // La que se acaba de apartar tampoco: seguirla movería la lista (CA-122.5).
+            let stays = |&i: &usize| {
+                let row = &self.rows[i];
+                rows.contains(row) && (!self.failed.contains(row) || had_failed.contains(row))
+            };
+            if on_top
+                && let Some(i) = focused.filter(|i| !stays(i))
+                && let Some(next) = (i + 1..self.rows.len()).chain((0..i).rev()).find(stays)
+            {
+                input::refocus(row_key(self.rows[next]), cx);
+            }
             hovered
                 .filter(stays)
                 .or(focused.filter(|&i| visible(i)).filter(stays))
@@ -207,10 +224,12 @@ impl Listing {
         anchor
     }
 
+    /// Si la persona ya tocó la lista: entonces la fila que mira no se mueve al llegar más.
     pub(crate) fn touched(&self) -> bool {
         self.touched
     }
 
+    /// Fila bajo el puntero.
     pub(crate) fn pointed(&self) -> Option<RowId> {
         self.pointed
     }
@@ -234,9 +253,18 @@ impl Listing {
     }
 }
 
+/// En qué punto está la búsqueda de fuentes.
 pub(crate) enum StreamsState {
+    /// Buscando, sin ninguna respuesta todavía.
     Loading,
-    Failed { message: String, retryable: bool },
+    /// No se pudo buscar.
+    Failed {
+        /// Texto que se muestra.
+        message: String,
+        /// Si sirve de algo reintentar.
+        retryable: bool,
+    },
+    /// Con respuestas, aunque falten addons.
     Ready(Found),
 }
 
@@ -252,6 +280,7 @@ impl StreamsState {
 /// Lo que respondieron los addons y sus filas. Leer el texto de cada fuente es lo caro de la
 /// lista: se lee una vez por informe. Las filas se rehacen además con cada comprobación.
 pub(crate) struct Found {
+    /// Respuestas de los addons hasta ahora.
     pub(crate) report: StreamsReport,
     read: Option<ReadSources>,
     table: Option<(TableKey, Rc<Table>)>,
@@ -270,6 +299,7 @@ impl From<StreamsReport> for Found {
 /// De qué depende la tabla además del informe y de lo comprobado.
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct TableKey {
+    /// Idiomas elegidos.
     pub tab: SourceTab,
     /// Idioma de audio del perfil.
     pub profile: Option<Language>,
@@ -281,6 +311,8 @@ pub(crate) struct TableKey {
     pub languages: bool,
     /// La fuente que va la primera (HU-75).
     pub last: Option<Remembered>,
+    /// Las que no respondieron van al final de toda la lista (HU-124).
+    pub discard: bool,
 }
 
 /// La huella de una fuente ya usada y de dónde viene (HU-75).
@@ -318,6 +350,8 @@ pub(crate) struct Table {
     pub shown: usize,
     /// Cuántas van en el primer grupo: las de la pestaña y la recordada, que puede no serlo.
     top: usize,
+    /// Desde qué fila van las que se apartan al final por no responder (CA-122.4).
+    quiet: usize,
     /// Todas las fuentes, se vean o no.
     pub total: usize,
     /// Idiomas que declara alguna, de más a menos fuentes.
@@ -336,39 +370,70 @@ impl Table {
         }
     }
 
+    /// Las que no respondieron, estén donde estén.
+    pub(crate) fn failed(&self) -> Vec<RowId> {
+        (self.rows.iter())
+            .filter(|source| source.link.is_some_and(Link::failed))
+            .map(|source| source.id)
+            .collect()
+    }
+
     /// Si, ya con todas las respuestas, ninguna fuente trae los idiomas elegidos (CA-66.4).
     pub(crate) fn none_in(&self, tab: &SourceTab, searching: bool) -> bool {
         !tab.languages().is_empty() && !searching && self.shown == 0 && self.total > 0
     }
 
-    /// El hijo de la lista que ocupa cada fila: `lead` van antes y, entre los dos grupos, uno
-    /// con el aviso de `notice` y el título.
+    /// El hijo de la lista que ocupa cada fila: `lead` van antes; entre los dos primeros grupos,
+    /// uno con el aviso de `notice` y el título, y otro antes de las que no respondieron.
     pub(crate) fn slots(&self, lead: usize, notice: bool) -> Vec<usize> {
-        let between = usize::from(notice || self.top < self.rows.len());
+        let between = usize::from(notice || self.top < self.quiet);
         (0..self.rows.len())
-            .map(|i| lead + i + if i < self.top { 0 } else { between })
+            .map(|i| {
+                let titles = if i < self.top { 0 } else { between };
+                lead + i + titles + usize::from(i >= self.quiet)
+            })
             .collect()
     }
 }
 
 impl Found {
+    /// Da el informe para añadir respuestas y olvida lo calculado con el anterior.
     pub(crate) fn edit(&mut self) -> &mut StreamsReport {
         self.table = None;
         self.read = None;
         &mut self.report
     }
 
-    pub(crate) fn table(&mut self, key: TableKey, checks: &HashMap<FileKey, Check>) -> Rc<Table> {
+    /// Filas que hay que mostrar para `key`, que se calculan solo si cambió algo.
+    pub(crate) fn table(&mut self, key: TableKey, checks: &Checks) -> Rc<Table> {
         if let Some((of, table)) = &self.table
             && *of == key
         {
             return table.clone();
         }
         let report = &*self.read.get_or_insert_with(|| self.report.read());
-        let known = |stream: &Stream| checks::known(checks, stream);
+        let known = |stream: &Stream| checks::known(&checks.states, stream);
         let mut rows = report.in_tab(&key.tab, &known);
         let shown = rows.shown.len();
-        let last = pin_last(&mut rows, key.last.as_ref());
+        // En cada grupo, de la más rápida a la más lenta; las demás conservan su orden (CA-122.5).
+        for group in [&mut rows.shown, &mut rows.unknown] {
+            group.sort_by_key(|source| place(checks.link(&source.stream), key.discard));
+        }
+        let failed = |source: &ReadSource| checks.link(&source.stream).is_some_and(Link::failed);
+        let last = pin_last(&mut rows, key.last.as_ref(), |source| {
+            key.discard || !failed(source)
+        });
+        let mut quiet = Vec::new();
+        for group in [&mut rows.shown, &mut rows.unknown] {
+            let (out, stay) = std::mem::take(group)
+                .into_iter()
+                .partition(|source| key.discard && failed(source));
+            *group = stay;
+            let mut out: Vec<_> = out;
+            quiet.append(&mut out);
+        }
+        let links = || (rows.shown.iter().chain(&rows.unknown)).map(|s| checks.link(&s.stream));
+        let fastest = fastest(links());
         let counts = if key.languages {
             report.language_counts(&known)
         } else {
@@ -384,6 +449,7 @@ impl Found {
         let table = Rc::new(Table {
             shown,
             top: rows.shown.len(),
+            quiet: rows.shown.len() + rows.unknown.len(),
             total: report.len(),
             counts,
             own,
@@ -391,11 +457,14 @@ impl Found {
                 .shown
                 .into_iter()
                 .chain(rows.unknown)
+                .chain(quiet)
                 .map(|source| Source {
+                    link: checks.link(&source.stream),
+                    fastest: fastest.is_some() && checks.link(&source.stream) == fastest,
                     last: last
                         .filter(|(id, _)| *id == source.id)
                         .map(|(_, label)| label),
-                    ..Source::new(source, checks::state(checks, &source.stream), &key)
+                    ..Source::new(source, checks::state(&checks.states, &source.stream), &key)
                 })
                 .collect(),
         });
@@ -404,9 +473,41 @@ impl Found {
     }
 }
 
+/// Puesto de una fuente en su grupo: las que respondieron, de la más rápida a la más lenta, y las
+/// demás. Sin `discard`, las que fallan van tras las probadas y antes que las otras (CA-124.3).
+fn place(link: Option<Link>, discard: bool) -> (u8, Duration) {
+    match link {
+        Some(Link::Alive(after)) => (0, after),
+        _ if discard => (1, Duration::ZERO),
+        Some(link) if link.failed() => (2, Duration::ZERO),
+        Some(_) => (1, Duration::ZERO),
+        None => (3, Duration::ZERO),
+    }
+}
+
+/// La respuesta más rápida, con dos o más y ninguna prueba pendiente (CA-122.3).
+fn fastest(links: impl Iterator<Item = Option<Link>>) -> Option<Link> {
+    let mut times = Vec::new();
+    for link in links.flatten() {
+        match link {
+            Link::Alive(after) => times.push(after),
+            Link::Testing { .. } => return None,
+            Link::Silent => {}
+        }
+    }
+    (times.len() > 1)
+        .then(|| times.into_iter().min().map(Link::Alive))
+        .flatten()
+}
+
 /// Sube al principio la fuente recordada, si está en la pestaña, y dice cuál es y su etiqueta.
-/// Un torrent sin semillas se queda en su sitio: ahí iría el foco y no arrancaría.
-fn pin_last(rows: &mut TabSources, last: Option<&Remembered>) -> Option<(RowId, &'static str)> {
+/// Un torrent sin semillas, o la que no cumple `can_lead`, se queda en su sitio: ahí iría el foco
+/// y no arrancaría.
+fn pin_last(
+    rows: &mut TabSources,
+    last: Option<&Remembered>,
+    can_lead: impl Fn(&ReadSource) -> bool,
+) -> Option<(RowId, &'static str)> {
     let last = last?;
     let is_last = |source: &&ReadSource| last.is(source);
     // Dos archivos distintos del paquete para un episodio: no se sabe cuál es.
@@ -424,7 +525,7 @@ fn pin_last(rows: &mut TabSources, last: Option<&Remembered>) -> Option<(RowId, 
     };
     let at = group.iter().position(is_last)?;
     let source = group[at];
-    if source.seeders != Some(0) {
+    if source.seeders != Some(0) && can_lead(source) {
         group.remove(at);
         rows.shown.insert(0, source);
     }
@@ -457,7 +558,9 @@ pub(crate) fn tabs(
 
 /// Una fuente con los textos de su fila ya leídos.
 pub(crate) struct Source {
+    /// Con qué se identifica su fila.
     pub id: RowId,
+    /// El stream del addon.
     pub stream: Stream,
     resolution: Option<String>,
     size: Option<String>,
@@ -473,6 +576,10 @@ pub(crate) struct Source {
     checking: bool,
     /// La etiqueta de la fuente recordada.
     last: Option<&'static str>,
+    /// Cómo va o en qué quedó la prueba de su conexión (HU-122).
+    link: Option<Link>,
+    /// Es la que antes respondió.
+    pub(crate) fastest: bool,
 }
 
 impl Source {
@@ -523,14 +630,49 @@ impl Source {
             checkable: key.languages && checkable(source, state),
             checking: state == Some(&Check::Checking),
             last: None,
+            link: None,
+            fastest: false,
             stream: stream.clone(),
         }
     }
+
+    /// Si no respondió y se puede volver a probar.
+    fn retryable(&self, engine_on: bool) -> bool {
+        self.link.is_some_and(Link::failed)
+            && (engine_on || matches!(self.stream.source, StreamSource::Url(_)))
+    }
+
+    /// Si su fila lleva un botón, de probar o de comprobar el idioma.
+    pub(crate) fn has_button(&self, engine_on: bool) -> bool {
+        self.retryable(engine_on) || (engine_on && self.checkable)
+    }
+
+    /// Lo que dice la fila de su conexión, y con `spoken`, lo que oye un lector de pantalla.
+    fn link_note(&self, spoken: bool) -> Option<String> {
+        Some(match self.link? {
+            Link::Testing { .. } => "Probando…".into(),
+            Link::Silent => "No respondió".into(),
+            Link::Alive(after) => {
+                let time = format!("{:.1} s", after.as_secs_f32()).replace('.', ",");
+                if self.fastest {
+                    format!("La más rápida: {time}")
+                } else if spoken {
+                    format!("Responde en {time}")
+                } else {
+                    time
+                }
+            }
+        })
+    }
 }
 
+/// Lo que hace falta para dibujar el diálogo de fuentes.
 pub(crate) struct Panel<'a> {
+    /// Título del diálogo.
     pub title: String,
+    /// Qué se va a ver, para el lector de pantalla.
     pub subject: &'static str,
+    /// En qué punto está la búsqueda.
     pub state: &'a StreamsState,
     /// Las filas de `state`; vacía mientras no hay informe.
     pub table: Rc<Table>,
@@ -540,23 +682,34 @@ pub(crate) struct Panel<'a> {
     pub choosing: bool,
     /// Tamaño de letra y alto de la ventana, en píxeles, para saber qué filas caben.
     pub rem: f32,
+    /// Alto de la ventana, en píxeles.
     pub window_height: f32,
+    /// Idiomas elegidos.
     pub tab: SourceTab,
+    /// Desplazamiento de las pestañas.
     pub tabs_scroll: &'a ScrollHandle,
+    /// Desplazamiento de la lista.
     pub scroll: &'a ScrollHandle,
     /// Falta algún addon por responder.
     pub searching: bool,
+    /// Fila que no debe moverse al llegar más fuentes.
     pub anchor: Option<Anchor>,
     /// La lista ya se tocó: necesita sitio de sobra para mantener una fila donde estaba.
     pub touched: bool,
+    /// Estado del motor de torrents.
     pub engine: Engine,
+    /// Fila con el foco.
     pub focused: Option<RowId>,
+    /// Fila bajo el puntero.
     pub pointed: Option<RowId>,
+    /// Se está abriendo una fuente.
     pub waiting: bool,
+    /// Fallo de la última fuente elegida.
     pub error: Option<&'a str>,
 }
 
 impl Panel<'_> {
+    /// Dibuja el diálogo, o el menú de idiomas si está abierto.
     pub fn render(self, cx: &mut Context<MovieView>) -> gpui::AnyElement {
         if self.choosing {
             let menu = self.language_menu(cx);
@@ -586,7 +739,12 @@ impl Panel<'_> {
         };
         let body = match self.state {
             StreamsState::Loading => loading(),
-            StreamsState::Ready(_) if !rows && self.searching => loading(),
+            // Con la conexión lenta, es durante esta espera cuando hace falta decirlo.
+            StreamsState::Ready(found) if !rows && self.searching => div()
+                .flex_1()
+                .children(connection_line(&found.report, true).map(|line| secondary().child(line)))
+                .child(loading())
+                .into_any_element(),
             StreamsState::Failed { message, retryable } => div()
                 .flex_1()
                 .flex()
@@ -825,7 +983,7 @@ impl Panel<'_> {
         let room = self.touched.then(|| self.scroll.bounds().size.height);
         let notice = self.table.none_in(&self.tab, self.searching);
         let painted = self.painted_rows();
-        let slots = self.table.slots(lead(report), notice);
+        let slots = self.table.slots(lead(report, self.searching), notice);
         let mut shown: Vec<_> = (self.table.rows.iter().zip(slots).enumerate())
             .map(|(i, (source, slot))| {
                 // Lejos de la vista, un hueco igual de alto: una lista larga cuesta lo mismo que
@@ -838,6 +996,7 @@ impl Panel<'_> {
                 }
             })
             .collect();
+        let quiet = shown.split_off(self.table.quiet);
         let unknown = shown.split_off(self.table.top);
         let (scroll, rem, len) = (self.scroll.clone(), self.rem, self.table.rows.len());
         // Al pintar, el foco pudo llevar la lista a otra parte: otro fotograma con esas filas.
@@ -861,13 +1020,23 @@ impl Panel<'_> {
             .flex()
             .flex_col()
             .gap(rems(ROW_GAP))
-            .children(connection_line(report).map(|line| secondary().child(line)))
+            .children(connection_line(report, self.searching).map(|line| secondary().child(line)))
             .children(shown)
             .children(
                 (notice || !unknown.is_empty())
                     .then(|| between(notice.then_some(&self.tab), !unknown.is_empty())),
             )
             .children(unknown)
+            .children((!quiet.is_empty()).then(|| {
+                secondary()
+                    .debug_selector(|| "sources-quiet".into())
+                    .flex_shrink_0()
+                    .py_1()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(theme::text())
+                    .child("No respondieron")
+            }))
+            .children(quiet)
             .when(self.table.total == 0, |list| {
                 list.child(self.nothing(report, cx))
             })
@@ -923,11 +1092,9 @@ impl Panel<'_> {
                 spot
             }
         };
+        let retry = source.retryable(self.engine == Engine::On);
         let check = self.check_button(source).map(|button| {
-            let file = match &source.stream.source {
-                StreamSource::Torrent(file) => Some(file.clone()),
-                StreamSource::Url(_) => None,
-            };
+            let source = source.stream.source.clone();
             input::clickable(
                 button,
                 spot(check_key(id)),
@@ -936,10 +1103,13 @@ impl Panel<'_> {
                     // Pulsarlo no reproduce.
                     cx.stop_propagation();
                     let now = cx.background_executor().now();
-                    if !view.listing.stale_click(event, id, now)
-                        && let Some(file) = file.clone()
-                    {
-                        view.check(file, cx);
+                    if view.listing.stale_click(event, id, now) {
+                        return;
+                    }
+                    match &source {
+                        source if retry => view.test(source.clone(), cx),
+                        StreamSource::Torrent(file) => view.check(file.clone(), cx),
+                        StreamSource::Url(_) => {}
                     }
                 },
             )
@@ -980,17 +1150,24 @@ impl Panel<'_> {
     }
 
     fn check_button(&self, source: &Source) -> Option<gpui::Stateful<Div>> {
-        (self.engine == Engine::On && source.checkable).then(|| {
+        let engine_on = self.engine == Engine::On;
+        source.has_button(engine_on).then(|| {
             let key = check_key(source.id);
-            let tint = if source.checking {
+            let (data, name, busy) = if source.retryable(engine_on) {
+                let testing = matches!(source.link, Some(Link::Testing { .. }));
+                (icon::ROTATE_CW, "Probar de nuevo", testing)
+            } else {
+                (icon::VOLUME_SEARCH, "Comprobar idioma", source.checking)
+            };
+            let tint = if busy {
                 theme::border()
             } else {
                 theme::text_secondary()
             };
             icon_button(
                 SharedString::from(key.clone()),
-                icon::VOLUME_SEARCH,
-                "Comprobar idioma",
+                data,
+                name,
                 Some(&key),
                 tint,
             )
@@ -1066,8 +1243,8 @@ fn between(none_in: Option<&SourceTab>, unknown: bool) -> Div {
 }
 
 /// Hijos de la lista antes de la primera fila.
-pub(crate) fn lead(report: &StreamsReport) -> usize {
-    usize::from(report.connection == Connection::Slow)
+pub(crate) fn lead(report: &StreamsReport, searching: bool) -> usize {
+    usize::from(connection_line(report, searching).is_some())
 }
 
 /// Envuelve un elemento para ver su `LayoutId` y actuar antes de que se prepare su pintado.
@@ -1180,6 +1357,14 @@ fn row(source: &Source, engine_on: bool) -> gpui::Stateful<Div> {
         .children(source.seeders.map(|seeders| {
             fact(icon::USERS, seeders.to_string())
                 .debug_selector(move || format!("source-seeds-{addon}-{n}"))
+        }))
+        .children(source.link_note(false).map(|note| {
+            let data = if matches!(source.link, Some(Link::Alive(_))) {
+                icon::CHECK
+            } else {
+                icon::GAUGE
+            };
+            fact(data, note).debug_selector(move || format!("source-link-{addon}-{n}"))
         }))
         .children(source.audio.as_ref().map(|audio| {
             let data = if audio.dubbed {
@@ -1295,6 +1480,7 @@ fn accessible_name(source: &Source, engine_on: bool) -> String {
         source.resolution.clone(),
         source.size.clone(),
         source.seeders.map(seeds_text),
+        source.link_note(true).map(|note| note.to_lowercase()),
         source.audio.as_ref().map(|audio| audio.spoken.clone()),
         source.note.map(str::to_lowercase),
         Some(source.stream.addon.clone()),
@@ -1377,8 +1563,9 @@ fn error_box(message: &str) -> Div {
         .child(message.to_owned())
 }
 
-fn connection_line(report: &StreamsReport) -> Option<String> {
-    (report.connection == Connection::Slow).then(|| {
+/// Solo mientras se busca: al terminar ya no queda nada que esperar.
+fn connection_line(report: &StreamsReport, searching: bool) -> Option<String> {
+    (searching && report.connection == Connection::Slow).then(|| {
         format!(
             "Tu conexión va lenta. La lista puede tardar hasta {} segundos.",
             report.connection.addon_wait().as_secs()
@@ -1389,6 +1576,19 @@ fn connection_line(report: &StreamsReport) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_slow_connection_line_goes_away_when_the_search_ends() {
+        let report = StreamsReport {
+            addons: vec![],
+            installed: 1,
+            connection: Connection::Slow,
+            mbps: None,
+        };
+        assert!(connection_line(&report, true).is_some());
+        assert_eq!(connection_line(&report, false), None);
+        assert_eq!((lead(&report, true), lead(&report, false)), (1, 0));
+    }
 
     #[test]
     fn the_accessible_name_says_resolution_size_seeds_and_addon() {
@@ -1412,6 +1612,7 @@ mod tests {
             subtitles: None,
             languages: true,
             last: None,
+            discard: true,
         };
         let name = |stream: &Stream, state: Option<&Check>, engine_on| {
             accessible_name(

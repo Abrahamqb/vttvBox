@@ -6,22 +6,30 @@ mod topbar;
 pub use topbar::topbar;
 
 use crate::input::{self, Dir, Spot};
+use crate::player::controls::Step;
 use crate::theme;
 use crate::widgets::{
-    avatar::ringed_avatar,
+    avatar::{Life, ringed_avatar},
     button::{RING_ROOM, named},
 };
 use application::NavPlace;
 use domain::Profile;
 use gpui::{ClickEvent, Context, Div, Stateful, Window, prelude::*, px, rems};
 
+/// Pantallas a las que lleva la barra de navegación.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Destination {
+    /// Inicio.
     Home,
+    /// Búsqueda.
     Search,
+    /// Películas.
     Movies,
+    /// Series.
     Series,
+    /// Biblioteca del perfil.
     Library,
+    /// Configuración.
     Settings,
 }
 
@@ -36,6 +44,18 @@ impl Destination {
         Self::Settings,
     ];
 
+    /// El de al lado en la barra; tras el último vuelve el primero (CA-121.1).
+    pub(crate) fn beside(self, step: Step) -> Self {
+        let last = Self::ALL.len() - 1;
+        let at = Self::ALL.iter().position(|&to| to == self).unwrap_or(0);
+        Self::ALL[match step {
+            Step::Previous => at.checked_sub(1).unwrap_or(last),
+            Step::Next if at == last => 0,
+            Step::Next => at + 1,
+        }]
+    }
+
+    /// Nombre que se muestra.
     pub fn label(self) -> &'static str {
         match self {
             Self::Home => "Inicio",
@@ -47,6 +67,7 @@ impl Destination {
         }
     }
 
+    /// Identificador para el foco y los elementos.
     pub(crate) fn key(self) -> &'static str {
         match self {
             Self::Home => "home",
@@ -80,7 +101,7 @@ pub fn avatar<V: 'static>(
     on_click: impl Fn(&mut V, &ClickEvent, &mut Window, &mut Context<V>) + 'static,
 ) -> Stateful<Div> {
     let circle = named(
-        ringed_avatar(profile.id.0, rems(2.5), px(RING_ROOM)).id("avatar"),
+        ringed_avatar(profile.id.0, rems(2.5), px(RING_ROOM), Life::Eyes).id("avatar"),
         format!("Perfil: {}", profile.name),
         Some("shell/avatar"),
     );

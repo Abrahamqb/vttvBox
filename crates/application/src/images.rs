@@ -9,11 +9,13 @@ const DEFAULT_IMAGE_MB: u32 = 512;
 
 /// Puerto de las imágenes guardadas. No da errores: sin ella, la imagen se descarga.
 pub trait ImageCache: Send + Sync {
+    /// Bytes de la imagen de esa dirección, o `None` si no está guardada.
     fn get(&self, url: &str) -> Option<Vec<u8>>;
     /// Si está guardada, sin leerla.
     fn has(&self, _url: &str) -> bool {
         false
     }
+    /// Guarda la imagen de esa dirección.
     fn put(&self, url: &str, bytes: &[u8]);
     /// Cambia el tope y borra en el momento lo que sobre. Puede tardar: toca el disco.
     fn set_limit(&self, bytes: u64);
@@ -27,14 +29,26 @@ pub struct ImageSpace {
 }
 
 impl ImageSpace {
+    /// Aplica a `cache` el espacio recordado en `settings`. Toca el disco.
     pub fn new(cache: Arc<dyn ImageCache>, settings: ManageSettings) -> Self {
         let space = Self { cache, settings };
-        space.cache.set_limit(bytes(space.mb()));
+        space.apply();
         space
     }
 
+    /// Las imágenes guardadas, para pasárselas a quien las usa.
     pub fn cache(&self) -> Arc<dyn ImageCache> {
         self.cache.clone()
+    }
+
+    /// Borra las guardadas y no guarda más hasta [`ImageSpace::apply`].
+    pub(crate) fn clear(&self) {
+        self.cache.set_limit(0);
+    }
+
+    /// Aplica el espacio elegido.
+    pub(crate) fn apply(&self) {
+        self.cache.set_limit(bytes(self.mb()));
     }
 
     /// El espacio guardado, o el inicial si no hay ninguno que se ofrezca.
@@ -48,6 +62,10 @@ impl ImageSpace {
     }
 
     /// Si no se puede guardar, no cambia nada.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si no se puede guardar la preferencia.
     pub fn set_mb(&self, mb: u32) -> Result<(), SettingsError> {
         self.settings.set_image_mb(mb)?;
         self.cache.set_limit(bytes(mb));

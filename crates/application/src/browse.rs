@@ -1,3 +1,5 @@
+//! Catálogo: las listas de Inicio, la exploración por género y los catálogos de los addons.
+
 use crate::streams::{declares, type_name};
 use crate::{
     AddonError, AddonStore, Connection, HomeCache, ImageCache, MetadataError, MetadataProvider,
@@ -15,31 +17,33 @@ pub const MAX_FEATURED: usize = 5;
 /// Las dos listas que muestra la interfaz al abrirse.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Catalog {
+    /// Películas populares.
     pub movies: Vec<Title>,
+    /// Series populares.
     pub series: Vec<Title>,
 }
 
 /// Caso de uso de HU-01: obtener las listas de películas y de series.
 #[derive(Clone)]
 pub struct BrowseCatalog {
+    /// De dónde salen los metadatos.
     pub(super) provider: Arc<dyn MetadataProvider>,
-    pub(super) related: Option<Arc<crate::extras::Related>>,
-    pub(super) portraits: Option<Arc<crate::extras::Portraits>>,
     images: Option<Arc<dyn ImageCache>>,
+    /// Dónde se guarda el último Inicio.
     pub(super) home: Option<Arc<dyn HomeCache>>,
 }
 
 impl BrowseCatalog {
+    /// Crea el caso de uso con los metadatos de `provider`, sin guardar nada en el dispositivo.
     pub fn new(provider: Arc<dyn MetadataProvider>) -> Self {
         Self {
             provider,
-            related: None,
-            portraits: None,
             images: None,
             home: None,
         }
     }
 
+    /// Guarda en `images` las imágenes que se descarguen y las reutiliza.
     pub fn with_images(mut self, images: Arc<dyn ImageCache>) -> Self {
         self.images = Some(images);
         self
@@ -47,6 +51,10 @@ impl BrowseCatalog {
 
     /// Carga ambas listas. Descarta los títulos sin póster, nombre o sinopsis, porque
     /// cada elemento debe mostrar las tres cosas (CA-01.2, AD-17).
+    ///
+    /// # Errors
+    ///
+    /// El [`MetadataError`] del proveedor si no se puede consultar.
     pub fn load(&self) -> Result<Catalog, MetadataError> {
         // A la vez: con una conexión lenta, una tras otra tardan el doble en abrir Inicio.
         let (movies, series) = std::thread::scope(|scope| {
@@ -61,6 +69,11 @@ impl BrowseCatalog {
         })
     }
 
+    /// Carga las listas de Inicio y elige los destacados.
+    ///
+    /// # Errors
+    ///
+    /// El [`MetadataError`] del proveedor si no se puede consultar.
     pub fn load_home(&self) -> Result<Home, MetadataError> {
         self.load().map(Home::new)
     }
@@ -84,6 +97,12 @@ impl BrowseCatalog {
         posters
     }
 
+    /// Bytes de la imagen `poster`: la guardada si la hay y, si no, la descarga y la guarda. Puede
+    /// tocar el disco y la red.
+    ///
+    /// # Errors
+    ///
+    /// El [`MetadataError`] del proveedor si no se puede consultar.
     pub fn poster(&self, poster: &str) -> Result<Vec<u8>, MetadataError> {
         let Some(images) = &self.images else {
             return self.provider.poster(poster);
@@ -103,13 +122,17 @@ impl BrowseCatalog {
     }
 }
 
+/// Si `title` tiene póster, nombre y sinopsis, lo que hace falta para mostrar su tarjeta (AD-17).
 pub(super) fn has_card_metadata(title: &Title) -> bool {
     title.poster.is_some() && !title.name.trim().is_empty() && !title.synopsis.trim().is_empty()
 }
 
+/// Contenido de Inicio.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Home {
+    /// Títulos que se destacan arriba, como máximo `MAX_FEATURED`.
     pub featured: Vec<Title>,
+    /// Listas de populares.
     pub popular: Catalog,
 }
 
@@ -128,21 +151,28 @@ impl Home {
     }
 }
 
+/// Género del catálogo.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Genre {
+    /// Identificador que usa el proveedor.
     pub id: u32,
+    /// Nombre que se muestra.
     pub name: String,
 }
 
+/// Título de una página del catálogo.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CatalogEntry {
+    /// Datos de su tarjeta.
     pub title: Title,
     /// Primer género declarado por el proveedor, si lo hay.
     pub primary_genre_id: Option<u32>,
 }
 
+/// Página de resultados del catálogo.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CatalogPage {
+    /// Títulos de la página, en el orden del proveedor.
     pub entries: Vec<CatalogEntry>,
     /// Puede haber otra página aunque esta quede vacía tras aplicar AD-17.
     pub next_page: Option<NonZeroU16>,
@@ -150,9 +180,18 @@ pub struct CatalogPage {
 
 /// Puerto del catálogo por género, con el orden de popularidad del proveedor.
 pub trait CatalogProvider: Send + Sync {
+    /// Géneros por los que se puede filtrar `kind`.
+    ///
+    /// # Errors
+    ///
+    /// El [`MetadataError`] del proveedor si no se puede consultar.
     fn genres(&self, kind: TitleKind) -> Result<Vec<Genre>, MetadataError>;
 
     /// La primera página es 1 y un género ausente equivale a «Todo».
+    ///
+    /// # Errors
+    ///
+    /// El [`MetadataError`] del proveedor si no se puede consultar.
     fn discover(
         &self,
         kind: TitleKind,
@@ -162,6 +201,10 @@ pub trait CatalogProvider: Send + Sync {
 
     /// El id con que este proveedor abre la ficha de un título ajeno, o `None` si `imdb_id` no
     /// tiene la forma esperada.
+    ///
+    /// # Errors
+    ///
+    /// El [`MetadataError`] del proveedor si no se puede consultar o guardar la equivalencia.
     fn identify(
         &self,
         kind: TitleKind,
@@ -177,8 +220,11 @@ pub struct AddonCatalog {
     pub addon: String,
     /// Puede llevar claves: no se registra ni se muestra.
     pub manifest_url: String,
+    /// Identificador del catálogo dentro del addon.
     pub id: String,
+    /// Si contiene películas o series.
     pub kind: TitleKind,
+    /// Nombre que le da el addon.
     pub name: String,
     /// Títulos por página, si se puede pedir más de una.
     pub page_size: Option<NonZeroU16>,
@@ -187,16 +233,22 @@ pub struct AddonCatalog {
 /// Un título de un catálogo de addon. Su portada no se usa: la sirve cualquier servidor.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AddonTitle {
+    /// Identificador de IMDb, por ejemplo `tt0000001`.
     pub imdb_id: String,
+    /// Identificador de TMDB, si el addon lo da.
     pub tmdb_id: Option<u64>,
+    /// Nombre que le da el addon.
     pub name: String,
+    /// Año, si el addon lo da.
     pub year: Option<u16>,
+    /// Resumen del argumento; puede venir vacío.
     pub synopsis: String,
 }
 
 /// Una página de un catálogo de addon.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct AddonPage {
+    /// Títulos que se pueden abrir, en el orden del addon.
     pub titles: Vec<AddonTitle>,
     /// Cuántos títulos traía, contando los que no se pueden abrir.
     pub received: usize,
@@ -205,8 +257,19 @@ pub struct AddonPage {
 /// Puerto de los catálogos de los addons instalados.
 pub trait AddonCatalogSource: Send + Sync {
     /// Los catálogos de películas y series que `addon` deja ver sin pedir nada antes.
+    ///
+    /// # Errors
+    ///
+    /// [`StreamError`] si el addon no responde a tiempo, falla la red o su manifiesto no se
+    /// entiende.
     fn catalogs(&self, addon: &Addon, wait: Duration) -> Result<Vec<AddonCatalog>, StreamError>;
 
+    /// Títulos de `catalog` a partir de la posición `skip`. Espera como máximo `wait`.
+    ///
+    /// # Errors
+    ///
+    /// [`StreamError`] si el addon no responde a tiempo, falla la red o la respuesta no se
+    /// entiende.
     fn titles(
         &self,
         catalog: &AddonCatalog,
@@ -226,6 +289,7 @@ struct Shelves {
     known: Arc<Mutex<HashMap<String, Vec<AddonCatalog>>>>,
 }
 
+/// Caso de uso para explorar el catálogo por género y los catálogos de los addons.
 #[derive(Clone)]
 pub struct DiscoverCatalog {
     provider: Arc<dyn CatalogProvider>,
@@ -233,6 +297,7 @@ pub struct DiscoverCatalog {
 }
 
 impl DiscoverCatalog {
+    /// Crea el caso de uso con el catálogo de `provider`, sin los de los addons.
     pub fn new(provider: Arc<dyn CatalogProvider>) -> Self {
         Self {
             provider,
@@ -257,6 +322,11 @@ impl DiscoverCatalog {
 
     /// Los catálogos de `kind` de cada addon que los declara, en su orden. El manifiesto de cada
     /// uno se lee una vez por sesión, salvo que falle.
+    ///
+    /// # Errors
+    ///
+    /// [`AddonError::Storage`] si no se puede leer la lista de addons. El fallo de un addon va en
+    /// su propio resultado.
     pub fn addon_catalogs(&self, kind: TitleKind) -> Result<Vec<AddonCatalogs>, AddonError> {
         let Some(shelves) = &self.shelves else {
             return Ok(vec![]);
@@ -297,6 +367,12 @@ impl DiscoverCatalog {
     }
 
     /// Una página de un catálogo de addon, con títulos que abren la misma ficha que los demás.
+    ///
+    /// # Errors
+    ///
+    /// [`MetadataError::Unavailable`] si no hay addons o el del catálogo no responde,
+    /// [`MetadataError::InvalidResponse`] si su respuesta no se entiende, y los del proveedor al
+    /// identificar un título.
     pub fn addon_page(
         &self,
         catalog: &AddonCatalog,
@@ -324,9 +400,7 @@ impl DiscoverCatalog {
                 title: Title {
                     id,
                     kind: catalog.kind,
-                    poster: Some(format!(
-                        "https://images.metahub.space/poster/small/{imdb_id}/img"
-                    )),
+                    poster: Some(format!("imdb:{imdb_id}")),
                     name: title.name,
                     year: title.year,
                     synopsis: title.synopsis,
@@ -342,11 +416,20 @@ impl DiscoverCatalog {
         })
     }
 
+    /// Géneros por los que se puede filtrar `kind`.
+    ///
+    /// # Errors
+    ///
+    /// El [`MetadataError`] del proveedor si no se puede consultar.
     pub fn genres(&self, kind: TitleKind) -> Result<Vec<Genre>, MetadataError> {
         self.provider.genres(kind)
     }
 
     /// Carga una sola página. Conserva el orden y la continuación del proveedor.
+    ///
+    /// # Errors
+    ///
+    /// El [`MetadataError`] del proveedor si no se puede consultar.
     pub fn page(
         &self,
         kind: TitleKind,
@@ -725,7 +808,7 @@ mod tests {
         assert_eq!(page.entries.len(), 1, "sin identificador no se puede abrir");
         let title = &page.entries[0].title;
         assert_eq!((title.id, title.kind), (7, TitleKind::Series));
-        assert!(title.poster.as_ref().unwrap().contains("/tt1/"));
+        assert_eq!(title.poster.as_deref(), Some("imdb:tt1"));
         let second = NonZeroU16::new(2);
         assert_eq!(page.next_page, second);
         let last = service.addon_page(catalog, second.unwrap()).unwrap();

@@ -84,6 +84,31 @@ fn plays_every_test_stream_with_picture_and_audio() {
     }
 }
 
+/// HU-116: mpv entrega su superficie al empezar a verse y se quita un rato después de parar.
+#[cfg(windows)]
+#[test]
+#[ignore = "necesita libmpv, una gráfica y VTTVBOX_TEST_STREAM_URLS"]
+fn composes_every_test_stream_and_lets_go_after_stopping() {
+    let urls = std::env::var("VTTVBOX_TEST_STREAM_URLS").unwrap();
+    let shown = Arc::new(AtomicU64::new(0));
+    let last = shown.clone();
+    let player = MpvPlayer::open_on_gpu(infra_player::Screen::Composed(Box::new(move |chain| {
+        last.store(chain as u64, Ordering::Relaxed);
+    })))
+    .unwrap();
+    for url in urls.split_whitespace() {
+        assert!(!player.shows_itself());
+        player.resize(960, 540);
+        player.load(url).unwrap();
+        wait_for(&player, "superficie", |_| player.shows_itself());
+        assert_ne!(shown.load(Ordering::Relaxed), 0);
+        assert!(player.take_frame().is_none());
+        player.stop();
+        wait_for(&player, "sin superficie", |_| !player.shows_itself());
+        assert_eq!(shown.load(Ordering::Relaxed), 0);
+    }
+}
+
 /// B3 con los medios sintéticos de 30 s de `VTTVBOX_TEST_STREAM_URLS`.
 #[test]
 #[ignore = "necesita libmpv y VTTVBOX_TEST_STREAM_URLS"]

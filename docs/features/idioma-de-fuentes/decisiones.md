@@ -1,3 +1,7 @@
+> Estado: aprobado
+> Última actualización: 2026-12-24
+> Modo: new-feature
+
 # Decisiones: idioma de las fuentes
 
 ## AD-105: Idioma de audio por perfil

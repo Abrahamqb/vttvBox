@@ -1,20 +1,27 @@
 //! Mensajes visibles para errores tipados. El detalle técnico se registra en el punto de fallo.
 
 use application::{
-    AddonError, MetadataError, PlayerError, ProfileError, StreamsError, TorrentError,
+    AddonError, MAX_PROFILES, MetadataError, PlayerError, ProfileError, Stalled, StorageError,
+    StreamsError, TorrentError,
 };
-use infra_meta::ConfigError;
 
+/// Sin conexión.
 pub const OFFLINE: &str = "No hay conexión. Revisa tu red e inténtalo de nuevo.";
+/// Fallo al cargar el catálogo.
 pub const TITLES: &str = "No se pudieron cargar los títulos. Inténtalo de nuevo en unos minutos.";
+/// Fallo de una fuente al reproducirse.
 pub const PLAY: &str = "No se pudo reproducir esta fuente. Prueba con otra.";
+/// Fallo al encender el motor de torrents.
 pub const START_TORRENTS: &str = "No se pudo activar el motor de torrents. Inténtalo de nuevo.";
+/// Fallo al abrir la base de datos.
 pub const STORE: &str =
     "No se pudieron abrir tus datos. Cierra otras ventanas de vttvBox e inténtalo de nuevo.";
-const TMDB: &str = "Revisa tu clave de TMDB en Configuración → Catálogo o elige Cinemeta.";
-pub const NO_KEY: &str = "Pega tu clave de TMDB para activarlo.";
-pub const VAULT: &str =
-    "No se pudo acceder al almacén de claves de tu sistema. Tu clave no se guardó en otro sitio.";
+/// TMDB rechazó la clave.
+pub const TMDB: &str = "TMDB rechazó la clave. Cámbiala en Configuración → Catálogo.";
+/// No hay ninguna clave de TMDB.
+pub const NO_KEY: &str = "Falta una clave de API de TMDB. Añádela en Configuración → Catálogo.";
+/// Fallo del almacén de credenciales del sistema.
+pub const VAULT: &str = "No se pudo acceder al almacén de credenciales del sistema. La clave no se guarda en otra ubicación.";
 
 /// Respuesta a la comprobación de una clave recién escrita.
 pub fn key_check(error: &MetadataError) -> &'static str {
@@ -27,26 +34,24 @@ pub fn key_check(error: &MetadataError) -> &'static str {
     }
 }
 
+/// Texto para un fallo del proveedor; `unavailable` cubre los que no tienen uno propio.
 pub fn metadata(error: &MetadataError, unavailable: &'static str) -> &'static str {
     match error {
         MetadataError::Offline(_) => OFFLINE,
         MetadataError::Unauthorized => TMDB,
-        MetadataError::Unavailable(_) | MetadataError::InvalidResponse(_) => unavailable,
+        MetadataError::Unavailable(_)
+        | MetadataError::InvalidResponse(_)
+        | MetadataError::NotFound => unavailable,
     }
 }
 
-pub fn metadata_config(error: &ConfigError) -> &'static str {
-    match error {
-        ConfigError::MissingKey => TMDB,
-        ConfigError::Client(_) => TITLES,
-    }
-}
-
+/// Texto para un fallo durante la reproducción. Registra solo su tipo.
 pub fn player(error: &PlayerError) -> &'static str {
     tracing::warn!(kind = ?std::mem::discriminant(error), "fallo del reproductor");
     PLAY
 }
 
+/// Texto para un reproductor que no arranca, con lo que hay que hacer si falta la biblioteca.
 pub fn player_start(error: &PlayerError) -> &'static str {
     match error {
         PlayerError::MissingLibrary if cfg!(target_os = "linux") => {
@@ -59,6 +64,7 @@ pub fn player_start(error: &PlayerError) -> &'static str {
     }
 }
 
+/// Texto para un fallo del motor de torrents.
 pub fn torrent(error: &TorrentError) -> &'static str {
     match error {
         TorrentError::NotFound => {
@@ -73,6 +79,43 @@ pub fn torrent(error: &TorrentError) -> &'static str {
     }
 }
 
+/// Fallo al abrir el selector de carpetas o al guardar la elección.
+pub const FOLDER: &str = "No se pudo cambiar la carpeta. Inténtalo de nuevo.";
+
+/// Texto para un fallo al cambiar el modo portable.
+pub fn portable(error: &StorageError) -> &'static str {
+    match error {
+        StorageError::NotWritable | StorageError::Taken => {
+            "Sin permiso de escritura en la carpeta de la aplicación. Muévela a Documentos o a una unidad USB."
+        }
+        StorageError::Storage(_) => FOLDER,
+    }
+}
+
+/// Texto para un cambio de modo que no se ha hecho al abrir.
+pub fn stalled(reason: Stalled) -> &'static str {
+    match reason {
+        Stalled::CopyFailed => {
+            "No se pudieron copiar los datos y se mantiene la ubicación actual. Comprueba el espacio libre y reinicia vttvBox."
+        }
+        Stalled::OtherComputer => {
+            "Cambio solicitado en otro equipo. Se aplicará al abrir vttvBox en él."
+        }
+    }
+}
+
+/// Texto para un fallo al elegir dónde va lo descargado.
+pub fn downloads_folder(error: &StorageError) -> &'static str {
+    match error {
+        StorageError::NotWritable => "No se puede escribir en esa carpeta. Elige otra.",
+        StorageError::Taken => {
+            "Esa carpeta ya tiene una «vttvBox-descargas» con otros archivos. Elige otra."
+        }
+        StorageError::Storage(_) => FOLDER,
+    }
+}
+
+/// Texto para un fallo al buscar fuentes.
 pub fn streams(error: &StreamsError) -> &'static str {
     match error {
         StreamsError::Metadata(error) => metadata(error, SOURCES),
@@ -83,18 +126,19 @@ pub fn streams(error: &StreamsError) -> &'static str {
 
 const SOURCES: &str = "No se pudieron cargar las fuentes. Inténtalo de nuevo en unos minutos.";
 
-pub const ADDONS: &str = "No se pudieron leer tus addons. Cierra y vuelve a abrir vttvBox.";
+/// Fallo al leer los addons instalados.
+pub const ADDONS: &str = "No se pudieron leer los addons. Reinicia vttvBox.";
+/// Fallo al quitar un addon.
 pub const REMOVE_ADDON: &str = "No se pudo quitar el addon. Inténtalo de nuevo.";
 
+/// Texto para un fallo al instalar un addon.
 pub fn addon(error: &AddonError) -> &'static str {
     match error {
         AddonError::InvalidAddress(_) => {
-            "Escribe una dirección completa que termine en /manifest.json."
+            "Introduce una URL completa que termine en /manifest.json."
         }
-        AddonError::Unavailable(_) => {
-            "El addon no responde. Revisa la dirección o inténtalo más tarde."
-        }
-        AddonError::NotAnAddon(_) => "Esta dirección no es de un addon. Revisa que esté completa.",
+        AddonError::Unavailable(_) => "El addon no responde. Revisa la URL o inténtalo más tarde.",
+        AddonError::NotAnAddon(_) => "La URL no corresponde a un addon. Revisa que esté completa.",
         AddonError::WarningNotAccepted => "Marca «Entiendo los riesgos» para instalar.",
         _ => "No se pudo instalar el addon. Inténtalo de nuevo.",
     }
@@ -105,6 +149,12 @@ pub fn addon_file(error: &AddonError, importing: bool) -> &'static str {
     match error {
         AddonError::WarningNotAccepted => "Marca «Entiendo los riesgos» para importar.",
         AddonError::InvalidFile(_) => "Ese archivo no es una lista de addons de vttvBox.",
+        AddonError::FileTooBig => {
+            "Ese archivo pesa más de 1 MB. Elige la lista de addons que exportaste."
+        }
+        AddonError::TooManyAddons => {
+            "Ese archivo trae más de 100 addons. Repártelos en varios e impórtalos uno a uno."
+        }
         _ if importing => "No se pudo importar el archivo. Inténtalo de nuevo.",
         _ => "No se pudo guardar el archivo. Prueba en otra carpeta.",
     }
@@ -127,11 +177,12 @@ pub fn imported(result: &application::Imported) -> (String, Option<String>) {
         .collect();
     let failed = (!names.is_empty()).then(|| {
         let names = names.join(", ");
-        format!("No se pudieron agregar: {names}. Revisa sus direcciones o inténtalo más tarde.")
+        format!("No se pudieron agregar: {names}. Revisa sus URL o inténtalo más tarde.")
     });
     (done, failed)
 }
 
+/// Texto para un fallo al abrir la base de datos.
 pub fn store(error: &AddonError) -> &'static str {
     match error {
         AddonError::NewerDatabase(_) => {
@@ -141,16 +192,19 @@ pub fn store(error: &AddonError) -> &'static str {
     }
 }
 
+/// Texto para un fallo de la biblioteca, que queda registrado.
 pub fn library(error: application::LibraryError) -> String {
     tracing::warn!(%error, "fallo al leer o guardar la biblioteca");
     "No se pudo leer o guardar la biblioteca. Inténtalo de nuevo.".into()
 }
 
+/// Texto para un fallo del progreso, que queda registrado.
 pub fn progress(error: application::ProgressError) -> String {
     tracing::warn!(%error, "fallo en el historial de reproducción");
     "No se pudo actualizar el historial. Inténtalo de nuevo.".into()
 }
 
+/// Texto para un fallo de las colecciones.
 pub fn collection(error: application::CollectionError) -> String {
     use application::CollectionError;
     match error {
@@ -169,6 +223,7 @@ pub fn collection(error: application::CollectionError) -> String {
     }
 }
 
+/// Texto para un fallo de los perfiles.
 pub fn profile(error: &ProfileError) -> String {
     match error {
         ProfileError::EmptyName => "El nombre del perfil está vacío.".into(),
@@ -178,6 +233,9 @@ pub fn profile(error: &ProfileError) -> String {
             domain::NAME_MAX_CHARS
         ),
         ProfileError::DuplicateName => "Ya existe un perfil con ese nombre.".into(),
+        ProfileError::TooMany => {
+            format!("Ya hay {MAX_PROFILES} perfiles. Elimina uno para crear otro.")
+        }
         ProfileError::NotFound => "El perfil no existe.".into(),
         ProfileError::UnsupportedLanguage => "Ese idioma no se puede elegir.".into(),
         ProfileError::Storage(_) => {
@@ -220,21 +278,29 @@ mod tests {
             ),
             (
                 addon(&AddonError::InvalidAddress(detail.clone())),
-                "Escribe una dirección completa que termine en /manifest.json.",
+                "Introduce una URL completa que termine en /manifest.json.",
             ),
             (
                 addon(&AddonError::Unavailable(detail.clone())),
-                "El addon no responde. Revisa la dirección o inténtalo más tarde.",
+                "El addon no responde. Revisa la URL o inténtalo más tarde.",
             ),
             (
                 addon(&AddonError::NotAnAddon(detail.clone())),
-                "Esta dirección no es de un addon. Revisa que esté completa.",
+                "La URL no corresponde a un addon. Revisa que esté completa.",
             ),
             (
                 addon(&AddonError::Storage(detail.clone())),
                 "No se pudo instalar el addon. Inténtalo de nuevo.",
             ),
             (store(&AddonError::Storage(detail)), STORE),
+            (
+                addon_file(&AddonError::FileTooBig, true),
+                "Ese archivo pesa más de 1 MB. Elige la lista de addons que exportaste.",
+            ),
+            (
+                addon_file(&AddonError::TooManyAddons, true),
+                "Ese archivo trae más de 100 addons. Repártelos en varios e impórtalos uno a uno.",
+            ),
             (
                 store(&AddonError::NewerDatabase(9)),
                 "Estos datos son de una versión más nueva de vttvBox. Actualiza la app para abrirlos.",

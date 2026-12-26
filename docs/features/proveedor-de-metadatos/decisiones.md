@@ -1,4 +1,10 @@
+> Estado: aprobado
+> Última actualización: 2026-12-25
+> Modo: new-feature
+
 # AD-81 Cinemeta y TMDB opcional
+
+**Estado** Sustituida por AD-168 (2026-12-25), salvo la identidad de los títulos sin número de TMDB.
 
 El usuario aprobó el 2026-12-21 la excepción a AD-35, AGENTS.md y RNF-02. Cinemeta es el proveedor inicial. Solo se interpreta el manifiesto https://v3-cinemeta.strem.io/manifest.json de com.linvo.cinemeta para catalog y meta. Se ignoran addon_catalog, repositorios, addons, streams, enlaces y subtítulos. No figura en instalados. AD-74 se mantiene independiente.
 
@@ -43,6 +49,8 @@ El usuario aprobó traducir los géneros de Cinemeta. Sustituye lo dicho arriba 
 
 # AD-82 Relacionados calculados con Cinemeta
 
+**Estado** Retirada por AD-168 (2026-12-25).
+
 Aprobada por el usuario el 2026-12-21. Sustituye, en «Lo que Cinemeta no da» de AD-81, que no haya recomendaciones.
 
 - Con Cinemeta activo, la aplicación las calcula detrás del puerto `RelatedProvider`. TMDB no lo usa: su adaptador no lo implementa y la ficha no cambia.
@@ -53,6 +61,8 @@ Aprobada por el usuario el 2026-12-21. Sustituye, en «Lo que Cinemeta no da» d
 - El encabezado con Cinemeta es «También te puede gustar».
 
 # AD-83 Fotos del reparto desde Wikidata y Wikimedia Commons
+
+**Estado** Retirada por AD-168 (2026-12-25).
 
 Aprobada por el usuario el 2026-12-21. Sustituye, en «Lo que Cinemeta no da» de AD-81, que no haya retratos. CA-46.6 sigue siendo cierto: no se pide ninguna imagen a TMDB.
 
@@ -118,3 +128,57 @@ Pedida por el usuario el 2026-12-23: las portadas guardadas tardaban como si vin
 - Al primer uso de la sesión se recorre la carpeta y queda un índice en memoria, así que saber que una imagen falta no toca el disco. Los archivos anteriores se renombran, sin descargarlos.
 - Las guardadas que se ven se leen a la vez y se pintan juntas. En la ficha y en los episodios van delante de las que se descargan.
 - Las listas de Películas, Series y los géneros se siguen pidiendo a la red: hasta que llegan no se sabe qué portadas buscar. Solo Inicio guarda las suyas (AD-112).
+
+# AD-149 Tarjetas de proveedor y qué otros proveedores sirven
+
+**Estado** Sustituida por AD-168 (2026-12-25): con un solo proveedor no hay tarjetas.
+
+Pedida por el usuario el 2026-12-24: no entendía el selector y pidió buscar más proveedores gratuitos.
+
+- Cada proveedor es una tarjeta que se elige. La clave de TMDB solo aparece al necesitarla. Sustituye la presentación de CA-46.4 y CA-46.7; validar, guardar, sustituir y borrar la clave no cambia.
+- Un proveedor completo tiene que dar películas y series y reconocer el identificador de IMDb, porque de él dependen las fuentes y la biblioteca (AD-81).
+
+Candidatos comprobados el 2026-12-24:
+
+| Candidato | Clave | Contenido | IMDb | Condiciones | Resultado |
+|---|---|---|---|---|---|
+| Wikidata | no | películas y series | sí: 100 de 100 populares; nombre en español en 75 y artículo en la Wikipedia en español en 87 | CC0 en los datos, CC BY-SA en los textos de Wikipedia | No es un catálogo, pero puede poner en español lo que da Cinemeta. Ya se consulta para las fotos (AD-83) |
+| TVmaze | no | solo series, en inglés | sí: 15 de 15 | CC BY-SA con enlace a TVmaze | Sin películas ni lista de populares, y no añade nada a Cinemeta |
+| AniList | no | anime | no lo da | gratis hasta 150 dólares de ingresos al mes | Sin IMDb no hay fuentes. Depende de HU-38 |
+| Kitsu | no | anime | no lo da | no se encontraron condiciones oficiales | Descartado por eso |
+| Jikan | no | anime | no lo da | lee MyAnimeList sin afiliación | No respondió en dos intentos. Descartado |
+
+- Ningún candidato puede ser hoy un tercer proveedor completo. Lo recomendado es completar Cinemeta con Wikidata y Wikipedia, para tener textos en español sin clave. Necesita la aprobación del usuario y su propia historia, porque amplía a quién se consulta.
+
+# AD-168 TMDB como único proveedor, con la clave integrada
+
+Pedida por el usuario el 2026-12-25: quitar Cinemeta por completo, usar TMDB por defecto e integrar su clave en la versión publicada. Sustituye a AD-81, AD-82, AD-83 y AD-149.
+
+### Por qué
+
+- Los términos de Stremio (consultados el 2026-12-25) permiten acceder a los metadatos solo para usar sus servicios y prohíben extraerlos por medios automáticos. No nombran Cinemeta, y no se encontró ningún permiso para aplicaciones de terceros.
+- TMDB es gratis para uso no comercial con atribución. Un uso comercial exige un acuerdo escrito con TMDB.
+
+### La clave
+
+- Orden: la que guarda la persona en el almacén del sistema, `TMDB_API_KEY` en el entorno o en `.env`, y la integrada.
+- `infra-meta/build.rs` integra `TMDB_API_KEY`, del entorno o del `.env` de la raíz, solo al compilar con `--release`. En desarrollo se lee al abrir la aplicación. El valor no se versiona.
+- No se ofusca: la clave se puede sacar del ejecutable o del tráfico propio, y ofuscarla no lo impide.
+- Riesgo aceptado por el usuario: si alguien abusa de la clave, TMDB puede desactivarla y deja de funcionar en todas las copias instaladas. La salida es publicar una versión con otra clave; mientras tanto vale una clave propia. Según el foro de TMDB, el límite de peticiones es por IP; su documentación no lo aclara.
+- Una versión compilada sin clave funciona igual y pide una en Configuración → Catálogo.
+
+### Qué se retira
+
+- El cliente de Cinemeta, las imágenes de MetaHub, los relacionados calculados (HU-47), las fotos de Wikimedia (HU-48) y la elección de proveedor. La ficha de TMDB ya trae recomendaciones y retratos.
+- El puerto `MetadataStore`. La tabla `metadata_ids` y el ajuste `metadata_source` quedan en la base sin usarse: borrarlos no aporta nada y no se podría deshacer.
+- El último Inicio de Cinemeta guardado en el equipo se borra al abrir.
+
+### Lo que ya estaba guardado
+
+- Todas las instalaciones pasan a TMDB, también las que habían elegido Cinemeta. Favoritos, colecciones y progreso no se tocan.
+- Un título sin número de TMDB conserva su identidad de AD-81 y se busca en TMDB por su IMDb.
+- Una portada guardada con la dirección de MetaHub se pide a TMDB por el IMDb que lleva esa dirección, sin reescribir la base. Las de los catálogos de addons se piden igual, con la dirección interna `imdb:tt…` (cambia lo que decía AD-126 sobre MetaHub). Cuesta una consulta por portada nueva; después sale del disco.
+
+### Atribución
+
+«Acerca de» muestra el logotipo de TMDB y el aviso con la redacción de sus términos. Cambia lo que decía AD-39 sobre no incluir el logotipo: los términos exigen usarlo y su página de atribución publica los archivos.

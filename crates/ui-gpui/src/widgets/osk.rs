@@ -8,10 +8,14 @@ use crate::widgets::button::named;
 use crate::widgets::icon::{self, glyph};
 use gpui::{ClickEvent, Context, Div, SharedString, Window, div, prelude::*, rems};
 
+/// Tecla del teclado en pantalla.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
+    /// Un carácter.
     Char(char),
+    /// El espacio.
     Space,
+    /// Borrar la última letra.
     Backspace,
     /// Alterna entre letras y números.
     Layout,
@@ -45,7 +49,9 @@ pub fn osk<V: 'static>(
             let cap = cap.child(glyph(icon::BACKSPACE, theme::text()));
             named(cap, label.to_owned(), Some(&spot))
         } else {
-            cap.child(SharedString::from(label.to_owned()))
+            cap.role(gpui::accesskit::Role::Button)
+                .aria_label(SharedString::from(label.to_owned()))
+                .child(SharedString::from(label.to_owned()))
         };
         input::clickable(
             theme::pointer(cap),

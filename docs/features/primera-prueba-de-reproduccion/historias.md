@@ -15,7 +15,7 @@ Cubre: RF-01.1, RF-02.1, RF-10.1
 **Criterios de aceptación.**
 
 1. CA-01.1: Al abrir la aplicación con conexión a internet, se muestran una lista de películas y una lista de series, y ninguna está vacía.
-2. CA-01.2: Cada elemento de las listas muestra póster, nombre y sinopsis.
+2. CA-01.2: Cada elemento de las listas muestra póster, nombre y sinopsis. Sustituido por CA-15.4 y AD-39 (2026-12-24).
 3. CA-01.3: Para tres títulos elegidos al azar, el nombre y el año mostrados coinciden con los de su página en TMDB.
 4. CA-01.4: La atribución a TMDB está visible en la interfaz principal. Sustituido por AD-91 (2026-12-22): va en Configuración → Acerca de.
 
@@ -57,7 +57,7 @@ Cubre: RF-04.1, RF-05.1, RNF-04.1
 6. CA-03.6: Con la conexión limitada a 15 Mbps o menos, la aplicación espera entre 30 y 60 segundos al mismo addon y luego hace lo mismo que en CA-03.5.
 7. CA-03.7: Al compilar en Windows o Linux de 64 bits (x86_64), en debug o en release, si falta libmpv se descarga sola y queda junto al ejecutable; la aplicación abre sin el aviso de que falta el reproductor. Sin conexión, la compilación termina con un aviso y la siguiente lo intenta de nuevo.
 
-**Estado.** en progreso: CA-03.1 a CA-03.6 están `blocked` en `docs/04-calidad.md` porque el código cambió y falta reobservarlos. AD-23, AD-24 y AD-25 están aprobadas; AD-25 se implementó en `c0860f6` con medición de hasta 1 MiB de un póster de TMDB, clasificación `<= 15 Mbps` como lenta y espera de 45 s tras una caída. Para CA-03.5/CA-03.6 falta observar bajo las condiciones del criterio; CA-03.6 además requiere limitar el enlace a 15 Mbps o menos.
+**Estado.** en progreso: CA-03.1 a CA-03.6 están `blocked` en `docs/04-calidad.md` porque el código cambió y falta reobservarlos. CA-03.7 tiene `pass` (Windows 2026-12-22, Linux 2026-12-25; AD-165 y AD-167). AD-23, AD-24 y AD-25 están aprobadas; AD-25 se implementó en `c0860f6` con medición de hasta 1 MiB de un póster de TMDB, clasificación `<= 15 Mbps` como lenta y espera de 45 s tras una caída. Para CA-03.5/CA-03.6 falta observar bajo las condiciones del criterio; CA-03.6 además requiere limitar el enlace a 15 Mbps o menos.
 
 ## HU-04: Cambiar la pista de audio
 
@@ -87,4 +87,4 @@ Cubre: RF-07.1
 4. CA-05.4: Al ocultar los subtítulos, no se muestra ningún texto sobre el video.
 5. CA-05.5: Con una película sin subtítulos disponibles, la interfaz indica que no hay y la reproducción no se interrumpe.
 
-**Estado.** implementación disponible; criterios `blocked` en `docs/04-calidad.md` hasta observación completa.
+**Estado.** verificada en Windows (2026-12-24).

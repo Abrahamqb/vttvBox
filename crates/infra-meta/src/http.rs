@@ -1,3 +1,5 @@
+//! Peticiones con reintentos, límite de tamaño y errores del puerto.
+
 use super::{Auth, TmdbClient};
 use application::MetadataError;
 use reqwest::blocking::RequestBuilder;
@@ -26,8 +28,13 @@ impl Pause {
     }
 }
 
+/// Fallo de una petición. Separa la falta de conexión, que la búsqueda explica aparte.
 pub(super) enum RequestError {
+    /// No hay conexión. Lleva el motivo.
     Offline(String),
+    /// El servicio no tiene lo que se pide (404 o 410). Lleva el estado.
+    NotFound(u16),
+    /// Cualquier otro fallo.
     Metadata(MetadataError),
 }
 
@@ -35,12 +42,14 @@ impl From<RequestError> for MetadataError {
     fn from(error: RequestError) -> Self {
         match error {
             RequestError::Offline(reason) => Self::Offline(reason),
+            RequestError::NotFound(status) => Self::Unavailable(format!("estado HTTP {status}")),
             RequestError::Metadata(error) => error,
         }
     }
 }
 
 impl TmdbClient {
+    /// Pide `path` a la API de TMDB y lee la respuesta como `T`.
     pub(super) fn api_get<T: DeserializeOwned>(
         &self,
         path: &str,
@@ -50,6 +59,7 @@ impl TmdbClient {
             .map_err(Into::into)
     }
 
+    /// Como `api_get`, pero distingue la falta de conexión.
     pub(super) fn api_get_with_connection<T: DeserializeOwned>(
         &self,
         path: &str,
@@ -80,10 +90,19 @@ impl TmdbClient {
         })
     }
 }
+/// Hace una petición con reintentos y límite de tamaño, y devuelve el cuerpo.
 pub(super) fn get_with_retries(
     request: impl Fn() -> RequestBuilder,
 ) -> Result<Vec<u8>, RequestError> {
     retrying(None, request)
+}
+
+/// Como `get_with_retries`, para una imagen: si no existe lo dice aparte, para no dejar su hueco.
+pub(super) fn get_image(request: impl Fn() -> RequestBuilder) -> Result<Vec<u8>, MetadataError> {
+    get_with_retries(request).map_err(|error| match error {
+        RequestError::NotFound(_) => MetadataError::NotFound,
+        error => error.into(),
+    })
 }
 
 /// Como `get_with_retries`, para servicios que piden esperar (AD-83): ante un 429, o un 503
@@ -147,6 +166,9 @@ fn send(request: RequestBuilder, pause: Option<&Pause>) -> Result<Vec<u8>, (Requ
     let status = response.status();
     if status == StatusCode::UNAUTHORIZED {
         return Err((RequestError::Metadata(MetadataError::Unauthorized), false));
+    }
+    if matches!(status, StatusCode::NOT_FOUND | StatusCode::GONE) {
+        return Err((RequestError::NotFound(status.as_u16()), false));
     }
     if !status.is_success() {
         let mut retry = status.is_server_error() || status == StatusCode::TOO_MANY_REQUESTS;

@@ -2,6 +2,8 @@
 
 use crate::stream_language::language;
 
+/// Idioma de un audio o de unos subtítulos. Separa las variantes del español porque la aplicación
+/// las ofrece por separado.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Language {
     /// Español latino.
@@ -10,7 +12,9 @@ pub enum Language {
     SpanishSpain,
     /// Español sin precisar cuál.
     Spanish,
+    /// Inglés.
     English,
+    /// Japonés.
     Japanese,
     /// Otro, con su código ISO 639-2/T (o el de dos letras, si no está en `KNOWN`);
     /// [`Language::OTHER`] si no se sabe cuál.

@@ -6,20 +6,18 @@ use crate::input::{self, Spot};
 use crate::screens::profiles::initial;
 use crate::theme;
 use crate::widgets::button::RING_ROOM;
-use crate::widgets::button::button;
 use crate::widgets::continue_row::{Resume, left_text, with_bar};
 use crate::widgets::icon::{self, glyph};
 use crate::widgets::poster_card::{Card, Picture, poster_card};
 use crate::widgets::row::scroll_row;
-use crate::widgets::side_panel::{SidePanel, fading_list};
 use crate::widgets::skeleton;
-use application::{BrowseCatalog, CastPhotos, PhotoCredit};
+use application::{BrowseCatalog, MetadataError};
 use domain::{Title, TitleDetails, TitleKind};
 use gpui::accesskit::Role;
 use gpui::{
-    AnyElement, App, AsyncApp, ClickEvent, Context, Div, FontWeight, Image, IndentAdjustment,
-    LineFragment, ObjectFit, Pixels, Rgba, ScrollHandle, SharedString, Stateful, WeakEntity,
-    Window, div, img, prelude::*, px, relative, rems,
+    AnyElement, App, ClickEvent, Context, Div, FontWeight, Image, IndentAdjustment, LineFragment,
+    ObjectFit, Pixels, Rgba, ScrollHandle, SharedString, Stateful, Window, div, img, prelude::*,
+    px, relative, rems,
 };
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
@@ -29,8 +27,6 @@ use std::time::Duration;
 
 /// Lo que la cabecera espera a la ficha y a su foto antes de salir sin ellas, como en Inicio.
 const SHEET_WAIT: Duration = Duration::from_secs(4);
-/// Diálogo de autor y licencia de las fotos del reparto.
-const CREDITS: &str = "photo-credits";
 
 /// Tarjetas de «Más como esta» y personas del reparto que se muestran.
 const MAX_MORE: usize = 12;
@@ -47,28 +43,38 @@ pub(crate) type OpenTitle<V> = fn(&mut V, Title, &mut Window, &mut Context<V>);
 
 /// Controles que pone la vista dueña: Volver, Reproducir y «+» (que ella conoce).
 pub(crate) struct Controls {
+    /// Botón Volver.
     pub back: AnyElement,
+    /// Botón Reproducir.
     pub play: AnyElement,
+    /// Botón de favoritos, pendientes y colecciones.
     pub add: Option<AnyElement>,
     /// Avance de lo que se dejó a medias: la barra bajo el botón y lo que queda en los datos.
     pub resume: Option<Resume>,
     /// Contenido propio de la vista (en una serie, temporadas y episodios), tras la cabecera.
     pub body: Option<AnyElement>,
+    /// Qué secciones se muestran.
     pub show: Show,
 }
 
 /// Secciones de TMDB que se pintan bajo la cabecera.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Show {
+    /// Reparto y recomendados.
     All,
+    /// Solo el reparto.
     Cast,
+    /// Solo los recomendados.
     More,
+    /// Ninguna.
     Nothing,
 }
 
 /// Aviso a la vista dueña al terminar la carga de la ficha: `Err` con el motivo si falló.
 pub(crate) type Loaded<V> = fn(&mut V, Result<(), String>, &mut Context<V>);
 
+/// Ficha de un título: metadatos, fondo, reparto y recomendados. La usan las películas y las
+/// series.
 pub(crate) struct Detail {
     details: Option<TitleDetails>,
     backdrop: Option<Arc<Image>>,
@@ -91,15 +97,10 @@ pub(crate) struct Detail {
     expanded: Rc<Cell<bool>>,
     /// Cargas pedidas: lo que llegue de una anterior se descarta.
     pub(crate) generation: u64,
-    /// Los relacionados los calcula la aplicación, no los da el proveedor (AD-82).
-    pub(crate) suggested: bool,
-    /// Autor y licencia de cada foto del reparto que se muestra (AD-83).
-    photo_credits: Vec<(String, PhotoCredit)>,
-    credits_open: bool,
-    credits_scroll: ScrollHandle,
 }
 
 impl Detail {
+    /// Ficha vacía, sin cargar.
     pub fn new() -> Self {
         Self {
             details: None,
@@ -115,111 +116,20 @@ impl Detail {
             page: ScrollHandle::new(),
             expanded: Rc::default(),
             generation: 0,
-            suggested: false,
-            photo_credits: Vec::new(),
-            credits_open: false,
-            credits_scroll: ScrollHandle::new(),
         }
     }
 
-    pub(crate) fn suggested(&self) -> bool {
-        self.suggested
-    }
-
-    pub(crate) fn more_heading(&self) -> &'static str {
-        if self.suggested {
-            "También te puede gustar"
-        } else {
-            "Más como esta"
-        }
-    }
-
-    /// Pone los relacionados que llegaron después, si aún son de la carga a la vista.
-    pub(crate) fn suggest(&mut self, generation: u64, titles: Vec<Title>) -> bool {
-        let current = self.generation == generation;
-        if let Some(details) = self.details.as_mut().filter(|_| current) {
-            details.recommendations = titles;
-        }
-        current
-    }
-
-    /// Pone el reparto con fotos que llegó después, si aún es de la carga a la vista.
-    pub(crate) fn portray(&mut self, generation: u64, found: CastPhotos) -> bool {
-        let current = self.generation == generation;
-        if let Some(details) = self.details.as_mut().filter(|_| current) {
-            details.cast = found.cast;
-            self.photo_credits.clear();
-            for photo in found.photos {
-                let image = Arc::new(crate::widgets::picture(photo.bytes));
-                self.images.insert(photo.url, image);
-                self.photo_credits.push((photo.name, photo.credit));
-            }
-        }
-        current
-    }
-
-    /// Lo que el proveedor no trae y se busca tras pintar la ficha (AD-82, AD-83). El reparto
-    /// se aplica antes que los relacionados, que van debajo: así no desplaza nada ya pintado.
-    /// Un fallo no se avisa.
-    fn load_extras<V: 'static>(
-        catalog: BrowseCatalog,
-        details: TitleDetails,
-        generation: u64,
-        cx: &mut Context<V>,
-        me: fn(&mut V) -> &mut Detail,
-    ) {
-        cx.spawn(async move |this, cx| {
-            let (source, sheet) = (catalog.clone(), details.clone());
-            let cast = cx
-                .background_executor()
-                .spawn(async move { source.cast_photos(&sheet, MAX_CAST) });
-            let source = catalog.clone();
-            let related = cx
-                .background_executor()
-                .spawn(async move { source.related(&details) });
-            match cast.await {
-                Ok(Some(found)) => {
-                    let shown = this.update(cx, |view, cx| {
-                        cx.notify();
-                        me(view).portray(generation, found)
-                    });
-                    if !shown.unwrap_or(false) {
-                        return;
-                    }
-                }
-                Ok(None) => {}
-                Err(error) => tracing::warn!(%error, "no se pudieron cargar las fotos del reparto"),
-            }
-            let titles = match related.await {
-                Ok(titles) => titles,
-                Err(error) => {
-                    tracing::warn!(%error, "no se pudieron calcular los relacionados");
-                    return;
-                }
-            };
-            let urls: Vec<String> = titles
-                .iter()
-                .take(MAX_MORE)
-                .filter_map(|title| title.poster.clone())
-                .collect();
-            let shown = this.update(cx, |view, cx| {
-                cx.notify();
-                me(view).suggest(generation, titles)
-            });
-            if shown.unwrap_or(false) {
-                load_images(&this, cx, catalog, urls, me).await;
-            }
-        })
-        .detach();
-    }
+    /// Metadatos, cuando ya se cargaron.
     pub(crate) fn details(&self) -> Option<&TitleDetails> {
         self.details.as_ref()
     }
 
+    /// Si hay reparto que mostrar.
     pub(crate) fn has_cast(&self) -> bool {
         self.details.as_ref().is_some_and(|d| !d.cast.is_empty())
     }
 
+    /// Si hay recomendados que mostrar.
     pub(crate) fn has_more(&self) -> bool {
         self.details
             .as_ref()
@@ -237,6 +147,19 @@ impl Detail {
             && !self.decoded.get()
             && !self.photo_failed;
         !self.overdue && (self.loading || photo_due)
+    }
+
+    /// Una portada que no existe saca su título de los recomendados (CA-47.2); con un fallo de
+    /// red pasajero se queda, con su nombre.
+    pub(crate) fn picture_failed(&mut self, url: String, error: &MetadataError) {
+        if *error == MetadataError::NotFound
+            && let Some(details) = &mut self.details
+        {
+            // Cortados antes: no debe asomar uno cuya portada no se pidió.
+            details.recommendations.truncate(MAX_MORE);
+            (details.recommendations).retain(|title| title.poster.as_ref() != Some(&url));
+        }
+        self.failed.insert(url);
     }
 
     fn picture_of(&self, url: Option<&String>) -> Picture {
@@ -277,7 +200,6 @@ impl Detail {
         done: Loaded<V>,
     ) {
         self.generation += 1;
-        self.photo_credits.clear();
         self.failed.clear();
         self.decoded.set(false);
         (self.loading, self.photo_failed, self.overdue) = (true, false, false);
@@ -294,7 +216,6 @@ impl Detail {
             .ok();
         })
         .detach();
-        self.suggested = catalog.suggests_related();
         cx.spawn(async move |this, cx| {
             let service = catalog.clone();
             let result = cx
@@ -342,9 +263,6 @@ impl Detail {
                     return;
                 }
                 me(view).loading = false;
-                if catalog.suggests_related() || catalog.shows_portraits() {
-                    Self::load_extras(catalog.clone(), details.clone(), generation, cx, me);
-                }
                 me(view).details = Some(details);
                 done(view, Ok(()), cx);
                 cx.notify();
@@ -366,19 +284,22 @@ impl Detail {
                             .map(|bytes| (is_backdrop.then(|| theme::photo_tint(&bytes)), bytes))
                     })
                     .await;
-                let Ok((tint, bytes)) = result else {
-                    tracing::warn!("no se pudo cargar una imagen de la ficha");
-                    this.update(cx, |view, cx| {
-                        let detail = me(view);
-                        if is_backdrop {
-                            detail.photo_failed = true;
-                        } else {
-                            detail.failed.insert(url);
-                        }
-                        cx.notify();
-                    })
-                    .ok();
-                    continue;
+                let (tint, bytes) = match result {
+                    Ok(found) => found,
+                    Err(error) => {
+                        tracing::warn!("no se pudo cargar una imagen de la ficha");
+                        this.update(cx, |view, cx| {
+                            let detail = me(view);
+                            if is_backdrop {
+                                detail.photo_failed = true;
+                            } else {
+                                detail.picture_failed(url, &error);
+                            }
+                            cx.notify();
+                        })
+                        .ok();
+                        continue;
+                    }
                 };
                 let image = Arc::new(crate::widgets::picture(bytes));
                 this.update(cx, |view, cx| {
@@ -397,6 +318,8 @@ impl Detail {
         .detach();
     }
 
+    /// Dibuja la ficha de `title`. `open`
+    /// abre un recomendado.
     pub fn render<V: 'static>(
         &self,
         title: &Title,
@@ -404,7 +327,6 @@ impl Detail {
         window: &mut Window,
         cx: &mut Context<V>,
         open: OpenTitle<V>,
-        me: fn(&mut V) -> &mut Detail,
     ) -> Stateful<Div> {
         let details = self.details.as_ref();
         let (body, show) = (controls.body.take(), controls.show);
@@ -444,7 +366,7 @@ impl Detail {
             .pb_6();
         let cast = details
             .filter(|_| matches!(show, Show::All | Show::Cast))
-            .and_then(|details| self.cast(details, headed, window, cx, me));
+            .and_then(|details| self.cast(details, headed, window, cx));
         let more = details
             .filter(|_| !waiting && matches!(show, Show::All | Show::More))
             .and_then(|details| self.more(details, headed, window, cx, open));
@@ -456,12 +378,7 @@ impl Detail {
             };
             page.child(hero).child(rows)
         });
-        div()
-            .id("sheet")
-            .size_full()
-            .relative()
-            .child(page)
-            .children(self.credits_dialog(title.name.clone(), cx, me))
+        div().id("sheet").size_full().relative().child(page)
     }
 
     /// La banda con la foto, bajo el oscurecido, y la cabecera del título encima.
@@ -524,6 +441,8 @@ impl Detail {
             let flag = self.expanded.clone();
             input::clickable(
                 theme::pointer(div().id("synopsis-more"))
+                    .role(gpui::accesskit::Role::Button)
+                    .aria_label(if expanded { "Leer menos" } else { "Leer más" })
                     .px_2()
                     .py_1()
                     .ml(rems(-0.5))
@@ -560,7 +479,6 @@ impl Detail {
         headed: bool,
         window: &Window,
         cx: &mut Context<V>,
-        me: fn(&mut V) -> &mut Detail,
     ) -> Option<Div> {
         if details.cast.is_empty() {
             return None;
@@ -612,24 +530,6 @@ impl Detail {
                         ),
                 )
         });
-        let credits = (!self.photo_credits.is_empty()).then(|| {
-            input::clickable(
-                theme::pointer(div().id("photo-credits"))
-                    .px_2()
-                    .py_1()
-                    .ml(rems(-0.5))
-                    .rounded_md()
-                    .text_sm()
-                    .child("Créditos de las fotos"),
-                Spot::new("sheet/photo-credits"),
-                cx,
-                move |view, _, _, cx| {
-                    input::open_dialog(CREDITS, cx);
-                    me(view).credits_open = true;
-                    cx.notify();
-                },
-            )
-        });
         // Las columnas se reparten todo el ancho de la fila (CA-57.5).
         let width = f32::from(window.viewport_size().width) / f32::from(window.rem_size())
             - theme::left(cx)
@@ -645,112 +545,7 @@ impl Detail {
                         .grid_cols(columns as u16)
                         .gap_4()
                         .children(people),
-                )
-                .children(credits),
-        )
-    }
-
-    fn close_credits(&mut self, cx: &mut App) {
-        input::close_dialog(CREDITS, cx);
-        self.credits_open = false;
-    }
-
-    /// Autor y licencia de cada foto, con los enlaces que abre el navegador.
-    fn credits_dialog<V: 'static>(
-        &self,
-        subject: String,
-        cx: &mut Context<V>,
-        me: fn(&mut V) -> &mut Detail,
-    ) -> Option<AnyElement> {
-        if !self.credits_open {
-            return None;
-        }
-        let link =
-            |key: String, label: &'static str, url: &str, row: usize, cx: &mut Context<V>| {
-                let url = url.to_owned();
-                let spot = Spot::new(key.clone())
-                    .in_dialog(CREDITS)
-                    .in_list(&self.credits_scroll, row);
-                let spot = if key == "credits/license/0" {
-                    spot.initial()
-                } else {
-                    spot
-                };
-                input::clickable(
-                    button(SharedString::from(key), label, theme::surface_2()),
-                    spot,
-                    cx,
-                    move |_, _, _, cx| cx.open_url(&url),
-                )
-            };
-        let rows: Vec<_> = self
-            .photo_credits
-            .iter()
-            .enumerate()
-            .map(|(i, (name, credit))| {
-                let license = link(
-                    format!("credits/license/{i}"),
-                    "Ver licencia",
-                    &credit.license_url,
-                    i,
-                    cx,
-                );
-                let source = link(
-                    format!("credits/source/{i}"),
-                    "Ver original",
-                    &credit.source_url,
-                    i,
-                    cx,
-                );
-                div()
-                    .flex_shrink_0()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .child(
-                        div()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(SharedString::from(name.clone())),
-                    )
-                    .child(div().text_sm().child(SharedString::from(format!(
-                        "Foto: {}  ·  {}",
-                        credit.author, credit.license
-                    ))))
-                    .child(div().flex().gap_2().child(license).child(source))
-            })
-            .collect();
-        let list = div()
-            .id("credits")
-            .debug_selector(|| "credits-list".into())
-            .track_scroll(&self.credits_scroll)
-            .overflow_y_scroll()
-            .flex()
-            .flex_col()
-            .gap_4()
-            .children(rows);
-        let note = div()
-            .flex_shrink_0()
-            .text_sm()
-            .child("Fotos de Wikimedia Commons, recortadas en círculo.");
-        Some(
-            SidePanel {
-                dialog: CREDITS,
-                subject,
-                title: "Créditos de las fotos",
-                close_key: "credits/close",
-                note: None,
-            }
-            .render(
-                vec![
-                    note.into_any_element(),
-                    fading_list(&self.credits_scroll, list, cx).into_any_element(),
-                ],
-                move |view, cx| {
-                    me(view).close_credits(cx);
-                    cx.notify();
-                },
-                cx,
-            ),
+                ),
         )
     }
 
@@ -771,10 +566,11 @@ impl Detail {
             .take(MAX_MORE)
             .enumerate()
             .map(|(i, title)| {
-                let key = format!("movie/more/{i}");
+                // Por título y no por posición: si se va uno, el foco sigue en el suyo.
+                let key = format!("movie/more/{}", title.id);
                 let chosen = title.clone();
                 poster_card(
-                    ("more", i),
+                    ("more", title.id),
                     Card {
                         title,
                         genre: None,
@@ -789,49 +585,13 @@ impl Detail {
                 .into_any_element()
             });
         Some(
-            section("movie-more", headed.then_some(self.more_heading())).child(
+            section("movie-more", headed.then_some("Más como esta")).child(
                 // El relleno de la tarjeta queda fuera: el póster se alinea con el título.
                 div()
                     .ml(rems(-0.25))
                     .child(scroll_row("movie-more-row", &self.more, cards)),
             ),
         )
-    }
-}
-
-/// Descarga una a una las imágenes pequeñas de la ficha; la que falle se queda sin pintar.
-async fn load_images<V: 'static>(
-    this: &WeakEntity<V>,
-    cx: &mut AsyncApp,
-    catalog: BrowseCatalog,
-    urls: Vec<String>,
-    me: fn(&mut V) -> &mut Detail,
-) {
-    for url in urls {
-        let (service, wanted) = (catalog.clone(), url.clone());
-        let Ok(bytes) = cx
-            .background_executor()
-            .spawn(async move { service.poster(&wanted) })
-            .await
-        else {
-            tracing::warn!("no se pudo cargar una imagen de la ficha");
-            let marked = this.update(cx, |view, cx| {
-                me(view).failed.insert(url);
-                cx.notify();
-            });
-            if marked.is_err() {
-                return;
-            }
-            continue;
-        };
-        let image = Arc::new(crate::widgets::picture(bytes));
-        let shown = this.update(cx, |view, cx| {
-            me(view).images.insert(url, image);
-            cx.notify();
-        });
-        if shown.is_err() {
-            return;
-        }
     }
 }
 
@@ -995,6 +755,7 @@ fn seasons_label(count: u16) -> String {
     }
 }
 
+/// Duración para mostrar, por ejemplo «1 h 45 min».
 pub(crate) fn runtime(minutes: u16) -> String {
     match (minutes / 60, minutes % 60) {
         (0, m) => format!("{m} min"),

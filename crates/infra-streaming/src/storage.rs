@@ -21,11 +21,13 @@ use std::sync::{Arc, Mutex};
 /// del video, y una pieza rara vez pasa de 32 MiB.
 const MAX_DISCARDED_BYTES: usize = 128 * 1024 * 1024;
 
+/// Si el nombre del archivo es de un vídeo.
 pub(crate) fn is_video_path(path: &Path) -> bool {
     path.file_name()
         .is_some_and(|name| is_video_file(&name.to_string_lossy()))
 }
 
+/// Crea el almacenamiento de un torrent sobre su caché.
 #[derive(Clone)]
 pub(crate) struct VideoOnlyFactory(pub(crate) Arc<Ring>);
 
@@ -101,6 +103,7 @@ impl Discarded {
     }
 }
 
+/// Almacenamiento que solo conserva los vídeos de un torrent; lo demás se descarta.
 pub(crate) struct VideoOnlyStorage {
     disk: Box<dyn TorrentStorage>,
     /// Por archivo del torrent, si es un video.

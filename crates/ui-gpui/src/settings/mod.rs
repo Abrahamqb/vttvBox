@@ -6,6 +6,9 @@ mod about;
 pub mod addons;
 pub mod general;
 pub mod metadata;
+pub mod performance;
+pub mod storage;
+pub mod video;
 
 use crate::input::{self, Spot};
 use crate::theme;
@@ -22,34 +25,53 @@ use gpui::{
     rems,
 };
 
-/// Aviso que piden los términos de TMDB (AD-19).
-pub(crate) const TMDB_NOTICE: &str =
-    "This product uses the TMDB API but is not endorsed or certified by TMDB.";
+/// Aviso que piden los términos de TMDB (AD-168).
+pub(crate) const TMDB_NOTICE: &str = "This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.";
 
 /// Texto provisional de los apartados legales: AGENTS.md §6 exige los definitivos antes de
 /// cualquier distribución pública.
 const LEGAL_PENDING: &str = "Este texto todavía no está disponible.";
 
+/// Secciones de Configuración.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Section {
+    /// Pantalla, navegación e idiomas.
     #[default]
     General,
+    /// Perfiles.
     Profiles,
     /// De dónde sale lo que se ve: addons y torrents (AD-123).
     Sources,
+    /// Proveedor de metadatos.
     Metadata,
+    /// Carpetas de los datos y de lo descargado.
+    Storage,
+    /// Cómo se muestra el vídeo.
+    Video,
+    /// Lo que se puede apagar para que el equipo trabaje menos.
+    Performance,
+    /// Versión y avisos.
     About,
 }
 
 impl Section {
     /// En el orden del menú: lo que se toca para ver algo va arriba (AD-92).
-    pub const ALL: [Self; 5] = [
+    const ALL: [Self; 8] = [
         Self::General,
         Self::Metadata,
         Self::Sources,
+        Self::Storage,
+        Self::Video,
+        Self::Performance,
         Self::Profiles,
         Self::About,
     ];
+
+    /// Las que tienen algo que ofrecer en este sistema: fuera de Windows solo hay una forma de
+    /// mostrar el vídeo (CA-120.6).
+    pub fn shown() -> impl Iterator<Item = Self> {
+        (Self::ALL.into_iter()).filter(|&s| s != Self::Video || cfg!(target_os = "windows"))
+    }
 
     fn icon(self) -> &'static [u8] {
         match self {
@@ -57,6 +79,9 @@ impl Section {
             Self::Profiles => icon::USERS,
             Self::Sources => icon::PUZZLE,
             Self::Metadata => icon::LAYOUT_GRID,
+            Self::Storage => icon::HARD_DRIVE,
+            Self::Video => icon::VIDEO,
+            Self::Performance => icon::GAUGE,
             Self::About => icon::INFO,
         }
     }
@@ -67,16 +92,23 @@ impl Section {
             Self::Profiles => "Perfiles",
             Self::Sources => "Fuentes",
             Self::Metadata => "Catálogo",
+            Self::Storage => "Almacenamiento",
+            Self::Video => "Vídeo",
+            Self::Performance => "Rendimiento",
             Self::About => "Acerca de",
         }
     }
 
+    /// Identificador para el foco y los elementos.
     pub(crate) fn key(self) -> &'static str {
         match self {
             Self::General => "general",
             Self::Profiles => "profiles",
             Self::Sources => "sources",
             Self::Metadata => "metadata",
+            Self::Storage => "storage",
+            Self::Video => "video",
+            Self::Performance => "performance",
             Self::About => "about",
         }
     }
@@ -281,23 +313,25 @@ fn legal(title: &'static str) -> Div {
 /// `switch_profile` lleva a la gestión de perfiles de HU-23.
 pub fn screen<V: 'static>(
     section: Section,
-    general: Div,
+    (general, video, performance): (Div, Div, Div),
     (addons, metadata): (&Entity<AddonsPanel>, &Entity<metadata::MetadataPanel>),
-    torrents: &Entity<TorrentPanel>,
+    (torrents, storage): (&Entity<TorrentPanel>, &Entity<storage::StoragePanel>),
     cx: &mut Context<V>,
     select: impl Fn(&mut V, Section, &mut Window, &mut Context<V>) + Clone + 'static,
     switch_profile: impl Fn(&mut V, &mut Context<V>) + 'static,
 ) -> Div {
-    let menu = Section::ALL.map(|s| {
-        let select = select.clone();
-        input::clickable(
-            entry(s, s == section),
-            Spot::new(format!("settings/{}", s.key())).in_menu(s == section),
-            cx,
-            move |this, _: &ClickEvent, window, cx| select(this, s, window, cx),
-        )
-        .when(s == Section::About, |row| row.mt_6())
-    });
+    let menu: Vec<_> = Section::shown()
+        .map(|s| {
+            let select = select.clone();
+            input::clickable(
+                entry(s, s == section),
+                Spot::new(format!("settings/{}", s.key())).in_menu(s == section),
+                cx,
+                move |this, _: &ClickEvent, window, cx| select(this, s, window, cx),
+            )
+            .when(s == Section::About, |row| row.mt_6())
+        })
+        .collect();
     let body = match section {
         Section::General => general,
         Section::Profiles => div()
@@ -321,45 +355,26 @@ pub fn screen<V: 'static>(
             .child(addons.clone())
             .child(torrents.update(cx, |panel, cx| panel.control(cx))),
         Section::Metadata => div().w_full().child(metadata.clone()),
+        Section::Storage => div().w_full().child(storage.clone()),
+        Section::Video => video,
+        Section::Performance => performance,
         Section::About => div()
             .flex()
             .flex_col()
             .gap_6()
             .child(about::brand(cx))
             .child(group("Subtítulos").child(note("Se piden a tus addons que los ofrecen. Si aun así falta el idioma de tu perfil, vttvBox los busca en OpenSubtitles. Quien los sirve recibe tu dirección IP y el título o episodio.")))
-            .when(
-                metadata.read(cx).source == application::MetadataSource::Cinemeta,
-                |view| view.child(group("Fotos del reparto").child(note("Las fotos del reparto se piden a Wikidata y Wikimedia Commons. Reciben tu dirección IP y qué ficha abres."))),
-            )
             .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
+                group("Metadatos e imágenes")
+                    .child(about::tmdb_logo())
                     .child(
                         div()
-                            .font_weight(FontWeight::BOLD)
-                            .child("Metadatos e imágenes"),
-                    )
-                    .when(
-                        metadata.read(cx).source == application::MetadataSource::Cinemeta,
-                        |view| view.child(div().debug_selector(|| "cinemeta-credit".into()).child(note("Catálogo y fichas de Cinemeta. Imágenes de MetaHub. Fotos del reparto de Wikidata y Wikimedia Commons."))),
-                    )
-                    .when(
-                        metadata.read(cx).source == application::MetadataSource::Tmdb,
-                        |view| {
-                            view.child(div().text_sm().child("TMDB (The Movie Database)."))
-                                // Sin logotipo: no se pudo leer la licencia de los recursos aprobados (AD-39).
-                                .child(
-                                    div()
-                                        .debug_selector(|| "tmdb-credit".into())
-                                        .text_sm()
-                                        .child(TMDB_NOTICE),
-                                )
-                        },
+                            .debug_selector(|| "tmdb-credit".into())
+                            .text_sm()
+                            .child(TMDB_NOTICE),
                     ),
             )
-            .child(group("Tipografía e iconos").child(note("Inter, de The Inter Project Authors, con licencia SIL OFL 1.1. Iconos de Hugeicons, con licencia MIT.")))
+            .child(group("Tipografía, iconos y avatares").child(note("Inter, de The Inter Project Authors, con licencia SIL OFL 1.1. Iconos de Hugeicons y avatares de blobatar, © 2026 Alain, ambos con licencia MIT.")))
             .child(legal("Términos de uso"))
             .child(legal("Retiro de contenido"))
             .child(legal("Contacto")),
@@ -432,6 +447,7 @@ mod tests {
         addons: Entity<AddonsPanel>,
         metadata: Entity<metadata::MetadataPanel>,
         torrents: Entity<TorrentPanel>,
+        storage: Entity<storage::StoragePanel>,
     }
 
     impl Render for Host {
@@ -443,9 +459,9 @@ mod tests {
             );
             let screen = screen(
                 self.section,
-                general,
+                (general, div(), div()),
                 (&self.addons, &self.metadata),
-                &self.torrents,
+                (&self.torrents, &self.storage),
                 cx,
                 |this, section, _, cx| {
                     this.section = section;
@@ -467,6 +483,7 @@ mod tests {
             addons: cx.new(|cx| AddonsPanel::new(Err("sin almacén".into()), cx)),
             metadata: cx.new(|cx| metadata::MetadataPanel::new(None, cx)),
             torrents: cx.new(|_| TorrentPanel::new(Err("sin motor".into()))),
+            storage: cx.new(|_| storage::StoragePanel::new(None)),
         });
         let focused = |key: &str, cx: &mut gpui::VisualTestContext| {
             cx.update(|window, cx| assert!(input::is_focused(key, window, cx), "{key}"));
@@ -492,6 +509,7 @@ mod tests {
             addons: cx.new(|cx| AddonsPanel::new(Err("sin almacén".into()), cx)),
             metadata: cx.new(|cx| metadata::MetadataPanel::new(None, cx)),
             torrents: cx.new(|_| TorrentPanel::new(Err("sin motor".into()))),
+            storage: cx.new(|_| storage::StoragePanel::new(None)),
         });
         cx.update(|window, cx| input::focus_for_test("settings/about-icon", window, cx));
         for face in [
@@ -507,12 +525,13 @@ mod tests {
 
     /// Lo que no cabe en una sección se alcanza desplazando (CA-57.2).
     #[gpui::test]
-    fn the_catalog_section_scrolls_when_it_does_not_fit(cx: &mut TestAppContext) {
+    fn a_section_scrolls_when_it_does_not_fit(cx: &mut TestAppContext) {
         let (_, cx) = cx.add_window_view(|_, cx| Host {
-            section: Section::Metadata,
+            section: Section::About,
             addons: cx.new(|cx| AddonsPanel::new(Err("sin almacén".into()), cx)),
             metadata: cx.new(|cx| metadata::MetadataPanel::new(None, cx)),
             torrents: cx.new(|_| TorrentPanel::new(Err("sin motor".into()))),
+            storage: cx.new(|_| storage::StoragePanel::new(None)),
         });
         cx.simulate_resize(gpui::size(gpui::px(700.), gpui::px(300.)));
         cx.run_until_parked();

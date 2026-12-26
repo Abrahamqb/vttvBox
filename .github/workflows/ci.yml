@@ -1,12 +1,15 @@
 name: CI
 
 on:
+  push:
+    branches: [develop]
   pull_request:
     branches: [main]
+    # "edited" repite los controles de título y autoría cuando cambia el texto.
     types: [opened, synchronize, reopened, edited, ready_for_review]
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -15,12 +18,15 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
 
+# Las acciones van por SHA y las herramientas por versión. La de Rust está en
+# rust-toolchain.toml (AD-136).
 jobs:
-  # Solo develop -> main es una combinacion valida de PR.
+  # Solo develop -> main es una combinación válida de PR.
   branch-policy:
     name: Branch policy
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Validate head to base
         env:
@@ -33,120 +39,143 @@ jobs:
           fi
 
   pr-title:
-    name: PR title (Conventional Commits)
+    name: Título del PR
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    permissions:
-      pull-requests: read
+    timeout-minutes: 5
     steps:
-      - uses: amannn/action-semantic-pull-request@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash .github/scripts/check-pr-title.sh --selftest
+      - name: Revisar el título
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: bash .github/scripts/check-pr-title.sh
 
-  # Cada commit y PR debe tener una persona responsable: sin coautores ni
-  # atribuciones de herramientas de IA (ver AGENTS.md, reglas de la casa).
+  # Cada commit y PR debe tener una persona responsable (AGENTS.md, reglas de la casa).
   attribution:
     name: Sin atribución de IA
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Revisar commits y texto del PR
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          PR_BRANCH: ${{ github.head_ref }}
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
-        run: |
-          PATTERN='(co-authored-by:.*(claude|anthropic|copilot|openai|chatgpt|gpt|gemini|cursor|codeium|devin|aider))|(generated (with|by).*(claude|copilot|chatgpt|gpt|gemini|cursor|codeium|devin|aider))'
-          if git log --format=%B "$BASE_SHA..$HEAD_SHA" | grep -iE "$PATTERN"; then
-            echo "::error::Hay commits con coautor o atribución de IA. Quita esas líneas: debe haber siempre una persona responsable."
-            exit 1
-          fi
-          if printf '%s\n%s\n' "$PR_TITLE" "$PR_BODY" | grep -iE "$PATTERN"; then
-            echo "::error::El título o la descripción del PR contiene una atribución de IA. Quítala."
-            exit 1
-          fi
+        run: bash .github/scripts/check-authorship.sh
 
   secrets-scan:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: read
+    timeout-minutes: 10
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: gitleaks/gitleaks-action@v3
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-  # Los jobs de Rust se activan solos cuando exista Cargo.toml.
-  detect:
-    name: Detect Rust workspace
-    runs-on: ubuntu-latest
-    outputs:
-      rust: ${{ steps.d.outputs.rust }}
-      deny: ${{ steps.d.outputs.deny }}
-    steps:
-      - uses: actions/checkout@v7
-      - id: d
+          persist-credentials: false
+      - name: Install Gitleaks
         run: |
-          [ -f Cargo.toml ] && echo "rust=true" >> "$GITHUB_OUTPUT" || echo "rust=false" >> "$GITHUB_OUTPUT"
-          [ -f deny.toml ] && echo "deny=true" >> "$GITHUB_OUTPUT" || echo "deny=false" >> "$GITHUB_OUTPUT"
+          curl -fsSL -o "$RUNNER_TEMP/gitleaks.tar.gz" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  ${RUNNER_TEMP}/gitleaks.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+      - name: Scan the new commits
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          git merge-base "$BASE" "$HEAD" >/dev/null 2>&1 || BASE=origin/main
+          "$RUNNER_TEMP/gitleaks" git . --log-opts="$BASE..$HEAD" --redact --no-banner
+
+  # Referencias, cabeceras y criterios de docs/ (HU-86).
+  docs:
+    name: documentación
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CHECKER_COMMIT: 5e0b8414cbd45c290dc7d51c6715355959f1a9a6
+      CHECKER_SHA256: 9a6a190a0b401897c4f6c0033765ffb0c6b91bb10508fe1d905232cd9bfe375e
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Descargar el comprobador de groundwork (0.11.2)
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/check_docs.py" "https://raw.githubusercontent.com/jess-devs/groundwork/${CHECKER_COMMIT}/skills/groundwork/scripts/check_docs.py"
+          echo "${CHECKER_SHA256}  ${RUNNER_TEMP}/check_docs.py" | sha256sum --check
+      - run: python3 "$RUNNER_TEMP/check_docs.py" docs/
 
   rust-fmt-clippy:
     name: fmt + clippy
-    needs: detect
-    if: needs.detect.outputs.rust == 'true'
     runs-on: windows-latest
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo fmt --all -- --check
-      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo doc --locked --workspace --no-deps --document-private-items
 
   rust-test:
-    name: test + coverage
-    needs: detect
-    if: needs.detect.outputs.rust == 'true'
+    name: pruebas (Windows)
     runs-on: windows-latest
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          components: llvm-tools-preview
-      - uses: Swatinem/rust-cache@v2
-      - uses: taiki-e/install-action@cargo-llvm-cov
-      - run: cargo test --workspace
-      - name: Coverage domain + application (>= 80%)
-        run: cargo llvm-cov --package domain --package application --fail-under-lines 80
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo test --locked --workspace
+
+  # RNF-01: el núcleo, sin interfaz, en Linux. macOS va en macos.yml y no bloquea (AD-136).
+  rust-core:
+    name: núcleo + cobertura (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - run: rustup component add llvm-tools
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        with:
+          tool: cargo-llvm-cov@0.9.4
+      # Ejecuta las pruebas del núcleo y exige la cobertura mínima.
+      - run: cargo llvm-cov --locked --package domain --package application --fail-under-lines 80
 
   rust-supply-chain:
     name: cargo audit + deny
-    needs: detect
-    if: needs.detect.outputs.rust == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-      - uses: rustsec/audit-check@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-      - if: needs.detect.outputs.deny == 'true'
-        uses: EmbarkStudios/cargo-deny-action@v2
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
-          # Sin licencias (AD-35).
-          command: check advisories bans sources
+          tool: cargo-audit@0.23.0,cargo-deny@0.22.3
+      - run: cargo audit
+      # Sin licencias (AD-35).
+      - run: cargo deny check advisories bans sources
 
-  # Resumen unico de todos los checks (era el check requerido de los rulesets, retirados en AD-14).
-  # Los jobs omitidos cuentan como OK;
-  # los fallidos o cancelados bloquean.
+  # Único check que exige el ruleset de main (AD-132). Los jobs omitidos cuentan
+  # como OK; los fallidos o cancelados bloquean.
   ci-gate:
     name: CI gate
     if: always()
@@ -155,11 +184,13 @@ jobs:
       - pr-title
       - attribution
       - secrets-scan
-      - detect
+      - docs
       - rust-fmt-clippy
       - rust-test
+      - rust-core
       - rust-supply-chain
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Evaluate
         env:

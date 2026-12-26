@@ -1,3 +1,5 @@
+//! Búsqueda de títulos en TMDB.
+
 use super::{
     TmdbClient,
     browse::{Item, MovieItem, Results, ShowItem},
@@ -12,7 +14,7 @@ impl From<RequestError> for SearchError {
     fn from(error: RequestError) -> Self {
         match error {
             RequestError::Offline(_) => Self::Offline,
-            RequestError::Metadata(error) => Self::Provider(error),
+            error => Self::Provider(error.into()),
         }
     }
 }
