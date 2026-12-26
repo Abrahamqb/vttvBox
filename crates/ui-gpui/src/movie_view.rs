@@ -1810,7 +1810,6 @@ impl Render for MovieView {
             window,
             cx,
             |_, title, _, cx| cx.emit(OpenTitle(title)),
-            |view| &mut view.detail,
         );
         div()
             .size_full()

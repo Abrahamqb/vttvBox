@@ -5,13 +5,11 @@ mod addons;
 mod browse;
 mod collections;
 mod details;
-mod extras;
 mod home;
 mod images;
 mod intros;
 mod library;
 mod link;
-mod metadata;
 mod player;
 mod profiles;
 mod progress;
@@ -33,10 +31,6 @@ pub use collections::{
     Collection, CollectionError, CollectionId, CollectionStore, ManageCollections,
 };
 pub use details::{MetadataError, MetadataProvider};
-pub use extras::{
-    CastPhoto, CastPhotos, MAX_RELATED, Performer, PhotoCredit, Portrait, PortraitProvider,
-    RelatedProvider, fold_name,
-};
 pub use home::{HomeCache, SavedHome};
 pub use images::{IMAGE_CHOICES_MB, ImageCache, ImageSpace};
 pub use intros::{Intro, IntroFinder};
@@ -45,7 +39,6 @@ pub use link::{
     ConnectionMonitor, LinkProbe, MIN_SAMPLE_BYTES, SAMPLE_BYTES, SLOW_AT_OR_BELOW_MBPS,
     SpeedSample,
 };
-pub use metadata::{MetadataSource, MetadataStore};
 pub use player::{
     AudioInfo, ExternalSubtitle, FALLBACK_ORIGIN, MediaSource, PlaybackInfo, PlaybackState, Player,
     PlayerError, PreferredAudio, Track, VideoFrame, VideoStats, preferred_audio,

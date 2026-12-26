@@ -120,12 +120,6 @@ impl AppRoot {
             self.show_catalog(profile, cx);
             return;
         };
-        let source = setup.source();
-        if source == application::MetadataSource::Cinemeta {
-            self.services.install(setup.build(source, None, false));
-            self.show_catalog(profile, cx);
-            return;
-        }
         let credentials = cx.read_credentials(crate::compose::CREDENTIAL);
         cx.spawn(async move |this, cx| {
             let (key, vault_failed) = match credentials.await {
@@ -136,14 +130,14 @@ impl AppRoot {
                 Err(_) => (None, true),
             };
             this.update(cx, |this, cx| {
-                // Sin almacén todavía puede valer la clave del entorno.
+                // Sin almacén todavía puede valer la clave de la aplicación.
                 let provider =
-                    setup.build(source, key.as_deref(), false).map_err(
-                        |error| match vault_failed {
+                    setup
+                        .build(key.as_deref(), false)
+                        .map_err(|error| match vault_failed {
                             true => crate::messages::VAULT,
                             false => error,
-                        },
-                    );
+                        });
                 this.services.install(provider);
                 this.show_catalog(profile, cx);
             })
@@ -175,11 +169,11 @@ impl AppRoot {
         let catalog = cx.new(|cx| CatalogView::new(self.services.clone(), profile.clone(), cx));
         cx.subscribe(
             &catalog.read(cx).metadata.clone(),
-            move |this, _, provider: &crate::compose::ProviderServices, cx| {
-                // La vista nueva no conserva respuestas del proveedor anterior, pero sí el
+            move |this, _, provider: &crate::compose::Provided, cx| {
+                // La vista nueva no conserva respuestas de la clave anterior, pero sí el
                 // lugar en el que está la persona.
                 let place = this.catalog.as_ref().map(|view| view.read(cx).place());
-                this.services.install(Ok(provider.clone()));
+                this.services.install(provider.clone());
                 this.show_catalog(profile.clone(), cx);
                 if let (Some(place), Some(view)) = (place, &this.catalog) {
                     view.update(cx, |view, cx| view.restore(place, cx));
@@ -430,14 +424,13 @@ mod tests {
     }
 
     #[gpui::test]
-    fn changing_provider_keeps_the_place_and_drops_late_answers(cx: &mut TestAppContext) {
+    fn changing_the_key_keeps_the_place_and_drops_late_answers(cx: &mut TestAppContext) {
         use crate::compose::ProviderSetup;
         use crate::settings::Section;
         use crate::shell::Destination;
         use application::{
             BrowseCatalog, CatalogPage, CatalogProvider, Genre, LinkProbe, MetadataError,
-            MetadataProvider, MetadataSource, SearchError, SearchFilter, SearchProvider,
-            SpeedSample,
+            MetadataProvider, SearchError, SearchFilter, SearchProvider, SpeedSample,
         };
         use domain::{Episode, Title, TitleDetails, TitleKind};
 
@@ -504,8 +497,7 @@ mod tests {
         }
 
         let database = Arc::new(SqliteStore::open(Path::new(":memory:")).unwrap());
-        let next = ProviderSetup::new(database.clone(), database)
-            .bundle(MetadataSource::Tmdb, Arc::new(Named("Nuevo")));
+        let next = ProviderSetup::new(database).bundle(Arc::new(Named("Nuevo")));
         let mut services = services(&["Ana"]);
         services.catalog = Ok(BrowseCatalog::new(Arc::new(Named("Anterior"))));
         let (app, cx) = open(services, cx);
@@ -522,7 +514,7 @@ mod tests {
             let view = app.catalog.clone().unwrap();
             view.update(cx, |view, cx| {
                 view.restore((Destination::Settings, Section::Metadata), cx);
-                view.metadata.update(cx, |_, cx| cx.emit(next.clone()));
+                view.metadata.update(cx, |_, cx| cx.emit(Ok(next.clone())));
             });
         });
         cx.run_until_parked();

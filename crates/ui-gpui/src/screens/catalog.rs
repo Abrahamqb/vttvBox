@@ -1611,28 +1611,18 @@ mod tests {
         let between = Section::shown().count() - 2;
         cx.simulate_keystrokes(&format!("{}enter", "up ".repeat(between)));
         assert_eq!(section(&catalog, cx), Section::Metadata);
-        cx.update(|_, cx| assert!(input::is_painted_for_test("settings/tmdb", cx)));
+        cx.update(|_, cx| assert!(input::is_painted_for_test("settings/change-key", cx)));
         cx.simulate_keystrokes(&format!("{}enter", "down ".repeat(between)));
         assert_eq!(section(&catalog, cx), Section::About);
     }
 
-    /// La atribución que piden los términos de cada proveedor vive en «Acerca de» (CA-01.4).
+    /// La atribución que piden los términos de TMDB vive en «Acerca de» (CA-01.4, CA-123.7).
     #[gpui::test]
-    fn about_credits_the_chosen_metadata_source(cx: &mut TestAppContext) {
-        let (catalog, cx) = cx.add_window_view(catalog(1));
+    fn about_credits_tmdb_with_its_logo(cx: &mut TestAppContext) {
+        let (_, cx) = cx.add_window_view(catalog(1));
         click("shell/settings", cx);
         click("settings/about", cx);
-        for (source, selector) in [
-            (application::MetadataSource::Cinemeta, "cinemeta-credit"),
-            (application::MetadataSource::Tmdb, "tmdb-credit"),
-        ] {
-            let metadata = catalog.read_with(cx, |view, _| view.metadata.clone());
-            metadata.update(cx, |panel, cx| {
-                panel.source = source;
-                cx.notify();
-            });
-            catalog.update(cx, |_, cx| cx.notify());
-            cx.run_until_parked();
+        for selector in ["tmdb-logo", "tmdb-credit"] {
             assert!(cx.debug_bounds(selector).is_some(), "{selector}");
         }
     }

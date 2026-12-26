@@ -17,7 +17,7 @@ struct Fakes {
     /// Los addons declaran subtítulos, y cuántas veces se consultó el respaldo.
     offers_subtitles: Mutex<bool>,
     fallback: Mutex<usize>,
-    /// Idioma original que da la ficha; Cinemeta no da ninguno.
+    /// Idioma original que da la ficha; puede faltar.
     original: Option<Language>,
     /// Fichas pedidas.
     sheets: Mutex<usize>,
@@ -515,7 +515,7 @@ fn a_sheet_that_already_arrived_is_not_asked_again(cx: &mut TestAppContext) {
     assert!(!it.painted("sources-no-language"));
 }
 
-/// CA-60.2: Cinemeta no lo da, así que no hay preferencia.
+/// CA-60.2: si TMDB no lo da, no hay preferencia.
 #[gpui::test]
 fn without_an_original_language_there_is_no_preference(cx: &mut TestAppContext) {
     let mut it = open_as(cx, &[(1, Some(1))], original_audio(), None);

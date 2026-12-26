@@ -5,8 +5,6 @@ use crate::{
     ConfigError,
     details::is_imdb_id,
     http::{Pause, RequestError, get_politely},
-    images::closed_redirects,
-    wikimedia::USER_AGENT,
 };
 use application::{Intro, IntroFinder, MetadataError as Error, StreamTarget};
 use reqwest::{Url, blocking::Client};
@@ -17,6 +15,8 @@ use std::time::Duration;
 mod tests;
 
 const MEDIA: &str = "https://api.theintrodb.org/v4/media";
+/// Nombre genérico, sin datos de la persona ni del proyecto.
+const USER_AGENT: &str = "desktop-media-player/1.0";
 /// Más tarde la intro ya suele haber pasado.
 const TIMEOUT: Duration = Duration::from_secs(5);
 /// Lo que puede durar una intro según el servicio, en milisegundos.
@@ -62,7 +62,7 @@ impl IntroDbClient {
         let http = Client::builder()
             .timeout(TIMEOUT)
             .user_agent(USER_AGENT)
-            .redirect(closed_redirects())
+            .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|e| ConfigError::Client(e.without_url().to_string()))?;
         Ok(Self {

@@ -17,9 +17,9 @@ pub const START_TORRENTS: &str = "No se pudo activar el motor de torrents. Inté
 pub const STORE: &str =
     "No se pudieron abrir tus datos. Cierra otras ventanas de vttvBox e inténtalo de nuevo.";
 /// TMDB rechazó la clave.
-pub const TMDB: &str = "Revisa tu clave de TMDB en Configuración → Catálogo o elige Cinemeta.";
-/// Se eligió TMDB sin clave.
-pub const NO_KEY: &str = "Introduce una clave de API de TMDB para activarlo.";
+pub const TMDB: &str = "TMDB rechazó la clave. Cámbiala en Configuración → Catálogo.";
+/// No hay ninguna clave de TMDB.
+pub const NO_KEY: &str = "Falta una clave de API de TMDB. Añádela en Configuración → Catálogo.";
 /// Fallo del almacén de credenciales del sistema.
 pub const VAULT: &str = "No se pudo acceder al almacén de credenciales del sistema. La clave no se guarda en otra ubicación.";
 

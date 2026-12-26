@@ -1,8 +1,10 @@
 > Estado: aprobado
-> Última actualización: 2026-12-24
+> Última actualización: 2026-12-25
 > Modo: new-feature
 
 # HU-46 Elegir proveedor de metadatos
+
+Retirada el 2026-12-25: la sustituye HU-123 (AD-168).
 
 Como espectador quiero explorar sin configurar una clave y poder usar mi propia credencial de TMDB.
 
@@ -19,6 +21,8 @@ Como espectador quiero explorar sin configurar una clave y poder usar mi propia 
 
 # HU-47 También te puede gustar
 
+Retirada el 2026-12-25: la sustituye HU-123 (AD-168).
+
 Como espectador con Cinemeta quiero ver otros títulos relacionados en la ficha, sin configurar una clave.
 
 - CA-47.1 Con Cinemeta, la ficha de una película o de una serie muestra «También te puede gustar» con hasta 12 títulos del mismo tipo: primero los que salen al buscar a sus protagonistas y los tienen en su reparto, y después los del género principal.
@@ -28,6 +32,8 @@ Como espectador con Cinemeta quiero ver otros títulos relacionados en la ficha,
 - CA-47.5 Con TMDB la ficha conserva «Más como esta» con las recomendaciones de TMDB.
 
 # HU-48 Fotos del reparto
+
+Retirada el 2026-12-25: la sustituye HU-123 (AD-168).
 
 Como espectador con Cinemeta quiero ver quién actúa, con su foto y sabiendo de dónde sale.
 
@@ -49,10 +55,12 @@ Como espectador quiero que las portadas que ya vi se guarden, para que no se des
 - CA-49.5 En Configuración → Almacenamiento (HU-103) se elige el espacio entre 128 MB, 256 MB, 512 MB y 1 GB, con ratón, teclado y mando. La elección persiste al reabrir, y bajarla libera el espacio en el momento.
 - CA-49.6 Una portada ya guardada se muestra en cuanto se conoce su título, sin esperar a la medida de la conexión ni a que terminen otras descargas.
 - CA-49.7 Desde la segunda apertura, Inicio muestra en cuanto se entra las populares, el destacado y sus fotos de la última vez, sin esperar a la red. Al llegar las listas nuevas reemplazan a las guardadas y el destacado que se ve se conserva si sigue entre ellas. Sin conexión se queda lo guardado; una clave rechazada se avisa igual. Lo guardado hace más de 180 días no se usa.
-- CA-49.8 Cada imagen de MetaHub se guarda con un nombre que dice el ID de IMDb, el tipo y tamaño y el peso (`tt0133093_poster-small_34606.img`). Antes de pedirla a la web se busca por ese nombre; si está y pesa lo que dice, se usa. Lo guardado por versiones anteriores sigue sirviendo.
+- CA-49.8 Cada imagen se guarda con un nombre que lleva su peso. Antes de pedirla a la web se busca; si está y pesa lo que dice, se usa. (Cambiado el 2026-12-25 por AD-168: el nombre con ID de IMDb era solo de MetaHub.)
 - CA-49.9 En la ficha de un título y en los episodios, las imágenes guardadas se muestran antes de descargar las que faltan.
 
 # HU-106 Entender qué proveedor se elige
+
+Retirada el 2026-12-25: la sustituye HU-123 (AD-168).
 
 Como espectador quiero ver los proveedores como opciones comparables, para elegir sin leer un párrafo.
 
@@ -63,3 +71,18 @@ Como espectador quiero ver los proveedores como opciones comparables, para elegi
 - CA-106.5 Todo se alcanza con teclado y mando, y el lector de pantalla recibe el nombre de cada proveedor y si está en uso.
 
 Estado: implementada, sin verificar (2026-12-24): faltan elegir TMDB, una clave rechazada, un mando y un lector de pantalla. Decisión AD-149.
+
+# HU-123 Catálogo de TMDB sin configurar nada
+
+Como espectador quiero abrir la aplicación y ver el catálogo en español sin conseguir una clave.
+
+- CA-123.1 La versión publicada, en un equipo sin clave ni `.env`, muestra Inicio, Películas, Series, búsqueda y fichas con datos de TMDB.
+- CA-123.2 La aplicación no contacta con Cinemeta, MetaHub, Wikidata ni Wikimedia, y no los ofrece en ninguna pantalla.
+- CA-123.3 Lo guardado antes con Cinemeta (favoritos, colecciones y progreso) sigue en su sitio, con portada, y abre su ficha.
+- CA-123.4 Los títulos de los catálogos de addons muestran la portada de TMDB. Uno que TMDB no tenga sale sin portada.
+- CA-123.5 Configuración → Catálogo dice qué clave se usa y permite poner una propia, que se valida antes de guardarla, cambiarla y quitarla. Una clave rechazada se explica junto al campo y no cambia nada.
+- CA-123.6 Quitar la clave propia pregunta antes y vuelve a la de la aplicación. Sin ninguna clave, la aplicación sigue abierta y dice dónde ponerla.
+- CA-123.7 «Acerca de» muestra el logotipo de TMDB y el aviso que piden sus términos.
+- CA-123.8 La clave no está en ningún archivo versionado ni aparece en el registro de la aplicación.
+
+Estado: implementada, sin verificar (2026-12-25): falta observar los criterios `blocked` de `docs/04-calidad.md`. Decisión AD-168.

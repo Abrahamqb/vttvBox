@@ -19,7 +19,7 @@ pub mod skeleton;
 pub mod text_field;
 pub(crate) mod waves;
 
-/// Imagen descargada, con el formato que dicen sus bytes: MetaHub sirve JPEG y WebP.
+/// Imagen descargada, con el formato que dicen sus bytes.
 pub fn picture(bytes: Vec<u8>) -> gpui::Image {
     let format = match image::guess_format(&bytes) {
         Ok(image::ImageFormat::WebP) => gpui::ImageFormat::Webp,

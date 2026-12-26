@@ -7,7 +7,6 @@ mod images;
 mod languages;
 mod library;
 mod locations;
-mod metadata;
 mod migrations;
 mod profiles;
 mod progress;

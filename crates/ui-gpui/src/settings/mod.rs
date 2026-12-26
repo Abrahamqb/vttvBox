@@ -25,9 +25,8 @@ use gpui::{
     rems,
 };
 
-/// Aviso que piden los términos de TMDB (AD-19).
-pub(crate) const TMDB_NOTICE: &str =
-    "This product uses the TMDB API but is not endorsed or certified by TMDB.";
+/// Aviso que piden los términos de TMDB (AD-168).
+pub(crate) const TMDB_NOTICE: &str = "This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.";
 
 /// Texto provisional de los apartados legales: AGENTS.md §6 exige los definitivos antes de
 /// cualquier distribución pública.
@@ -365,36 +364,14 @@ pub fn screen<V: 'static>(
             .gap_6()
             .child(about::brand(cx))
             .child(group("Subtítulos").child(note("Se piden a tus addons que los ofrecen. Si aun así falta el idioma de tu perfil, vttvBox los busca en OpenSubtitles. Quien los sirve recibe tu dirección IP y el título o episodio.")))
-            .when(
-                metadata.read(cx).source == application::MetadataSource::Cinemeta,
-                |view| view.child(group("Fotos del reparto").child(note("Las fotos del reparto se piden a Wikidata y Wikimedia Commons. Reciben tu dirección IP y qué ficha abres."))),
-            )
             .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
+                group("Metadatos e imágenes")
+                    .child(about::tmdb_logo())
                     .child(
                         div()
-                            .font_weight(FontWeight::BOLD)
-                            .child("Metadatos e imágenes"),
-                    )
-                    .when(
-                        metadata.read(cx).source == application::MetadataSource::Cinemeta,
-                        |view| view.child(div().debug_selector(|| "cinemeta-credit".into()).child(note("Catálogo y fichas de Cinemeta. Imágenes de MetaHub. Fotos del reparto de Wikidata y Wikimedia Commons."))),
-                    )
-                    .when(
-                        metadata.read(cx).source == application::MetadataSource::Tmdb,
-                        |view| {
-                            view.child(div().text_sm().child("TMDB (The Movie Database)."))
-                                // Sin logotipo: no se pudo leer la licencia de los recursos aprobados (AD-39).
-                                .child(
-                                    div()
-                                        .debug_selector(|| "tmdb-credit".into())
-                                        .text_sm()
-                                        .child(TMDB_NOTICE),
-                                )
-                        },
+                            .debug_selector(|| "tmdb-credit".into())
+                            .text_sm()
+                            .child(TMDB_NOTICE),
                     ),
             )
             .child(group("Tipografía, iconos y avatares").child(note("Inter, de The Inter Project Authors, con licencia SIL OFL 1.1. Iconos de Hugeicons y avatares de blobatar, © 2026 Alain, ambos con licencia MIT.")))
@@ -548,9 +525,9 @@ mod tests {
 
     /// Lo que no cabe en una sección se alcanza desplazando (CA-57.2).
     #[gpui::test]
-    fn the_catalog_section_scrolls_when_it_does_not_fit(cx: &mut TestAppContext) {
+    fn a_section_scrolls_when_it_does_not_fit(cx: &mut TestAppContext) {
         let (_, cx) = cx.add_window_view(|_, cx| Host {
-            section: Section::Metadata,
+            section: Section::About,
             addons: cx.new(|cx| AddonsPanel::new(Err("sin almacén".into()), cx)),
             metadata: cx.new(|cx| metadata::MetadataPanel::new(None, cx)),
             torrents: cx.new(|_| TorrentPanel::new(Err("sin motor".into()))),

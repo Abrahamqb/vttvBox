@@ -85,14 +85,23 @@ Necesitas:
 - [Rust](https://rustup.rs) estable, con soporte para la edición 2024.
 - En Windows: Visual Studio Build Tools con la carga de trabajo "Desarrollo para el escritorio con C++" y el Windows SDK.
 - `curl` y `tar`, incluidos en Windows 10 o posterior.
+- Una clave de API de TMDB propia. El repositorio no incluye ninguna; se pide gratis, para uso no comercial, en [themoviedb.org](https://www.themoviedb.org/settings/api).
 
 En Linux se necesitan además las bibliotecas de desarrollo que exige GPUI. No se ha verificado una lista para este proyecto.
 
 ```sh
 git clone https://github.com/vttvteam/vttvBox.git
 cd vttvBox
+cp .env.example .env
+```
+
+Escribe tu clave en `.env`, que Git ignora, como valor de `TMDB_API_KEY`. Después compila:
+
+```sh
 cargo build --release
 ```
+
+La clave queda integrada en el ejecutable y quien lo reciba puede extraerla. Sin clave también compila, pero el catálogo no carga hasta poner una en **Configuración → Catálogo**.
 
 El ejecutable queda en `target/release/vttvbox.exe` (Windows) o `target/release/vttvbox` (Linux). Para compilar y abrir en un solo paso:
 
@@ -109,7 +118,7 @@ Para copiar la aplicación a otra carpeta, el ejecutable y la biblioteca (`libmp
 <details>
 <summary><b>Configuración y datos guardados</b></summary>
 
-El catálogo funciona sin configurar nada, con los textos en inglés. Para verlos en español, agrega una clave gratuita de TMDB en **Configuración → Catálogo**. Opcionalmente se puede copiar `.env.example` a `.env`, que no se versiona.
+La versión publicada trae una clave de TMDB y el catálogo funciona sin configurar nada. Se puede usar una propia en **Configuración → Catálogo**. Si compilas la aplicación, necesitas una clave propia: mira «Compilar y mover la aplicación».
 
 | Variable | Uso |
 | --- | --- |
@@ -136,9 +145,7 @@ La aplicación necesita conexión a internet.
 
 | Servicio | Uso | Cuándo se usa |
 | --- | --- | --- |
-| Cinemeta (`v3-cinemeta.strem.io` y sus servidores de imágenes) | Catálogo, metadatos y carátulas | Por defecto. No requiere clave. |
-| TMDB (`api.themoviedb.org`, `image.tmdb.org`) | Catálogo y metadatos alternativos | Solo si el usuario lo activa con su propia clave. |
-| Wikidata y Wikimedia Commons | Fotografías del reparto, con su licencia y fuente | Al mostrar el reparto. |
+| TMDB (`api.themoviedb.org`, `image.tmdb.org`) | Catálogo, metadatos y carátulas | Siempre. Admite una clave propia. |
 | OpenSubtitles v3 (`opensubtitles-v3.strem.io`) | Subtítulos de respaldo | Encendido por defecto. |
 | [TheIntroDB](https://theintrodb.org) (`api.theintrodb.org`) | Tiempos para omitir intros | Al reproducir. Encendido por defecto; se apaga en Configuración. |
 | Addons instalados por el usuario | Fuentes de vídeo y subtítulos | Solo los que el usuario añada. |
@@ -157,7 +164,7 @@ crates/
   domain/           Entidades puras, sin entrada ni salida
   application/      Casos de uso y puertos (traits)
   infra-addons/     Protocolo de addons, sobre stremio-core
-  infra-meta/       Metadatos: Cinemeta, TMDB y Wikimedia
+  infra-meta/       Metadatos: TMDB y TheIntroDB
   infra-player/     Reproductor, con libmpv
   infra-store/      Persistencia en SQLite
   infra-streaming/  Motor de torrents, sobre librqbit
@@ -216,6 +223,6 @@ Las partes de terceros conservan su propia licencia: `vendor/librqbit` ([Apache 
 
 Las películas de las capturas son proyectos abiertos de [Blender Studio](https://studio.blender.org/films/): *Sintel*, *Charge*, *Spring*, *Cosmos Laundromat*, *Tears of Steel*, *Sprite Fright*, *Big Buck Bunny* y *Elephants Dream*. © Blender Foundation, con licencia [Creative Commons Atribución 4.0](https://creativecommons.org/licenses/by/4.0/deed.es).
 
-This product uses the TMDB API but is not endorsed or certified by TMDB. La letra es [Inter](https://rsms.me/inter/) (SIL OFL 1.1) y los iconos son de [Hugeicons](https://hugeicons.com) (MIT).
+This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB. La letra es [Inter](https://rsms.me/inter/) (SIL OFL 1.1) y los iconos son de [Hugeicons](https://hugeicons.com) (MIT).
 
 Los términos de uso, la política de retiro de contenido y el contacto correspondiente están pendientes y son obligatorios antes de cualquier distribución pública.

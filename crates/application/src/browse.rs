@@ -28,10 +28,6 @@ pub struct Catalog {
 pub struct BrowseCatalog {
     /// De dónde salen los metadatos.
     pub(super) provider: Arc<dyn MetadataProvider>,
-    /// Relacionados que calcula la aplicación, cuando el proveedor no los trae.
-    pub(super) related: Option<Arc<crate::extras::Related>>,
-    /// Fotos del reparto de otra fuente, cuando el proveedor no las trae.
-    pub(super) portraits: Option<Arc<crate::extras::Portraits>>,
     images: Option<Arc<dyn ImageCache>>,
     /// Dónde se guarda el último Inicio.
     pub(super) home: Option<Arc<dyn HomeCache>>,
@@ -42,8 +38,6 @@ impl BrowseCatalog {
     pub fn new(provider: Arc<dyn MetadataProvider>) -> Self {
         Self {
             provider,
-            related: None,
-            portraits: None,
             images: None,
             home: None,
         }
@@ -406,9 +400,7 @@ impl DiscoverCatalog {
                 title: Title {
                     id,
                     kind: catalog.kind,
-                    poster: Some(format!(
-                        "https://images.metahub.space/poster/small/{imdb_id}/img"
-                    )),
+                    poster: Some(format!("imdb:{imdb_id}")),
                     name: title.name,
                     year: title.year,
                     synopsis: title.synopsis,
@@ -816,7 +808,7 @@ mod tests {
         assert_eq!(page.entries.len(), 1, "sin identificador no se puede abrir");
         let title = &page.entries[0].title;
         assert_eq!((title.id, title.kind), (7, TitleKind::Series));
-        assert!(title.poster.as_ref().unwrap().contains("/tt1/"));
+        assert_eq!(title.poster.as_deref(), Some("imdb:tt1"));
         let second = NonZeroU16::new(2);
         assert_eq!(page.next_page, second);
         let last = service.addon_page(catalog, second.unwrap()).unwrap();

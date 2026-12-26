@@ -3302,6 +3302,7 @@ dependencies = [
  "application",
  "chrono",
  "domain",
+ "dotenvy",
  "proptest",
  "reqwest",
  "serde",

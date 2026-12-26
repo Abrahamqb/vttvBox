@@ -2,7 +2,6 @@
 
 use application::{
     AddonStore, CatalogProvider, ImageSpace, LanguageMemory, LinkProbe, MetadataProvider,
-    MetadataSource, MetadataStore,
 };
 use application::{
     BrowseCatalog, ConnectionMonitor, DiscoverCatalog, ListStreams, ManageAddons, ManageProfiles,
@@ -10,7 +9,7 @@ use application::{
 };
 use application::{ManageCollections, ManageLibrary, ManageProgress};
 use infra_addons::{FallbackSubtitles, StremioAddons};
-use infra_meta::{CinemetaClient, ConfigError, IntroDbClient, TmdbClient, WikimediaClient};
+use infra_meta::{ConfigError, IntroDbClient, TmdbClient};
 use infra_player::MpvPlayer;
 use infra_store::{DiskHome, DiskImages, DiskPlaces, JsonAddons, Locations, SqliteStore};
 use infra_streaming::RqbitEngine;
@@ -75,7 +74,7 @@ pub fn compose() -> (Services, Result<ManageLibrary, String>, OpenStore) {
             languages: store.clone(),
             storage: Some(ManageStorage::new(Arc::new(places), images.clone())),
             setup: Some(
-                ProviderSetup::new(store.clone(), store)
+                ProviderSetup::new(store)
                     .with_images(images)
                     .with_homes(session.homes()),
             ),
@@ -192,42 +191,42 @@ impl Services {
 /// Nombre con que se guarda la clave de TMDB en el almacén de credenciales del sistema.
 pub const CREDENTIAL: &str = "vttvBox/metadata/tmdb";
 
-/// Lo necesario para construir los servicios de un proveedor de metadatos.
+/// Lo necesario para construir los servicios que dependen de TMDB.
 #[derive(Clone)]
 pub struct ProviderSetup {
-    db: Arc<dyn MetadataStore>,
     addons: Arc<dyn AddonStore>,
     /// Imágenes guardadas; `None` si no se guardan.
     pub images: Option<ImageSpace>,
-    /// Base de datos, junto a la que se guarda el último Inicio de cada proveedor.
+    /// Base de datos, junto a la que se guarda el último Inicio.
     homes: Option<PathBuf>,
     /// Las pruebas lo apuntan a un servidor falso.
     pub(crate) tmdb_api: String,
-    /// Si `TMDB_API_KEY` trae una clave. Las pruebas lo fijan para no depender del equipo.
-    pub(crate) env_key: bool,
+    /// Si hay clave sin que la persona ponga una: la del entorno o la integrada (AD-168). Las
+    /// pruebas lo fijan para no depender del equipo.
+    pub(crate) app_key: bool,
 }
 
-/// Casos de uso que dependen del proveedor de metadatos elegido.
+/// Casos de uso que dependen del proveedor de metadatos.
 #[derive(Clone)]
 pub struct ProviderServices {
-    /// Proveedor con el que se construyeron.
-    pub source: MetadataSource,
     catalog: BrowseCatalog,
     discover: DiscoverCatalog,
     search: Arc<dyn SearchProvider>,
     streams: ListStreams,
 }
 
+/// Los servicios, o el texto para la persona si no hay con qué construirlos.
+pub type Provided = Result<ProviderServices, &'static str>;
+
 impl ProviderSetup {
     /// Sin guardar imágenes ni el último Inicio.
-    pub fn new(db: Arc<dyn MetadataStore>, addons: Arc<dyn AddonStore>) -> Self {
+    pub fn new(addons: Arc<dyn AddonStore>) -> Self {
         Self {
-            db,
             addons,
             images: None,
             homes: None,
             tmdb_api: infra_meta::API_BASE.into(),
-            env_key: !matches!(TmdbClient::from_env(), Err(ConfigError::MissingKey)),
+            app_key: !matches!(TmdbClient::from_env(), Err(ConfigError::MissingKey)),
         }
     }
 
@@ -237,68 +236,31 @@ impl ProviderSetup {
         self
     }
 
-    /// Guarda el último Inicio de cada proveedor en la carpeta `dir`.
+    /// Guarda el último Inicio en la carpeta `dir`.
     pub fn with_homes(mut self, dir: PathBuf) -> Self {
         self.homes = Some(dir);
         self
     }
 
-    /// Proveedor elegido, o el inicial si no se puede leer.
-    pub fn source(&self) -> MetadataSource {
-        self.db.source().unwrap_or_default()
-    }
-
-    /// Guarda el proveedor elegido. El error es el texto para la persona.
-    pub fn save(&self, source: MetadataSource) -> Result<(), &'static str> {
-        self.db
-            .select(source)
-            .map_err(|_| "No se pudo guardar tu elección en este dispositivo.")
-    }
-
-    /// Construye los servicios de `source`. Con `validate` comprueba antes la clave. El error es el
-    /// texto para la persona.
-    pub fn build(
-        &self,
-        source: MetadataSource,
-        key: Option<&str>,
-        validate: bool,
-    ) -> Result<ProviderServices, &'static str> {
-        match source {
-            MetadataSource::Cinemeta => {
-                let client =
-                    CinemetaClient::new(self.db.clone()).map_err(|e| config_message(&e))?;
-                let client = Arc::new(client);
-                let mut services = self.bundle(source, client.clone());
-                // Solo aquí: la ficha de TMDB ya trae fotos y recomendaciones, y con TMDB no se
-                // consulta a Wikimedia (AD-82, AD-83).
-                let photos = WikimediaClient::new().map_err(|e| config_message(&e))?;
-                services.catalog = services
-                    .catalog
-                    .with_related(client)
-                    .with_portraits(Arc::new(photos));
-                Ok(services)
-            }
-            MetadataSource::Tmdb => {
-                let client = match key {
-                    Some(key) => TmdbClient::new(&self.tmdb_api, infra_meta::IMAGE_BASE, key),
-                    None => TmdbClient::from_env(),
-                }
-                .map_err(|e| match e {
-                    ConfigError::MissingKey if validate => crate::messages::NO_KEY,
-                    e => config_message(&e),
-                })?;
-                if validate {
-                    client
-                        .validate()
-                        .map_err(|e| crate::messages::key_check(&e))?;
-                }
-                Ok(self.bundle(source, Arc::new(client)))
-            }
+    /// Construye los servicios con `key` o, sin ella, con la de la aplicación. Con `validate`
+    /// comprueba antes la clave. El error es el texto para la persona.
+    pub fn build(&self, key: Option<&str>, validate: bool) -> Provided {
+        let client = match key {
+            Some(key) => TmdbClient::new(&self.tmdb_api, infra_meta::IMAGE_BASE, key),
+            None if self.app_key => TmdbClient::from_env(),
+            None => Err(ConfigError::MissingKey),
         }
+        .map_err(|e| config_message(&e))?;
+        if validate {
+            client
+                .validate()
+                .map_err(|e| crate::messages::key_check(&e))?;
+        }
+        Ok(self.bundle(Arc::new(client)))
     }
 
     /// Reúne los casos de uso sobre un mismo cliente.
-    pub(crate) fn bundle<T>(&self, source: MetadataSource, client: Arc<T>) -> ProviderServices
+    pub(crate) fn bundle<T>(&self, client: Arc<T>) -> ProviderServices
     where
         T: MetadataProvider + CatalogProvider + SearchProvider + LinkProbe + 'static,
     {
@@ -308,11 +270,7 @@ impl ProviderSetup {
             catalog = catalog.with_images(images.cache());
         }
         if let Some(dir) = &self.homes {
-            let file = match source {
-                MetadataSource::Cinemeta => "home-cinemeta.json",
-                MetadataSource::Tmdb => "home-tmdb.json",
-            };
-            catalog = catalog.with_home(Arc::new(DiskHome::new(dir.join(file))));
+            catalog = catalog.with_home(Arc::new(DiskHome::new(dir.join("home-tmdb.json"))));
         }
         let mut streams = ListStreams::new(
             client.clone(),
@@ -327,7 +285,6 @@ impl ProviderSetup {
             Err(error) => tracing::warn!(%error, "TheIntroDB no está disponible"),
         }
         ProviderServices {
-            source,
             catalog,
             discover: DiscoverCatalog::new(client.clone())
                 .with_addons(self.addons.clone(), Arc::new(StremioAddons)),
@@ -339,7 +296,7 @@ impl ProviderSetup {
 
 impl Services {
     /// Sustituye los servicios que dependen del proveedor.
-    pub fn install(&mut self, provider: Result<ProviderServices, &'static str>) {
+    pub fn install(&mut self, provider: Provided) {
         let provider = provider.map_err(str::to_owned);
         self.catalog = provider.clone().map(|p| p.catalog);
         self.discover = provider.clone().map(|p| p.discover);
@@ -353,7 +310,7 @@ impl Services {
 /// Mensaje para un adaptador de metadatos que no se pudo crear.
 fn config_message(error: &ConfigError) -> &'static str {
     match error {
-        ConfigError::MissingKey => crate::messages::TMDB,
+        ConfigError::MissingKey => crate::messages::NO_KEY,
         ConfigError::Client(_) => crate::messages::TITLES,
     }
 }
@@ -363,49 +320,42 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_cinemeta_sheets_get_photos_and_suggestions_from_outside_the_provider() {
+    fn without_any_key_the_error_says_where_to_put_one() {
         let store = Arc::new(SqliteStore::open(std::path::Path::new(":memory:")).unwrap());
-        let setup = ProviderSetup::new(store.clone(), store);
-        let build = |source, key| setup.build(source, key, false).unwrap().catalog;
-        let cinemeta = build(MetadataSource::Cinemeta, None);
-        assert!(cinemeta.suggests_related() && cinemeta.shows_portraits());
-        let tmdb = build(MetadataSource::Tmdb, Some("clave-falsa"));
-        assert!(!tmdb.suggests_related() && !tmdb.shows_portraits());
+        let mut setup = ProviderSetup::new(store);
+        setup.app_key = false;
+        assert_eq!(
+            setup.build(None, false).err(),
+            Some(crate::messages::NO_KEY)
+        );
+        assert!(setup.build(Some("clave-falsa"), false).is_ok());
     }
 
     #[test]
-    fn each_provider_keeps_its_own_last_home() {
+    fn the_last_home_survives_reopening() {
         let dir = std::env::temp_dir().join(format!("vttvbox-homes-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let store = Arc::new(SqliteStore::open(std::path::Path::new(":memory:")).unwrap());
-        let setup = ProviderSetup::new(store.clone(), store).with_homes(dir.clone());
-        let build = |source, key| setup.build(source, key, false).unwrap().catalog;
-        let sources = [
-            (MetadataSource::Cinemeta, None, "Cinemeta"),
-            (MetadataSource::Tmdb, Some("clave-falsa"), "TMDB"),
-        ];
-        for (source, key, name) in sources {
-            let title = domain::Title {
-                id: 1,
-                kind: domain::TitleKind::Movie,
-                name: name.into(),
-                year: Some(2026),
-                synopsis: "Sinopsis".into(),
-                poster: Some("cartel".into()),
-                original_language: None,
-            };
-            let popular = application::Catalog {
-                movies: vec![title],
-                series: Vec::new(),
-            };
-            let art = Vec::new();
-            build(source, key).save_home(&application::SavedHome { popular, art });
-        }
+        let setup = ProviderSetup::new(store).with_homes(dir.clone());
+        let build = || setup.build(Some("clave-falsa"), false).unwrap().catalog;
+        let title = domain::Title {
+            id: 1,
+            kind: domain::TitleKind::Movie,
+            name: "El último faro".into(),
+            year: Some(2026),
+            synopsis: "Sinopsis".into(),
+            poster: Some("cartel".into()),
+            original_language: None,
+        };
+        let popular = application::Catalog {
+            movies: vec![title],
+            series: Vec::new(),
+        };
+        let art = Vec::new();
+        build().save_home(&application::SavedHome { popular, art });
         // Otra construcción, como al volver a abrir el programa.
-        for (source, key, name) in sources {
-            let (home, _) = build(source, key).saved_home().expect(name);
-            assert_eq!(home.featured[0].name, name);
-        }
+        let (home, _) = build().saved_home().unwrap();
+        assert_eq!(home.featured[0].name, "El último faro");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

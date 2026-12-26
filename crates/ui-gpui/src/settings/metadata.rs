@@ -1,65 +1,51 @@
-//! Selección por dispositivo. El almacén nativo de GPUI mantiene la clave fuera de SQLite.
-use crate::compose::{CREDENTIAL, ProviderServices, ProviderSetup};
+//! La clave de TMDB. El almacén nativo de GPUI la mantiene fuera de SQLite.
+use crate::compose::{CREDENTIAL, Provided, ProviderSetup};
 use crate::input::{self, Spot};
-use crate::messages::{NO_KEY, VAULT};
+use crate::messages::VAULT;
 use crate::theme;
 use crate::widgets::{
     button::{button, confirm_button},
     collection_name,
-    icon::{self, glyph},
     text_field::{Submit, TextField},
 };
-use application::MetadataSource;
 use gpui::{
-    Context, Div, Entity, EventEmitter, FontWeight, Stateful, Task, Window,
-    accesskit::{Role, Toggled},
-    anchored, div, point,
-    prelude::*,
-    px, rems, rgb,
+    Context, Div, Entity, EventEmitter, Task, Window, anchored, div, point, prelude::*, px,
 };
 
 const DIALOG: &str = "delete-key";
 
-/// Panel del proveedor de metadatos (HU-106).
+/// Panel de la clave de TMDB (HU-123).
 pub struct MetadataPanel {
     setup: Option<ProviderSetup>,
     field: Entity<TextField>,
     pending: Option<Task<()>>,
     note: &'static str,
-    /// Hay una clave en el almacén del sistema. La de `TMDB_API_KEY` no cuenta.
+    /// Hay una clave en el almacén del sistema. La de la aplicación no cuenta.
     saved: bool,
     /// Se está preguntando si quitar la clave guardada.
     deleting: bool,
-    /// Proveedor en uso.
-    pub source: MetadataSource,
     /// El campo de la clave está a la vista.
     open: bool,
 }
 
-impl EventEmitter<ProviderServices> for MetadataPanel {}
+impl EventEmitter<Provided> for MetadataPanel {}
 
 #[derive(Copy, Clone)]
 enum Action {
-    Cinemeta,
-    /// TMDB con la clave que ya hay.
-    Tmdb,
-    /// TMDB con la clave escrita en el campo.
+    /// Usar la clave escrita en el campo.
     Key,
+    /// Quitar la guardada y volver a la de la aplicación.
     Delete,
 }
 
 impl MetadataPanel {
-    /// Crea el panel; sin `setup` no se puede cambiar de proveedor.
+    /// Crea el panel; sin `setup` no se puede cambiar la clave.
     pub fn new(setup: Option<ProviderSetup>, cx: &mut Context<Self>) -> Self {
         let field = cx.new(|cx| TextField::secret("settings/tmdb-key", "Tu clave de TMDB", cx));
         cx.subscribe(&field, |this, _, _: &Submit, cx| {
             this.apply(Action::Key, cx)
         })
         .detach();
-        let source = setup
-            .as_ref()
-            .map(ProviderSetup::source)
-            .unwrap_or_default();
         let read = cx.read_credentials(CREDENTIAL);
         cx.spawn(async move |this, cx| {
             // Un almacén que no se puede leer no se avisa aquí: lo dirá la acción que lo use.
@@ -78,7 +64,6 @@ impl MetadataPanel {
             deleting: false,
             field,
             setup,
-            source,
             pending: None,
             note: "",
         }
@@ -91,88 +76,55 @@ impl MetadataPanel {
         let Some(setup) = self.setup.clone() else {
             return;
         };
-        let source = match action {
-            Action::Tmdb | Action::Key => MetadataSource::Tmdb,
-            _ => MetadataSource::Cinemeta,
-        };
-        // Elegir el que ya está en uso no reconstruye el catálogo.
-        if matches!(action, Action::Cinemeta | Action::Tmdb) && source == self.source {
-            return;
-        }
-        let entered = match action {
-            Action::Key => self.field.read(cx).text().trim().to_owned(),
-            _ => String::new(),
-        };
-        if matches!(action, Action::Key) && entered.is_empty() {
-            self.note = if self.source == MetadataSource::Tmdb {
-                "Introduce la clave de API nueva."
-            } else {
-                NO_KEY
-            };
-            cx.notify();
-            return;
-        }
-        // La clave escrita no se queda en el campo una vez enviada.
+        let entered = self.field.read(cx).text().trim().to_owned();
         if matches!(action, Action::Key) {
+            if entered.is_empty() {
+                self.note = "Introduce una clave de API de TMDB.";
+                cx.notify();
+                return;
+            }
+            // La clave escrita no se queda en el campo una vez enviada.
             self.field.update(cx, |field, cx| field.set_text("", cx));
         }
         self.note = match action {
-            Action::Tmdb | Action::Key => "Validando la clave…",
-            _ => "Guardando…",
+            Action::Key => "Validando la clave…",
+            Action::Delete => "Guardando…",
         };
-        let read = matches!(action, Action::Delete | Action::Tmdb)
-            .then(|| cx.read_credentials(CREDENTIAL));
         self.pending = Some(cx.spawn(async move |this, cx| {
-            let result = async {
-                let saved = match read {
-                    None => None,
-                    Some(task) => task
-                        .await
-                        .map_err(|_| VAULT)?
-                        .map(|(_, bytes)| String::from_utf8(bytes).map_err(|_| VAULT))
-                        .transpose()?,
-                };
-                // Sin ninguna clave no hay qué validar: se pide.
-                if matches!(action, Action::Tmdb) && saved.is_none() && !setup.env_key {
-                    return Ok(None);
-                }
-                let write = !entered.is_empty();
-                let key = if write {
-                    Some(entered.clone())
-                } else {
-                    saved.clone()
-                };
-                let factory = setup.clone();
-                let provider = cx
-                    .background_executor()
-                    .spawn(async move { factory.build(source, key.as_deref(), true) })
-                    .await?;
-                if write {
-                    cx.update(|cx| cx.write_credentials(CREDENTIAL, "tmdb", entered.as_bytes()))
+            let result: Result<Provided, &'static str> = async {
+                match action {
+                    Action::Key => {
+                        let (setup, key) = (setup.clone(), entered.clone());
+                        let provider = cx
+                            .background_executor()
+                            .spawn(async move { setup.build(Some(&key), true) })
+                            .await?;
+                        cx.update(|cx| {
+                            cx.write_credentials(CREDENTIAL, "tmdb", entered.as_bytes())
+                        })
                         .await
                         .map_err(|_| VAULT)?;
-                    this.update(cx, |this, _| this.saved = true).ok();
+                        Ok(Ok(provider))
+                    }
+                    Action::Delete => {
+                        cx.update(|cx| cx.delete_credentials(CREDENTIAL))
+                            .await
+                            .map_err(|_| VAULT)?;
+                        // Sin clave de la aplicación el catálogo pasa a decir que falta una.
+                        Ok(setup.build(None, false))
+                    }
                 }
-                if matches!(action, Action::Delete) && saved.is_some() {
-                    cx.update(|cx| cx.delete_credentials(CREDENTIAL))
-                        .await
-                        .map_err(|_| VAULT)?;
-                    this.update(cx, |this, _| this.saved = false).ok();
-                }
-                setup.save(provider.source)?;
-                Ok::<_, &'static str>(Some(provider))
             }
             .await;
             this.update(cx, |this, cx| {
                 this.pending = None;
                 match result {
-                    Ok(Some(provider)) => {
+                    Ok(provider) => {
+                        this.saved = matches!(action, Action::Key);
                         this.open = false;
                         this.note = "";
-                        this.field.update(cx, |field, cx| field.set_text("", cx));
                         cx.emit(provider);
                     }
-                    Ok(None) => this.open_field(cx),
                     Err(error) => this.note = error,
                 }
                 cx.notify();
@@ -196,7 +148,7 @@ impl MetadataPanel {
             self.open = false;
             self.note = "";
             self.field.update(cx, |field, cx| field.set_text("", cx));
-            input::refocus("settings/tmdb", cx);
+            input::refocus("settings/change-key", cx);
             cx.notify();
         }
     }
@@ -221,11 +173,10 @@ impl MetadataPanel {
             "¿Quitar la clave de TMDB?".into(),
             div()
                 .text_color(theme::text_secondary())
-                .child(if self.source == MetadataSource::Tmdb {
-                    "El proveedor cambia a Cinemeta, con metadatos en inglés. TMDB volverá a \
-                     requerir la clave."
+                .child(if self.app_key() {
+                    "Se usará la clave de la aplicación."
                 } else {
-                    "TMDB volverá a requerir la clave."
+                    "El catálogo no cargará hasta que añadas otra."
                 })
                 .into_any_element(),
             "Quitar clave",
@@ -247,98 +198,13 @@ impl MetadataPanel {
         )
     }
 
-    /// Tarjeta de un proveedor: entera es un solo control, con una muestra de cómo se lee un
-    /// título en su idioma. La muestra son textos sin nodo propio: el lector no los recibe.
-    fn card(&self, source: MetadataSource, cx: &mut Context<Self>) -> Stateful<Div> {
-        let (key, action, name, detail, title, line) = match source {
-            MetadataSource::Cinemeta => (
-                "settings/cinemeta",
-                Action::Cinemeta,
-                "Cinemeta",
-                "Metadatos en inglés. Sin clave de API.",
-                "The Last Lighthouse",
-                "A keeper finds a letter in the tide.",
-            ),
-            MetadataSource::Tmdb => (
-                "settings/tmdb",
-                Action::Tmdb,
-                "TMDB",
-                "Metadatos en español. Requiere clave de API gratuita.",
-                "El último faro",
-                "Un farero encuentra una carta en la marea.",
-            ),
-        };
-        let current = self.source == source;
-        let sample = div().flex().items_center().gap_3().child(poster()).child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .text_sm()
-                .child(div().font_weight(FontWeight::SEMIBOLD).child(title))
-                .child(div().text_color(theme::text_secondary()).child(line)),
-        );
-        let in_use = current.then(|| {
-            div()
-                .flex()
-                .items_center()
-                .gap_1()
-                .text_sm()
-                .child(glyph(icon::CHECK, theme::ivory()))
-                .child("En uso")
-        });
-        let about = div()
-            .child(
-                div()
-                    .flex()
-                    .justify_between()
-                    .gap_2()
-                    .child(div().font_weight(FontWeight::BOLD).child(name))
-                    .children(in_use),
-            )
-            .child(
-                div()
-                    .text_sm()
-                    .text_color(theme::text_secondary())
-                    .child(detail),
-            );
-        let card = div()
-            .id(key)
-            .role(Role::RadioButton)
-            .aria_label(format!("{name}. {detail}"))
-            .aria_toggled(if current {
-                Toggled::True
-            } else {
-                Toggled::False
-            })
-            // Dos al lado mientras quepan 16 rem por tarjeta; si no, una bajo otra.
-            .flex_1()
-            .flex_basis(rems(16.))
-            .min_w_0()
-            .flex()
-            .flex_col()
-            .justify_between()
-            .gap_4()
-            .p_4()
-            .rounded_lg()
-            .child(sample)
-            .child(about);
-        let card = if current {
-            card.bg(theme::surface_2())
-        } else {
-            theme::pointer(card.bg(theme::surface_color()))
-        };
-        input::clickable(card, Spot::new(key), cx, move |this, _, _, cx| {
-            this.apply(action, cx)
-        })
+    /// Si la aplicación trae su propia clave.
+    fn app_key(&self) -> bool {
+        self.setup.as_ref().is_some_and(|setup| setup.app_key)
     }
 
     /// El campo de la clave con sus botones.
     fn key_form(&self, cx: &mut Context<Self>) -> Div {
-        let confirm = if self.source == MetadataSource::Tmdb {
-            "Cambiar clave"
-        } else {
-            "Activar TMDB"
-        };
         div()
             .self_stretch()
             .flex()
@@ -363,7 +229,7 @@ impl MetadataPanel {
                         |this, _, _, cx| this.close_field(cx),
                     ))
                     .child(input::clickable(
-                        confirm_button("settings/tmdb-confirm", confirm),
+                        confirm_button("settings/tmdb-confirm", "Guardar clave"),
                         Spot::new("settings/tmdb-confirm"),
                         cx,
                         |this, _, _, cx| this.apply(Action::Key, cx),
@@ -372,58 +238,28 @@ impl MetadataPanel {
     }
 }
 
-/// Póster de la muestra: luna, cielo y mar. Es el mismo en las dos, porque lo que cambia con el
-/// proveedor es el texto.
-fn poster() -> Div {
-    div()
-        .flex_none()
-        .w(rems(3.))
-        .h(rems(4.5))
-        .flex()
-        .flex_col()
-        .items_center()
-        .justify_between()
-        .pt_3()
-        .rounded_md()
-        .overflow_hidden()
-        .bg(rgb(0x2F6F73))
-        .child(div().size(rems(1.25)).rounded_full().bg(theme::ivory()))
-        .child(
-            div()
-                .w_full()
-                .h(rems(1.25))
-                .rounded_b_md()
-                .bg(rgb(0x1D4A4D)),
-        )
-}
-
 impl Render for MetadataPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let cards = div()
-            .id("settings-provider")
-            .role(Role::RadioGroup)
-            .aria_label("Proveedor")
-            .self_stretch()
-            .flex()
-            .flex_wrap()
-            .gap_2()
-            .child(self.card(MetadataSource::Cinemeta, cx))
-            .child(self.card(MetadataSource::Tmdb, cx));
-        // Abrir el campo: para cambiar la guardada, o para guardar una si vale la del entorno.
-        let change =
-            (!self.open && (self.saved || self.source == MetadataSource::Tmdb)).then(|| {
-                let text = if self.saved {
-                    "Cambiar clave de TMDB"
-                } else {
-                    "Guardar una clave"
-                };
-                input::clickable(
-                    button("settings/change-key", text, theme::surface_2()),
-                    Spot::new("settings/change-key"),
-                    cx,
-                    |this, _, _, cx| this.open_field(cx),
-                )
-            });
+        let state = if self.saved {
+            "Metadatos en español. En uso: tu clave de API."
+        } else if self.app_key() {
+            "Metadatos en español. En uso: la clave de API de la aplicación."
+        } else {
+            "Metadatos en español. Falta una clave de API."
+        };
+        let change = (!self.open).then(|| {
+            let text = if self.saved {
+                "Cambiar clave"
+            } else {
+                "Usar una clave propia"
+            };
+            input::clickable(
+                button("settings/change-key", text, theme::surface_2()),
+                Spot::new("settings/change-key"),
+                cx,
+                |this, _, _, cx| this.open_field(cx),
+            )
+        });
         // Con el campo abierto solo se decide sobre la clave nueva.
         let delete = (self.saved && !self.open).then(|| {
             input::clickable(
@@ -437,9 +273,9 @@ impl Render for MetadataPanel {
                 |this, _, _, cx| this.ask_delete(cx),
             )
         });
-        super::group("Proveedor")
+        super::group("TMDB")
             .w_full()
-            .child(cards)
+            .child(super::note(state))
             .children(self.open.then(|| self.key_form(cx)))
             .children((!self.open && !self.note.is_empty()).then(|| super::note(self.note)))
             .child(
@@ -475,37 +311,36 @@ mod tests {
         }
     }
 
-    /// Panel en una ventana con teclado, sin clave en `TMDB_API_KEY`, con `source` en uso y con
-    /// dónde guardar imágenes.
+    /// Panel en una ventana con teclado. `app_key`: si la aplicación trae su propia clave.
     fn page(
-        source: MetadataSource,
+        app_key: bool,
         cx: &mut TestAppContext,
-    ) -> (
-        Entity<MetadataPanel>,
-        ProviderSetup,
-        &mut gpui::VisualTestContext,
-    ) {
-        use application::{ImageSpace, ManageSettings};
+    ) -> (Entity<MetadataPanel>, &mut gpui::VisualTestContext) {
         cx.update(|cx| cx.bind_keys(input::actions::bindings()));
         let db = Arc::new(SqliteStore::open(std::path::Path::new(":memory:")).unwrap());
-        // Sin imágenes pedidas no se toca la carpeta.
-        let cache = infra_store::DiskImages::new("sin-uso".into());
-        let images = ImageSpace::new(Arc::new(cache), ManageSettings::new(db.clone()));
-        let mut setup = ProviderSetup::new(db.clone(), db).with_images(images);
-        setup.env_key = false;
-        setup.save(source).unwrap();
-        let checked = setup.clone();
+        let mut setup = ProviderSetup::new(db);
+        setup.app_key = app_key;
         let (page, cx) =
             cx.add_window_view(|_, cx| Page(cx.new(|cx| MetadataPanel::new(Some(setup), cx))));
         cx.run_until_parked();
         let panel = page.read_with(cx, |page, _| page.0.clone());
-        (panel, checked, cx)
+        (panel, cx)
     }
 
-    fn press(key: &str, cx: &mut gpui::VisualTestContext) {
-        cx.update(|window, cx| input::focus_for_test(key, window, cx));
-        cx.simulate_keystrokes("enter");
-        cx.run_until_parked();
+    /// Cuenta los cambios de clave: con catálogo y sin él.
+    fn changes(
+        panel: &Entity<MetadataPanel>,
+        cx: &mut gpui::VisualTestContext,
+    ) -> Arc<[AtomicUsize; 2]> {
+        let seen = Arc::new([AtomicUsize::new(0), AtomicUsize::new(0)]);
+        let count = seen.clone();
+        cx.update(|_, cx| {
+            cx.subscribe(panel, move |_, provider: &Provided, _| {
+                count[usize::from(provider.is_err())].fetch_add(1, Ordering::SeqCst);
+            })
+            .detach();
+        });
+        seen
     }
 
     fn painted(key: &str, cx: &mut gpui::VisualTestContext) -> bool {
@@ -516,80 +351,31 @@ mod tests {
         cx.update(|window, cx| assert!(input::is_focused(key, window, cx), "{key}"));
     }
 
-    #[gpui::test]
-    fn only_the_actions_that_apply_are_shown(cx: &mut TestAppContext) {
-        let (panel, _, cx) = page(MetadataSource::Cinemeta, cx);
-
-        // (con TMDB, con clave guardada) y qué se ve: «Cambiar clave» y «Quitar clave guardada».
-        for (tmdb, saved) in [(false, false), (false, true), (true, true), (true, false)] {
-            panel.update(cx, |panel, cx| {
-                panel.source = match tmdb {
-                    true => MetadataSource::Tmdb,
-                    false => MetadataSource::Cinemeta,
-                };
-                panel.saved = saved;
-                cx.notify();
-            });
-            cx.run_until_parked();
-            let shown = [
-                "settings/cinemeta",
-                "settings/tmdb",
-                "settings/tmdb-key",
-                "settings/change-key",
-                "settings/delete-key",
-                // El espacio para imágenes vive en Almacenamiento (CA-103.1).
-                "settings/images/512",
-            ]
-            .map(|key| painted(key, cx));
-            let expected = [true, true, false, saved || tmdb, saved, false];
-            assert_eq!(shown, expected, "tmdb {tmdb}, guardada {saved}");
-        }
-
-        // Con las flechas, que es lo mismo que hace el mando, se llega a cambiar y a quitar.
+    fn save(panel: &Entity<MetadataPanel>, cx: &mut gpui::VisualTestContext) {
         panel.update(cx, |panel, cx| {
             panel.saved = true;
             cx.notify();
         });
         cx.run_until_parked();
-        cx.update(|window, cx| input::focus_for_test("settings/cinemeta", window, cx));
-        cx.simulate_keystrokes("down");
-        focused("settings/delete-key", cx);
-        cx.simulate_keystrokes("left");
-        focused("settings/change-key", cx);
-
-        // Con TMDB en uso no se revalida ni se reconstruye el catálogo.
-        panel.update(cx, |panel, cx| {
-            panel.source = MetadataSource::Tmdb;
-            panel.apply(Action::Tmdb, cx);
-            assert!(panel.pending.is_none());
-            panel.apply(Action::Key, cx);
-            assert!(panel.pending.is_none());
-            assert_eq!(panel.note, "Introduce la clave de API nueva.");
-        });
     }
 
     #[gpui::test]
-    fn choosing_tmdb_without_a_key_opens_the_focused_field(cx: &mut TestAppContext) {
-        let (panel, setup, cx) = page(MetadataSource::Cinemeta, cx);
-        assert!(!painted("settings/tmdb-key", cx));
-        // Las dos tarjetas se recorren con las flechas, que es lo mismo que hace el mando.
-        cx.update(|window, cx| input::focus_for_test("settings/cinemeta", window, cx));
-        cx.simulate_keystrokes("right");
-        focused("settings/tmdb", cx);
-        cx.simulate_keystrokes("left");
-        focused("settings/cinemeta", cx);
-        cx.simulate_keystrokes("right enter");
+    fn the_field_opens_and_closes_and_only_a_saved_key_can_be_removed(cx: &mut TestAppContext) {
+        let (panel, cx) = page(true, cx);
+        assert!(painted("settings/change-key", cx));
+        assert!(!painted("settings/tmdb-key", cx) && !painted("settings/delete-key", cx));
+
+        cx.update(|window, cx| input::focus_for_test("settings/change-key", window, cx));
+        cx.simulate_keystrokes("enter");
         cx.run_until_parked();
         focused("settings/tmdb-key", cx);
-        assert_eq!(setup.source(), MetadataSource::Cinemeta);
-
-        cx.simulate_input("a-medias");
-        // Volver a la tarjeta lleva al campo sin perder lo escrito.
-        press("settings/tmdb", cx);
-        focused("settings/tmdb-key", cx);
-        panel.read_with(cx, |panel, cx| {
-            assert_eq!(panel.field.read(cx).text(), "a-medias")
+        panel.update(cx, |panel, cx| {
+            panel.apply(Action::Key, cx);
+            assert!(panel.pending.is_none(), "sin clave no hay qué validar");
+            assert_eq!(panel.note, "Introduce una clave de API de TMDB.");
         });
+        cx.simulate_input("a-medias");
+        // Con las flechas, que es lo mismo que hace el mando.
         cx.simulate_keystrokes("down");
         focused("settings/tmdb-confirm", cx);
         cx.simulate_keystrokes("left");
@@ -597,67 +383,38 @@ mod tests {
         cx.simulate_keystrokes("enter");
         cx.run_until_parked();
         assert!(!painted("settings/tmdb-key", cx));
-        focused("settings/tmdb", cx);
+        focused("settings/change-key", cx);
         panel.read_with(cx, |panel, cx| assert_eq!(panel.field.read(cx).text(), ""));
+
+        save(&panel, cx);
+        cx.simulate_keystrokes("right");
+        focused("settings/delete-key", cx);
     }
 
-    #[gpui::test]
-    fn cinemeta_is_chosen_with_one_action(cx: &mut TestAppContext) {
-        let (panel, setup, cx) = page(MetadataSource::Tmdb, cx);
-        let switched = Arc::new(AtomicUsize::new(0));
-        let count = switched.clone();
-        cx.update(|_, cx| {
-            cx.subscribe(&panel, move |_, _: &ProviderServices, _| {
-                count.fetch_add(1, Ordering::SeqCst);
-            })
-            .detach();
-        });
-        // Sin clave guardada y con TMDB en uso se ofrece guardar una.
-        press("settings/change-key", cx);
-        focused("settings/tmdb-key", cx);
-        press("settings/cinemeta", cx);
-        assert_eq!(setup.source(), MetadataSource::Cinemeta);
-        assert_eq!(switched.load(Ordering::SeqCst), 1);
-        assert!(!painted("settings/tmdb-key", cx));
-    }
-
+    /// CA-123.6: sin clave de la aplicación el catálogo se queda sin proveedor y lo dice.
     #[gpui::test]
     fn the_saved_key_is_only_deleted_after_confirming(cx: &mut TestAppContext) {
-        cx.update(|cx| cx.bind_keys(input::actions::bindings()));
-        let db = Arc::new(SqliteStore::open(std::path::Path::new(":memory:")).unwrap());
-        let setup = ProviderSetup::new(db.clone(), db);
-        let (page, cx) =
-            cx.add_window_view(|_, cx| Page(cx.new(|cx| MetadataPanel::new(Some(setup), cx))));
-        let panel = page.read_with(cx, |page, _| page.0.clone());
-        let deletions = Arc::new(AtomicUsize::new(0));
-        let count = deletions.clone();
-        cx.update(|_, cx| {
-            cx.subscribe(&panel, move |_, _: &ProviderServices, _| {
-                count.fetch_add(1, Ordering::SeqCst);
-            })
-            .detach();
-        });
-        panel.update(cx, |panel, cx| {
-            panel.saved = true;
-            cx.notify();
-        });
-        cx.run_until_parked();
+        let (panel, cx) = page(false, cx);
+        let seen = changes(&panel, cx);
+        save(&panel, cx);
         // Enter en el foco inicial cancela, Escape también, y solo «Quitar clave» borra.
         for (keys, deleted) in [("enter", 0), ("escape", 0), ("right enter", 1)] {
             cx.update(|window, cx| input::focus_for_test("settings/delete-key", window, cx));
             cx.simulate_keystrokes("enter");
             cx.run_until_parked();
             assert!(cx.update(|_, cx| input::has_dialog_for_test(DIALOG, cx)));
-            assert_eq!(deletions.load(Ordering::SeqCst), 0, "aún no se confirmó");
+            assert_eq!(seen[1].load(Ordering::SeqCst), 0, "aún no se confirmó");
             cx.simulate_keystrokes(keys);
             cx.run_until_parked();
             assert!(!cx.update(|_, cx| input::has_dialog_for_test(DIALOG, cx)));
-            assert_eq!(deletions.load(Ordering::SeqCst), deleted, "{keys}");
+            assert_eq!(seen[1].load(Ordering::SeqCst), deleted, "{keys}");
         }
+        assert!(!panel.read_with(cx, |panel, _| panel.saved));
+        assert!(!painted("settings/delete-key", cx));
     }
 
     #[gpui::test]
-    fn a_rejected_key_keeps_the_provider_and_an_accepted_one_switches(cx: &mut TestAppContext) {
+    fn a_rejected_key_changes_nothing_and_an_accepted_one_is_saved(cx: &mut TestAppContext) {
         let runtime = tokio::runtime::Runtime::new().unwrap();
         let server = runtime.block_on(async {
             let server = MockServer::start().await;
@@ -675,27 +432,18 @@ mod tests {
             server
         });
         let db = Arc::new(SqliteStore::open(std::path::Path::new(":memory:")).unwrap());
-        let mut setup = ProviderSetup::new(db.clone(), db);
+        let mut setup = ProviderSetup::new(db);
         setup.tmdb_api = server.uri();
-        let checked = setup.clone();
         let (panel, cx) = cx.add_window_view(|_, cx| MetadataPanel::new(Some(setup), cx));
-        let switched = Arc::new(AtomicUsize::new(0));
-        let count = switched.clone();
-        cx.update(|_, cx| {
-            cx.subscribe(&panel, move |_, _: &ProviderServices, _| {
-                count.fetch_add(1, Ordering::SeqCst);
-            })
-            .detach();
-        });
+        let seen = changes(&panel, cx);
 
-        for (key, note, events, source) in [
+        for (key, note, events) in [
             (
                 "mala",
                 "TMDB no aceptó esa clave. Revísala e inténtalo de nuevo.",
                 0,
-                MetadataSource::Cinemeta,
             ),
-            ("buena", "", 1, MetadataSource::Tmdb),
+            ("buena", "", 1),
         ] {
             panel.update(cx, |panel, cx| {
                 panel.open = true;
@@ -704,8 +452,7 @@ mod tests {
             });
             cx.run_until_parked();
             assert_eq!(panel.read_with(cx, |panel, _| panel.note), note);
-            assert_eq!(switched.load(Ordering::SeqCst), events);
-            assert_eq!(checked.source(), source);
+            assert_eq!(seen[0].load(Ordering::SeqCst), events);
             // Rechazada, el campo sigue abierto con el motivo; aceptada, se cierra.
             assert_eq!(panel.read_with(cx, |panel, _| panel.open), events == 0);
             // Solo la clave aceptada queda guardada.

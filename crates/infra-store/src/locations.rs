@@ -182,6 +182,10 @@ impl Locations {
             }
             (_, chosen, _) => chosen?,
         };
+        // El último Inicio del proveedor que se retiró (AD-168).
+        for dir in [&session.data, &session.cache] {
+            let _ = fs::remove_file(dir.join("home-cinemeta.json"));
+        }
         if session.data != session.cache {
             split(&session);
         }
@@ -210,7 +214,7 @@ fn system_dirs(
 /// Pasa a la caché lo que las versiones anteriores dejaban junto a los datos. Lo que no se pueda
 /// mover se vuelve a descargar.
 fn split(session: &Session) {
-    for name in [IMAGES, TORRENTS, "home-cinemeta.json", "home-tmdb.json"] {
+    for name in [IMAGES, TORRENTS, "home-tmdb.json"] {
         let (old, new) = (session.data.join(name), session.cache.join(name));
         if old.exists() && !new.exists() && fs::create_dir_all(&session.cache).is_ok() {
             let _ = fs::rename(old, new);

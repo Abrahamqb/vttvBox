@@ -30,6 +30,19 @@ static FACES: LazyLock<[Arc<Image>; 4]> = LazyLock::new(|| {
     .map(|png| Arc::new(Image::from_bytes(ImageFormat::Png, png.to_vec())))
 });
 
+static TMDB: LazyLock<Arc<Image>> = LazyLock::new(|| {
+    let svg = include_bytes!("../../assets/tmdb.svg").to_vec();
+    Arc::new(Image::from_bytes(ImageFormat::Svg, svg))
+});
+
+/// Logotipo que exigen los términos de TMDB, sin modificar (AD-168).
+pub(super) fn tmdb_logo() -> Div {
+    // Proporción del archivo: 489 × 35,4.
+    div()
+        .debug_selector(|| "tmdb-logo".into())
+        .child(img(TMDB.clone()).w(rems(14.)).h(rems(1.014)))
+}
+
 /// La cara que se ve, mientras la aplicación siga abierta.
 #[derive(Default)]
 struct Face(usize);
