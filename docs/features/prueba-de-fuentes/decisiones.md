@@ -1,5 +1,5 @@
 > Estado: propuesto (el usuario eligió el comportamiento el 2026-12-24; falta que apruebe los documentos)
-> Última actualización: 2026-12-24
+> Última actualización: 2026-12-26
 > Modo: new-feature
 
 # Decisiones: prueba de fuentes
@@ -20,4 +20,19 @@ Consequences:
 - Recursos: las comprobaciones abren como mucho 50 conexiones por torrent en lugar de 128, también las de idioma, y las pistas se esperan 10 segundos como mucho tras la respuesta. Buscar el contenido del torrent sigue abriendo hasta 128: ese tope es fijo en `librqbit`. No se ha medido el ahorro.
 - La cantidad la elige la persona, hasta 99 (petición del usuario del mismo día). Van de 5 en 5, así que 99 fuentes que no respondan tardan unos 7 minutos. Con el mando no se puede escribir en el campo; «Default» sí se alcanza.
 - El resultado no se guarda en el dispositivo: una fuente que hoy no responde puede hacerlo mañana.
+Status: active
+
+## AD-170: Las que no cargan se pueden quedar tras las probadas
+Date: 2026-12-26
+Context: el usuario pidió una opción para que las fuentes que no cargan no acaben al final de una lista de cientos.
+Options:
+- A) Apagada, van detrás de las probadas y antes de las que no se probaron.
+- B) Apagada, van al final de su grupo de idioma. Con «Todas», ese final es el de la lista entera.
+- C) Apagada, no se mueven. Estorban entre las que sí cargan.
+- D) Encendida, se ocultan. Se pierden las que solo iban lentas.
+Decision: A, y encendida conserva lo de AD-164, sin ocultarlas. Lo eligió el usuario entre las opciones del asistente. Que empiece encendida y el nombre corto los propuso el asistente y el usuario los aceptó.
+Consequences:
+- Nadie nota un cambio al actualizar.
+- Apagada, la última fuente usada pierde el primer puesto si no responde: ahí iría el foco y no arrancaría.
+- Mientras quedan pruebas, las que se están probando van antes que las que fallaron.
 Status: active

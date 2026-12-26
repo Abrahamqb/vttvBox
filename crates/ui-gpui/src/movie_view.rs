@@ -10,7 +10,7 @@ use crate::player::loading::Cover;
 use crate::player::next::{Departure, NextUp};
 use crate::player::progress::PlaybackProgress;
 use crate::player::view::{Episodes, PlayerAction, PlayerView};
-use crate::screens::library::{ActiveLibrary, Languages, SkipIntros};
+use crate::screens::library::{ActiveLibrary, DiscardSilent, Languages, SkipIntros};
 use crate::screens::movie::{Controls, Detail, Show, back_link};
 use crate::screens::sources::{self, StreamsState};
 use crate::torrent_panel::{Engine, TorrentPanel, category};
@@ -688,6 +688,7 @@ impl MovieView {
             subtitles: self.subtitles,
             languages,
             last: self.last_source.clone(),
+            discard: DiscardSilent::on(cx),
         }
     }
 
@@ -1726,7 +1727,7 @@ impl Render for MovieView {
         let anchor = match &self.streams {
             StreamsState::Ready(_) if self.sources_open => self.listing.sync(
                 table.rows.iter().map(|source| source.id).collect(),
-                (table.slots(lead, notice), notice, table.quiet),
+                (table.slots(lead, notice), notice, table.failed()),
                 &self.streams_scroll,
                 self.choosing,
                 window,

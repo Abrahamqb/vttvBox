@@ -92,8 +92,8 @@ pub(crate) struct Listing {
     slots: Vec<usize>,
     /// Se decía que ninguna es del idioma de la pestaña: esa línea también mueve filas.
     notice: bool,
-    /// Desde qué fila van las que no respondieron (CA-122.4).
-    quiet: usize,
+    /// Las que no habían respondido.
+    failed: Vec<RowId>,
     /// Dónde estaba el puntero al abrir: quieto ahí no cuenta como haber tocado la lista.
     pointer: Option<Point<Pixels>>,
     moves: u64,
@@ -125,13 +125,13 @@ impl Listing {
     }
 
     /// Se llama antes de pintar `rows`, con las medidas del fotograma anterior todavía en
-    /// `scroll`; `slots` es el hijo de la lista que ocupa cada una, y desde `quiet` van las que no
+    /// `scroll`; `slots` es el hijo de la lista que ocupa cada una, y `failed`, las que no
     /// respondieron. Con `covered`, los idiomas
     /// están en su lugar y el foco no se toca.
     pub(crate) fn sync(
         &mut self,
         rows: Vec<RowId>,
-        (slots, notice, quiet): (Vec<usize>, bool, usize),
+        (slots, notice, failed): (Vec<usize>, bool, Vec<RowId>),
         scroll: &ScrollHandle,
         covered: bool,
         window: &Window,
@@ -144,7 +144,7 @@ impl Listing {
         }
         let same_notice = self.notice == notice;
         self.notice = notice;
-        let was_quiet = std::mem::replace(&mut self.quiet, quiet);
+        let had_failed = std::mem::replace(&mut self.failed, failed);
         // Con el consentimiento del motor encima, o en una pestaña, no se quita el foco.
         let on_top = !covered
             && input::last_dialog(cx) == Some(DIALOG)
@@ -189,10 +189,10 @@ impl Listing {
                 on_screen(i)
                     .is_some_and(|row| row.bottom() > view.top() && row.top() < view.bottom())
             };
-            // La que se acaba de apartar tampoco: seguirla llevaría al final (CA-122.5).
+            // La que se acaba de apartar tampoco: seguirla movería la lista (CA-122.5).
             let stays = |&i: &usize| {
                 let row = &self.rows[i];
-                rows[..quiet].contains(row) || (i >= was_quiet && rows.contains(row))
+                rows.contains(row) && (!self.failed.contains(row) || had_failed.contains(row))
             };
             if on_top
                 && let Some(i) = focused.filter(|i| !stays(i))
@@ -311,6 +311,8 @@ pub(crate) struct TableKey {
     pub languages: bool,
     /// La fuente que va la primera (HU-75).
     pub last: Option<Remembered>,
+    /// Las que no respondieron van al final de toda la lista (HU-124).
+    pub discard: bool,
 }
 
 /// La huella de una fuente ya usada y de dónde viene (HU-75).
@@ -348,8 +350,8 @@ pub(crate) struct Table {
     pub shown: usize,
     /// Cuántas van en el primer grupo: las de la pestaña y la recordada, que puede no serlo.
     top: usize,
-    /// Desde qué fila van las que no respondieron a la prueba (CA-122.4).
-    pub quiet: usize,
+    /// Desde qué fila van las que se apartan al final por no responder (CA-122.4).
+    quiet: usize,
     /// Todas las fuentes, se vean o no.
     pub total: usize,
     /// Idiomas que declara alguna, de más a menos fuentes.
@@ -366,6 +368,14 @@ impl Table {
                 .find(|(of, _)| *of == language)
                 .map_or(0, |&(_, count)| count),
         }
+    }
+
+    /// Las que no respondieron, estén donde estén.
+    pub(crate) fn failed(&self) -> Vec<RowId> {
+        (self.rows.iter())
+            .filter(|source| source.link.is_some_and(Link::failed))
+            .map(|source| source.id)
+            .collect()
     }
 
     /// Si, ya con todas las respuestas, ninguna fuente trae los idiomas elegidos (CA-66.4).
@@ -407,17 +417,17 @@ impl Found {
         let shown = rows.shown.len();
         // En cada grupo, de la más rápida a la más lenta; las demás conservan su orden (CA-122.5).
         for group in [&mut rows.shown, &mut rows.unknown] {
-            group.sort_by_key(|source| match checks.link(&source.stream) {
-                Some(Link::Alive(after)) => after,
-                _ => Duration::MAX,
-            });
+            group.sort_by_key(|source| place(checks.link(&source.stream), key.discard));
         }
-        let last = pin_last(&mut rows, key.last.as_ref());
+        let failed = |source: &ReadSource| checks.link(&source.stream).is_some_and(Link::failed);
+        let last = pin_last(&mut rows, key.last.as_ref(), |source| {
+            key.discard || !failed(source)
+        });
         let mut quiet = Vec::new();
         for group in [&mut rows.shown, &mut rows.unknown] {
             let (out, stay) = std::mem::take(group)
                 .into_iter()
-                .partition(|source| checks.link(&source.stream).is_some_and(Link::failed));
+                .partition(|source| key.discard && failed(source));
             *group = stay;
             let mut out: Vec<_> = out;
             quiet.append(&mut out);
@@ -463,6 +473,18 @@ impl Found {
     }
 }
 
+/// Puesto de una fuente en su grupo: las que respondieron, de la más rápida a la más lenta, y las
+/// demás. Sin `discard`, las que fallan van tras las probadas y antes que las otras (CA-124.3).
+fn place(link: Option<Link>, discard: bool) -> (u8, Duration) {
+    match link {
+        Some(Link::Alive(after)) => (0, after),
+        _ if discard => (1, Duration::ZERO),
+        Some(link) if link.failed() => (2, Duration::ZERO),
+        Some(_) => (1, Duration::ZERO),
+        None => (3, Duration::ZERO),
+    }
+}
+
 /// La respuesta más rápida, con dos o más y ninguna prueba pendiente (CA-122.3).
 fn fastest(links: impl Iterator<Item = Option<Link>>) -> Option<Link> {
     let mut times = Vec::new();
@@ -479,8 +501,13 @@ fn fastest(links: impl Iterator<Item = Option<Link>>) -> Option<Link> {
 }
 
 /// Sube al principio la fuente recordada, si está en la pestaña, y dice cuál es y su etiqueta.
-/// Un torrent sin semillas se queda en su sitio: ahí iría el foco y no arrancaría.
-fn pin_last(rows: &mut TabSources, last: Option<&Remembered>) -> Option<(RowId, &'static str)> {
+/// Un torrent sin semillas, o la que no cumple `can_lead`, se queda en su sitio: ahí iría el foco
+/// y no arrancaría.
+fn pin_last(
+    rows: &mut TabSources,
+    last: Option<&Remembered>,
+    can_lead: impl Fn(&ReadSource) -> bool,
+) -> Option<(RowId, &'static str)> {
     let last = last?;
     let is_last = |source: &&ReadSource| last.is(source);
     // Dos archivos distintos del paquete para un episodio: no se sabe cuál es.
@@ -498,7 +525,7 @@ fn pin_last(rows: &mut TabSources, last: Option<&Remembered>) -> Option<(RowId, 
     };
     let at = group.iter().position(is_last)?;
     let source = group[at];
-    if source.seeders != Some(0) {
+    if source.seeders != Some(0) && can_lead(source) {
         group.remove(at);
         rows.shown.insert(0, source);
     }
@@ -1585,6 +1612,7 @@ mod tests {
             subtitles: None,
             languages: true,
             last: None,
+            discard: true,
         };
         let name = |stream: &Stream, state: Option<&Check>, engine_on| {
             accessible_name(

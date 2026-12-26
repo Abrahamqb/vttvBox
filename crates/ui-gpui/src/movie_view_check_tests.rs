@@ -651,6 +651,83 @@ fn sources_go_from_the_fastest_to_the_slowest(cx: &mut TestAppContext) {
     assert_eq!(order, [5, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 0]);
 }
 
+/// CA-124.3 y CA-124.4: sin descartarlas, las que fallan van tras las probadas y antes que las
+/// demás, aunque sea la última que se usó, y el foco no las sigue.
+#[gpui::test]
+fn silent_sources_kept_go_right_after_the_tested_ones(cx: &mut TestAppContext) {
+    let mut t = testing(cx);
+    t.cx.update(|_, cx| cx.set_global(crate::screens::library::DiscardSilent(false)));
+    t.open(None, twelve());
+    t.tested(5);
+    let order = |t: &mut Checks<'_>| {
+        t.movie.update(t.cx, |movie, cx| {
+            let key = movie.table_key(cx);
+            let StreamsState::Ready(found) = &mut movie.streams else {
+                panic!("sin fuentes");
+            };
+            let table = found.table(key, &movie.checks);
+            table.rows.iter().map(|row| row.id.1).collect::<Vec<_>>()
+        })
+    };
+    t.cx.simulate_keystrokes("down");
+    focus_is("sources/row/0-1", t.cx);
+    // Con las demás a medio probar, ya va detrás de ellas y delante de «k» y «l».
+    t.answer('b', Err(TorrentError::NotFound));
+    t.cx.run_until_parked();
+    assert_eq!(order(&mut t), [0, 2, 3, 4, 5, 6, 7, 8, 9, 1, 10, 11]);
+    focus_is("sources/row/0-2", t.cx);
+    t.answer('a', Err(TorrentError::NotFound));
+    for of in "cdefghij".chars() {
+        t.answer(of, Ok(&["eng"]));
+    }
+    assert_eq!(order(&mut t), [5, 2, 3, 4, 6, 7, 8, 9, 0, 1, 10, 11]);
+    assert!(!t.painted("sources-quiet"));
+
+    // La última que se usó no va la primera si no responde.
+    let print = t.movie.update(t.cx, |movie, _| {
+        let StreamsState::Ready(found) = &movie.streams else {
+            panic!("sin fuentes");
+        };
+        let read = found.report.read();
+        read.in_tab(&SourceTab::All, &|_| None).shown[0]
+            .fingerprint()
+            .unwrap()
+    });
+    t.movie.update(t.cx, |movie, _| {
+        movie.last_source = Some(sources::Remembered::Last(print));
+    });
+    assert_eq!(order(&mut t), [5, 2, 3, 4, 6, 7, 8, 9, 0, 1, 10, 11]);
+
+    // Al encenderlo vuelven al final, con su título.
+    t.cx.update(|_, cx| cx.set_global(crate::screens::library::DiscardSilent(true)));
+    assert_eq!(order(&mut t)[..10], [5, 2, 3, 4, 6, 7, 8, 9, 10, 11]);
+}
+
+/// CA-124.3: la que falla no sale de su grupo de idioma.
+#[gpui::test]
+fn a_silent_source_kept_stays_in_its_language_group(cx: &mut TestAppContext) {
+    let mut t = testing(cx);
+    t.cx.update(|_, cx| {
+        cx.set_global(crate::screens::library::DiscardSilent(false));
+        cx.set_global(crate::screens::library::TestCount(2));
+    });
+    t.open(
+        LATINO,
+        vec![
+            source('a', "👤 90 Latino"),
+            source('b', "👤 80 Latino"),
+            source('c', "👤 70 Latino"),
+            source('d', "👤 60"),
+        ],
+    );
+    t.answer('a', Err(TorrentError::NotFound));
+    t.answer('b', Ok(&["spa"]));
+    t.cx.run_until_parked();
+    above("source-0-1", "source-0-0", t.cx);
+    above("source-0-0", "source-0-2", t.cx);
+    above("source-0-2", "source-0-3", t.cx);
+}
+
 /// CA-122.4 y CA-122.5: la que falla va al final sin llevarse el foco ni la lista, y si responde
 /// después vuelve a su sitio.
 #[gpui::test]

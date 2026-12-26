@@ -200,6 +200,18 @@ pub trait SettingsStore: Send + Sync {
     ///
     /// [`SettingsError::Storage`] si falla el almacenamiento.
     fn set_test_sources(&self, on: bool) -> Result<(), SettingsError>;
+    /// Dejar al final de la lista las que no cargan; `None` si no se ha elegido (HU-124).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    fn discard_silent(&self) -> Result<Option<bool>, SettingsError>;
+    /// Guarda si las que no cargan van al final de la lista.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    fn set_discard_silent(&self, on: bool) -> Result<(), SettingsError>;
     /// Cuántas fuentes se prueban solas; `None` si no se ha elegido (CA-122.10).
     ///
     /// # Errors
@@ -415,6 +427,24 @@ impl ManageSettings {
     /// [`SettingsError::Storage`] si falla el almacenamiento.
     pub fn set_test_sources(&self, on: bool) -> Result<(), SettingsError> {
         self.0.set_test_sources(on)
+    }
+
+    /// Si las que no cargan van al final de la lista. Encendido mientras no se apague (CA-124.1).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    pub fn discard_silent(&self) -> Result<bool, SettingsError> {
+        Ok(self.0.discard_silent()?.unwrap_or(true))
+    }
+
+    /// Guarda si las que no cargan van al final de la lista.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError::Storage`] si falla el almacenamiento.
+    pub fn set_discard_silent(&self, on: bool) -> Result<(), SettingsError> {
+        self.0.set_discard_silent(on)
     }
 
     /// Cuántas fuentes se prueban solas, de 1 a [`MAX_TEST_COUNT`] (CA-122.10).
@@ -690,6 +720,15 @@ pub(crate) mod tests {
         }
 
         fn set_test_sources(&self, _: bool) -> Result<(), SettingsError> {
+            Ok(())
+        }
+
+        // También.
+        fn discard_silent(&self) -> Result<Option<bool>, SettingsError> {
+            Ok(None)
+        }
+
+        fn set_discard_silent(&self, _: bool) -> Result<(), SettingsError> {
             Ok(())
         }
 

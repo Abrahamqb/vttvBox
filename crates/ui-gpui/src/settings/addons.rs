@@ -3,7 +3,7 @@
 //! el guardado viven en `application`.
 
 use crate::input::{self, Spot};
-use crate::screens::library::{ActiveLibrary, TestCount, TestSources};
+use crate::screens::library::{ActiveLibrary, DiscardSilent, TestCount, TestSources};
 use crate::settings::{checkbox, label, rows, switch};
 use crate::theme;
 use crate::widgets::button::{button, confirm_button, icon_button};
@@ -153,6 +153,26 @@ impl AddonsPanel {
                     panel.show_count(cx);
                 },
             ))
+    }
+
+    /// Adónde van las que no cargan, bajo el interruptor encendido (HU-124).
+    fn discard_row(cx: &mut Context<Self>) -> impl IntoElement {
+        let name = "Descartar las fuentes que no carguen";
+        switch(
+            "addons/discard-silent",
+            name,
+            label(
+                name,
+                "Las deja al final de toda la lista. Si se desactiva, quedan detrás de las \
+                 probadas que sí cargan.",
+            ),
+            DiscardSilent::on(cx),
+            cx,
+            |_, on, cx| {
+                ActiveLibrary::set_discard_silent(on, cx);
+                cx.notify();
+            },
+        )
     }
 
     /// Ejecuta una operación del caso de uso en el executor de fondo y muestra su resultado.
@@ -675,7 +695,7 @@ impl Render for AddonsPanel {
             name,
             label(
                 name,
-                "Al abrir «Elegir fuente», prueba las primeras y deja al final las que no \
+                "Al abrir «Elegir fuente», prueba las primeras y aparta las que no \
                  responden. Se conecta a ellas aunque no las elijas. Los torrents solo se prueban \
                  con su motor activo.",
             ),
@@ -688,6 +708,7 @@ impl Render for AddonsPanel {
             },
         );
         let count = TestSources::on(cx).then(|| self.count_row(cx));
+        let discard = TestSources::on(cx).then(|| Self::discard_row(cx));
         let feedback = if self.adding { vec![] } else { self.feedback() };
         div()
             .w_full()
@@ -697,7 +718,7 @@ impl Render for AddonsPanel {
             .child(head)
             .children(feedback)
             .child(list)
-            .child(rows().child(test).children(count))
+            .child(rows().child(test).children(count).children(discard))
             .children((self.asking.clone()).map(|ask| self.confirmation(&ask, window, cx)))
             .children(self.adding.then(|| self.add_panel(window, cx)))
     }
@@ -826,6 +847,7 @@ mod tests {
             assert_eq!(cx.update(|_, cx| TestSources::on(cx)), on);
             // CA-122.10: cuántas se prueban solo se ve encendido.
             assert_eq!(painted("addons/test-count", cx), on);
+            assert_eq!(painted("addons/discard-silent", cx), on);
         }
         let shown = |cx: &VisualTestContext| {
             panel.read_with(cx, |p, cx| p.count.read(cx).text().to_owned())
@@ -849,6 +871,13 @@ mod tests {
         click("addons/test-default", cx);
         assert_eq!(shown(cx), "10");
         assert_eq!(settings.test_count(), Ok(10));
+        // CA-124.1: empieza encendido, rige al momento y se guarda.
+        assert_eq!(settings.discard_silent(), Ok(true));
+        for on in [false, true] {
+            click("addons/discard-silent", cx);
+            assert_eq!(settings.discard_silent(), Ok(on));
+            assert_eq!(cx.update(|_, cx| DiscardSilent::on(cx)), on);
+        }
     }
 
     /// CA-76.2 y CA-76.4: el formulario solo se ve al agregar, y los riesgos se aceptan una vez.

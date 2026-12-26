@@ -6,7 +6,7 @@ use crate::input;
 use crate::player::monitor::Monitor;
 use crate::screens::catalog::{CatalogView, SwitchProfile};
 use crate::screens::library::{
-    ActiveLibrary, Languages, LibrarySession, SkipIntros, TestCount, TestSources,
+    ActiveLibrary, DiscardSilent, Languages, LibrarySession, SkipIntros, TestCount, TestSources,
 };
 use crate::screens::profiles::{Chosen, LanguagesChosen, ProfilesView, RetryStore};
 use crate::settings::video::VideoChoice;
@@ -242,6 +242,9 @@ impl Render for AppRoot {
             let test = (self.services.store.as_ref().ok())
                 .and_then(|store| store.settings.test_sources().ok());
             cx.set_global(TestSources(test.unwrap_or(false)));
+            let discard = (self.services.store.as_ref().ok())
+                .and_then(|store| store.settings.discard_silent().ok());
+            cx.set_global(DiscardSilent(discard.unwrap_or(true)));
             let count = (self.services.store.as_ref().ok())
                 .and_then(|store| store.settings.test_count().ok());
             cx.set_global(TestCount(count.unwrap_or(DEFAULT_TEST_COUNT)));

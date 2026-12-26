@@ -16,6 +16,7 @@ const CACHE_GB: &str = "torrent_cache_gb";
 const IMAGE_MB: &str = "image_cache_mb";
 const CHECK_LANGUAGES: &str = "check_source_languages";
 const TEST_SOURCES: &str = "test_sources";
+const DISCARD_SILENT: &str = "discard_silent_sources";
 const TEST_COUNT: &str = "test_sources_count";
 const TORRENTS_ALWAYS_ON: &str = "torrents_always_on";
 const LANGUAGES: &str = "language_preferences";
@@ -93,6 +94,14 @@ impl SettingsStore for SqliteStore {
 
     fn set_test_sources(&self, on: bool) -> Result<(), SettingsError> {
         self.save_setting(TEST_SOURCES, if on { "1" } else { "0" })
+    }
+
+    fn discard_silent(&self) -> Result<Option<bool>, SettingsError> {
+        Ok(self.number(DISCARD_SILENT)?.map(|value| value != 0))
+    }
+
+    fn set_discard_silent(&self, on: bool) -> Result<(), SettingsError> {
+        self.save_setting(DISCARD_SILENT, if on { "1" } else { "0" })
     }
 
     fn test_count(&self) -> Result<Option<u32>, SettingsError> {
@@ -304,6 +313,8 @@ mod tests {
             settings.set_live_avatar(false).unwrap();
             assert_eq!(settings.test_sources(), Ok(false));
             settings.set_test_sources(true).unwrap();
+            assert_eq!(settings.discard_silent(), Ok(true));
+            settings.set_discard_silent(false).unwrap();
             assert_eq!(settings.test_count(), Ok(10));
             settings.set_test_count(500).unwrap();
             assert_eq!(settings.test_count(), Ok(99));
@@ -334,6 +345,7 @@ mod tests {
             assert_eq!(settings.skip_intros(), Ok(false));
             assert_eq!(settings.live_avatar(), Ok(false));
             assert_eq!(settings.test_sources(), Ok(true));
+            assert_eq!(settings.discard_silent(), Ok(false));
             assert_eq!(settings.test_count(), Ok(25));
             assert_eq!(settings.resource_monitor(), Ok(true));
             assert_eq!(settings.video_path(), Ok(VideoPath::Window));

@@ -84,6 +84,18 @@ impl TestSources {
     }
 }
 
+/// Si las que no cargan van al final de la lista (HU-124).
+pub(crate) struct DiscardSilent(pub bool);
+
+impl Global for DiscardSilent {}
+
+impl DiscardSilent {
+    /// Encendido mientras no se apague.
+    pub(crate) fn on(cx: &App) -> bool {
+        cx.try_global::<Self>().is_none_or(|discard| discard.0)
+    }
+}
+
 /// Cuántas fuentes se prueban solas (CA-122.10).
 pub(crate) struct TestCount(pub u32);
 
@@ -148,6 +160,16 @@ impl ActiveLibrary {
             && let Err(error) = settings.set_test_sources(on)
         {
             tracing::warn!(%error, "no se pudo guardar si se prueban las fuentes");
+        }
+    }
+
+    /// Como `set_test_sources`.
+    pub(crate) fn set_discard_silent(on: bool, cx: &mut App) {
+        cx.set_global(DiscardSilent(on));
+        if let Some(settings) = Self::session(cx).and_then(|session| session.settings.as_ref())
+            && let Err(error) = settings.set_discard_silent(on)
+        {
+            tracing::warn!(%error, "no se pudo guardar si se descartan las fuentes");
         }
     }
 

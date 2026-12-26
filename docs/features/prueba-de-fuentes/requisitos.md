@@ -1,5 +1,5 @@
 > Estado: propuesto (el usuario eligió el comportamiento el 2026-12-24; falta que apruebe los documentos)
-> Última actualización: 2026-12-24
+> Última actualización: 2026-12-26
 > Modo: new-feature
 
 # Requisitos: prueba de fuentes
@@ -20,3 +20,9 @@ Fuente: petición del usuario (2026-12-24).
 Refines: RF-35
 La prueba debe poder encenderse y apagarse en Configuración → Fuentes, junto a los addons, con el nombre «Probar conexión automáticamente» y una explicación breve.
 Fuente: petición del usuario (2026-12-24). Que empiece apagada lo eligió entre las opciones que ofreció el asistente.
+
+### RF-35.3: Elegir adónde van las que no responden
+
+Refines: RF-35
+La persona debe poder elegir si las fuentes que no responden se descartan al final de toda la lista o quedan justo detrás de las probadas que sí responden.
+Fuente: petición del usuario (2026-12-26). El lugar exacto lo eligió entre las opciones que ofreció el asistente.

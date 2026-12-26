@@ -209,8 +209,8 @@ Fuente: petición del usuario (2026-12-24): «lograr poner todo configurable». 
 
 ### RF-35: Saber qué fuentes funcionan
 
-La aplicación debe poder probar las primeras fuentes de la lista y separar las que no entregan nada, si la persona lo activa.
-Fuente: petición del usuario (2026-12-24).
+La aplicación debe poder probar las primeras fuentes de la lista y separar las que no entregan nada, si la persona lo activa. La persona debe poder elegir si van al final de toda la lista o tras las probadas.
+Fuente: petición del usuario (2026-12-24 y 2026-12-26).
 
 ## No funcionales
 
